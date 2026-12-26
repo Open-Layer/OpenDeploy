@@ -4,6 +4,7 @@ This directory contains project-specific documentation.
 
 ## Contents
 
+- [Roadmap and progress checklist](ROADMAP.md)
 - [Architecture decisions](adr/README.md)
 - [Deployment and operations](../deploy/README.md)
 - [Agent instructions](../AGENTS.md)
@@ -17,4 +18,4 @@ This directory contains project-specific documentation.
 - Do not document unapproved features as implemented or supported.
 - Never include production credentials, customer data or secrets.
 
-The architecture and technology stack are pending maintainer approval.
+The scope, architecture and technology stack of v0.1.0 are approved and recorded in the [ADRs](adr/README.md).

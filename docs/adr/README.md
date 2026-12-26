@@ -10,6 +10,8 @@ Use ADRs to document significant architectural and technical decisions.
 4. Link the decision issue and related pull requests.
 5. Preserve historical ADRs. Supersede an existing decision with a new ADR rather than rewriting its history.
 
+A decision that the maintainer approves directly, without a decision issue, says so in an `Approval` line in place of `Related issue`.
+
 ## ADR template
 
 ```markdown
@@ -40,4 +42,15 @@ Describe benefits, risks, migration implications and limitations.
 Link related ADRs when applicable.
 ```
 
-No architectural decisions have been recorded in this template.
+## Index
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-product-scope-and-roadmap.md) | Product scope and versioned roadmap | Accepted |
+| [0002](0002-license-and-reference-policy.md) | Apache 2.0 license and reference policy | Accepted |
+| [0003](0003-technology-stack-and-dependencies.md) | Technology stack and dependencies | Accepted |
+| [0004](0004-architecture-and-repository-layout.md) | Architecture and repository layout | Accepted |
+| [0005](0005-rest-api-contract.md) | REST API contract | Accepted |
+| [0006](0006-security-model.md) | Security model | Accepted |
+| [0007](0007-distribution-as-a-container.md) | Distribution as a Docker container | Accepted |
+| [0008](0008-testing-strategy-and-ci.md) | Testing strategy and CI/CD | Accepted |

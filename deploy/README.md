@@ -1,6 +1,8 @@
 # Deployment and Operations
 
-The deployment architecture and supported environments are pending maintainer approval.
+OpenDeploy is distributed as a Docker image that mounts the Docker socket of the host. See [ADR 0007](../docs/adr/0007-distribution-as-a-container.md).
+
+The image and its installation procedure are not implemented yet.
 
 Before publishing deployment instructions, document and verify:
 

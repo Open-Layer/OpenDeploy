@@ -1,0 +1,103 @@
+# 0006 — Security model
+
+- Status: Accepted
+- Date: 2026-12-26
+- Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose the three fixed roles and their permissions.
+
+## Context
+
+The panel talks to Docker through its socket. Whoever controls that socket can start a container that mounts the disk of the server, so the panel has the power of the root user of the host. A mistake in its access control is a mistake with that power.
+
+The maintainer requires security from the first version, native authentication without external providers, and role-based access control. `AGENTS.md` also requires least privilege, protection of secrets, no unauthorized command execution and protection of the Docker socket.
+
+The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 0001](0001-product-scope-and-roadmap.md)).
+
+## Options
+
+**Roles**
+
+- **Three fixed roles.** Simple to explain and to test. Custom roles can be added later on the same permissions.
+- **Custom roles from the first version.** More flexible, with more screens and more combinations to test.
+
+**Transport**
+
+- **HTTPS always, with a self-signed certificate by default.** Passwords and session cookies never travel in clear text. The browser warns about the certificate until a trusted one is installed.
+- **HTTP by default.** No warning, but anyone on the network path can read passwords and sessions.
+
+**First administrator**
+
+- **One-time setup token.** Only who can read the log of the container can create the first account.
+- **Open setup screen.** Whoever reaches the panel first becomes administrator.
+- **Default password.** Many installations would keep it.
+
+## Decision
+
+**Transport**
+
+- The panel serves HTTPS on port 9700. On the first start it creates a self-signed certificate in its data directory. The operator can provide a certificate of their own.
+- Plain HTTP exists only as an explicit option, for a reverse proxy that terminates TLS on the same host. It is never the default.
+
+**Authentication**
+
+- Accounts are local: a user name and a password. There are no external identity providers.
+- There are no default credentials. On the first start the panel writes a one-time setup token to its log, and the first administrator is created with it.
+- Passwords are stored with Argon2id. They have at least 12 characters and no composition rules.
+- Failed logins are limited per account and per address. The answer does not say whether the user exists.
+- A command of the binary resets a password from inside the container, to recover access.
+
+**Sessions**
+
+- Sessions live in the database. The cookie holds a random token of 256 bits, and the database only stores its hash.
+- The cookie is `HttpOnly`, `Secure` and `SameSite=Strict`.
+- A session ends after 12 hours without use, after 7 days in any case, and on logout. All the sessions of a user end when their password or role changes and when the user is disabled.
+- Requests that change something are rejected when they come from another origin. The connection of the terminal checks the origin too.
+
+**Roles and permissions**
+
+There are three fixed roles. The server enforces them on every request. The interface only hides what a user cannot do.
+
+| Permission | Administrator | Operator | Viewer |
+|---|---|---|---|
+| See resources, logs and statistics | Yes | Yes | Yes |
+| See the values of environment variables | Yes | Yes | No |
+| Create, edit and delete containers, images, volumes and networks | Yes | Yes | No |
+| Start, stop, restart and pause containers | Yes | Yes | No |
+| Interactive terminal | Yes | Yes | No |
+| Options that give access to the host | Yes | No | No |
+| Prune | Yes | No | No |
+| Registries and their credentials | Yes | No | No |
+| Users and roles | Yes | No | No |
+| Settings of the system | Yes | No | No |
+
+- The options that give access to the host are: privileged mode, mounting paths of the host (the Docker socket included), the network, PID, IPC and user namespaces of the host, devices, added capabilities and changes to the security profiles. Only an administrator can create or recreate a container that uses any of them.
+- A request without a permission declared for it is rejected. A test goes through every operation of the API and fails if one has no permission.
+- The last active administrator cannot be deleted, disabled or given another role.
+
+**Secrets**
+
+- The credentials of the registries are encrypted with AES-256-GCM before they are stored. The key is created on the first start and lives in the data directory, readable only by the panel.
+- The API never returns a stored credential.
+- The log never contains passwords, tokens, cookies or the values of environment variables.
+
+**Command execution**
+
+- The backend never runs a shell or an external program. It reaches Docker only through the official SDK.
+- The interactive terminal is the only way to run commands. It runs them inside a container that already exists, and it needs its permission. The log records who opened each terminal and in which container.
+
+**The panel itself**
+
+- The container of the panel runs as a user that is not root, with a read-only file system, without capabilities and without the possibility of gaining privileges ([ADR 0007](0007-distribution-as-a-container.md)).
+- The panel refuses to stop, pause, delete, rename or open a terminal in its own container.
+- Responses carry a content security policy and the usual protective headers. Requests have limits of size and time.
+
+**Until v0.8.0**
+
+- Logins, failed logins, changes of users, terminal sessions, prunes and deletions are written to the log of the container.
+
+## Consequences
+
+- An administrator has the power of root on the server. The role must go only to people who would have that access anyway.
+- An operator can run any image and any command inside containers, but cannot reach the host through the options of Docker. A flaw in the kernel or in the container runtime could still allow it.
+- The browser shows a warning until the operator installs a trusted certificate. Automatic certificates arrive with the reverse proxy in v0.6.0.
+- Who can read the log or the data directory of the panel can take control of it. They are as sensitive as the Docker socket.
+- If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again.

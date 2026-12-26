@@ -1,2 +1,33 @@
 # OpenDeploy
-Lightweight, self-hosted application and container deployment platform.
+
+Lightweight, self-hosted panel to manage Docker, on its way to a complete platform to deploy applications.
+
+> **Status:** in development. There is no version to install yet.
+
+## What v0.1.0 will include
+
+- **Dashboard:** the resources of the server, with its processor, memory and storage.
+- **Containers:** create, edit, start, stop and delete them, with their logs, statistics and an interactive terminal in real time.
+- **Images, volumes and networks:** manage them, and public and private registries.
+- **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
+- **Access:** native authentication, users, and roles and permissions.
+- **Interface:** English and Spanish, light and dark themes, on a computer or a phone.
+- **API:** a REST API documented with OpenAPI.
+
+Later versions add Docker Compose, an application catalog, several servers, deployments from Git, a reverse proxy with domains and certificates, backups, monitoring and Podman. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
+
+## Know before you use it
+
+OpenDeploy controls Docker through its socket. Whoever manages the panel as an administrator has the power of the root user of the server. See the [security model](docs/adr/0006-security-model.md).
+
+## Documentation
+
+- [Roadmap and progress](docs/ROADMAP.md)
+- [Architecture decisions](docs/adr/README.md)
+- [Deployment and operations](deploy/README.md)
+- [Agent instructions](AGENTS.md)
+- [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
