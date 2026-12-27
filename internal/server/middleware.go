@@ -1,0 +1,147 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"runtime/debug"
+	"slices"
+	"time"
+
+	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+)
+
+type requestIDKey struct{}
+
+// RequestID returns the identifier that the server gave to a request. The
+// log and the problems carry it, so an error of a user can be found.
+func RequestID(ctx context.Context) string {
+	id, _ := ctx.Value(requestIDKey{}).(string)
+	return id
+}
+
+// identified gives every request an identifier. It never uses one that the
+// client sends, because the log would then contain text chosen by anybody.
+func (s *Server) identified(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var random [8]byte
+		_, _ = rand.Read(random[:])
+		id := hex.EncodeToString(random[:])
+		w.Header().Set("X-Request-Id", id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+	})
+}
+
+// recorder remembers the status and the size of an answer for the log.
+type recorder struct {
+	http.ResponseWriter
+	status  int
+	bytes   int64
+	started bool
+}
+
+func (rec *recorder) WriteHeader(status int) {
+	if !rec.started {
+		rec.status, rec.started = status, true
+	}
+	rec.ResponseWriter.WriteHeader(status)
+}
+
+func (rec *recorder) Write(content []byte) (int, error) {
+	rec.started = true
+	n, err := rec.ResponseWriter.Write(content)
+	rec.bytes += int64(n)
+	return n, err
+}
+
+// Unwrap lets http.ResponseController reach the real connection.
+func (rec *recorder) Unwrap() http.ResponseWriter { return rec.ResponseWriter }
+
+// Flush and Hijack exist for the code that asks for them directly instead of
+// using http.ResponseController.
+func (rec *recorder) Flush() { _ = http.NewResponseController(rec.ResponseWriter).Flush() }
+
+func (rec *recorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	rec.started = true
+	return http.NewResponseController(rec.ResponseWriter).Hijack()
+}
+
+// logged writes one line per request and turns a panic into an error answer.
+// The line has the path without the query, and nothing of the headers or the
+// body, so it cannot contain a secret.
+func (s *Server) logged(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &recorder{ResponseWriter: w, status: http.StatusOK}
+
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				if err, ok := recovered.(error); ok && errors.Is(err, http.ErrAbortHandler) {
+					panic(recovered)
+				}
+				s.log.Error("panic while answering a request",
+					"panic", recovered,
+					"stack", string(debug.Stack()),
+					"request_id", RequestID(r.Context()))
+				if !rec.started {
+					s.registry.WriteError(rec, r, spec.NewError(http.StatusInternalServerError, "internal", "the server could not complete the request"))
+				} else {
+					rec.status = http.StatusInternalServerError
+				}
+			}
+
+			level := slog.LevelInfo
+			if rec.status < http.StatusBadRequest && slices.Contains(s.quietPaths, r.URL.Path) {
+				level = slog.LevelDebug
+			}
+			s.log.Log(r.Context(), level, "request",
+				"method", r.Method,
+				"path", r.URL.Path,
+				"status", rec.status,
+				"bytes", rec.bytes,
+				"ms", time.Since(start).Milliseconds(),
+				"remote", remoteIP(r),
+				"request_id", RequestID(r.Context()))
+		}()
+
+		next.ServeHTTP(rec, r)
+	})
+}
+
+// remoteIP is the address of the other end of the connection. The server
+// does not read the headers that proxies add, because anybody can send them.
+func remoteIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// contentSecurityPolicy only lets the page load its own files and talk to
+// its own server. The interface has no inline scripts or styles.
+const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+	"connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// secured adds the headers that protect the browser of the user.
+func (s *Server) secured(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Content-Security-Policy", contentSecurityPolicy)
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("X-Frame-Options", "DENY")
+		header.Set("Referrer-Policy", "no-referrer")
+		header.Set("Cross-Origin-Opener-Policy", "same-origin")
+		header.Set("Cross-Origin-Resource-Policy", "same-origin")
+		header.Set("Permissions-Policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()")
+		if r.TLS != nil {
+			header.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
+}

@@ -18,3 +18,22 @@ Thumbs.db
 # Local logs and temporary files
 *.log
 *.tmp
+
+# Dependencies and build output
+node_modules/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+/bin/
+
+# Local data of the panel
+*.db
+*.db-wal
+*.db-shm
+
+# Results of the end-to-end tests
+/web/test-results/
+/web/playwright-report/
+
+# Local notes and settings that never belong in the repository,
+# such as the address of a test server
+/.local/
