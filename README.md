@@ -2,7 +2,7 @@
 
 Lightweight, self-hosted panel to manage Docker, on its way to a complete platform to deploy applications.
 
-> **Status:** in development. There is no version to install yet.
+> **Status:** in development. The skeleton of the panel works, but it has no login and does not manage Docker yet. There is no version to install.
 
 ## What v0.1.0 will include
 
@@ -20,10 +20,25 @@ Later versions add Docker Compose, an application catalog, several servers, depl
 
 OpenDeploy controls Docker through its socket. Whoever manages the panel as an administrator has the power of the root user of the server. See the [security model](docs/adr/0006-security-model.md).
 
+## Build
+
+You need Go 1.27, a C compiler and Node.js 24 or later.
+
+```bash
+make check
+```
+
+```bash
+make build
+```
+
+`make` lists the other commands. To build and run the Docker image, see [deploy/README.md](deploy/README.md).
+
 ## Documentation
 
 - [Roadmap and progress](docs/ROADMAP.md)
 - [Architecture decisions](docs/adr/README.md)
+- [API contract](docs/openapi.json)
 - [Deployment and operations](deploy/README.md)
 - [Agent instructions](AGENTS.md)
 - [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)

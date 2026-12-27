@@ -58,23 +58,25 @@ Last update: 2026-12-26.
 
 ## Requirements for every version
 
+Each box says whether everything that is built so far meets the requirement.
+
 **Design**
 
 - [ ] Modern and minimalist design
-- [ ] Side navigation menu
+- [x] Side navigation menu
 - [ ] Cards to show resources
 - [ ] Modal windows for actions and settings
-- [ ] Responsive layout
-- [ ] Spanish and English
+- [x] Responsive layout
+- [x] Spanish and English
 
 **Security and quality**
 
 - [ ] Native authentication, without external providers
 - [ ] Role-based access control (RBAC)
 - [ ] Security from the first version
-- [ ] Versioned database migrations
-- [ ] API documented with OpenAPI
-- [ ] Unit tests
+- [x] Versioned database migrations
+- [x] API documented with OpenAPI
+- [x] Unit tests
 - [ ] Integration tests
 - [ ] End-to-end tests
 - [ ] GitHub Actions for CI/CD
@@ -84,9 +86,9 @@ Last update: 2026-12-26.
 
 **Foundation**
 
-- [ ] Project skeleton: server, database and embedded interface
-- [ ] Docker image and `deploy/compose.yaml`
-- [ ] CI jobs for the backend, the interface and the image
+- [x] Project skeleton: server, database and embedded interface
+- [x] Docker image and `deploy/compose.yaml`
+- [ ] CI jobs for the backend, the interface and the image (written; they have not run on GitHub yet)
 - [ ] Installation, upgrade, backup, restoration and rollback, documented and verified on a clean server
 
 **Dashboard**
@@ -144,7 +146,7 @@ Last update: 2026-12-26.
 **Settings**
 
 - [ ] Spanish and English
-- [ ] Light and dark themes
+- [x] Light and dark themes
 
 **API**
 

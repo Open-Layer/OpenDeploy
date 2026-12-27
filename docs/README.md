@@ -6,6 +6,7 @@ This directory contains project-specific documentation.
 
 - [Roadmap and progress checklist](ROADMAP.md)
 - [Architecture decisions](adr/README.md)
+- [API contract](openapi.json), which the code produces
 - [Deployment and operations](../deploy/README.md)
 - [Agent instructions](../AGENTS.md)
 - [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)

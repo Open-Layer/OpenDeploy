@@ -81,10 +81,22 @@ The interface uses React, TypeScript, Tailwind CSS and
 Vite. OpenDeploy is distributed as a Docker image that
 mounts the Docker socket of the host.
 
-See docs/adr/0004-architecture-and-repository-layout.md
+The Go module is at the root. The binary is in
+cmd/opendeploy, the backend in internal and the
+interface in web. See
+docs/adr/0004-architecture-and-repository-layout.md
 for the layout, and
 docs/adr/0007-distribution-as-a-container.md for the
 image.
+
+Before opening a pull request, run `make check`. It
+needs Go 1.27, a C compiler and Node.js 24 or later.
+After changing the operations of the API in
+internal/api, run `make generate`.
+
+`make dev-api` and `make dev-web` run the panel for
+development. `make image` builds the Docker image, and
+deploy/README.md explains how to run it.
 
 Read docs/adr/README.md before changing code. Record new
 decisions there.
@@ -92,6 +104,10 @@ decisions there.
 ## Current Status
 
 The decisions for v0.1.0 are approved and recorded. The
-implementation has not started. No release exists yet.
+skeleton works: the binary serves the embedded interface
+and a health check over HTTPS, and the image runs it.
+The panel has no login yet and does not manage Docker
+yet. docs/ROADMAP.md says what is done. No release
+exists yet.
 
 Do not implement unapproved decisions.

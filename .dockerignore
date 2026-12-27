@@ -1,0 +1,27 @@
+# The build of the image only needs the code of the binary and of the
+# interface. Everything else stays out, and so do local files that could
+# hold secrets.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!web/
+web/node_modules/
+web/test-results/
+web/playwright-report/
+
+# The image builds the interface itself. A build left in this directory by a
+# local command must not end up in the binary.
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
+
+# Files that operating systems add next to the real ones.
+**/._*
+**/.DS_Store
+
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/.env
+**/.env.*

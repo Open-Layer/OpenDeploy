@@ -18,5 +18,72 @@ jobs:
         AGENTS.md
   secrets:
     uses: Open-Layer/.github/.github/workflows/secret-scan.yml@c304d3a3e1f9955ded9fc84acd16a3aa7a4ec115
-  # Add project-specific lint, type checking, builds and tests here.
+  # The binary. Its tests run without Docker and without network.
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Format
+        run: test -z "$(gofmt -l cmd internal)" || { gofmt -l cmd internal; exit 1; }
+      - run: go vet ./...
+      - run: go build ./...
+      # One of the tests fails if docs/openapi.json or the TypeScript types are not what the code produces.
+      - run: go test -race ./...
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+  # The interface.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+  # The image, started as deploy/README.md says. It is healthy when its own health check passes.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag opendeploy:ci .
+      - name: Start the panel
+        run: >-
+          docker run --detach --name opendeploy
+          --read-only --cap-drop ALL --security-opt no-new-privileges:true
+          --group-add "$(stat -c %g /var/run/docker.sock)"
+          --publish 127.0.0.1:9700:9700
+          --volume opendeploy-data:/data
+          --volume /var/run/docker.sock:/var/run/docker.sock
+          opendeploy:ci
+      - name: Wait until it is healthy
+        run: |
+          for attempt in $(seq 1 30); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' opendeploy)"
+            if [ "$status" = healthy ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs opendeploy
+          exit 1
   # Update reusable workflow pins only after reviewing the corporate changes.
