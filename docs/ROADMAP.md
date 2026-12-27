@@ -73,7 +73,7 @@ Each box says whether everything that is built so far meets the requirement.
 
 - [x] Native authentication, without external providers
 - [x] Role-based access control (RBAC)
-- [ ] Security from the first version
+- [x] Security from the first version (an independent review found 13 problems, and all are fixed)
 - [x] Versioned database migrations
 - [x] API documented with OpenAPI
 - [x] Unit tests
