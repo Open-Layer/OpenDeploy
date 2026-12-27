@@ -1,6 +1,28 @@
-// How the panel writes dates, in the language of the user.
+// How the panel writes dates, sizes and other numbers, in the language of
+// the user.
 
-const formats = new Map<string, Intl.DateTimeFormat>()
+const dateTimes = new Map<string, Intl.DateTimeFormat>()
+const numbers = new Map<string, Intl.NumberFormat>()
+
+function dateTimeFormat(locale: string, name: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}/${name}`
+  let format = dateTimes.get(key)
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, options)
+    dateTimes.set(key, format)
+  }
+  return format
+}
+
+function numberFormat(locale: string, name: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = `${locale}/${name}`
+  let format = numbers.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(locale, options)
+    numbers.set(key, format)
+  }
+  return format
+}
 
 /** Writes a moment of the API as a date and a time, as "26 Dec 2026, 20:15". */
 export function formatDateTime(locale: string, value: string): string {
@@ -8,10 +30,85 @@ export function formatDateTime(locale: string, value: string): string {
   if (Number.isNaN(date.getTime())) {
     return value
   }
-  let format = formats.get(locale)
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
-    formats.set(locale, format)
+  return dateTimeFormat(locale, 'dateTime', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+/**
+ * Writes the moment of something that just happened: its time with seconds,
+ * as "20:15:07", and its date too when it was not today.
+ */
+export function formatMoment(locale: string, value: string, now: Date = new Date()): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return value
   }
-  return format.format(date)
+  const time = dateTimeFormat(locale, 'time', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(date)
+  if (date.toDateString() === now.toDateString()) {
+    return time
+  }
+  return `${dateTimeFormat(locale, 'day', { day: 'numeric', month: 'short' }).format(date)}, ${time}`
+}
+
+/** Writes a whole number, as "1,234". */
+export function formatCount(locale: string, value: number): string {
+  return numberFormat(locale, 'count', { maximumFractionDigits: 0 }).format(value)
+}
+
+/** Writes a number with at most two decimals, as "0.52". */
+export function formatDecimal(locale: string, value: number): string {
+  return numberFormat(locale, 'decimal', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
+}
+
+/** Writes a part of a hundred, as "42%". */
+export function formatPercent(locale: string, value: number): string {
+  return numberFormat(locale, 'percent', { style: 'percent', maximumFractionDigits: 0 }).format(value / 100)
+}
+
+const byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'] as const
+
+/**
+ * Writes a size in bytes with the unit that reads best, as "7.76 GiB". The
+ * units are the binary ones: 1 KiB is 1024 bytes, as in the tools of Linux
+ * and of Docker that report memory.
+ */
+export function formatBytes(locale: string, bytes: number): string {
+  let value = Math.max(0, bytes)
+  let unit = 0
+  while (value >= 1024 && unit < byteUnits.length - 1) {
+    value /= 1024
+    unit++
+  }
+  // Three figures, as 7.76, 77.6 and 776. The decimals stay when they are
+  // zero, so a figure that changes on the screen keeps its width.
+  const decimals = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2
+  const format = numberFormat(locale, `bytes${decimals}`, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+  return `${format.format(value)} ${byteUnits[unit]}`
+}
+
+const durationUnits = [
+  ['day', 86_400],
+  ['hour', 3600],
+  ['minute', 60],
+  ['second', 1],
+] as const
+
+/** Writes a duration in seconds with its two largest units, as "3d 4h". */
+export function formatDuration(locale: string, seconds: number): string {
+  let rest = Math.max(0, Math.floor(seconds))
+  const parts: string[] = []
+  for (const [unit, size] of durationUnits) {
+    const count = Math.floor(rest / size)
+    rest -= count * size
+    if (count === 0 && (parts.length === 0 ? unit !== 'second' : true)) {
+      if (parts.length > 0) {
+        break
+      }
+      continue
+    }
+    parts.push(numberFormat(locale, unit, { style: 'unit', unit, unitDisplay: 'narrow' }).format(count))
+    if (parts.length === 2) {
+      break
+    }
+  }
+  return parts.join(' ')
 }

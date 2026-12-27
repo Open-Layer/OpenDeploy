@@ -120,6 +120,22 @@ export function permissionName(locale: Locale, permission: string): string {
   return permissionNames[locale][permission] ?? permissionNames.en[permission] ?? permission
 }
 
+/** The groups of texts for names that come from Docker. */
+export type NameGroup = 'system.events.types' | 'system.events.actions'
+
+/**
+ * Returns the text for a name that comes from Docker, as the action of an
+ * event. Docker has more names than the panel has texts: a name without a
+ * text is shown as it is.
+ */
+export function nameMessage(locale: Locale, group: NameGroup, name: string): string {
+  if (name.includes('.')) {
+    return name
+  }
+  const found = lookup(catalog[locale], `${group}.${name}`) ?? lookup(catalog.en, `${group}.${name}`)
+  return typeof found === 'string' ? found : name
+}
+
 /** Lists the keys of the texts of a tree. */
 export function keysOf(messages: unknown, prefix = ''): string[] {
   if (typeof messages !== 'object' || messages === null) {

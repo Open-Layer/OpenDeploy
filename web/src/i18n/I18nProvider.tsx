@@ -4,11 +4,13 @@ import {
   detectLocale,
   fieldProblemMessage,
   localeKey,
+  nameMessage,
   permissionName,
   problemMessage,
   translate,
   type Locale,
   type MessageKey,
+  type NameGroup,
   type Params,
 } from './messages.ts'
 
@@ -25,6 +27,8 @@ interface I18nState {
   fieldProblem: (field: string, code: string) => string
   /** Returns what a permission of the roles allows. */
   permission: (name: string) => string
+  /** Returns the text for a name that comes from Docker, or the name itself. */
+  name: (group: NameGroup, name: string) => string
 }
 
 const I18nContext = createContext<I18nState | null>(null)
@@ -55,6 +59,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       problem: (code) => problemMessage(locale, code),
       fieldProblem: (field, code) => fieldProblemMessage(locale, field, code),
       permission: (name) => permissionName(locale, name),
+      name: (group, name) => nameMessage(locale, group, name),
     }),
     [locale, setLocale, followBrowser],
   )

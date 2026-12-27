@@ -11,14 +11,18 @@ interface CardHeaderProps {
   icon?: ReactNode
   /** What goes at the end of the header, as a state or a button. */
   aside?: ReactNode
+  /** The level of the heading: 3 for a card of a section that has its own heading. */
+  level?: 2 | 3
 }
 
-export function CardHeader({ title, icon, aside }: CardHeaderProps) {
+export function CardHeader({ title, icon, aside, level = 2 }: CardHeaderProps) {
+  const Heading = level === 2 ? 'h2' : 'h3'
   return (
     <div className="flex items-center gap-3 px-5 pt-4">
       {icon && <span className="text-faint">{icon}</span>}
-      <h2 className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">{title}</h2>
-      {aside}
+      <Heading className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">{title}</Heading>
+      {/* A button is taller than the title. It must not make the header taller. */}
+      {aside && <div className="-my-2 flex shrink-0 items-center">{aside}</div>}
     </div>
   )
 }

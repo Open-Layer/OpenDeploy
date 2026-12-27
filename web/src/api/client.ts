@@ -5,6 +5,14 @@ import { operations, type Operations, type Problem } from './schema.ts'
 
 export type OperationName = keyof Operations
 
+/** The operations that answer with events until the client goes away. */
+export type StreamName = {
+  [Name in OperationName]: (typeof operations)[Name]['kind'] extends 'stream' ? Name : never
+}[OperationName]
+
+/** The operations that answer once. */
+export type CallName = Exclude<OperationName, StreamName>
+
 type Empty = Record<string, never>
 
 /** What an operation needs. The parts that it does not use can be left out. */
@@ -67,7 +75,8 @@ export function urlOf(name: OperationName, path: Values, query: Values): string 
   return basePath + filled + (text === '' ? '' : `?${text}`)
 }
 
-async function problemOf(response: Response): Promise<ApiError> {
+/** Reads the error of an answer that the API, or something before it, refused. */
+export async function problemOf(response: Response): Promise<ApiError> {
   try {
     const problem = (await response.json()) as Problem
     if (typeof problem.code === 'string') {
@@ -80,7 +89,7 @@ async function problemOf(response: Response): Promise<ApiError> {
 }
 
 /** Calls an operation of the API and returns its result. */
-export async function call<Name extends OperationName>(
+export async function call<Name extends CallName>(
   name: Name,
   ...[input]: Arguments<Name>
 ): Promise<Operations[Name]['result']> {

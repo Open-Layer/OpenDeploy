@@ -222,6 +222,50 @@ export const ShieldIcon = icon(
   </>,
 )
 
+export const GaugeIcon = icon(
+  <>
+    <path d="M5.2 17.5a8.5 8.5 0 1 1 13.6 0" />
+    <path d="m12 13 3.75-4.25" />
+    <path d="M12 13v.01" />
+  </>,
+)
+
+export const MemoryIcon = icon(
+  <>
+    <rect x="3.5" y="7" width="17" height="8.5" rx="1.5" />
+    <path d="M7.5 10v2.5M11 10v2.5M14.5 10v2.5" />
+    <path d="M6 15.5V18M10 15.5V18M14 15.5V18M18 15.5V18" />
+  </>,
+)
+
+export const DiskIcon = icon(
+  <>
+    <path d="M6.4 5h11.2a1.5 1.5 0 0 1 1.45 1.1L20.5 13v4.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5V13l1.45-6.9A1.5 1.5 0 0 1 6.4 5Z" />
+    <path d="M3.5 13h17" />
+    <path d="M16.75 16v.01" />
+  </>,
+)
+
+export const ServerIcon = icon(
+  <>
+    <rect x="3.5" y="4.5" width="17" height="6.5" rx="1.5" />
+    <rect x="3.5" y="13" width="17" height="6.5" rx="1.5" />
+    <path d="M7 7.75v.01M7 16.25v.01" />
+  </>,
+)
+
+export const ActivityIcon = icon(<path d="M3.5 12h3.75L10 5.5l4 13 2.75-6.5h3.75" />)
+
+export const ArrowRightIcon = icon(<path d="M5 12h14M13.5 6.5 19 12l-5.5 5.5" />)
+
+export const BroomIcon = icon(
+  <>
+    <path d="M19.5 4.5 13 11" />
+    <path d="m10.5 9.5 4 4-1.2 1.2c-2 2-4.8 3.3-8.8 4.8l-1-1c1.5-4 2.8-6.8 4.8-8.8l2.2-.2Z" />
+    <path d="m6.5 15 2.5 2.5" />
+  </>,
+)
+
 /** The mark of OpenDeploy: something that goes up from a base. */
 export function Logo({ className = 'size-7' }: { className?: string }) {
   return (

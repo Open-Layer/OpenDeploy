@@ -8,6 +8,7 @@ import { PendingPage } from './pages/PendingPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
 import { LoadingPage, NoAccessPage, UnreachablePage } from './pages/StatusPages.tsx'
+import { SystemPage } from './pages/SystemPage.tsx'
 import { UsersPage } from './pages/UsersPage.tsx'
 import { Routes, type Route } from './router/router.tsx'
 import { useSession } from './session/SessionProvider.tsx'
@@ -16,6 +17,7 @@ import { useSession } from './session/SessionProvider.tsx'
 // says that it is in development.
 const pages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
+  '/system': () => <SystemPage />,
   '/users': () => <UsersPage />,
   '/settings': () => <SettingsPage />,
 }
