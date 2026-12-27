@@ -58,8 +58,8 @@ Each option with a library was added to a copy of the panel on 2026-12-27 and me
 
 **Storage**
 
-- The file and the variables of a stack are in the database of the panel, encrypted with the key of the credentials of the registries, because people write passwords in both.
-- Seeing them needs the permission to see the values of environment variables.
+- The file and the variables of a stack are in the database of the panel as plain text. The maintainer decided on 2026-12-27 not to encrypt them.
+- People write passwords in both, so seeing them in the panel needs the permission to see the values of environment variables.
 - The panel keeps the version that was deployed before, to go back to it.
 
 **Stacks from outside the panel**
@@ -69,6 +69,7 @@ Each option with a library was added to a copy of the panel on 2026-12-27 and me
 ## Consequences
 
 - The binary grows by 2.3 MB and 9 modules. Dependabot and the scan of known vulnerabilities watch them.
+- Who can read the data directory of the panel, or a copy of it, can read the passwords that people wrote in the stacks. The credentials of the registries stay encrypted.
 - The project maintains the code that deploys a stack. Some files that work with the command will need changes, and the panel says which field is the reason.
 - The parser contains code that could run commands inside a text, in `github.com/mattn/go-shellwords`. The parser does not turn it on: in the test, a command between backquotes stayed as text. A test of the project keeps checking it.
 - A person who runs `docker compose up` on the server for a stack of the panel can make the command create its containers again, because the command compares a hash of its own.
