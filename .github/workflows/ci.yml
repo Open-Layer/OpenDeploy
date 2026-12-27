@@ -106,33 +106,31 @@ jobs:
             web/playwright-report
             web/test-results/artifacts-*
           retention-days: 7
-  # The image, started as deploy/README.md says. It is healthy when its own health check passes.
+  # The image, installed as deploy/README.md says. Then its data goes to a backup, and comes back from it to a new volume.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      COMPOSE_FILE: deploy/compose.yaml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build --tag opendeploy:ci .
-      - name: Start the panel
-        run: >-
-          docker run --detach --name opendeploy
-          --read-only --cap-drop ALL --security-opt no-new-privileges:true
-          --group-add "$(stat -c %g /var/run/docker.sock)"
-          --publish 127.0.0.1:9700:9700
-          --volume opendeploy-data:/data
-          --volume /var/run/docker.sock:/var/run/docker.sock
-          opendeploy:ci
-      - name: Wait until it is healthy
+      - name: Install
         run: |
-          for attempt in $(seq 1 30); do
-            status="$(docker inspect --format '{{.State.Health.Status}}' opendeploy)"
-            if [ "$status" = healthy ]; then
-              exit 0
-            fi
-            sleep 2
-          done
-          docker logs opendeploy
-          exit 1
+          printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=ci\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+          docker compose up -d --build --wait
+      - name: Back up and restore
+        run: |
+          key() { docker compose cp opendeploy:/data/secret.key - | tar -xO | sha256sum; }
+          before="$(key)"
+          docker compose stop
+          docker compose cp opendeploy:/data/. - > "$RUNNER_TEMP/backup.tar"
+          docker compose down --volumes
+          docker compose create --no-build
+          docker compose cp -a - opendeploy:/data < "$RUNNER_TEMP/backup.tar"
+          docker compose up -d --no-build --wait
+          test "$(key)" = "$before"
+      - if: failure()
+        run: docker compose logs
   # Update reusable workflow pins only after reviewing the corporate changes.
