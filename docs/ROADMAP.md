@@ -4,7 +4,7 @@ This page tracks what OpenDeploy includes, version by version, and what is done.
 
 A box is checked only when the feature is implemented and verified. Update this page in the same change that completes a feature.
 
-Last update: 2026-12-26.
+Last update: 2026-12-27.
 
 ## Summary
 
@@ -77,7 +77,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Versioned database migrations
 - [x] API documented with OpenAPI
 - [x] Unit tests
-- [ ] Integration tests
+- [x] Integration tests
 - [x] End-to-end tests
 - [ ] GitHub Actions for CI/CD
 - [x] Conventional Commits
@@ -93,8 +93,8 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Dashboard**
 
-- [ ] Summary of the resources of the server
-- [ ] Monitoring of CPU, memory and storage
+- [x] Summary of the resources of the server
+- [x] Monitoring of CPU, memory and storage
 
 **Containers**
 
@@ -127,9 +127,9 @@ Each box says whether everything that is built so far meets the requirement.
 
 **System**
 
-- [ ] Docker events in real time
-- [ ] Cleanup of resources (prune)
-- [ ] Information about Docker Engine
+- [x] Docker events in real time
+- [x] Cleanup of resources (prune)
+- [x] Information about Docker Engine
 
 **Authentication**
 

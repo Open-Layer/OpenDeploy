@@ -69,9 +69,9 @@ function CpuCard({ sample, samples }: HostCardProps) {
   const { t, locale } = useI18n()
   const cpu = sample?.cpu
   return (
-    <Card role="group" aria-label={t('dashboard.cpu.title')} className={third}>
+    <Card role="group" aria-label={t('dashboard.cpu.title')} className={cx(third, 'flex flex-col')}>
       <CardHeader level={3} title={t('dashboard.cpu.title')} icon={<GaugeIcon className="size-[18px]" />} />
-      <CardBody>
+      <CardBody className="flex flex-1 flex-col">
         {cpu ? (
           <>
             <Figure>{formatPercent(locale, cpu.percent)}</Figure>
@@ -82,12 +82,14 @@ function CpuCard({ sample, samples }: HostCardProps) {
           // the first one has none.
           <Missing measuring={sample === undefined || samples.length < 2} />
         )}
-        <Sparkline
-          className="mt-4 h-12 w-full text-accent"
-          values={samples.map((item) => item.cpu?.percent ?? null)}
-          slots={slots}
-          label={t('dashboard.cpu.chart')}
-        />
+        <div className="mt-auto pt-4">
+          <Sparkline
+            className="h-12 w-full text-accent"
+            values={samples.map((item) => item.cpu?.percent ?? null)}
+            slots={slots}
+            label={t('dashboard.cpu.chart')}
+          />
+        </div>
       </CardBody>
     </Card>
   )
@@ -98,15 +100,15 @@ function MemoryCard({ sample, samples }: HostCardProps) {
   const memory = sample?.memory
   const percent = memory ? percentOf(memory.used, memory.total) : 0
   return (
-    <Card role="group" aria-label={t('dashboard.memory.title')} className={third}>
+    <Card role="group" aria-label={t('dashboard.memory.title')} className={cx(third, 'flex flex-col')}>
       <CardHeader level={3} title={t('dashboard.memory.title')} icon={<MemoryIcon className="size-[18px]" />} />
-      <CardBody>
+      <CardBody className="flex flex-1 flex-col">
         {memory ? (
           <>
             <Figure>{formatBytes(locale, memory.used)}</Figure>
             <Detail>
               {t('dashboard.memory.of', { percent: formatPercent(locale, percent), total: formatBytes(locale, memory.total) })}
-              {memory.swapTotal > 0 && (
+              {memory.swapUsed > 0 && (
                 <>
                   {' · '}
                   {t('dashboard.memory.swap', {
@@ -120,12 +122,14 @@ function MemoryCard({ sample, samples }: HostCardProps) {
         ) : (
           <Missing measuring={sample === undefined} />
         )}
-        <Sparkline
-          className="mt-4 h-12 w-full text-info"
-          values={samples.map((item) => (item.memory ? percentOf(item.memory.used, item.memory.total) : null))}
-          slots={slots}
-          label={t('dashboard.memory.chart')}
-        />
+        <div className="mt-auto pt-4">
+          <Sparkline
+            className="h-12 w-full text-info"
+            values={samples.map((item) => (item.memory ? percentOf(item.memory.used, item.memory.total) : null))}
+            slots={slots}
+            label={t('dashboard.memory.chart')}
+          />
+        </div>
       </CardBody>
     </Card>
   )

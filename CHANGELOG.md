@@ -24,3 +24,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Settings of each user: name, language, theme and password. The language and the theme follow the user to every browser.
 - `opendeploy admin reset-password`, to recover the access of a user from the server.
 - End-to-end tests in a real browser, on a computer and on a phone.
+- Dashboard: the processor, the memory and the storage of the server in real time, and the counts of the resources of Docker.
+- System: information about Docker Engine, its disk usage, its events in real time, and the cleanup of unused resources for administrators.
+- Integration tests against a real Docker Engine.

@@ -2,7 +2,7 @@
 
 OpenDeploy is distributed as a Docker image that mounts the Docker socket of the host. See [ADR 0007](../docs/adr/0007-distribution-as-a-container.md).
 
-> **Status:** in development. This page only has what is implemented and verified. The panel has its login and its users, but it does not manage Docker yet.
+> **Status:** in development. This page only has what is implemented and verified. The panel has its login, its users, the dashboard and the section of the system, but it does not manage containers yet.
 
 ## Know before you install
 

@@ -51,6 +51,7 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 - The cookie is `HttpOnly`, `Secure` and `SameSite=Strict`.
 - A session ends after 12 hours without use, after 7 days in any case, and on logout. All the sessions of a user end when their password or role changes and when the user is disabled.
 - Requests that change something are rejected when they come from another origin. The connection of the terminal checks the origin too.
+- A live view, as the events or the logs, is a request that stays open. It asks every 30 seconds whether its session is still valid and still has its permission, and ends when it does not. Each user can have a limited number of them.
 
 **Roles and permissions**
 
@@ -78,6 +79,7 @@ There are three fixed roles. The server enforces them on every request. The inte
 - The credentials of the registries are encrypted with AES-256-GCM before they are stored. The key is created on the first start and lives in the data directory, readable only by the panel.
 - The API never returns a stored credential.
 - The log never contains passwords, tokens, cookies or the values of environment variables.
+- The events of Docker reach the panel without the commands that run inside the containers, because a command can hold a secret.
 
 **Command execution**
 

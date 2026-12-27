@@ -99,6 +99,12 @@ Playwright: `npx playwright install chromium` in web.
 After changing the operations of the API in
 internal/api, run `make generate`.
 
+`make integration` runs the tests that need a real
+Docker. It needs ODTEST_DOCKER_HOST, and only runs on a
+disposable machine. With the same variable, `make e2e`
+runs also the end-to-end tests that need Docker. The
+Makefile explains both.
+
 `make dev-api` and `make dev-web` run the panel for
 development. `make image` builds the Docker image, and
 deploy/README.md explains how to run it.
@@ -111,8 +117,10 @@ decisions there.
 The decisions for v0.1.0 are approved and recorded. The
 binary serves the embedded interface over HTTPS, and
 the image runs it. The panel has its first-run setup,
-login, sessions, users and the three roles. It does not
-manage Docker yet. docs/ROADMAP.md says what is done.
-No release exists yet.
+login, sessions, users and the three roles, the
+dashboard and the section of the system. It does not
+manage containers, images, volumes, networks or
+registries yet. docs/ROADMAP.md says what is done. No
+release exists yet.
 
 Do not implement unapproved decisions.
