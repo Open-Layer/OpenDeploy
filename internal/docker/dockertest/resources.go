@@ -215,6 +215,9 @@ func (f *Fake) CreateNetwork(_ context.Context, spec docker.NetworkSpec, options
 	if spec.Parent != "" && !options.AllowHostAccess {
 		return "", &docker.HostAccessError{Reasons: []string{docker.HostNetwork}}
 	}
+	if len(spec.Subnets) > 0 && !options.AllowHostAccess {
+		return "", &docker.HostAccessError{Reasons: []string{docker.HostRange}}
+	}
 	if _, err := f.network(spec.Name); err == nil {
 		return "", fmt.Errorf("%w: a network with the name %s exists", docker.ErrNameTaken, spec.Name)
 	}

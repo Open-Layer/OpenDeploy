@@ -119,7 +119,7 @@ func TestIntegrationNetworks(t *testing.T) {
 	c, ctx := engine(t)
 	needImage(ctx, t, c)
 	name := testName(t)
-	id, err := c.CreateNetwork(ctx, NetworkSpec{Name: name, Internal: true, Labels: testLabels, Subnets: []Subnet{{Range: "10.213.77.0/24", Gateway: "10.213.77.1", IPRange: "10.213.77.128/25"}}}, ChangeOptions{})
+	id, err := c.CreateNetwork(ctx, NetworkSpec{Name: name, Internal: true, Labels: testLabels, Subnets: []Subnet{{Range: "10.213.77.0/24", Gateway: "10.213.77.1", IPRange: "10.213.77.128/25"}}}, everything)
 	if err != nil {
 		t.Fatal(err)
 	}

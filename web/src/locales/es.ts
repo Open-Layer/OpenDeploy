@@ -329,6 +329,7 @@ export const es: Messages = {
       host_volume: 'un volumen que es una ruta del servidor',
       panel: 'los datos de este panel',
       shared_volume: 'un volumen de otro contenedor que lo tiene',
+      unknown_container: 'lo que comparte con un contenedor que no se puede identificar',
     },
     delete: {
       action: 'Eliminar',
@@ -679,6 +680,7 @@ export const es: Messages = {
     lanHelp: 'Los contenedores aparecen en la red del servidor, como otras máquinas.',
     parent: 'Tarjeta de red del servidor',
     range: 'Rango de direcciones',
+    rangeHelp: 'Sin un rango, Docker elige uno libre. El servidor envía a esta red lo que tenía para las direcciones de su rango.',
     gateway: 'Puerta de enlace',
     gatewayOf: 'puerta de enlace {address}',
     internal: 'Sin salida',

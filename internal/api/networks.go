@@ -61,7 +61,7 @@ type NewNetwork struct {
 	Parent   string            `json:"parent,omitempty" pattern:"^[a-zA-Z0-9_.@:-]+$" maxLength:"64" example:"eth0" doc:"The network card of the server, for macvlan and ipvlan."`
 	Internal bool              `json:"internal,omitempty" doc:"Leaves its containers without a way out of the server."`
 	IPv6     bool              `json:"ipv6,omitempty"`
-	Subnets  []Subnet          `json:"subnets,omitempty" maxItems:"8" doc:"Without them, Docker chooses one."`
+	Subnets  []Subnet          `json:"subnets,omitempty" maxItems:"8" doc:"Without them, Docker chooses one that the server does not use. Choosing one needs the permission host.access, because the server sends to the network what it had for those addresses."`
 	Labels   map[string]string `json:"labels,omitempty"`
 }
 

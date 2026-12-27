@@ -265,7 +265,7 @@ func (c *Client) RemoveContainer(ctx context.Context, id string, options RemoveO
 // allowed fails when a configuration gives access to the server and the
 // change does not allow it.
 func (c *Client) allowed(ctx context.Context, host *container.HostConfig, options ChangeOptions) error {
-	if options.AllowHostAccess || host == nil {
+	if options.AllowHostAccess {
 		return nil
 	}
 	reasons, err := c.hostAccess(ctx, host)
@@ -284,6 +284,9 @@ func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec, option
 	spec = normal(spec)
 	plan, err := newBaseline().build(spec)
 	if err != nil {
+		return ContainerChange{}, err
+	}
+	if err := c.pin(ctx, plan.host); err != nil {
 		return ContainerChange{}, err
 	}
 	if err := c.allowed(ctx, plan.host, options); err != nil {
@@ -380,6 +383,9 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 	spec = normal(spec)
 	plan, err := base.build(spec)
 	if err != nil {
+		return ContainerChange{}, err
+	}
+	if err := c.pin(ctx, plan.host); err != nil {
 		return ContainerChange{}, err
 	}
 	// Whoever cannot give a container access to the server cannot change one

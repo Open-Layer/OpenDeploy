@@ -185,7 +185,7 @@ func TestPullAnImage(t *testing.T) {
 `
 	c := d.client("")
 	var got []PullProgress
-	if err := c.PullImage(ctx, "nginx:alpine", nil, func(p PullProgress) error {
+	if err := c.PullImage(ctx, "nginx:alpine", nil, everything, func(p PullProgress) error {
 		got = append(got, p)
 		return nil
 	}); err != nil {
@@ -218,7 +218,7 @@ func TestAPullThatFails(t *testing.T) {
 		"failed to register layer: write /usr/lib/x: no space left on device: now": ErrFailed,
 	} {
 		d.pulls = `{"status":"Pulling fs layer","id":"aaa"}` + "\n" + `{"errorDetail":{"message":"` + message + `"},"error":"` + message + `"}` + "\n"
-		if err := c.PullImage(ctx, "nginx", credentials, ignore); !errors.Is(err, want) || Message(err) != message {
+		if err := c.PullImage(ctx, "nginx", credentials, everything, ignore); !errors.Is(err, want) || Message(err) != message {
 			t.Errorf("%s: %v, want %v", message, err, want)
 		}
 	}
@@ -226,11 +226,11 @@ func TestAPullThatFails(t *testing.T) {
 		http.StatusNotFound: ErrNotFound, http.StatusUnauthorized: ErrDenied, http.StatusForbidden: ErrDenied, http.StatusInternalServerError: ErrFailed,
 	} {
 		d.fail["pull"] = failure{status, "what the registry said"}
-		if err := c.PullImage(ctx, "nginx", credentials, ignore); !errors.Is(err, want) || Message(err) != "what the registry said" {
+		if err := c.PullImage(ctx, "nginx", credentials, everything, ignore); !errors.Is(err, want) || Message(err) != "what the registry said" {
 			t.Errorf("status %d: %v, want %v", status, err, want)
 		}
 	}
-	if err := c.PullImage(ctx, "Not A Reference", nil, ignore); err == nil {
+	if err := c.PullImage(ctx, "Not A Reference", nil, everything, ignore); err == nil {
 		t.Error("a name that is not one was accepted")
 	}
 }

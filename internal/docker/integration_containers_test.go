@@ -21,7 +21,7 @@ const shellImage = "busybox:stable"
 func needImage(ctx context.Context, t *testing.T, c *Client) {
 	t.Helper()
 	steps := map[string]bool{}
-	if err := c.PullImage(ctx, shellImage, nil, func(p PullProgress) error {
+	if err := c.PullImage(ctx, shellImage, nil, everything, func(p PullProgress) error {
 		steps[p.Step] = true
 		return nil
 	}); err != nil {
@@ -397,7 +397,7 @@ func TestIntegrationReplaceGoesBack(t *testing.T) {
 	if _, err := c.CreateContainer(ctx, ContainerSpec{Name: ghost, Image: "opendeploy-test/missing:1", Labels: testLabels}, ChangeOptions{}); !errors.Is(err, ErrImageMissing) {
 		t.Errorf("create with an image that is not there: %v", err)
 	}
-	if err := c.PullImage(ctx, "opendeploy-test/missing:1", nil, func(PullProgress) error { return nil }); !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDenied) {
+	if err := c.PullImage(ctx, "opendeploy-test/missing:1", nil, everything, func(PullProgress) error { return nil }); !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDenied) {
 		t.Errorf("pull an image that does not exist: %v", err)
 	}
 }
@@ -480,7 +480,10 @@ func TestIntegrationSharedNetwork(t *testing.T) {
 	}
 
 	missing := ContainerSpec{Name: testName(t) + "-missing", Image: shellImage, Labels: testLabels, Networks: []string{"container:" + testName(t) + "-nobody"}}
-	if _, err := c.CreateContainer(ctx, missing, ChangeOptions{}); err == nil {
+	if _, err := c.CreateContainer(ctx, missing, ChangeOptions{}); !errors.As(err, &access) || !slices.Equal(access.Reasons, []string{HostUnknown}) {
+		t.Errorf("the network of a container that does not exist: %v", err)
+	}
+	if _, err := c.CreateContainer(ctx, missing, everything); err == nil {
 		t.Error("Docker started a container in the network of one that does not exist")
 		_ = c.RemoveContainer(ctx, missing.Name, RemoveOptions{Force: true})
 	}
@@ -514,5 +517,52 @@ func TestIntegrationSharedVolume(t *testing.T) {
 	// The ones that already used it are in the same place now.
 	if found, err := c.Container(ctx, first.Name); err != nil || !slices.Equal(found.HostAccess, []string{HostShared}) {
 		t.Errorf("a container that shares its volume has %v, %v", found.HostAccess, err)
+	}
+}
+
+// The ways around the rules that a review of the security found.
+func TestIntegrationBypass(t *testing.T) {
+	c, ctx := engine(t)
+	needImage(ctx, t, c)
+	var access *HostAccessError
+
+	// For the kernel, "bind" is stronger than the type of a file system.
+	disguised := map[string]string{"type": "tmpfs", "o": "bind", "device": "/tmp"}
+	if err := c.CreateVolume(ctx, VolumeSpec{Name: testName(t) + "-refused", Options: disguised, Labels: testLabels}, ChangeOptions{}); !errors.As(err, &access) {
+		t.Errorf("a path that says that it is memory: %v", err)
+	}
+	path := testVolume(ctx, t, c, disguised)
+	if found, err := c.Volume(ctx, path); err != nil || !found.OnHost {
+		t.Errorf("the volume is %+v, %v", found, err)
+	}
+	// This is why it matters: it is a file system of the server, and memory
+	// is not.
+	box := testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-box", Mounts: []MountSpec{
+		{Type: MountVolume, Source: path, Target: "/disguised", ReadOnly: true}, {Type: MountBind, Source: "/tmp", Target: "/path", ReadOnly: true},
+	}}, everything)
+	if output, _ := run(ctx, t, c, box.Name, TerminalOptions{Command: []string{"sh", "-c", "stat -c %d:%i /disguised /path | uniq | wc -l"}, AllowHostAccess: true}); strings.TrimSpace(output) != "1" {
+		t.Errorf("the volume and the path are not the same folder: %q", output)
+	}
+	memory := testVolume(ctx, t, c, map[string]string{"type": "tmpfs", "o": "size=1m,noexec", "device": "tmpfs"})
+	testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-memory", Mounts: []MountSpec{{Type: MountVolume, Source: memory, Target: "/m"}}}, ChangeOptions{})
+
+	// The name of a container in the place of another kind of thing.
+	for _, name := range []string{"../containers/" + box.Name, "x/../../containers/" + box.Name} {
+		if _, err := c.RemoveImage(ctx, name, true); !errors.Is(err, ErrNotFound) {
+			t.Errorf("delete the image %s: %v", name, err)
+		}
+		if err := c.RemoveVolume(ctx, name); !errors.Is(err, ErrNotFound) {
+			t.Errorf("delete the volume %s: %v", name, err)
+		}
+		if err := c.RemoveNetwork(ctx, name); !errors.Is(err, ErrNotFound) {
+			t.Errorf("delete the network %s: %v", name, err)
+		}
+	}
+	if found, err := c.Container(ctx, box.Name); err != nil || found.State != StateRunning {
+		t.Errorf("the container is %s, %v", found.State, err)
+	}
+
+	if _, err := c.CreateNetwork(ctx, NetworkSpec{Name: testName(t), Subnets: []Subnet{{Range: "198.51.100.0/24"}}, Labels: testLabels}, ChangeOptions{}); !errors.As(err, &access) {
+		t.Errorf("a network with the addresses of somebody else: %v", err)
 	}
 }

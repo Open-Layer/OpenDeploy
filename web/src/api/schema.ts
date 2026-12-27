@@ -452,7 +452,7 @@ export interface NewNetwork {
   name: string;
   /** The network card of the server, for macvlan and ipvlan. */
   parent?: string;
-  /** Without them, Docker chooses one. */
+  /** Without them, Docker chooses one that the server does not use. Choosing one needs the permission host.access, because the server sends to the network what it had for those addresses. */
   subnets?: Subnet[];
 }
 
@@ -491,7 +491,7 @@ export interface NewVolume {
   driver?: string;
   labels?: Record<string, string>;
   name: string;
-  /** The options of the driver. The ones that point to a path or to a device of the server need the permission host.access. */
+  /** The options of the driver. They need the permission host.access, except the ones that are known to be of memory or of a folder of another server. */
   options?: Record<string, string>;
 }
 
@@ -699,7 +699,7 @@ export interface Volume {
   /** Where it is in the server. */
   mountpoint: string;
   name: string;
-  /** Whether it is a path or a device of the server. A container that uses it needs the permission host.access. */
+  /** Whether it is a path or a device of the server, or could be one. A container that uses it needs the permission host.access. */
   onHost: boolean;
   /** The options of its driver. The ones that can hold a password are not here. */
   options: Record<string, string>;

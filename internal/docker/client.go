@@ -16,7 +16,7 @@ import (
 
 // Client is the Engine of a Docker daemon, through the official SDK.
 type Client struct {
-	api *client.Client
+	api guarded
 	// self is the identifier of the container of the panel, or empty when
 	// the panel does not run in one.
 	self string
@@ -46,7 +46,7 @@ func New(host, userAgent, self string) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("docker: %w", err)
 	}
-	return &Client{api: api, self: self, changing: map[string]bool{}}, nil
+	return &Client{api: guarded{api}, self: self, changing: map[string]bool{}}, nil
 }
 
 // Close releases the connections to the daemon.

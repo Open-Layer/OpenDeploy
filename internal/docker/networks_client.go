@@ -103,9 +103,22 @@ func prefixAddress(prefix netip.Prefix) string {
 
 // CreateNetwork creates a network.
 func (c *Client) CreateNetwork(ctx context.Context, spec NetworkSpec, options ChangeOptions) (string, error) {
-	// These drivers put the containers on a network card of the server.
-	if (spec.Driver == "macvlan" || spec.Driver == "ipvlan" || spec.Parent != "") && !options.AllowHostAccess {
-		return "", &HostAccessError{Reasons: []string{HostNetwork}}
+	if !options.AllowHostAccess {
+		var reasons []string
+		// The other drivers put the containers on a network card of the
+		// server.
+		if cmp.Or(spec.Driver, "bridge") != "bridge" || spec.Parent != "" {
+			reasons = append(reasons, HostNetwork)
+		}
+		// The server sends to the network what it had for the addresses of
+		// its range, as the ones of its DNS. When Docker chooses the range,
+		// it takes one that the server does not use.
+		if len(spec.Subnets) > 0 {
+			reasons = append(reasons, HostRange)
+		}
+		if len(reasons) > 0 {
+			return "", &HostAccessError{Reasons: reasons}
+		}
 	}
 	request := client.NetworkCreateOptions{
 		Driver: cmp.Or(spec.Driver, "bridge"), Internal: spec.Internal, Attachable: spec.Attachable, Labels: spec.Labels,

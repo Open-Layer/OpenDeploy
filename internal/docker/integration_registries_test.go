@@ -25,7 +25,7 @@ const registryImage = "registry:3"
 func testRegistry(ctx context.Context, t *testing.T, c *Client) Credentials {
 	t.Helper()
 	if _, err := c.Image(ctx, registryImage); errors.Is(err, ErrNotFound) {
-		if err := c.PullImage(ctx, registryImage, nil, func(PullProgress) error { return nil }); err != nil {
+		if err := c.PullImage(ctx, registryImage, nil, everything, func(PullProgress) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -112,11 +112,11 @@ func TestIntegrationPrivateRegistry(t *testing.T) {
 	}
 
 	for name, given := range map[string]*Credentials{"no credentials": nil, "wrong credentials": &wrong} {
-		if err := c.PullImage(ctx, reference, given, ignore); !errors.Is(err, ErrDenied) && !errors.Is(err, ErrNotFound) {
+		if err := c.PullImage(ctx, reference, given, everything, ignore); !errors.Is(err, ErrDenied) && !errors.Is(err, ErrNotFound) {
 			t.Errorf("a download with %s: %v", name, err)
 		}
 	}
-	if err := c.PullImage(ctx, reference, &credentials, ignore); err != nil {
+	if err := c.PullImage(ctx, reference, &credentials, everything, ignore); err != nil {
 		t.Errorf("a download with the credentials: %v", err)
 	}
 	cleanup(t, func(ctx context.Context) { _, _ = c.RemoveImage(ctx, reference, true) })

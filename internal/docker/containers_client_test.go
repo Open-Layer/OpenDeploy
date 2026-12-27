@@ -320,7 +320,10 @@ func TestHostAccess(t *testing.T) {
 	})
 	// Containers whose namespaces others use. The last ones go through more
 	// than one container.
-	d.add("apart", "nginx:1", nil)
+	apart := d.add("apart", "nginx:1", nil)
+	beside := d.add("beside-apart", "nginx:1", func(c *container.InspectResponse) {
+		c.HostConfig.NetworkMode = container.NetworkMode("container:" + apart)
+	})
 	d.add("exporter", "nginx:1", func(c *container.InspectResponse) {
 		c.HostConfig.NetworkMode, c.HostConfig.PidMode, c.HostConfig.IpcMode = "host", "host", "host"
 	})
@@ -384,8 +387,10 @@ func TestHostAccess(t *testing.T) {
 		{"the network of the panel", container.HostConfig{NetworkMode: "container:panel"}, HostPanel},
 		{"the processes of the panel", container.HostConfig{PidMode: container.PidMode("container:" + own[:20])}, HostPanel},
 		{"the memory of the panel", container.HostConfig{IpcMode: container.IpcMode("container:" + own)}, HostPanel},
-		{"the network of another container", container.HostConfig{NetworkMode: "container:apart"}, ""},
-		{"the network of a container that does not exist", container.HostConfig{NetworkMode: "container:nobody"}, ""},
+		{"the network of another container", container.HostConfig{NetworkMode: container.NetworkMode("container:" + apart)}, ""},
+		{"the network of another container, through a third one", container.HostConfig{NetworkMode: container.NetworkMode("container:" + beside)}, ""},
+		{"the network of a container with only its name", container.HostConfig{NetworkMode: "container:apart"}, HostUnknown},
+		{"the network of a container that does not exist", container.HostConfig{NetworkMode: "container:nobody"}, HostUnknown},
 		{"the network of a container that uses the one of the server", container.HostConfig{NetworkMode: "container:exporter"}, HostNetwork},
 		{"the processes of a container that sees the ones of the server", container.HostConfig{PidMode: "container:exporter"}, HostPID},
 		{"the memory of a container that shares the one of the server", container.HostConfig{IpcMode: "container:exporter"}, HostIPC},

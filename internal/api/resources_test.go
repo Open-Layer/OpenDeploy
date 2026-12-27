@@ -169,7 +169,14 @@ func TestNetworks(t *testing.T) {
 	if refused := p.do("POST", "/networks", NewNetwork{Name: "back"}, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer created a network: %d", refused.Code)
 	}
-	created := p.do("POST", "/networks", NewNetwork{Name: "back", Internal: true, Subnets: []Subnet{{Range: "172.28.0.0/16", Gateway: "172.28.0.1", IPRange: "172.28.5.0/24"}}}, operator)
+	if created := p.do("POST", "/networks", NewNetwork{Name: "plain"}, operator); created.Code != http.StatusCreated {
+		t.Errorf("an operator cannot create a network: %d %s", created.Code, created.Body)
+	}
+	back := NewNetwork{Name: "back", Internal: true, Subnets: []Subnet{{Range: "172.28.0.0/16", Gateway: "172.28.0.1", IPRange: "172.28.5.0/24"}}}
+	if refused := p.do("POST", "/networks", back, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
+		t.Errorf("an operator chose the addresses of a network: %d %s", refused.Code, refused.Body)
+	}
+	created := p.do("POST", "/networks", back, admin)
 	var network NetworkDetail
 	created.decode(t, &network)
 	if created.Code != http.StatusCreated || network.Name != "back" || !network.Internal || network.Subnets[0].IPRange != "172.28.5.0/24" || network.Members == nil {

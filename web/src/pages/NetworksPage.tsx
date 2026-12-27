@@ -101,26 +101,31 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
             spellCheck={false}
           />
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={t('networks.range')}
-            optional
-            value={range}
-            onChange={(event) => setRange(event.target.value)}
-            error={errors.fields.range}
-            placeholder="172.28.0.0/16"
-            spellCheck={false}
-          />
-          <TextField
-            label={t('networks.gateway')}
-            optional
-            value={gateway}
-            onChange={(event) => setGateway(event.target.value)}
-            error={errors.fields.gateway}
-            placeholder="172.28.0.1"
-            spellCheck={false}
-          />
-        </div>
+        {can('host.access') && (
+          <div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField
+                label={t('networks.range')}
+                optional
+                value={range}
+                onChange={(event) => setRange(event.target.value)}
+                error={errors.fields.range}
+                placeholder="172.28.0.0/16"
+                spellCheck={false}
+              />
+              <TextField
+                label={t('networks.gateway')}
+                optional
+                value={gateway}
+                onChange={(event) => setGateway(event.target.value)}
+                error={errors.fields.gateway}
+                placeholder="172.28.0.1"
+                spellCheck={false}
+              />
+            </div>
+            <p className="mt-2 text-[13px] text-muted">{t('networks.rangeHelp')}</p>
+          </div>
+        )}
         <CheckField label={t('networks.internal')} help={t('networks.internalHelp')} checked={internal} onChange={(event) => setInternal(event.target.checked)} />
         <CheckField label="IPv6" checked={ipv6} onChange={(event) => setIpv6(event.target.checked)} />
       </ModalBody>

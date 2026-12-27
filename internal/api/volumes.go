@@ -22,7 +22,7 @@ type Volume struct {
 	Options    map[string]string `json:"options" doc:"The options of its driver. The ones that can hold a password are not here."`
 	Project    string            `json:"project" doc:"The project of Docker Compose, if it created the volume."`
 	UsedBy     []string          `json:"usedBy" doc:"The names of the containers that use it."`
-	OnHost     bool              `json:"onHost" doc:"Whether it is a path or a device of the server. A container that uses it needs the permission host.access."`
+	OnHost     bool              `json:"onHost" doc:"Whether it is a path or a device of the server, or could be one. A container that uses it needs the permission host.access."`
 	Panel      bool              `json:"panel" doc:"Whether it holds the data of the panel."`
 }
 
@@ -30,7 +30,7 @@ type Volume struct {
 type NewVolume struct {
 	Name    string            `json:"name" pattern:"^[a-zA-Z0-9][a-zA-Z0-9_.-]+$" maxLength:"255" example:"site-data"`
 	Driver  string            `json:"driver,omitempty" maxLength:"255" doc:"Without it, local."`
-	Options map[string]string `json:"options,omitempty" doc:"The options of the driver. The ones that point to a path or to a device of the server need the permission host.access."`
+	Options map[string]string `json:"options,omitempty" doc:"The options of the driver. They need the permission host.access, except the ones that are known to be of memory or of a folder of another server."`
 	Labels  map[string]string `json:"labels,omitempty"`
 }
 

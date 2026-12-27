@@ -142,7 +142,7 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 			return nil, err
 		}
 		return func(ctx context.Context, send func(PullProgress) error) error {
-			err := deps.Engine.PullImage(ctx, in.Body.Image, credentials, func(p docker.PullProgress) error {
+			err := deps.Engine.PullImage(ctx, in.Body.Image, credentials, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)}, func(p docker.PullProgress) error {
 				return send(PullProgress{Layer: p.Layer, Step: p.Step, Current: p.Current, Total: p.Total})
 			})
 			deps.audit(ctx, "image.pull", "image", in.Body.Image, "credentials", credentials != nil, "failed", err != nil)

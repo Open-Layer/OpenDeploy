@@ -86,8 +86,8 @@ const (
 	HostDevices      = "devices"
 	HostCapabilities = "capabilities"
 	HostProfiles     = "security_profiles"
-	// HostVolume is a volume whose options point to a path or to a device of
-	// the server.
+	// HostVolume is a volume that is a path or a device of the server, or
+	// whose options the panel does not know.
 	HostVolume = "host_volume"
 	// HostPanel is a volume or a namespace of the panel. Whoever reads the
 	// data of the panel can take control of it, and with it of the server.
@@ -95,6 +95,12 @@ const (
 	// HostShared is a volume that a container with access to the server uses
 	// too. Whoever writes in it can decide what that one does.
 	HostShared = "shared_volume"
+	// HostRange is a range of addresses that somebody chose for a network.
+	// The server sends to it what it had for those addresses, as its DNS.
+	HostRange = "address_range"
+	// HostUnknown is a namespace of a container that the panel cannot tell:
+	// it is gone, or only its name is known, which can change hands.
+	HostUnknown = "unknown_container"
 )
 
 // The states of a container.

@@ -1661,7 +1661,7 @@
             "type": "string"
           },
           "subnets": {
-            "description": "Without them, Docker chooses one.",
+            "description": "Without them, Docker chooses one that the server does not use. Choosing one needs the permission host.access, because the server sends to the network what it had for those addresses.",
             "items": {
               "$ref": "#/components/schemas/Subnet"
             },
@@ -1804,7 +1804,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "The options of the driver. The ones that point to a path or to a device of the server need the permission host.access.",
+            "description": "The options of the driver. They need the permission host.access, except the ones that are known to be of memory or of a folder of another server.",
             "type": "object"
           }
         },
@@ -2485,7 +2485,7 @@
             "type": "string"
           },
           "onHost": {
-            "description": "Whether it is a path or a device of the server. A container that uses it needs the permission host.access.",
+            "description": "Whether it is a path or a device of the server, or could be one. A container that uses it needs the permission host.access.",
             "type": "boolean"
           },
           "options": {

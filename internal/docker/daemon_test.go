@@ -49,6 +49,9 @@ type daemon struct {
 	// the last credentials that somebody checked.
 	auth  string
 	login registry.AuthConfig
+	// unexpected receives a request that the daemon does not know, and every
+	// one that names something that it does not have.
+	unexpected func(r *http.Request)
 }
 
 type failure struct {
@@ -179,6 +182,10 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		if d.step(w, "tag "+r.URL.Query().Get("repo")+":"+r.URL.Query().Get("tag")) {
 			d.answer(w, http.StatusCreated, nil)
 		}
+	case parts[0] == "images" && r.Method == http.MethodDelete:
+		if d.step(w, "delete image "+strings.TrimPrefix(path, "/images/")) {
+			d.answer(w, http.StatusOK, []any{})
+		}
 	case parts[0] == "images":
 		name := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")
 		if image, found := d.images[name]; found {
@@ -200,14 +207,20 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		d.answer(w, http.StatusOK, list)
 	case path == "/containers/create":
 		d.create(w, r)
-	case parts[0] == "networks" && parts[2] == "connect":
+	case path == "/networks/create":
+		var request network.CreateRequest
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		if d.step(w, "create network "+request.Name) {
+			d.answer(w, http.StatusCreated, network.CreateResponse{ID: request.Name})
+		}
+	case parts[0] == "networks" && parts[len(parts)-1] == "connect":
 		var request struct{ Container string }
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		if d.step(w, "connect "+parts[1]) {
 			d.find(request.Container).NetworkSettings.Networks[parts[1]] = &network.EndpointSettings{}
 			d.answer(w, http.StatusOK, nil)
 		}
-	case parts[0] == "networks" && parts[2] == "disconnect":
+	case parts[0] == "networks" && parts[len(parts)-1] == "disconnect":
 		if d.step(w, "disconnect "+parts[1]) {
 			d.answer(w, http.StatusOK, nil)
 		}
@@ -223,7 +236,11 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.act(w, r, c, action)
 	default:
-		d.t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		if d.unexpected == nil {
+			d.t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+		} else {
+			d.unexpected(r)
+		}
 		d.refuse(w, http.StatusNotImplemented, "not in this test")
 	}
 }

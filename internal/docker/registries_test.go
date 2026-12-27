@@ -20,6 +20,11 @@ func TestRegistryOf(t *testing.T) {
 		"Registry.Example.com:5000/a/b/c:v1": "registry.example.com:5000",
 		"localhost/web":                      "localhost",
 		"localhost:5000/web":                 "localhost:5000",
+		// Docker takes a capital letter for the name of a server.
+		"LOCALHOST/team/web":            "localhost",
+		"Server/team/web":               "server",
+		"Docker.io/team/web":            "Docker.io",
+		"registry-1.docker.io/team/web": "registry-1.docker.io",
 	} {
 		if got := RegistryOf(reference); got != want {
 			t.Errorf("RegistryOf(%q) = %q, want %q", reference, got, want)
@@ -43,14 +48,14 @@ func TestThePasswordOfARegistryReachesDocker(t *testing.T) {
 	d.pulls = `{"status":"Pull complete","id":"aaa"}` + "\n"
 	c := d.client("")
 	ignore := func(PullProgress) error { return nil }
-	if err := c.PullImage(ctx, "ghcr.io/team/web:1", &Credentials{Address: "ghcr.io", Username: "ana", Password: "hunter2"}, ignore); err != nil {
+	if err := c.PullImage(ctx, "ghcr.io/team/web:1", &Credentials{Address: "ghcr.io", Username: "ana", Password: "hunter2"}, everything, ignore); err != nil {
 		t.Fatal(err)
 	}
 	sent, err := authconfig.Decode(d.auth)
 	if err != nil || sent.Username != "ana" || sent.Password != "hunter2" || sent.ServerAddress != "ghcr.io" {
 		t.Errorf("Docker received %+v, %v", sent, err)
 	}
-	if err := c.PullImage(ctx, "nginx", nil, ignore); err != nil {
+	if err := c.PullImage(ctx, "nginx", nil, everything, ignore); err != nil {
 		t.Fatal(err)
 	}
 	if d.auth != "" {
@@ -95,10 +100,10 @@ func TestWhyARegistryIsRefused(t *testing.T) {
 			t.Errorf("check, %q: %v", text, err)
 		}
 		d.fail["pull"] = failure{tc.status, text}
-		if err := c.PullImage(ctx, "ghcr.io/x", credentials, ignore); !errors.Is(err, tc.want) || Message(err) != text {
+		if err := c.PullImage(ctx, "ghcr.io/x", credentials, everything, ignore); !errors.Is(err, tc.want) || Message(err) != text {
 			t.Errorf("download, %q: %v", text, err)
 		}
-		if err := c.PullImage(ctx, "ghcr.io/x", nil, ignore); !errors.Is(err, tc.withoutThem) || Message(err) != text {
+		if err := c.PullImage(ctx, "ghcr.io/x", nil, everything, ignore); !errors.Is(err, tc.withoutThem) || Message(err) != text {
 			t.Errorf("download without credentials, %q: %v", text, err)
 		}
 	}

@@ -331,6 +331,7 @@ export const en = {
       host_volume: 'a volume that is a path of the server',
       panel: 'the data of this panel',
       shared_volume: 'a volume of another container that has it',
+      unknown_container: 'what it shares with a container that cannot be identified',
     },
     delete: {
       action: 'Delete',
@@ -681,6 +682,7 @@ export const en = {
     lanHelp: 'The containers appear in the network of the server, as other machines.',
     parent: 'Network card of the server',
     range: 'Range of addresses',
+    rangeHelp: 'Without a range, Docker chooses a free one. The server sends to this network what it had for the addresses of its range.',
     gateway: 'Gateway',
     gatewayOf: 'gateway {address}',
     internal: 'Without a way out',

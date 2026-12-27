@@ -355,7 +355,7 @@ func (t *Terminal) State() (cols, rows uint, closed bool) {
 }
 
 // PullImage sends PullSteps and then has the image.
-func (f *Fake) PullImage(ctx context.Context, reference string, credentials *docker.Credentials, send func(docker.PullProgress) error) error {
+func (f *Fake) PullImage(ctx context.Context, reference string, credentials *docker.Credentials, options docker.ChangeOptions, send func(docker.PullProgress) error) error {
 	f.mu.Lock()
 	err, steps := f.Err, slices.Clone(f.PullProgress)
 	if err == nil {

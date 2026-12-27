@@ -124,17 +124,27 @@ func (c *Client) Image(ctx context.Context, id string) (Image, error) {
 // its name by then. So whoever cannot give a container access to the server
 // cannot choose the image of one that has it either.
 func (c *Client) TagImage(ctx context.Context, id, reference string, options ChangeOptions) error {
-	if !options.AllowHostAccess {
-		reserved, err := c.reservedName(ctx, reference)
-		if err != nil {
-			return err
-		}
-		if reserved {
-			return ErrNameReserved
-		}
+	if err := c.mayTake(ctx, reference, options); err != nil {
+		return err
 	}
 	_, err := c.api.ImageTag(ctx, client.ImageTagOptions{Source: id, Target: reference})
 	return translate(err)
+}
+
+// mayTake fails when a change would give to an image a name that it must not
+// have.
+func (c *Client) mayTake(ctx context.Context, reference string, options ChangeOptions) error {
+	if options.AllowHostAccess {
+		return nil
+	}
+	reserved, err := c.reservedName(ctx, reference)
+	if err != nil {
+		return err
+	}
+	if reserved {
+		return ErrNameReserved
+	}
+	return nil
 }
 
 // reservedName says whether a container with access to the server was created
@@ -160,7 +170,7 @@ func (c *Client) reservedName(ctx context.Context, reference string) (bool, erro
 			return false, err
 		}
 		found := result.Container
-		if found.Config == nil || canonicalName(found.Config.Image) != wanted || found.HostConfig == nil {
+		if found.Config == nil || canonicalName(found.Config.Image) != wanted {
 			continue
 		}
 		reasons, err := c.hostAccess(ctx, found.HostConfig)
@@ -195,8 +205,12 @@ func (c *Client) RemoveImage(ctx context.Context, id string, force bool) (ImageR
 // progressEvery limits how often the download of a layer reports.
 const progressEvery = 200 * time.Millisecond
 
-// PullImage downloads an image and sends its progress.
-func (c *Client) PullImage(ctx context.Context, reference string, credentials *Credentials, send func(PullProgress) error) error {
+// PullImage downloads an image and sends its progress. The image gets the
+// name, so the rule of TagImage is also for this.
+func (c *Client) PullImage(ctx context.Context, reference string, credentials *Credentials, options ChangeOptions, send func(PullProgress) error) error {
+	if err := c.mayTake(ctx, reference, options); err != nil {
+		return err
+	}
 	auth, err := encodeAuth(credentials)
 	if err != nil {
 		return fmt.Errorf("docker: %w", err)

@@ -16,8 +16,9 @@ import (
 // the final configuration, and not at what a person asked for, so it also sees
 // the options that another tool set.
 //
-// This decides who can create, replace or open a terminal in a container. An
-// option that is not known to be safe counts as one that gives access.
+// This decides who can create, replace or open a terminal in a container. What
+// the panel does not know counts as access: a volume with options that are not
+// in the list of the safe ones, or a container that it cannot find.
 func (c *Client) hostAccess(ctx context.Context, host *container.HostConfig) ([]string, error) {
 	reasons, volumes, err := c.ownAccess(ctx, host)
 	if err != nil {
@@ -50,7 +51,7 @@ func (c *Client) sharesVolume(ctx context.Context, volumes []string) (bool, erro
 		}
 		result, err := c.api.ContainerInspect(ctx, item.ID, client.ContainerInspectOptions{})
 		err = translate(err)
-		if errors.Is(err, ErrNotFound) || (err == nil && result.Container.HostConfig == nil) {
+		if errors.Is(err, ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -70,6 +71,9 @@ func (c *Client) sharesVolume(ctx context.Context, volumes []string) (bool, erro
 // ownAccess lists the options of a container that give it access to the
 // server, and the names of its volumes.
 func (c *Client) ownAccess(ctx context.Context, host *container.HostConfig) (reasons, volumes []string, err error) {
+	if host == nil {
+		return []string{HostUnknown}, nil, nil
+	}
 	add := func(reason string, found bool) {
 		if found && !slices.Contains(reasons, reason) {
 			reasons = append(reasons, reason)
@@ -132,69 +136,124 @@ func (c *Client) ownAccess(ctx context.Context, host *container.HostConfig) (rea
 	add(HostPanel, slices.ContainsFunc(volumes, func(name string) bool { return slices.Contains(own, name) }))
 
 	for _, space := range namespaces {
-		ofServer, ofPanel, err := c.namespaceOf(ctx, host, space.of)
+		reason, err := c.namespaceOf(ctx, host, space)
 		if err != nil {
 			return nil, nil, err
 		}
-		add(space.reason, ofServer)
-		add(HostPanel, ofPanel)
+		add(reason, reason != "")
 	}
 
 	slices.Sort(reasons)
 	return reasons, volumes, nil
 }
 
-// namespaces are the ones that a container can share with the server or with
+// namespace is something that a container can share with the server or with
 // another container.
-var namespaces = []struct {
+type namespace struct {
+	// reason is what it means to share the one of the server.
 	reason string
 	// of says whether a container uses the one of the server, or the name of
 	// the container that it shares it with.
 	of func(host *container.HostConfig) (server bool, other string)
-}{
-	{HostNetwork, func(host *container.HostConfig) (bool, string) {
-		return host.NetworkMode.IsHost(), host.NetworkMode.ConnectedContainer()
-	}},
-	{HostPID, func(host *container.HostConfig) (bool, string) {
-		return host.PidMode.IsHost(), host.PidMode.Container()
-	}},
-	{HostIPC, func(host *container.HostConfig) (bool, string) {
-		return host.IpcMode.IsHost(), host.IpcMode.Container()
-	}},
+	// share makes a container use the one of another.
+	share func(host *container.HostConfig, id string)
+}
+
+var namespaces = []namespace{
+	{
+		HostNetwork,
+		func(host *container.HostConfig) (bool, string) {
+			return host.NetworkMode.IsHost(), host.NetworkMode.ConnectedContainer()
+		},
+		func(host *container.HostConfig, id string) {
+			host.NetworkMode = container.NetworkMode("container:" + id)
+		},
+	},
+	{
+		HostPID,
+		func(host *container.HostConfig) (bool, string) {
+			return host.PidMode.IsHost(), host.PidMode.Container()
+		},
+		func(host *container.HostConfig, id string) { host.PidMode = container.PidMode("container:" + id) },
+	},
+	{
+		HostIPC,
+		func(host *container.HostConfig) (bool, string) {
+			return host.IpcMode.IsHost(), host.IpcMode.Container()
+		},
+		func(host *container.HostConfig, id string) { host.IpcMode = container.IpcMode("container:" + id) },
+	},
+}
+
+// pin writes the identifier of a container in the place of its name, in what
+// a new container shares with others.
+//
+// Some versions of Docker keep the name and look for it at each start. By then
+// another container can have it, as one that uses the network of the server.
+func (c *Client) pin(ctx context.Context, host *container.HostConfig) error {
+	for _, space := range namespaces {
+		_, other := space.of(host)
+		if other == "" || longID.MatchString(other) {
+			continue
+		}
+		result, err := c.api.ContainerInspect(ctx, other, client.ContainerInspectOptions{})
+		err = translate(err)
+		if errors.Is(err, ErrNotFound) {
+			// Docker says so to whoever can give access, and hostAccess to
+			// the rest.
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		space.share(host, result.Container.ID)
+	}
+	return nil
 }
 
 // maxShared is how many containers the panel goes through to find who has a
 // namespace that they share.
 const maxShared = 8
 
-// namespaceOf says whether the namespace that a container uses is the one of
-// the server or the one of the panel, also when it gets there through other
-// containers.
-func (c *Client) namespaceOf(ctx context.Context, host *container.HostConfig, of func(*container.HostConfig) (bool, string)) (server, panel bool, err error) {
+// namespaceOf says why the namespace that a container uses gives it access,
+// also when it gets there through other containers. It is empty when the
+// namespace is only of containers without that access.
+func (c *Client) namespaceOf(ctx context.Context, host *container.HostConfig, space namespace) (string, error) {
+	named := false
 	for range maxShared {
-		server, other := of(host)
-		if server || other == "" {
-			return server, false, nil
+		server, other := space.of(host)
+		if server {
+			return space.reason, nil
 		}
+		if other == "" {
+			if named {
+				// The container that has the name now is not always the one
+				// that had it when this one started.
+				return HostUnknown, nil
+			}
+			return "", nil
+		}
+		named = named || !longID.MatchString(other)
 		result, err := c.api.ContainerInspect(ctx, other, client.ContainerInspectOptions{})
 		err = translate(err)
 		if errors.Is(err, ErrNotFound) {
-			// Docker refuses to start a container without the other one.
-			return false, false, nil
+			// A container keeps what it shared with one that was deleted, and
+			// nobody can tell now what that was.
+			return HostUnknown, nil
 		}
 		if err != nil {
-			return false, false, err
+			return "", err
 		}
 		if c.isSelf(result.Container.ID) {
-			return false, true, nil
+			return HostPanel, nil
 		}
 		if result.Container.HostConfig == nil {
-			return false, false, nil
+			return HostUnknown, nil
 		}
 		host = result.Container.HostConfig
 	}
 	// Nobody needs this many. Not knowing where it ends counts as access.
-	return true, false, nil
+	return space.reason, nil
 }
 
 // isVolumeName tells the name of a volume from a path of the server.
@@ -233,20 +292,49 @@ func changesProfiles(host *container.HostConfig) bool {
 	return (host.MaskedPaths != nil && len(host.MaskedPaths) == 0) || (host.ReadonlyPaths != nil && len(host.ReadonlyPaths) == 0)
 }
 
-// onHost says whether the options of a volume make it something of the
-// server. The local driver passes them to mount, so a volume can be a path or
-// a disk of the server.
+// mountWords are the options of mount without a value that only change how a
+// file system works. The rest, as "bind", can change what is mounted: with it,
+// the kernel ignores the type, and mounts the path of the device.
+var mountWords = strings.Fields(`
+	defaults ro rw suid nosuid dev nodev exec noexec sync async dirsync
+	atime noatime diratime nodiratime relatime norelatime strictatime nostrictatime
+	soft hard softerr intr nointr lock nolock cto nocto ac noac acl noacl fg bg tcp udp
+	resvport noresvport sharecache nosharecache rdirplus nordirplus fsc nofsc
+	guest perm noperm unix nounix serverino noserverino mapchars nomapchars mapposix nomapposix
+	mfsymlinks forceuid noforceuid forcegid noforcegid dynperm nodynperm brl nobrl seal sign
+`)
+
+// onHost says whether a volume can be something of the server. The local
+// driver passes its options to mount, so a volume can be a path or a disk. It
+// is not only when all of its options are known to be of something else.
 func onHost(driver string, options map[string]string) bool {
 	if driver != "" && driver != "local" {
-		return false
+		// Only its author knows what the options of another driver do.
+		return len(options) > 0
 	}
-	if options["device"] == "" && options["type"] == "" && !strings.Contains(options["o"], "bind") {
-		// No options, or only a limit of size.
-		return false
+	for name := range options {
+		if name != "type" && name != "device" && name != "o" && name != "size" {
+			return true
+		}
 	}
-	switch strings.ToLower(options["type"]) {
-	case "nfs", "nfs4", "cifs", "smb3", "tmpfs":
-		return false
+	if options["o"] != "" {
+		for option := range strings.SplitSeq(options["o"], ",") {
+			// The ones with a value go to the file system as they are.
+			if !strings.Contains(option, "=") && !slices.Contains(mountWords, option) {
+				return true
+			}
+		}
+	}
+	device := options["device"]
+	switch options["type"] {
+	case "":
+		return device != ""
+	case "tmpfs":
+		return device != "tmpfs" && device != "none"
+	case "nfs", "nfs4":
+		return strings.HasPrefix(device, "/") || !strings.Contains(device, ":")
+	case "cifs", "smb3":
+		return !strings.HasPrefix(device, "//")
 	}
 	return true
 }

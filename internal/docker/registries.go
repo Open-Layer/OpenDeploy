@@ -46,11 +46,8 @@ func (c Credentials) auth() registry.AuthConfig {
 // registry and its tag: "nginx" is "docker.io/library/nginx:latest". Two names
 // that Docker takes for the same one are equal here.
 func canonicalName(reference string) string {
-	path, _, _ := strings.Cut(reference, "@")
-	registry := RegistryOf(path)
-	if first, rest, found := strings.Cut(path, "/"); found && (strings.ContainsAny(first, ".:") || first == "localhost") {
-		path = rest
-	}
+	name, _, _ := strings.Cut(reference, "@")
+	registry, path := splitName(name)
 	if registry == DockerHub && !strings.Contains(path, "/") {
 		path = "library/" + path
 	}
@@ -63,11 +60,31 @@ func canonicalName(reference string) string {
 // RegistryOf returns the address of the registry of an image. "nginx" and
 // "team/web" are in Docker Hub, and "ghcr.io/team/web" is in "ghcr.io".
 func RegistryOf(reference string) string {
-	first, _, found := strings.Cut(reference, "/")
-	if !found || !strings.ContainsAny(first, ".:") && first != "localhost" {
-		return DockerHub
+	registry, _ := splitName(reference)
+	return registry
+}
+
+// splitName divides the name of an image in its registry and the rest, with
+// the rules of Docker. They have to be the same ones: the panel gives Docker
+// the password of the registry that it finds here, and Docker sends it to the
+// one that it finds.
+func splitName(reference string) (registry, path string) {
+	first, rest, found := strings.Cut(reference, "/")
+	if !found {
+		return DockerHub, reference
 	}
-	return RegistryAddress(first)
+	host := strings.ToLower(first)
+	switch {
+	case first == "index.docker.io":
+		return DockerHub, rest
+	case first != "localhost" && !strings.ContainsAny(first, ".:") && first == host:
+		return DockerHub, reference
+	case first != DockerHub && host == DockerHub:
+		// For Docker this one is another registry.
+		return first, rest
+	}
+	// A capital letter is enough: the names of the images have none.
+	return host, rest
 }
 
 // RegistryAddress writes the address of a registry in one way: a host in

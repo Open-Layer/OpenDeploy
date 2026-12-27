@@ -15,7 +15,7 @@ type Images interface {
 	// PullImage downloads an image and sends its progress. It returns when
 	// the image is in the engine. The credentials are the ones of its
 	// registry, or nil.
-	PullImage(ctx context.Context, reference string, credentials *Credentials, send func(PullProgress) error) error
+	PullImage(ctx context.Context, reference string, credentials *Credentials, options ChangeOptions, send func(PullProgress) error) error
 	// TagImage gives an image another name, which the image that had it
 	// loses. It fails with ErrNameReserved when a container with access to
 	// the server uses that name, and the options do not allow that access.
