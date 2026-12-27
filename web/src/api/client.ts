@@ -2,6 +2,7 @@
 // the API produce, says what each operation receives and returns.
 
 import { operations, type Operations, type Problem } from './schema.ts'
+import { keyHeader, sessionKey } from './sessionKey.ts'
 
 export type OperationName = keyof Operations
 
@@ -77,6 +78,21 @@ export function urlOf(name: OperationName, path: Values, query: Values): string 
   return basePath + filled + (text === '' ? '' : `?${text}`)
 }
 
+/** Prepares a request of an operation, with the key of the session if there is one. */
+export function requestOf(name: OperationName, accept: string, body: unknown): RequestInit {
+  const headers: Record<string, string> = { Accept: accept }
+  const key = sessionKey()
+  if (key !== undefined) {
+    headers[keyHeader] = key
+  }
+  const init: RequestInit = { method: operations[name].method, credentials: 'same-origin', headers }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    init.body = JSON.stringify(body)
+  }
+  return init
+}
+
 /** Reads the error of an answer that the API, or something before it, refused. */
 export async function problemOf(response: Response): Promise<ApiError> {
   try {
@@ -95,21 +111,10 @@ export async function call<Name extends CallName>(
   name: Name,
   ...[input]: Arguments<Name>
 ): Promise<Operations[Name]['result']> {
-  const operation = operations[name]
-  const parts = (input ?? {}) as { path?: Values; query?: Values; body?: unknown; signal?: AbortSignal }
-  const init: RequestInit = {
-    method: operation.method,
-    credentials: 'same-origin',
-    headers: { Accept: 'application/json' },
-  }
-  if (parts.body !== undefined) {
-    init.body = JSON.stringify(parts.body)
-    init.headers = { ...init.headers, 'Content-Type': 'application/json' }
-  }
-
+  const parts = (input ?? {}) as { path?: Values; query?: Values; body?: unknown }
   let response: Response
   try {
-    response = await fetch(urlOf(name, parts.path, parts.query), init)
+    response = await fetch(urlOf(name, parts.path, parts.query), requestOf(name, 'application/json', parts.body))
   } catch {
     throw new ApiError(0, 'network', 'the panel does not answer')
   }

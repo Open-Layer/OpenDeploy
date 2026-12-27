@@ -142,6 +142,7 @@ type Registry struct {
 	ops           []*Operation
 	schemas       *schemaSet
 	sessionCookie string
+	sessionHeader string
 	values        map[string][]string
 }
 

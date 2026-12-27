@@ -256,6 +256,10 @@ func TestLogin(t *testing.T) {
 	if _, _, err := f.store.SessionWithUser(ctx, []byte(login.Token)); !errors.Is(err, store.ErrNotFound) {
 		t.Error("the database has the token of the session, and not only its hash")
 	}
+	if session, _, err := f.store.SessionWithUser(ctx, hashToken(login.Token)); err != nil || len(login.Key) != 43 || login.Key == login.Token ||
+		bytes.Contains(session.KeyHash, []byte(login.Key)) || !bytes.Equal(session.KeyHash, hashToken(login.Key)) {
+		t.Errorf("the database has the key of the session, and not only its hash: %v", err)
+	}
 
 	cookie := f.Cookie(login)
 	if cookie.Name != cookieName || cookie.Value != login.Token || cookie.Path != "/" || !cookie.Secure || !cookie.HttpOnly ||
@@ -305,7 +309,7 @@ func TestTheLogNeverHasPasswordsTokensOrTypedNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	logs := f.logs.String()
-	for _, secret := range []string{"hunter2", "wrong-password-value", "another-wrong-password", goodPassword, login.Token} {
+	for _, secret := range []string{"hunter2", "wrong-password-value", "another-wrong-password", goodPassword, login.Token, login.Key} {
 		if strings.Contains(logs, secret) {
 			t.Errorf("the log has %q", secret)
 		}
@@ -352,6 +356,44 @@ func TestRepeatedFailedLoginsHaveToWait(t *testing.T) {
 	}
 }
 
+// Many logins at once must not try more passwords than the same ones in a
+// row.
+func TestFailedLoginsAtOnceHaveToWaitToo(t *testing.T) {
+	f := newFixture(t)
+	user := f.user(t, "ana", rbac.Viewer)
+	var group sync.WaitGroup
+	start := make(chan struct{})
+	for range 60 {
+		group.Go(func() {
+			<-start
+			if _, err := f.Login(context.Background(), "ana", "not the password", client); err == nil {
+				t.Error("a wrong password was accepted")
+			}
+		})
+	}
+	close(start)
+	group.Wait()
+	if tried := strings.Count(f.logs.String(), "event=login.failure"); tried != 6 {
+		t.Errorf("%d passwords were checked, want 6", tried)
+	}
+
+	// The same for who already has a session.
+	f = newFixture(t)
+	user = f.user(t, "ana", rbac.Viewer)
+	ctx := WithPrincipal(context.Background(), &Principal{UserID: user.ID, Username: "ana", Role: rbac.Viewer})
+	for range 60 {
+		group.Go(func() {
+			if _, err := f.ChangePassword(ctx, "not the password", "another good password", client); err == nil {
+				t.Error("a wrong password was accepted")
+			}
+		})
+	}
+	group.Wait()
+	if tried := strings.Count(f.logs.String(), "event=password.change_failed"); tried != 6 {
+		t.Errorf("%d passwords were checked, want 6", tried)
+	}
+}
+
 func TestOneAddressCannotTryManyAccounts(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -364,11 +406,13 @@ func TestOneAddressCannotTryManyAccounts(t *testing.T) {
 	wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
 }
 
-func request(cookie *http.Cookie) *http.Request {
+// request is what a page of the panel sends with a session, or without one.
+func (f *fixture) request(login *Login) *http.Request {
 	r := httptest.NewRequest(http.MethodGet, "/api/v1/anything", nil)
 	r.RemoteAddr = "192.0.2.7:5555"
-	if cookie != nil {
-		r.AddCookie(cookie)
+	if login != nil {
+		r.AddCookie(f.Cookie(login))
+		r.Header.Set(KeyHeader, login.Key)
 	}
 	return r
 }
@@ -385,16 +429,15 @@ func TestAuthorize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cookie := f.Cookie(login)
 
 	// A public operation needs nothing, and it gets no user.
-	if authorized, err := f.Authorize(request(nil), operation(spec.Public)); err != nil || authorized != nil {
+	if authorized, err := f.Authorize(f.request(nil), operation(spec.Public)); err != nil || authorized != nil {
 		t.Errorf("public: ctx = %v, err = %v", authorized, err)
 	}
 
 	// Without a session, nothing else answers.
 	for _, permission := range []string{spec.Authenticated, string(rbac.ResourcesRead), string(rbac.UsersManage), "a permission that does not exist"} {
-		_, err := f.Authorize(request(nil), operation(permission))
+		_, err := f.Authorize(f.request(nil), operation(permission))
 		refused := wantError(t, err, http.StatusUnauthorized, "auth.required")
 		if refused.Header.Get("Set-Cookie") != "" {
 			t.Error("a request without a cookie was told to delete one")
@@ -402,14 +445,14 @@ func TestAuthorize(t *testing.T) {
 	}
 
 	// A cookie that is not a session is refused, and the browser is told to forget it.
-	_, err = f.Authorize(request(&http.Cookie{Name: cookieName, Value: "not-a-session"}), operation(spec.Authenticated))
+	_, err = f.Authorize(f.request(&Login{Token: "not-a-session", Key: login.Key}), operation(spec.Authenticated))
 	refused := wantError(t, err, http.StatusUnauthorized, "auth.required")
 	if set := refused.Header.Get("Set-Cookie"); !strings.Contains(set, cookieName+"=;") || !strings.Contains(set, "Max-Age=0") {
 		t.Errorf("Set-Cookie = %q", set)
 	}
 
 	// With a session, the role decides.
-	authorized, err := f.Authorize(request(cookie), operation(string(rbac.ResourcesRead)))
+	authorized, err := f.Authorize(f.request(login), operation(string(rbac.ResourcesRead)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -417,11 +460,11 @@ func TestAuthorize(t *testing.T) {
 	if principal == nil || principal.Username != "viewer" || principal.Role != rbac.Viewer || !principal.Can(rbac.ResourcesRead) || principal.Can(rbac.UsersManage) {
 		t.Errorf("unexpected principal: %+v", principal)
 	}
-	if _, err := f.Authorize(request(cookie), operation(spec.Authenticated)); err != nil {
+	if _, err := f.Authorize(f.request(login), operation(spec.Authenticated)); err != nil {
 		t.Errorf("an operation for any user refused a viewer: %v", err)
 	}
 	for _, permission := range []string{string(rbac.UsersManage), string(rbac.ContainersExec), "a permission that does not exist", ""} {
-		_, err := f.Authorize(request(cookie), operation(permission))
+		_, err := f.Authorize(f.request(login), operation(permission))
 		wantError(t, err, http.StatusForbidden, "auth.forbidden")
 	}
 	if !strings.Contains(f.logs.String(), "event=access.denied") {
@@ -432,77 +475,135 @@ func TestAuthorize(t *testing.T) {
 	}
 }
 
+// A browser sends the cookie of the session to every port of the server, and
+// so to other applications. They do not have its key.
+func TestASessionNeedsItsTwoHalves(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	user := f.user(t, "ana", rbac.Admin)
+	login, err := f.Login(ctx, "ana", goodPassword, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.Login(ctx, "ana", goodPassword, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, change := range map[string]func(r *http.Request){
+		"no key":                     func(r *http.Request) { r.Header.Del(KeyHeader) },
+		"an empty key":               func(r *http.Request) { r.Header.Set(KeyHeader, "") },
+		"the key of another session": func(r *http.Request) { r.Header.Set(KeyHeader, other.Key) },
+		"the token as the key":       func(r *http.Request) { r.Header.Set(KeyHeader, login.Token) },
+		"a protocol that is no key": func(r *http.Request) {
+			r.Header.Del(KeyHeader)
+			r.Header.Set("Sec-WebSocket-Protocol", "opendeploy.terminal, "+login.Key)
+		},
+	} {
+		r := f.request(login)
+		change(r)
+		_, err := f.Authorize(r, operation(spec.Authenticated))
+		refused := wantError(t, err, http.StatusUnauthorized, "auth.required")
+		// Another application must not be able to close the sessions either.
+		if set := refused.Header.Get("Set-Cookie"); set != "" {
+			t.Errorf("%s: the browser was told to forget the session: %s", name, set)
+		}
+	}
+	if !strings.Contains(f.logs.String(), "event=session.without_key user=ana remote=192.0.2.7") {
+		t.Errorf("a cookie without its key is not in the log: %s", f.logs)
+	}
+
+	keyOnly := f.request(login)
+	keyOnly.Header.Del("Cookie")
+	_, err = f.Authorize(keyOnly, operation(spec.Authenticated))
+	wantError(t, err, http.StatusUnauthorized, "auth.required")
+
+	// A WebSocket has no headers of the page, so the key is one of the
+	// protocols that it offers.
+	socket := f.request(login)
+	socket.Header.Del(KeyHeader)
+	socket.Header.Set("Sec-WebSocket-Protocol", "opendeploy.terminal, "+KeyProtocol+login.Key)
+	for name, r := range map[string]*http.Request{"a request": f.request(login), "a WebSocket": socket} {
+		if _, err := f.Authorize(r, operation(spec.Authenticated)); err != nil {
+			t.Errorf("%s with the two halves: %v", name, err)
+		}
+	}
+	if count, _ := f.store.CountSessions(ctx, user.ID); count != 2 {
+		t.Errorf("%d sessions are left, want 2", count)
+	}
+}
+
 func TestSessionsEnd(t *testing.T) {
 	ctx := context.Background()
-	open := func(t *testing.T) (*fixture, store.User, *http.Cookie) {
+	open := func(t *testing.T) (*fixture, store.User, *Login) {
 		f := newFixture(t)
 		user := f.user(t, "ana", rbac.Operator)
 		login, err := f.Login(ctx, "ana", goodPassword, client)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return f, user, f.Cookie(login)
+		return f, user, login
 	}
-	check := func(t *testing.T, f *fixture, cookie *http.Cookie) error {
+	check := func(t *testing.T, f *fixture, login *Login) error {
 		t.Helper()
-		_, err := f.Authorize(request(cookie), operation(spec.Authenticated))
+		_, err := f.Authorize(f.request(login), operation(spec.Authenticated))
 		return err
 	}
 
 	t.Run("a session in use stays open until its limit", func(t *testing.T) {
-		f, user, cookie := open(t)
+		f, user, login := open(t)
 		for elapsed := time.Duration(0); elapsed < AbsoluteTimeout-time.Hour; elapsed += 6 * time.Hour {
-			if err := check(t, f, cookie); err != nil {
+			if err := check(t, f, login); err != nil {
 				t.Fatalf("after %v: %v", elapsed, err)
 			}
 			f.clock.Advance(6 * time.Hour)
 		}
 		f.clock.Advance(time.Hour)
-		wantError(t, check(t, f, cookie), http.StatusUnauthorized, "auth.required")
+		wantError(t, check(t, f, login), http.StatusUnauthorized, "auth.required")
 		if count, _ := f.store.CountSessions(ctx, user.ID); count != 0 {
 			t.Error("a session that ended is still in the database")
 		}
 	})
 
 	t.Run("a session that nobody uses ends", func(t *testing.T) {
-		f, _, cookie := open(t)
+		f, _, login := open(t)
 		f.clock.Advance(IdleTimeout - time.Minute)
-		if err := check(t, f, cookie); err != nil {
+		if err := check(t, f, login); err != nil {
 			t.Fatalf("just before the limit: %v", err)
 		}
 		f.clock.Advance(IdleTimeout)
-		wantError(t, check(t, f, cookie), http.StatusUnauthorized, "auth.required")
+		wantError(t, check(t, f, login), http.StatusUnauthorized, "auth.required")
 	})
 
 	t.Run("a disabled user loses its session", func(t *testing.T) {
-		f, user, cookie := open(t)
+		f, user, login := open(t)
 		off := true
 		if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Disabled: &off}); err != nil {
 			t.Fatal(err)
 		}
-		wantError(t, check(t, f, cookie), http.StatusUnauthorized, "auth.required")
+		wantError(t, check(t, f, login), http.StatusUnauthorized, "auth.required")
 	})
 
 	t.Run("a change of role applies to the next request", func(t *testing.T) {
-		f, user, cookie := open(t)
+		f, user, login := open(t)
 		role := string(rbac.Viewer)
 		if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Role: &role}); err != nil {
 			t.Fatal(err)
 		}
-		_, err := f.Authorize(request(cookie), operation(string(rbac.ResourcesWrite)))
+		_, err := f.Authorize(f.request(login), operation(string(rbac.ResourcesWrite)))
 		wantError(t, err, http.StatusForbidden, "auth.forbidden")
 	})
 
 	t.Run("logout ends the session", func(t *testing.T) {
-		f, _, cookie := open(t)
-		authorized, err := f.Authorize(request(cookie), operation(spec.Authenticated))
+		f, _, login := open(t)
+		authorized, err := f.Authorize(f.request(login), operation(spec.Authenticated))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := f.Logout(authorized); err != nil {
 			t.Fatal(err)
 		}
-		wantError(t, check(t, f, cookie), http.StatusUnauthorized, "auth.required")
+		wantError(t, check(t, f, login), http.StatusUnauthorized, "auth.required")
 		if expired := f.ExpiredCookie(); expired.MaxAge >= 0 || expired.Value != "" || expired.Name != cookieName {
 			t.Errorf("unexpected cookie: %+v", expired)
 		}
@@ -528,7 +629,7 @@ func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, err := f.Authorize(request(f.Cookie(login)), operation(string(rbac.ResourcesWrite)))
+	stream, err := f.Authorize(f.request(login), operation(string(rbac.ResourcesWrite)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,7 +670,7 @@ func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream, err = f.Authorize(request(f.Cookie(login)), operation(read))
+	stream, err = f.Authorize(f.request(login), operation(read))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -797,7 +898,7 @@ func TestChangePassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ana, err := f.Authorize(request(f.Cookie(first)), operation(spec.Authenticated))
+	ana, err := f.Authorize(f.request(first), operation(spec.Authenticated))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -816,12 +917,12 @@ func TestChangePassword(t *testing.T) {
 	// Every session of before is over, also the one of this browser, and a
 	// new one replaces it.
 	for name, login := range map[string]*Login{"this browser": first, "the other browser": other} {
-		_, err := f.Authorize(request(f.Cookie(login)), operation(spec.Authenticated))
+		_, err := f.Authorize(f.request(login), operation(spec.Authenticated))
 		if err == nil {
 			t.Errorf("the session of %s survived the change of password", name)
 		}
 	}
-	if _, err := f.Authorize(request(f.Cookie(renewed)), operation(spec.Authenticated)); err != nil {
+	if _, err := f.Authorize(f.request(renewed), operation(spec.Authenticated)); err != nil {
 		t.Errorf("the new session does not work: %v", err)
 	}
 	if count, _ := f.store.CountSessions(ctx, user.ID); count != 1 {

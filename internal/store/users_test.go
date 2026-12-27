@@ -229,7 +229,7 @@ func TestSessions(t *testing.T) {
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 
 	session := func(hash string, user User, used, until time.Time) Session {
-		return Session{TokenHash: []byte(hash), UserID: user.ID, CreatedAt: now, LastUsedAt: used, ExpiresAt: until, Remote: "192.0.2.7", UserAgent: "test"}
+		return Session{TokenHash: []byte(hash), KeyHash: []byte("key of " + hash), UserID: user.ID, CreatedAt: now, LastUsedAt: used, ExpiresAt: until, Remote: "192.0.2.7", UserAgent: "test"}
 	}
 	for _, sess := range []Session{
 		session("alice-1", alice, now, now.Add(time.Hour)),
@@ -243,7 +243,7 @@ func TestSessions(t *testing.T) {
 	}
 
 	found, user, err := s.SessionWithUser(ctx, []byte("alice-1"))
-	if err != nil || user.ID != alice.ID || !bytes.Equal(found.TokenHash, []byte("alice-1")) {
+	if err != nil || user.ID != alice.ID || !bytes.Equal(found.TokenHash, []byte("alice-1")) || !bytes.Equal(found.KeyHash, []byte("key of alice-1")) {
 		t.Fatalf("session = %+v, user = %+v, err = %v", found, user, err)
 	}
 	if !found.ExpiresAt.Equal(now.Add(time.Hour)) || found.Remote != "192.0.2.7" || found.UserAgent != "test" {
@@ -291,7 +291,7 @@ func TestDeletingAUserEndsItsSessions(t *testing.T) {
 	mustCreate(t, s, "root", "admin")
 	bob := mustCreate(t, s, "bob", "viewer")
 	now := time.Now()
-	if err := s.CreateSession(ctx, Session{TokenHash: []byte("bob"), UserID: bob.ID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+	if err := s.CreateSession(ctx, Session{TokenHash: []byte("bob"), KeyHash: []byte("key"), UserID: bob.ID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteUser(ctx, bob.ID); err != nil {

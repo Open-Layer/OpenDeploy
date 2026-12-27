@@ -1,4 +1,4 @@
-import { anonymous, asAdmin, createUser, expect, logIn, newVisitor, test, type Credentials } from './support.ts'
+import { anonymous, api, asAdmin, createUser, expect, logIn, newVisitor, test, type Credentials } from './support.ts'
 
 // What a user without the role of administrator sees, and what the server
 // refuses whatever the page shows.
@@ -32,28 +32,30 @@ test.describe('a viewer', () => {
   test('is refused by the server, whatever the page shows', async ({ page }) => {
     await logIn(page, viewer)
     const attempts = [
-      await page.request.get('/api/v1/users'),
-      await page.request.post('/api/v1/users', { data: { username: 'sneaky', password: 'a password of twelve', role: 'admin' } }),
-      await page.request.patch(`/api/v1/users/${viewer.id}`, { data: { role: 'admin' } }),
-      await page.request.delete(`/api/v1/users/${viewer.id}`),
+      await api(page).get('/api/v1/users'),
+      await api(page).post('/api/v1/users', { username: 'sneaky', password: 'a password of twelve', role: 'admin' }),
+      await api(page).patch(`/api/v1/users/${viewer.id}`, { role: 'admin' }),
+      await api(page).delete(`/api/v1/users/${viewer.id}`),
     ]
     for (const attempt of attempts) {
       expect(attempt.status(), attempt.url()).toBe(403)
       expect(await attempt.json()).toMatchObject({ code: 'auth.forbidden' })
     }
     // It cannot give itself another role through its own account either.
-    const escalate = await page.request.patch('/api/v1/account', { data: { role: 'admin' } })
+    const escalate = await api(page).patch('/api/v1/account', { role: 'admin' })
     expect(escalate.status()).toBe(422)
   })
 })
 
-test('a user that an administrator disables loses its session', async ({ browser, request }) => {
+test('a user that an administrator disables loses its session', async ({ browser }) => {
   const context = await newVisitor(browser)
   const page = await context.newPage()
   await logIn(page, viewer)
 
-  const disabled = await request.patch(`/api/v1/users/${viewer.id}`, { data: { disabled: true } })
-  expect(disabled.status()).toBe(200)
+  await asAdmin(browser, async (request) => {
+    const disabled = await request.patch(`/api/v1/users/${viewer.id}`, { data: { disabled: true } })
+    expect(disabled.status()).toBe(200)
+  })
 
   await page.getByRole('link', { name: 'Settings' }).click()
   await page.reload()

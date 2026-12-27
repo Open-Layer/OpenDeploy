@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { urlOf } from '../api/client.ts'
 import type { Problem } from '../api/schema.ts'
+import { socketProtocols } from '../api/sessionKey.ts'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
@@ -90,7 +91,7 @@ export function TerminalView({ id, name }: TerminalViewProps) {
     const size = shown.fit()
     const address = new URL(urlOf('containersTerminal', { id }, { ...size, command, user: choice.user.trim() }), location.href)
     address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:'
-    socket = new WebSocket(address)
+    socket = new WebSocket(address, socketProtocols())
     socket.binaryType = 'arraybuffer'
     const connection = socket
     connection.onmessage = (event: MessageEvent<ArrayBuffer | string>) => {

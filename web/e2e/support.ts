@@ -1,4 +1,4 @@
-import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -83,9 +83,29 @@ export const test = base.extend<{ pageErrors: string[] }>({
 
 export { expect }
 
+/** The half of a session that only the pages of the panel have, and where they keep it. */
+const keyHeader = 'OpenDeploy-Session-Key'
+const storedKey = 'opendeploy.session-key'
+
+/** Calls the API as the page that is open does, with the two halves of its session. */
+export function api(page: Page) {
+  const send = async (method: string, path: string, data?: unknown): Promise<APIResponse> => {
+    const key = await page.evaluate((name) => localStorage.getItem(name), storedKey)
+    return page.request.fetch(path, { method, data, headers: key === null ? {} : { [keyHeader]: key } })
+  }
+  return {
+    get: (path: string) => send('GET', path),
+    post: (path: string, data?: unknown) => send('POST', path, data),
+    patch: (path: string, data: unknown) => send('PATCH', path, data),
+    delete: (path: string) => send('DELETE', path),
+  }
+}
+
 /** Runs something with the API, as the first administrator. */
 export async function asAdmin<T>(browser: Browser, run: (request: APIRequestContext) => Promise<T>): Promise<T> {
-  const context = await browser.newContext({ storageState: adminState, baseURL: origin })
+  const state = JSON.parse(readFileSync(adminState, 'utf8')) as { origins: { localStorage: { name: string; value: string }[] }[] }
+  const key = state.origins.flatMap((saved) => saved.localStorage).find((item) => item.name === storedKey)?.value ?? ''
+  const context = await browser.newContext({ storageState: adminState, baseURL: origin, extraHTTPHeaders: { [keyHeader]: key } })
   try {
     return await run(context.request)
   } finally {

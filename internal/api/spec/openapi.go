@@ -8,9 +8,12 @@ import (
 	"strings"
 )
 
-// SessionCookie is the name of the cookie that the contract documents as the
-// way to authenticate. Without it the contract has no security scheme.
-func (reg *Registry) SessionCookie(name string) { reg.sessionCookie = name }
+// Session names the cookie and the header that the contract documents as the
+// way to authenticate. A request needs both. Without them the contract has no
+// security scheme.
+func (reg *Registry) Session(cookie, header string) {
+	reg.sessionCookie, reg.sessionHeader = cookie, header
+}
 
 // OpenAPI returns the contract of the API as an OpenAPI 3.1 document. The
 // same operations always produce the same bytes, so the document can be
@@ -74,8 +77,14 @@ func (reg *Registry) OpenAPI() []byte {
 				"name":        reg.sessionCookie,
 				"description": "The cookie that a successful login sets.",
 			},
+			"sessionKey": map[string]any{
+				"type":        "apiKey",
+				"in":          "header",
+				"name":        reg.sessionHeader,
+				"description": "The key that the answer of a successful login has. The cookie does not work without it.",
+			},
 		}
-		doc["security"] = []any{map[string]any{"session": []any{}}}
+		doc["security"] = []any{map[string]any{"session": []any{}, "sessionKey": []any{}}}
 	}
 
 	var out bytes.Buffer

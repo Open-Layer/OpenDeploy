@@ -124,6 +124,33 @@ func (a answer) code(t *testing.T) string {
 	return problem.Code
 }
 
+// caller is who sends a request: the two halves of its session.
+type caller struct {
+	cookie *http.Cookie
+	key    string
+}
+
+// sign adds the session to a request, as a page of the panel does. Nobody has
+// no session.
+func (c *caller) sign(r *http.Request) {
+	if c != nil {
+		r.AddCookie(&http.Cookie{Name: c.cookie.Name, Value: c.cookie.Value})
+		r.Header.Set(auth.KeyHeader, c.key)
+	}
+}
+
+// caller returns the session that an answer starts.
+func (a answer) caller(t *testing.T) *caller {
+	t.Helper()
+	var started NewSession
+	a.decode(t, &started)
+	cookie := a.sessionCookie()
+	if cookie == nil || started.Key == "" {
+		t.Fatalf("the answer starts no session: %d %s", a.Code, a.Body)
+	}
+	return &caller{cookie, started.Key}
+}
+
 // sessionCookie returns the cookie of the session that an answer sets.
 func (a answer) sessionCookie() *http.Cookie {
 	for _, cookie := range a.Result().Cookies() {
@@ -135,14 +162,14 @@ func (a answer) sessionCookie() *http.Cookie {
 }
 
 // do sends a request to the API. The body, when there is one, is sent as JSON.
-func (p *panel) do(method, path string, body any, cookie *http.Cookie) answer {
+func (p *panel) do(method, path string, body any, as *caller) answer {
 	p.t.Helper()
-	return p.doContext(context.Background(), method, path, body, cookie)
+	return p.doContext(context.Background(), method, path, body, as)
 }
 
 // doContext sends a request that ends with a context, as a browser that
 // closes a stream.
-func (p *panel) doContext(ctx context.Context, method, path string, body any, cookie *http.Cookie) answer {
+func (p *panel) doContext(ctx context.Context, method, path string, body any, as *caller) answer {
 	p.t.Helper()
 	var reader io.Reader
 	if body != nil {
@@ -157,30 +184,28 @@ func (p *panel) doContext(ctx context.Context, method, path string, body any, co
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	if cookie != nil {
-		r.AddCookie(&http.Cookie{Name: cookie.Name, Value: cookie.Value})
-	}
+	as.sign(r)
 	w := httptest.NewRecorder()
 	p.handler.ServeHTTP(w, r)
 	return answer{w}
 }
 
-// setup creates the first administrator and returns the cookie of its session.
-func (p *panel) setup() *http.Cookie {
+// setup creates the first administrator and returns its session.
+func (p *panel) setup() *caller {
 	p.t.Helper()
 	token, err := os.ReadFile(filepath.Join(p.dataDir, "setup-token"))
 	if err != nil {
 		p.t.Fatal(err)
 	}
 	created := p.do("POST", "/setup", SetupRequest{Token: strings.TrimSpace(string(token)), Username: "root", DisplayName: "Root", Password: testPassword}, nil)
-	if created.Code != http.StatusCreated || created.sessionCookie() == nil {
+	if created.Code != http.StatusCreated {
 		p.t.Fatalf("setup: %d %s", created.Code, created.Body)
 	}
-	return created.sessionCookie()
+	return created.caller(p.t)
 }
 
-// member creates a user with a role and returns the cookie of its session.
-func (p *panel) member(admin *http.Cookie, username string, role rbac.Role) (User, *http.Cookie) {
+// member creates a user with a role and returns its session.
+func (p *panel) member(admin *caller, username string, role rbac.Role) (User, *caller) {
 	p.t.Helper()
 	created := p.do("POST", "/users", NewUser{Username: username, Password: testPassword, Role: string(role)}, admin)
 	if created.Code != http.StatusCreated {
@@ -189,10 +214,10 @@ func (p *panel) member(admin *http.Cookie, username string, role rbac.Role) (Use
 	var user User
 	created.decode(p.t, &user)
 	login := p.do("POST", "/auth/login", LoginRequest{Username: username, Password: testPassword}, nil)
-	if login.Code != http.StatusOK || login.sessionCookie() == nil {
+	if login.Code != http.StatusOK {
 		p.t.Fatalf("login of %s: %d %s", username, login.Code, login.Body)
 	}
-	return user, login.sessionCookie()
+	return user, login.caller(p.t)
 }
 
 func TestSetupLoginAndLogout(t *testing.T) {
@@ -207,14 +232,14 @@ func TestSetupLoginAndLogout(t *testing.T) {
 		t.Fatalf("a wrong token: %d %s", refused.Code, refused.Body)
 	}
 
-	cookie := p.setup()
+	root := p.setup()
 	p.do("GET", "/status", nil, nil).decode(t, &status)
 	if status.SetupRequired {
 		t.Error("the panel still asks for its first administrator")
 	}
 
 	var session Session
-	current := p.do("GET", "/auth/session", nil, cookie)
+	current := p.do("GET", "/auth/session", nil, root)
 	current.decode(t, &session)
 	if current.Code != http.StatusOK || session.User.Username != "root" || session.User.DisplayName != "Root" || session.User.Role != "admin" {
 		t.Fatalf("unexpected session: %d %+v", current.Code, session)
@@ -223,11 +248,11 @@ func TestSetupLoginAndLogout(t *testing.T) {
 		t.Errorf("unexpected session: %+v", session)
 	}
 
-	out := p.do("POST", "/auth/logout", nil, cookie)
+	out := p.do("POST", "/auth/logout", nil, root)
 	if out.Code != http.StatusNoContent || out.sessionCookie() == nil || out.sessionCookie().MaxAge >= 0 {
 		t.Errorf("logout: %d, cookie %+v", out.Code, out.sessionCookie())
 	}
-	if after := p.do("GET", "/auth/session", nil, cookie); after.Code != http.StatusUnauthorized || after.code(t) != "auth.required" {
+	if after := p.do("GET", "/auth/session", nil, root); after.Code != http.StatusUnauthorized || after.code(t) != "auth.required" {
 		t.Errorf("the session works after the logout: %d %s", after.Code, after.Body)
 	}
 
@@ -235,8 +260,11 @@ func TestSetupLoginAndLogout(t *testing.T) {
 		t.Errorf("a wrong password: %d %s", wrong.Code, wrong.Body)
 	}
 	login := p.do("POST", "/auth/login", LoginRequest{Username: "ROOT", Password: testPassword}, nil)
-	if login.Code != http.StatusOK || login.sessionCookie() == nil {
+	if login.Code != http.StatusOK {
 		t.Fatalf("login: %d %s", login.Code, login.Body)
+	}
+	if again := p.do("GET", "/auth/session", nil, login.caller(t)); again.Code != http.StatusOK {
+		t.Errorf("the session of the login: %d %s", again.Code, again.Body)
 	}
 }
 
@@ -257,11 +285,14 @@ func TestTheSessionCookieIsProtected(t *testing.T) {
 	if strings.Contains(login.Body.String(), login.sessionCookie().Value) {
 		t.Error("the body of the answer has the token of the session, where a script could read it")
 	}
+	if strings.Contains(header, login.caller(t).key) {
+		t.Error("the cookies have the key of the session, and a browser sends them to other applications")
+	}
 }
 
 // send calls an operation with placeholders in its path and an empty body.
 // The request is good enough to reach the access control, which runs first.
-func (p *panel) send(op *spec.Operation, cookie *http.Cookie) answer {
+func (p *panel) send(op *spec.Operation, as *caller) answer {
 	path := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(op.Path, "999999")
 	var body any
 	if op.Method == http.MethodPost || op.Method == http.MethodPut || op.Method == http.MethodPatch {
@@ -274,7 +305,7 @@ func (p *panel) send(op *spec.Operation, cookie *http.Cookie) answer {
 		ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
 		defer cancel()
 	}
-	return p.doContext(ctx, op.Method, path, body, cookie)
+	return p.doContext(ctx, op.Method, path, body, as)
 }
 
 // TestEveryOperationIsGuarded goes through every operation of the API with
@@ -282,7 +313,7 @@ func (p *panel) send(op *spec.Operation, cookie *http.Cookie) answer {
 // public, and a role only reaches the operations of its permissions.
 func TestEveryOperationIsGuarded(t *testing.T) {
 	p := newPanel(t)
-	callers := map[rbac.Role]*http.Cookie{rbac.Admin: p.setup()}
+	callers := map[rbac.Role]*caller{rbac.Admin: p.setup()}
 	_, callers[rbac.Operator] = p.member(callers[rbac.Admin], "operator", rbac.Operator)
 	_, callers[rbac.Viewer] = p.member(callers[rbac.Admin], "viewer", rbac.Viewer)
 
@@ -306,16 +337,20 @@ func TestEveryOperationIsGuarded(t *testing.T) {
 		if anonymous.Code != http.StatusUnauthorized {
 			t.Errorf("%s answered %d to a request without a session, want 401", op.ID, anonymous.Code)
 		}
+		// Other applications of the server receive the cookie, without the key.
+		if stolen := p.send(op, &caller{cookie: callers[rbac.Admin].cookie}); stolen.Code != http.StatusUnauthorized {
+			t.Errorf("%s answered %d to the cookie of an administrator without its key, want 401", op.ID, stolen.Code)
+		}
 
 		for _, role := range rbac.Roles {
 			allowed := op.Permission == spec.Authenticated || rbac.Allows(role, rbac.Permission(op.Permission))
 			// Logging out ends the session of the caller: do it with a copy.
-			cookie := callers[role]
+			as := callers[role]
 			if op.ID == "auth.logout" {
 				username := map[rbac.Role]string{rbac.Admin: "root", rbac.Operator: "operator", rbac.Viewer: "viewer"}[role]
-				cookie = p.do("POST", "/auth/login", LoginRequest{Username: username, Password: testPassword}, nil).sessionCookie()
+				as = p.do("POST", "/auth/login", LoginRequest{Username: username, Password: testPassword}, nil).caller(t)
 			}
-			got := p.send(op, cookie)
+			got := p.send(op, as)
 			switch {
 			case allowed && (got.Code == http.StatusUnauthorized || got.Code == http.StatusForbidden):
 				t.Errorf("%s refused a %s, whose role has %q: %d %s", op.ID, role, op.Permission, got.Code, got.Body)
@@ -333,7 +368,7 @@ func TestEveryOperationIsGuarded(t *testing.T) {
 func TestUsers(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	bob, bobCookie := p.member(admin, "bob", rbac.Viewer)
+	bob, asBob := p.member(admin, "bob", rbac.Viewer)
 
 	var users []User
 	list := p.do("GET", "/users", nil, admin)
@@ -365,7 +400,7 @@ func TestUsers(t *testing.T) {
 	if changed.Code != http.StatusOK || updated.Role != "operator" || updated.Username != "bob" {
 		t.Fatalf("update: %d %s", changed.Code, changed.Body)
 	}
-	if stale := p.do("GET", "/auth/session", nil, bobCookie); stale.Code != http.StatusUnauthorized {
+	if stale := p.do("GET", "/auth/session", nil, asBob); stale.Code != http.StatusUnauthorized {
 		t.Errorf("the session of before the new role still works: %d", stale.Code)
 	}
 
@@ -395,27 +430,27 @@ func TestUsers(t *testing.T) {
 func TestAccount(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	_, cookie := p.member(admin, "ana", rbac.Viewer)
+	_, ana := p.member(admin, "ana", rbac.Viewer)
 
 	name, locale, theme := "Ana", "es", "dark"
-	changed := p.do("PATCH", "/account", AccountUpdate{DisplayName: &name, Locale: &locale, Theme: &theme}, cookie)
+	changed := p.do("PATCH", "/account", AccountUpdate{DisplayName: &name, Locale: &locale, Theme: &theme}, ana)
 	var session Session
 	changed.decode(t, &session)
 	if changed.Code != http.StatusOK || session.User.DisplayName != "Ana" || session.Locale != "es" || session.Theme != "dark" || session.User.Role != "viewer" {
 		t.Fatalf("account: %d %s", changed.Code, changed.Body)
 	}
-	if escalate := p.do("PATCH", "/account", map[string]any{"role": "admin"}, cookie); escalate.Code != http.StatusUnprocessableEntity {
+	if escalate := p.do("PATCH", "/account", map[string]any{"role": "admin"}, ana); escalate.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a user tried to change its own role and got %d", escalate.Code)
 	}
 
-	renewed := p.do("POST", "/account/password", PasswordChange{CurrentPassword: testPassword, NewPassword: "a brand new password"}, cookie)
-	if renewed.Code != http.StatusNoContent || renewed.sessionCookie() == nil {
+	renewed := p.do("POST", "/account/password", PasswordChange{CurrentPassword: testPassword, NewPassword: "a brand new password"}, ana)
+	if renewed.Code != http.StatusOK {
 		t.Fatalf("change of password: %d %s", renewed.Code, renewed.Body)
 	}
-	if old := p.do("GET", "/auth/session", nil, cookie); old.Code != http.StatusUnauthorized {
+	if old := p.do("GET", "/auth/session", nil, ana); old.Code != http.StatusUnauthorized {
 		t.Errorf("the session of before the new password still works: %d", old.Code)
 	}
-	if fresh := p.do("GET", "/auth/session", nil, renewed.sessionCookie()); fresh.Code != http.StatusOK {
+	if fresh := p.do("GET", "/auth/session", nil, renewed.caller(t)); fresh.Code != http.StatusOK {
 		t.Errorf("the new session does not work: %d", fresh.Code)
 	}
 }

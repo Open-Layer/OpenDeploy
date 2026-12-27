@@ -8,6 +8,7 @@ import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { parseAnsi, stripAnsi } from '../lib/ansi.ts'
 import { cx } from '../lib/cx.ts'
+import { download } from '../lib/download.ts'
 import { formatMoment } from '../lib/format.ts'
 
 interface Row extends LogLine {
@@ -96,13 +97,9 @@ export function LogView({ id, name, run }: LogViewProps) {
     }
   }, [shown, following, wrap, time])
 
-  const download = () => {
+  const save = () => {
     const text = shown.map((row) => `${row.time} ${row.stream} ${stripAnsi(row.text)}\n`).join('')
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-    link.download = `${name}.log`
-    link.click()
-    URL.revokeObjectURL(link.href)
+    download(`${name}.log`, text, 'text/plain')
   }
 
   const toggle = (label: string, value: boolean, change: (value: boolean) => void) => (
@@ -134,7 +131,7 @@ export function LogView({ id, name, run }: LogViewProps) {
         {toggle(t('containers.logs.wrap'), wrap, setWrap)}
         <div className="ml-auto flex items-center gap-1">
           <LiveBadge stream={stream} />
-          <IconButton label={t('containers.logs.download')} onClick={download} disabled={shown.length === 0}>
+          <IconButton label={t('containers.logs.download')} onClick={save} disabled={shown.length === 0}>
             <DownloadIcon className="size-[18px]" />
           </IconButton>
           <IconButton label={t('containers.logs.clear')} onClick={() => setRows([])} disabled={rows.length === 0}>

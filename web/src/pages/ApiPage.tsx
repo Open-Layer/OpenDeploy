@@ -5,15 +5,14 @@ import { groupsOf, type Contract, type Field, type Group, type Operation } from 
 import { ChevronDownIcon, DownloadIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge, type Tone } from '../components/ui/Badge.tsx'
-import { ButtonLink } from '../components/ui/Button.tsx'
+import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
 import { matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { download } from '../lib/download.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-
-const contractPath = '/api/v1/openapi.json'
 
 const tones: Record<string, Tone> = { GET: 'info', POST: 'ok', PUT: 'warn', PATCH: 'warn', DELETE: 'danger' }
 
@@ -127,10 +126,10 @@ export function ApiPage() {
         subtitle={t('apiDocs.subtitle')}
         actions={
           contract && (
-            <ButtonLink href={contractPath} download="opendeploy-openapi.json">
+            <Button onClick={() => download('opendeploy-openapi.json', `${JSON.stringify(contract, undefined, 2)}\n`, 'application/json')}>
               <DownloadIcon className="size-[18px]" />
               {t('apiDocs.download')}
-            </ButtonLink>
+            </Button>
           )
         }
       />

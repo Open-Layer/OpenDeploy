@@ -1727,6 +1727,23 @@
         ],
         "type": "object"
       },
+      "NewSession": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The second half of the session, next to the cookie. Each request sends it in the header OpenDeploy-Session-Key.",
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/Session"
+          }
+        },
+        "required": [
+          "key",
+          "session"
+        ],
+        "type": "object"
+      },
       "NewUser": {
         "additionalProperties": false,
         "properties": {
@@ -2537,11 +2554,17 @@
         "in": "cookie",
         "name": "__Host-opendeploy_session",
         "type": "apiKey"
+      },
+      "sessionKey": {
+        "description": "The key that the answer of a successful login has. The cookie does not work without it.",
+        "in": "header",
+        "name": "OpenDeploy-Session-Key",
+        "type": "apiKey"
       }
     }
   },
   "info": {
-    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
+    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
     "version": "0.1.0"
   },
@@ -2584,7 +2607,7 @@
     },
     "/account/password": {
       "post": {
-        "description": "It needs the current password. Every session of the user ends, also the ones of other browsers, and the answer sets the cookie of a new session for this one.",
+        "description": "It needs the current password. Every session of the user ends, also the ones of other browsers, and the answer starts a new session for this one, as a login does.",
         "operationId": "accountChangePassword",
         "requestBody": {
           "content": {
@@ -2597,8 +2620,15 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSession"
+                }
+              }
+            },
+            "description": "Success."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -2613,7 +2643,7 @@
     },
     "/auth/login": {
       "post": {
-        "description": "The answer sets the cookie of the session. A wrong username, a wrong password and a disabled user get the same answer. After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
+        "description": "The answer sets the cookie of the session, and has its key. A wrong username, a wrong password and a disabled user get the same answer. After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
         "operationId": "authLogin",
         "requestBody": {
           "content": {
@@ -2630,7 +2660,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Session"
+                  "$ref": "#/components/schemas/NewSession"
                 }
               }
             },
@@ -3175,7 +3205,7 @@
     },
     "/containers/{id}/terminal": {
       "get": {
-        "description": "The connection is a WebSocket, and it only accepts the pages of the panel itself.\n\nBinary messages carry what the terminal shows, from the server, and what a person types, from the client. Text messages are JSON objects with a `type`:\n\n- `{\"type\":\"resize\",\"cols\":120,\"rows\":40}`, from the client, changes the size of the terminal.\n- `{\"type\":\"ready\"}`, from the server, says that the command runs.\n- `{\"type\":\"exit\",\"exitCode\":0}`, from the server, says that the command ended. Then the connection closes.\n- `{\"type\":\"problem\",\"problem\":{...}}`, from the server, has a problem, as the ones of the other operations. Then the connection closes.\n\nA container with access to the server needs the permission `host.access` too.",
+        "description": "The connection is a WebSocket, and it only accepts the pages of the panel itself. A page cannot add headers to it, so it offers the key of the session as a protocol: `opendeploy.terminal`, and `opendeploy.key.` followed by the key.\n\nBinary messages carry what the terminal shows, from the server, and what a person types, from the client. Text messages are JSON objects with a `type`:\n\n- `{\"type\":\"resize\",\"cols\":120,\"rows\":40}`, from the client, changes the size of the terminal.\n- `{\"type\":\"ready\"}`, from the server, says that the command runs.\n- `{\"type\":\"exit\",\"exitCode\":0}`, from the server, says that the command ended. Then the connection closes.\n- `{\"type\":\"problem\",\"problem\":{...}}`, from the server, has a problem, as the ones of the other operations. Then the connection closes.\n\nA container with access to the server needs the permission `host.access` too.",
         "operationId": "containersTerminal",
         "parameters": [
           {
@@ -3937,7 +3967,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Session"
+                  "$ref": "#/components/schemas/NewSession"
                 }
               }
             },
@@ -4536,7 +4566,8 @@
   },
   "security": [
     {
-      "session": []
+      "session": [],
+      "sessionKey": []
     }
   ],
   "servers": [

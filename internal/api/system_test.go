@@ -129,7 +129,7 @@ func TestPrune(t *testing.T) {
 
 // stream opens a stream of the API through a real connection, and returns
 // its events as they arrive.
-func (p *panel) stream(t *testing.T, path string, cookie *http.Cookie) (events <-chan string, closeStream func()) {
+func (p *panel) stream(t *testing.T, path string, as *caller) (events <-chan string, closeStream func()) {
 	t.Helper()
 	server := httptest.NewServer(p.handler)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -137,7 +137,7 @@ func (p *panel) stream(t *testing.T, path string, cookie *http.Cookie) (events <
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.AddCookie(&http.Cookie{Name: cookie.Name, Value: cookie.Value})
+	as.sign(request)
 	response, err := server.Client().Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -339,8 +339,8 @@ func TestAUserWithTooManyStreamsIsRefused(t *testing.T) {
 func TestAStreamEndsWithItsSession(t *testing.T) {
 	p := newPanel(t, func(deps *Dependencies) { deps.sessionCheck = 20 * time.Millisecond })
 	admin := p.setup()
-	viewer, cookie := p.member(admin, "viewer", rbac.Viewer)
-	events, closeStream := p.stream(t, "/system/events", cookie)
+	viewer, asViewer := p.member(admin, "viewer", rbac.Viewer)
+	events, closeStream := p.stream(t, "/system/events", asViewer)
 	defer closeStream()
 
 	// An administrator disables the user while its stream is open.

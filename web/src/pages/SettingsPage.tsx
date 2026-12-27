@@ -116,6 +116,7 @@ function Appearance({ session }: { session: Session }) {
 }
 
 function Password({ session }: { session: Session }) {
+  const { start } = useSession()
   const i18n = useI18n()
   const { t } = i18n
   const toast = useToast()
@@ -134,7 +135,8 @@ function Password({ session }: { session: Session }) {
     setBusy(true)
     setErrors(noErrors)
     try {
-      await call('accountChangePassword', { body: { currentPassword, newPassword } })
+      // It ends every session of the user, and starts a new one here.
+      start(await call('accountChangePassword', { body: { currentPassword, newPassword } }))
       setCurrentPassword('')
       setNewPassword('')
       setConfirm('')

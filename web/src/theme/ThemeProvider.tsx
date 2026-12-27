@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { readPreference, writePreference } from '../lib/storage.ts'
+import { readStored, writeStored } from '../lib/storage.ts'
 import { parseThemeChoice, resolveTheme, themeKey, type Theme, type ThemeChoice } from './theme.ts'
 
 interface ThemeState {
@@ -15,7 +15,7 @@ const ThemeContext = createContext<ThemeState | null>(null)
 const darkQuery = '(prefers-color-scheme: dark)'
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [choice, setChoiceState] = useState<ThemeChoice>(() => parseThemeChoice(readPreference(themeKey)))
+  const [choice, setChoiceState] = useState<ThemeChoice>(() => parseThemeChoice(readStored(themeKey)))
   const [systemDark, setSystemDark] = useState(() => matchMedia(darkQuery).matches)
 
   useEffect(() => {
@@ -31,7 +31,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme])
 
   const setChoice = useCallback((next: ThemeChoice) => {
-    writePreference(themeKey, next)
+    writeStored(themeKey, next)
     setChoiceState(next)
   }, [])
 

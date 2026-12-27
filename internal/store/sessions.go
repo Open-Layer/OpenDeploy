@@ -8,9 +8,11 @@ import (
 	"time"
 )
 
-// Session is a login of a user. It is identified by the hash of its token.
+// Session is a login of a user. It is identified by the hash of its token,
+// and it can only be used with its key.
 type Session struct {
 	TokenHash  []byte
+	KeyHash    []byte
 	UserID     int64
 	CreatedAt  time.Time
 	LastUsedAt time.Time
@@ -23,9 +25,9 @@ type Session struct {
 // CreateSession stores a new session.
 func (s *Store) CreateSession(ctx context.Context, session Session) error {
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO sessions (token_hash, user_id, created_at, last_used_at, expires_at, remote, user_agent)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		session.TokenHash, session.UserID, formatTime(session.CreatedAt), formatTime(session.LastUsedAt),
+		INSERT INTO sessions (token_hash, key_hash, user_id, created_at, last_used_at, expires_at, remote, user_agent)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		session.TokenHash, session.KeyHash, session.UserID, formatTime(session.CreatedAt), formatTime(session.LastUsedAt),
 		formatTime(session.ExpiresAt), session.Remote, session.UserAgent)
 	if err != nil {
 		return fmt.Errorf("store: create the session: %w", err)
@@ -41,9 +43,9 @@ func (s *Store) SessionWithUser(ctx context.Context, tokenHash []byte) (Session,
 		created, used, until string
 	)
 	err := s.db.QueryRowContext(ctx, `
-		SELECT token_hash, user_id, created_at, last_used_at, expires_at, remote, user_agent
+		SELECT token_hash, key_hash, user_id, created_at, last_used_at, expires_at, remote, user_agent
 		FROM sessions WHERE token_hash = ?`, tokenHash).
-		Scan(&session.TokenHash, &session.UserID, &created, &used, &until, &session.Remote, &session.UserAgent)
+		Scan(&session.TokenHash, &session.KeyHash, &session.UserID, &created, &used, &until, &session.Remote, &session.UserAgent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, User{}, ErrNotFound
 	}

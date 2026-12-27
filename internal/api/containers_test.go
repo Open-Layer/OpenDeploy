@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 )
@@ -53,12 +54,12 @@ func TestSeeContainers(t *testing.T) {
 	// The values of the environment are only for who can see them. The names
 	// are for everybody.
 	for name, tc := range map[string]struct {
-		cookie *http.Cookie
-		sees   bool
+		as   *caller
+		sees bool
 	}{"viewer": {viewer, false}, "operator": {operator, true}, "administrator": {admin, true}} {
 		for _, id := range []string{"web", added.ID} {
 			var detail ContainerDetail
-			got := p.do("GET", "/containers/"+id, nil, tc.cookie)
+			got := p.do("GET", "/containers/"+id, nil, tc.as)
 			got.decode(t, &detail)
 			if got.Code != http.StatusOK || detail.Config.Image != "nginx:alpine" || len(detail.Config.Env) != 1 || detail.Config.Env[0].Name != "PASSWORD" || detail.FinishedAt != nil {
 				t.Fatalf("%s, %s: %d %s", name, id, got.Code, got.Body)
@@ -67,7 +68,7 @@ func TestSeeContainers(t *testing.T) {
 				t.Errorf("a user that is %s sees the values: %v, want %v: %s", name, sees, tc.sees, got.Body)
 			}
 		}
-		raw := p.do("GET", "/containers/web/inspect", nil, tc.cookie)
+		raw := p.do("GET", "/containers/web/inspect", nil, tc.as)
 		if sees := raw.Code == http.StatusOK && strings.Contains(raw.Body.String(), "PASSWORD=hunter2"); sees != tc.sees {
 			t.Errorf("a user that is %s inspects: %d %s", name, raw.Code, raw.Body)
 		}
@@ -408,22 +409,28 @@ func TestPullStream(t *testing.T) {
 }
 
 // terminal opens the terminal of a container through a real connection.
-func (p *panel) terminal(t *testing.T, path string, cookie *http.Cookie, origin string) (*websocket.Conn, *http.Response, error) {
+func (p *panel) terminal(t *testing.T, path string, as *caller, origin string) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
 	server := httptest.NewServer(p.handler)
 	t.Cleanup(server.Close)
-	header := http.Header{}
-	if cookie != nil {
-		header.Set("Cookie", cookie.Name+"="+cookie.Value)
-	}
 	if origin == "" {
 		origin = server.URL
 	}
-	header.Set("Origin", origin)
+	options := &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {origin}}, Subprotocols: []string{terminalProtocol}}
+	if as != nil {
+		options.HTTPHeader.Set("Cookie", as.cookie.Name+"="+as.cookie.Value)
+		if as.key != "" {
+			options.Subprotocols = append(options.Subprotocols, auth.KeyProtocol+as.key)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	conn, response, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+BasePath+path, &websocket.DialOptions{HTTPHeader: header})
+	conn, response, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(server.URL, "http")+BasePath+path, options)
 	if err == nil {
+		// The answer names the protocol, and it does not repeat the key.
+		if chosen := response.Header.Values("Sec-WebSocket-Protocol"); !slices.Equal(chosen, []string{terminalProtocol}) {
+			t.Errorf("the server chose the protocol %q", chosen)
+		}
 		t.Cleanup(func() { _ = conn.CloseNow() })
 	}
 	return conn, response, err
@@ -537,15 +544,16 @@ func TestWhoCanOpenATerminal(t *testing.T) {
 
 	// These do not even get a connection.
 	for name, tc := range map[string]struct {
-		cookie *http.Cookie
+		as     *caller
 		origin string
 		status int
 	}{
 		"nobody":                 {nil, "", http.StatusUnauthorized},
+		"a cookie without a key": {&caller{cookie: admin.cookie}, "", http.StatusUnauthorized},
 		"a viewer":               {viewer, "", http.StatusForbidden},
 		"a page of another site": {admin, "https://evil.example", http.StatusForbidden},
 	} {
-		_, response, err := p.terminal(t, "/containers/web/terminal", tc.cookie, tc.origin)
+		_, response, err := p.terminal(t, "/containers/web/terminal", tc.as, tc.origin)
 		if err == nil || response == nil || response.StatusCode != tc.status {
 			t.Errorf("%s: %v %v, want %d", name, response, err, tc.status)
 		}
@@ -556,7 +564,7 @@ func TestWhoCanOpenATerminal(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		container string
-		cookie    *http.Cookie
+		as        *caller
 		code      string
 	}{
 		"an operator in a container with access to the server": {"agent", operator, "container.host_access"},
@@ -564,7 +572,7 @@ func TestWhoCanOpenATerminal(t *testing.T) {
 		"the container of the panel":                           {"panel", admin, "container.is_panel"},
 		"a container that does not exist":                      {"nothing", admin, "container.not_found"},
 	} {
-		conn, _, err := p.terminal(t, "/containers/"+tc.container+"/terminal", tc.cookie, "")
+		conn, _, err := p.terminal(t, "/containers/"+tc.container+"/terminal", tc.as, "")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

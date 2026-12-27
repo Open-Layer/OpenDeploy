@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -34,6 +35,14 @@ const (
 
 	maxDisplayName = 64
 	maxUserAgent   = 200
+)
+
+const (
+	// KeyHeader is where the pages of the panel send the key of the session.
+	KeyHeader = "OpenDeploy-Session-Key"
+	// KeyProtocol starts the key among the protocols that a WebSocket offers:
+	// a page cannot add headers to one.
+	KeyProtocol = "opendeploy.key."
 )
 
 // usernamePattern allows short names in lower case, as "ana" or "j.perez".
@@ -88,9 +97,16 @@ func WithPrincipal(ctx context.Context, principal *Principal) context.Context {
 }
 
 // Login is a session that just started.
+//
+// It has two halves. A browser sends a cookie to every port of a server, and
+// so to the other applications that run there, which could use the session. The
+// key stays in the pages of the panel, because a browser keeps the data of each
+// port apart. Neither half works without the other.
 type Login struct {
 	// Token goes to the browser, in a cookie. Nothing else keeps it.
-	Token     string
+	Token string
+	// Key goes to the page, which sends it with each request.
+	Key       string
 	ExpiresAt time.Time
 	User      store.User
 }
@@ -123,6 +139,10 @@ type Service struct {
 	addresses *throttle
 	accounts  *throttle
 	setups    *throttle
+	// checking lets one password be checked at a time. The next one then
+	// counts the failure of this one, so many logins at once try no more
+	// passwords than the same ones in a row.
+	checking chan struct{}
 
 	mu         sync.Mutex
 	setupToken string
@@ -149,6 +169,18 @@ func newService(opts Options, hasher *Hasher, now func() time.Time) *Service {
 		addresses:  newThrottle(now, 20),
 		accounts:   newThrottle(now, 50),
 		setups:     newThrottle(now, 5),
+		checking:   make(chan struct{}, 1),
+	}
+}
+
+// turn waits until no other password is being checked. The caller calls done
+// after it counts the result.
+func (s *Service) turn(ctx context.Context) (done func(), err error) {
+	select {
+	case s.checking <- struct{}{}:
+		return func() { <-s.checking }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }
 
@@ -261,9 +293,25 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 		name = name[:64]
 	}
 	pair := name + "|" + client.Remote
-	if wait := max(s.logins.wait(pair), s.addresses.wait(client.Remote), s.accounts.wait(name)); wait > 0 {
+	throttled := func() error {
+		wait := max(s.logins.wait(pair), s.addresses.wait(client.Remote), s.accounts.wait(name))
+		if wait == 0 {
+			return nil
+		}
 		s.event(slog.LevelWarn, "login.throttled", "remote", client.Remote)
-		return nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
+		return spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
+	}
+	// The first question keeps the ones that have to wait out of the line.
+	if err := throttled(); err != nil {
+		return nil, err
+	}
+	done, err := s.turn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	if err := throttled(); err != nil {
+		return nil, err
 	}
 	invalid := spec.Unauthorized("auth.invalid_credentials", "the username or the password is wrong")
 	failed := func(known string, reason string) (*Login, error) {
@@ -315,9 +363,11 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 
 func (s *Service) openSession(ctx context.Context, user store.User, client Client) (*Login, error) {
 	token, hash := newSessionToken()
+	key, keyHash := newSessionToken()
 	now := s.now()
 	session := store.Session{
 		TokenHash:  hash,
+		KeyHash:    keyHash,
 		UserID:     user.ID,
 		CreatedAt:  now,
 		LastUsedAt: now,
@@ -328,7 +378,7 @@ func (s *Service) openSession(ctx context.Context, user store.User, client Clien
 	if err := s.store.CreateSession(ctx, session); err != nil {
 		return nil, err
 	}
-	return &Login{Token: token, ExpiresAt: session.ExpiresAt, User: user}, nil
+	return &Login{Token: token, Key: key, ExpiresAt: session.ExpiresAt, User: user}, nil
 }
 
 // Cookie returns the cookie of a session that just started. Only the panel
@@ -358,9 +408,28 @@ func (s *Service) ExpiredCookie() *http.Cookie {
 	}
 }
 
-var errNoSession = errors.New("auth: the request has no valid session")
+var (
+	errNoSession = errors.New("auth: the request has no valid session")
+	errNoKey     = errors.New("auth: the request does not have the key of its session")
+)
 
-// authenticate finds the user of a request by the cookie of its session.
+// keyOf returns the key of the session that a request sends.
+func keyOf(r *http.Request) string {
+	if key := r.Header.Get(KeyHeader); key != "" {
+		return key
+	}
+	for _, offered := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for protocol := range strings.SplitSeq(offered, ",") {
+			if key, found := strings.CutPrefix(strings.TrimSpace(protocol), KeyProtocol); found {
+				return key
+			}
+		}
+	}
+	return ""
+}
+
+// authenticate finds the user of a request by the cookie and the key of its
+// session.
 func (s *Service) authenticate(r *http.Request) (*Principal, error) {
 	cookie, err := r.Cookie(s.cookieName)
 	if err != nil || cookie.Value == "" {
@@ -380,6 +449,12 @@ func (s *Service) authenticate(r *http.Request) (*Principal, error) {
 		_ = s.store.DeleteSession(ctx, hash)
 		return nil, errNoSession
 	}
+	if subtle.ConstantTimeCompare(hashToken(keyOf(r)), session.KeyHash) != 1 {
+		// Another application of the server has the cookie, or somebody
+		// opened an address of the API by hand.
+		s.event(slog.LevelWarn, "session.without_key", "user", user.Username, "remote", ClientOf(r).Remote)
+		return nil, errNoKey
+	}
 	if now.Sub(session.LastUsedAt) >= touchInterval {
 		if err := s.store.TouchSession(ctx, hash, now); err != nil {
 			return nil, err
@@ -396,9 +471,10 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 		return nil, nil
 	}
 	principal, err := s.authenticate(r)
-	if errors.Is(err, errNoSession) {
+	if errors.Is(err, errNoSession) || errors.Is(err, errNoKey) {
 		refused := spec.Unauthorized("auth.required", "log in to use the panel")
-		if _, sent := r.Cookie(s.cookieName); sent == nil {
+		// A request without the key does not end the session of its user.
+		if _, sent := r.Cookie(s.cookieName); sent == nil && !errors.Is(err, errNoKey) {
 			// The browser sent a session that is over. Make it forget it.
 			refused.Header = http.Header{"Set-Cookie": []string{s.ExpiredCookie().String()}}
 		}

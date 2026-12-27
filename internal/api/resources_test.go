@@ -38,11 +38,11 @@ func TestImages(t *testing.T) {
 	// layers can have the values of the environment too.
 	named := "/images/" + url.PathEscape("registry.example.com/team/web:1")
 	for name, tc := range map[string]struct {
-		cookie *http.Cookie
-		sees   bool
+		as   *caller
+		sees bool
 	}{"viewer": {viewer, false}, "operator": {operator, true}} {
 		var detail ImageDetail
-		got := p.do("GET", named, nil, tc.cookie)
+		got := p.do("GET", named, nil, tc.as)
 		got.decode(t, &detail)
 		if got.Code != http.StatusOK || detail.ID != "sha256:aaa" || detail.Env[0].Name != "KEY" || !slices.Equal(detail.Ports, []string{"80/tcp"}) {
 			t.Fatalf("%s: %d %s", name, got.Code, got.Body)

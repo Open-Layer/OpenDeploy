@@ -1,5 +1,5 @@
 import { docker, needImage, publishImage, removeContainers, startRegistry, testName, type PrivateRegistry } from './docker.ts'
-import { anonymous, asAdmin, createUser, dockerHost, expect, logIn, newPassword, test, type Credentials } from './support.ts'
+import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, newPassword, test, type Credentials } from './support.ts'
 
 const run = testName()
 
@@ -120,6 +120,6 @@ test.describe('an operator', () => {
     await logIn(page, operator)
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Images' })).toBeVisible()
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Registries' })).toHaveCount(0)
-    expect((await page.request.get('/api/v1/registries')).status()).toBe(403)
+    expect((await api(page).get('/api/v1/registries')).status()).toBe(403)
   })
 })

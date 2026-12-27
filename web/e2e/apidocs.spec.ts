@@ -19,7 +19,7 @@ test('the panel documents its API', async ({ page }) => {
   await expect(images.getByText('waiting | downloading | verifying | extracting | done')).toBeVisible()
 
   const download = page.waitForEvent('download')
-  await page.getByRole('link', { name: 'Download the contract' }).click()
+  await page.getByRole('button', { name: 'Download the contract' }).click()
   const file = await (await download).path()
   expect((JSON.parse(readFileSync(file, 'utf8')) as typeof written).paths).toEqual(written.paths)
 })

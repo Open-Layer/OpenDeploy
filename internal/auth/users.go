@@ -288,6 +288,11 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string, clie
 	// Guessing the current password here is as slow as guessing it at the
 	// login.
 	pair := user.Username + "|" + client.Remote
+	done, err := s.turn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	if wait := s.logins.wait(pair); wait > 0 {
 		return nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
 	}

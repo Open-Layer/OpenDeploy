@@ -1,5 +1,5 @@
 import { createNetwork, docker, removeNetwork } from './docker.ts'
-import { allowPrune, anonymous, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
+import { allowPrune, anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
 
 // The section of the system: what Docker Engine is, what happens in it, and
 // the cleanup of what is not in use.
@@ -81,7 +81,7 @@ test.describe('an operator', () => {
     await expect(page.getByRole('button', { name: 'Clean up' })).toHaveCount(0)
 
     // The server refuses it, whatever the page shows.
-    const refused = await page.request.post('/api/v1/system/prune', { data: { networks: true } })
+    const refused = await api(page).post('/api/v1/system/prune', { networks: true })
     expect(refused.status()).toBe(403)
     expect(await refused.json()).toMatchObject({ code: 'auth.forbidden' })
   })

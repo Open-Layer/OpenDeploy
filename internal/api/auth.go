@@ -50,6 +50,16 @@ func sessionOf(u store.User) Session {
 	return Session{User: userOf(u), Permissions: permissions, Locale: u.Locale, Theme: u.Theme}
 }
 
+// NewSession is a session that just started.
+type NewSession struct {
+	Session Session `json:"session"`
+	Key     string  `json:"key" doc:"The second half of the session, next to the cookie. Each request sends it in the header OpenDeploy-Session-Key."`
+}
+
+func newSessionOf(login *auth.Login) NewSession {
+	return NewSession{Session: sessionOf(login.User), Key: login.Key}
+}
+
 // Status says what the panel needs before anybody can log in.
 type Status struct {
 	SetupRequired bool `json:"setupRequired" doc:"True while the panel has no users. The first administrator is created with the setup token of the log of the panel."`
@@ -112,13 +122,13 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 			"The answer starts the session of the new administrator, as a login does.",
 		Permission: spec.Public,
 		Status:     http.StatusCreated,
-	}, func(ctx context.Context, in *struct{ Body SetupRequest }) (Session, error) {
+	}, func(ctx context.Context, in *struct{ Body SetupRequest }) (NewSession, error) {
 		login, err := deps.Auth.Setup(ctx, in.Body.Token, in.Body.Username, in.Body.DisplayName, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
-			return Session{}, err
+			return NewSession{}, err
 		}
 		setCookie(ctx, deps.Auth.Cookie(login))
-		return sessionOf(login.User), nil
+		return newSessionOf(login), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -127,16 +137,16 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Path:    "/auth/login",
 		Tag:     tagAccess,
 		Summary: "Starts a session with a username and a password.",
-		Description: "The answer sets the cookie of the session. A wrong username, a wrong password and a disabled user get the same answer. " +
+		Description: "The answer sets the cookie of the session, and has its key. A wrong username, a wrong password and a disabled user get the same answer. " +
 			"After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
 		Permission: spec.Public,
-	}, func(ctx context.Context, in *struct{ Body LoginRequest }) (Session, error) {
+	}, func(ctx context.Context, in *struct{ Body LoginRequest }) (NewSession, error) {
 		login, err := deps.Auth.Login(ctx, in.Body.Username, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
-			return Session{}, err
+			return NewSession{}, err
 		}
 		setCookie(ctx, deps.Auth.Cookie(login))
-		return sessionOf(login.User), nil
+		return newSessionOf(login), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -195,14 +205,14 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Tag:     tagAccess,
 		Summary: "Changes the password of the user of the session.",
 		Description: "It needs the current password. Every session of the user ends, also the ones of other browsers, " +
-			"and the answer sets the cookie of a new session for this one.",
+			"and the answer starts a new session for this one, as a login does.",
 		Permission: spec.Authenticated,
-	}, func(ctx context.Context, in *struct{ Body PasswordChange }) (spec.None, error) {
+	}, func(ctx context.Context, in *struct{ Body PasswordChange }) (NewSession, error) {
 		login, err := deps.Auth.ChangePassword(ctx, in.Body.CurrentPassword, in.Body.NewPassword, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
-			return spec.None{}, err
+			return NewSession{}, err
 		}
 		setCookie(ctx, deps.Auth.Cookie(login))
-		return spec.None{}, nil
+		return newSessionOf(login), nil
 	})
 }

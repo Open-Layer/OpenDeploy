@@ -1,8 +1,8 @@
 // The streams of the API: operations that answer with one event after
 // another, as the metrics of the server, until the page stops listening.
 
-import { ApiError, problemOf, urlOf, type Input, type StreamName } from './client.ts'
-import { operations, type Operations, type Problem } from './schema.ts'
+import { ApiError, problemOf, requestOf, urlOf, type Input, type StreamName } from './client.ts'
+import type { Operations, Problem } from './schema.ts'
 import { eventParser } from './sse.ts'
 
 interface Listener<Name extends StreamName> {
@@ -31,22 +31,14 @@ export async function follow<Name extends StreamName>(
   { signal, onOpen, onEvent }: Listener<Name>,
 ): Promise<void> {
   const parts = (input ?? {}) as { path?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
-  const init: RequestInit = {
-    method: operations[name].method,
-    credentials: 'same-origin',
-    headers: { Accept: 'text/event-stream' },
-    // A stream is never an answer that the browser kept.
-    cache: 'no-store',
-    signal,
-  }
-  if (parts.body !== undefined) {
-    init.body = JSON.stringify(parts.body)
-    init.headers = { ...init.headers, 'Content-Type': 'application/json' }
-  }
-
   let response: Response
   try {
-    response = await fetch(urlOf(name, parts.path, parts.query), init)
+    response = await fetch(urlOf(name, parts.path, parts.query), {
+      ...requestOf(name, 'text/event-stream', parts.body),
+      // A stream is never an answer that the browser kept.
+      cache: 'no-store',
+      signal,
+    })
   } catch {
     throw lost()
   }

@@ -1,5 +1,5 @@
 import { docker, forgetImage, image, needImage, removeContainers, runContainer, testName } from './docker.ts'
-import { anonymous, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
+import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
 
 // The containers, against a real Docker: a person creates one, looks at it,
 // changes it and deletes it.
@@ -230,16 +230,18 @@ test.describe('the other roles', () => {
     await expect(variables.getByRole('button', { name: 'Show the values' })).toHaveCount(0)
 
     // The server does not send the values, whatever the page shows.
-    const detail = await page.request.get(`/api/v1/containers/${plain}`)
+    const detail = await api(page).get(`/api/v1/containers/${plain}`)
+    expect(detail.status()).toBe(200)
     expect(await detail.text()).not.toContain('s3cret')
-    for (const [method, path] of [
-      ['GET', 'inspect'],
-      ['POST', 'stop'],
-      ['POST', 'start'],
-    ] as const) {
-      expect((await page.request.fetch(`/api/v1/containers/${plain}/${path}`, { method })).status(), path).toBe(403)
+    const container = `/api/v1/containers/${plain}`
+    for (const attempt of [
+      await api(page).get(`${container}/inspect`),
+      await api(page).post(`${container}/stop`),
+      await api(page).post(`${container}/start`),
+      await api(page).delete(container),
+    ]) {
+      expect(attempt.status(), attempt.url()).toBe(403)
     }
-    expect((await page.request.delete(`/api/v1/containers/${plain}`)).status()).toBe(403)
   })
 
   test('an operator cannot give a container access to the server', async ({ page }) => {
@@ -261,7 +263,7 @@ test.describe('the other roles', () => {
     await expect(form.getByText('Privileged mode')).toHaveCount(0)
 
     // And the server refuses them.
-    const refused = await page.request.post('/api/v1/containers', { data: { name: `${run}-no`, image, privileged: true } })
+    const refused = await api(page).post('/api/v1/containers', { name: `${run}-no`, image, privileged: true })
     expect(refused.status()).toBe(403)
     expect(await refused.json()).toMatchObject({ code: 'container.host_access' })
   })

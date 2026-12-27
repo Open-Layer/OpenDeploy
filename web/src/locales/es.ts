@@ -608,7 +608,8 @@ export const es: Messages = {
     base: 'Dirección',
     version: 'Versión',
     access: 'Acceso',
-    accessBody: 'Una petición necesita la cookie de una sesión, que da el inicio de sesión. Cada operación dice qué permiso necesita. Las claves para programas llegan en la v0.8.0.',
+    accessBody:
+      'El inicio de sesión da una cookie y una clave. Cada petición necesita las dos, con la clave en la cabecera OpenDeploy-Session-Key. Cada operación dice qué permiso necesita. Las claves para programas llegan en la v0.8.0.',
     errors: 'Errores',
     errorsBody: 'Son un documento JSON con un código que no cambia, como container.not_found.',
     language: 'Idioma',

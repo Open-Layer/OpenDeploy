@@ -26,6 +26,8 @@ const (
 	// maxTerminalMessage is what a person can paste at once.
 	maxTerminalMessage = 1 << 20
 	maxTerminalSize    = 1000
+	// terminalProtocol is the name of what the messages mean.
+	terminalProtocol = "opendeploy.terminal"
 )
 
 type terminalInput struct {
@@ -56,7 +58,8 @@ func registerTerminal(reg *spec.Registry, deps Dependencies) {
 		ID: "containers.terminal", Method: http.MethodGet, Path: "/containers/{id}/terminal", Tag: tagContainers,
 		Permission: string(rbac.ContainersExec),
 		Summary:    "Opens a terminal inside a container.",
-		Description: "The connection is a WebSocket, and it only accepts the pages of the panel itself.\n\n" +
+		Description: "The connection is a WebSocket, and it only accepts the pages of the panel itself. " +
+			"A page cannot add headers to it, so it offers the key of the session as a protocol: `" + terminalProtocol + "`, and `" + auth.KeyProtocol + "` followed by the key.\n\n" +
 			"Binary messages carry what the terminal shows, from the server, and what a person types, from the client. " +
 			"Text messages are JSON objects with a `type`:\n\n" +
 			"- `{\"type\":\"resize\",\"cols\":120,\"rows\":40}`, from the client, changes the size of the terminal.\n" +
@@ -80,7 +83,7 @@ func registerTerminal(reg *spec.Registry, deps Dependencies) {
 		// Accept refuses a page of another site: it compares the origin of
 		// the page with the address of the panel. It also writes the answer
 		// when it refuses.
-		conn, err := websocket.Accept(w, r, nil)
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{terminalProtocol}})
 		if err != nil {
 			return
 		}

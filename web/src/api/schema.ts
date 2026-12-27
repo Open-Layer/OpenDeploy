@@ -471,6 +471,12 @@ export interface NewRegistry {
   username?: string;
 }
 
+export interface NewSession {
+  /** The second half of the session, next to the cookie. Each request sends it in the header OpenDeploy-Session-Key. */
+  key: string;
+  session: Session;
+}
+
 export interface NewUser {
   displayName?: string;
   /** 12 to 128 characters. */
@@ -718,7 +724,7 @@ export interface Operations {
     path: Record<string, never>;
     query: Record<string, never>;
     body: PasswordChange;
-    result: void;
+    result: NewSession;
   };
   /** Changes the name and the preferences of the user of the session. */
   accountUpdate: {
@@ -732,7 +738,7 @@ export interface Operations {
     path: Record<string, never>;
     query: Record<string, never>;
     body: LoginRequest;
-    result: Session;
+    result: NewSession;
   };
   /** Ends the session. */
   authLogout: {
@@ -1091,7 +1097,7 @@ export interface Operations {
     path: Record<string, never>;
     query: Record<string, never>;
     body: SetupRequest;
-    result: Session;
+    result: NewSession;
   };
   /** Returns the space that the resources of Docker use. */
   systemDiskUsage: {

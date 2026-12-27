@@ -90,13 +90,15 @@ func New(deps Dependencies) *spec.Registry {
 		Description: "The REST API of OpenDeploy.\n\n" +
 			"Every operation says which permission it needs in `x-permission`: `public` needs no session, " +
 			"`authenticated` needs a session with any role, and the rest are permissions of the roles.\n\n" +
+			"A login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `" + auth.KeyHeader + "`: " +
+			"browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\n" +
 			"Errors are problem details (RFC 9457) with a stable `code`.\n\n" +
 			"Some operations answer with server-sent events (`text/event-stream`) until the client goes away. " +
 			"Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. " +
 			"An event named `end` says that the stream is over, and that connecting again brings nothing.\n\n" +
 			"The API can change between minor versions until v1.0.0.",
 	}, BasePath)
-	reg.SessionCookie(SessionCookie)
+	reg.Session(SessionCookie, auth.KeyHeader)
 	reg.Tags = []spec.Tag{
 		{Name: tagMeta, Description: "The panel itself."},
 		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},

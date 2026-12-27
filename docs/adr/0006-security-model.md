@@ -30,6 +30,12 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 - **Open setup screen.** Whoever reaches the panel first becomes administrator.
 - **Default password.** Many installations would keep it.
 
+**What identifies a session**
+
+- **A cookie.** Scripts cannot read it. But a browser sends it to every port of a server, and an operator can publish an application on another port, which would receive the session of an administrator that opens it.
+- **A token that the page keeps.** A browser keeps the data of each port apart. But a script that manages to run in the panel can take the token away, and use it from anywhere.
+- **Both, and neither works alone.** It needs a header in each request of the interface.
+
 ## Decision
 
 **Transport**
@@ -43,12 +49,15 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 - There are no default credentials. While the panel has no users, it keeps a setup token in its data directory and writes it to its log on each start. The first administrator is created with it, and then the token is deleted.
 - Passwords are stored with Argon2id, with the second cost that RFC 9106 recommends: 64 MiB of memory, 3 passes and 4 threads. They have 12 to 128 characters and no composition rules.
 - After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. The answer does not say whether the user exists.
+- The panel checks one password at a time. Otherwise many logins at once would try more passwords than these limits, before the first failure counts.
 - A command of the binary resets a password from inside the container, to recover access.
 
 **Sessions**
 
-- Sessions live in the database. The cookie holds a random token of 256 bits, and the database only stores its hash.
-- The cookie is `HttpOnly`, `Secure` and `SameSite=Strict`.
+- Sessions live in the database. A session has two halves, each one a random value of 256 bits, and the database only stores their hashes:
+  - The token is in a cookie, which is `HttpOnly`, `Secure` and `SameSite=Strict`.
+  - The key is in the answer of the login. The interface keeps it in the storage of the browser and sends it in a header, or as a protocol when the request is a WebSocket.
+- A request with only one of them is refused, and the log records a cookie that arrives without its key.
 - A session ends after 12 hours without use, after 7 days in any case, and on logout. All the sessions of a user end when their password or role changes and when the user is disabled.
 - Requests that change something are rejected when they come from another origin. The connection of the terminal checks the origin too.
 - A live view, as the events or the logs, is a request that stays open. It asks every 30 seconds whether its session is still valid and still has its permission, and ends when it does not. Each user can have a limited number of them.
@@ -96,6 +105,7 @@ There are three fixed roles. The server enforces them on every request. The inte
 - The container of the panel runs as a user that is not root, with a read-only file system, without capabilities and without the possibility of gaining privileges ([ADR 0007](0007-distribution-as-a-container.md)).
 - The panel refuses to stop, pause, delete, rename or open a terminal in its own container.
 - Responses carry a content security policy and the usual protective headers. Requests have limits of size and time.
+- `Strict-Transport-Security` is not one of those headers. A browser applies it to every port of a server, so the applications that answer over plain HTTP on other ports would stop working for whoever opened the panel. The panel has no plain HTTP that needs it.
 
 **Until v0.8.0**
 
@@ -107,4 +117,6 @@ There are three fixed roles. The server enforces them on every request. The inte
 - An operator can run any image and any command inside containers, but cannot reach the host through the options of Docker. A flaw in the kernel or in the container runtime could still allow it.
 - The browser shows a warning until the operator installs a trusted certificate. Automatic certificates arrive with the reverse proxy in v0.6.0.
 - Who can read the log or the data directory of the panel can take control of it. They are as sensitive as the Docker socket.
+- The panel only sees the address of who connects to it. Behind a proxy or a tunnel every login comes from the same address, so the failures of one person can make the others wait. The panel does not trust the headers in which a proxy says another address, because anybody can write them.
+- A program that calls the API has to send the two halves of a session. API keys, which are simpler for programs, arrive in v0.8.0.
 - If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again.

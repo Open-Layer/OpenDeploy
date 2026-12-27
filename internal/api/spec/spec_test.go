@@ -61,7 +61,7 @@ func newTestRegistry(t *testing.T) (*Registry, *[]error) {
 	t.Helper()
 	reg := NewRegistry(Info{Title: "Widgets", Version: "1.2.3", Description: "A test API."}, "/api/v1")
 	reg.Tags = []Tag{{Name: "Widgets", Description: "Things."}, {Name: "Meta"}}
-	reg.SessionCookie("session")
+	reg.Session("session", "Session-Key")
 	reg.DeclareValues("sizes", []string{"small", "large"})
 	reg.RequestID = func(context.Context) string { return "req-1" }
 	var reported []error
@@ -651,6 +651,13 @@ func TestOpenAPI(t *testing.T) {
 	}
 	if got := path(t, doc, "components", "securitySchemes", "session", "name"); got != "session" {
 		t.Errorf("cookie = %v", got)
+	}
+	if got := path(t, doc, "components", "securitySchemes", "sessionKey", "name"); got != "Session-Key" {
+		t.Errorf("header = %v", got)
+	}
+	// One requirement with the two schemes needs both of them.
+	if security := path(t, doc, "security").([]any); len(security) != 1 || len(security[0].(map[string]any)) != 2 {
+		t.Errorf("security = %v", security)
 	}
 
 	list := path(t, doc, "paths", "/widgets", "get")

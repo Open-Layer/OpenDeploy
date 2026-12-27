@@ -1,4 +1,6 @@
-import { admin, anonymous, expect, logIn, test } from './support.ts'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { admin, anonymous, api, expect, logIn, origin, test } from './support.ts'
 
 // These tests start without a session, and log in with one of their own.
 // The session that the other tests share is never ended here.
@@ -9,7 +11,7 @@ test('the panel asks to log in', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
   await expect(page.getByRole('navigation')).toHaveCount(0)
 
-  const refused = await page.request.get('/api/v1/users')
+  const refused = await api(page).get('/api/v1/users')
   expect(refused.status()).toBe(401)
   expect(await refused.json()).toMatchObject({ code: 'auth.required' })
 })
@@ -51,13 +53,19 @@ test('the password can be shown while typing it', async ({ page }) => {
 test('a user logs in and out', async ({ page }) => {
   await logIn(page, admin())
   await expect(page).toHaveTitle('Dashboard · OpenDeploy')
+  const key = (await page.evaluate(() => localStorage.getItem('opendeploy.session-key'))) ?? ''
+  const cookies = await page.context().cookies()
+  const session = () => page.request.get('/api/v1/auth/session', { headers: { 'OpenDeploy-Session-Key': key } })
+  expect((await session()).status()).toBe(200)
 
   await page.getByRole('button', { name: 'Account of Ada Admin' }).click()
   await page.getByRole('menuitem', { name: 'Log out' }).click()
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
 
   // The session is over on the server too, and not only in the page.
-  expect((await page.request.get('/api/v1/auth/session')).status()).toBe(401)
+  expect(await page.evaluate(() => localStorage.getItem('opendeploy.session-key'))).toBeNull()
+  await page.context().addCookies(cookies)
+  expect((await session()).status()).toBe(401)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
 })
@@ -68,6 +76,39 @@ test('the session cookie cannot be read by scripts', async ({ page, context }) =
   const session = cookies.find((cookie) => cookie.name === '__Host-opendeploy_session')
   expect(session).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict', path: '/' })
   expect(await page.evaluate(() => document.cookie)).not.toContain('opendeploy_session')
+})
+
+test('the cookie of the session does nothing without its key', async ({ page, context }) => {
+  await logIn(page, admin())
+
+  // Another application of the same server, on another port. The browser
+  // sends it the cookie of the panel, and it tries to use it.
+  let received = ''
+  const other = createServer((request, response) => {
+    received = request.headers.cookie ?? ''
+    response.end('another application')
+  })
+  await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve))
+  const visitor = await context.newPage()
+  try {
+    await visitor.goto(`http://localhost:${(other.address() as AddressInfo).port}/`)
+    expect(received).toContain('__Host-opendeploy_session=')
+    expect(await visitor.evaluate(() => localStorage.length)).toBe(0)
+  } finally {
+    await visitor.close()
+    other.closeAllConnections()
+    other.close()
+  }
+  const stolen = await fetch(`${origin}/api/v1/users`, { headers: { Cookie: received } })
+  expect(stolen.status).toBe(401)
+
+  // The panel keeps working, also after a reload and in another tab.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  const tab = await context.newPage()
+  await tab.goto('/users')
+  await expect(tab.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible()
+  await tab.close()
 })
 
 test('a session that ended sends the user to the login', async ({ page, context }) => {
@@ -87,7 +128,7 @@ test('a request that another site starts is refused', async ({ page }) => {
   expect(response.status()).toBe(403)
   expect(await response.json()).toMatchObject({ code: 'request.cross_origin' })
   // The session is still open.
-  expect((await page.request.get('/api/v1/auth/session')).status()).toBe(200)
+  expect((await api(page).get('/api/v1/auth/session')).status()).toBe(200)
 })
 
 test('every page has the headers that protect the browser', async ({ page }) => {

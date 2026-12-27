@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { createUser, expect, newPassword, test } from './support.ts'
+import { api, asAdmin, createUser, expect, newPassword, test } from './support.ts'
 
 // The administration of the users, as the first administrator.
 
@@ -81,8 +81,8 @@ test('an administrator creates, edits and deletes a user', async ({ page }) => {
   })
 })
 
-test('the form of a new user says what is wrong with each field', async ({ page, request }) => {
-  await createUser(request, 'taken', 'viewer')
+test('the form of a new user says what is wrong with each field', async ({ page, browser }) => {
+  await asAdmin(browser, (request) => createUser(request, 'taken', 'viewer'))
   await page.goto('/users')
   await page.getByRole('button', { name: 'New user' }).click()
   const dialog = page.getByRole('dialog', { name: 'New user' })
@@ -118,11 +118,11 @@ test('an administrator cannot lock itself out', async ({ page }) => {
   await expect(dialog.getByLabel('Can log in')).toBeDisabled()
 
   // The server refuses it too, whatever the page allows.
-  const session = (await (await page.request.get('/api/v1/auth/session')).json()) as { user: { id: number } }
-  const demote = await page.request.patch(`/api/v1/users/${session.user.id}`, { data: { role: 'viewer' } })
+  const session = (await (await api(page).get('/api/v1/auth/session')).json()) as { user: { id: number } }
+  const demote = await api(page).patch(`/api/v1/users/${session.user.id}`, { role: 'viewer' })
   expect(demote.status()).toBe(409)
   expect(await demote.json()).toMatchObject({ code: 'user.self_change' })
-  const remove = await page.request.delete(`/api/v1/users/${session.user.id}`)
+  const remove = await api(page).delete(`/api/v1/users/${session.user.id}`)
   expect(remove.status()).toBe(409)
 })
 

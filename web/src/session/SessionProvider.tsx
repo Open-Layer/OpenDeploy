@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiError, call, onSessionEnded } from '../api/client.ts'
-import type { Permission, Session } from '../api/schema.ts'
+import type { NewSession, Permission, Session } from '../api/schema.ts'
+import { forgetSessionKey, keepSessionKey } from '../api/sessionKey.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { locales } from '../i18n/messages.ts'
 import { useTheme } from '../theme/ThemeProvider.tsx'
@@ -28,8 +29,8 @@ interface SessionState {
    * interface shows: the server checks every request.
    */
   can: (permission: Permission) => boolean
-  /** Uses the session that a login or a setup returned. */
-  start: (session: Session) => void
+  /** Uses the session that a login, the setup or a new password started. */
+  start: (started: NewSession) => void
   /** Updates the session after the user changed its account. */
   update: (session: Session) => void
   logout: () => Promise<void>
@@ -60,7 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [setLocale, setChoice],
   )
 
-  const start = useCallback(
+  const enter = useCallback(
     (next: Session) => {
       applyPreferences(next)
       setSession(next)
@@ -68,6 +69,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setPhase('signedIn')
     },
     [applyPreferences],
+  )
+
+  const start = useCallback(
+    (started: NewSession) => {
+      keepSessionKey(started.key)
+      enter(started.session)
+    },
+    [enter],
   )
 
   useEffect(() => {
@@ -84,7 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         const current = await call('authSession')
         if (active) {
-          start(current)
+          enter(current)
         }
       } catch (cause) {
         if (!active) {
@@ -102,7 +111,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false
     }
-  }, [attempt, start])
+  }, [attempt, enter])
 
   // While a user is logged in, any request can find that the session is
   // over: it ended by itself, or an administrator changed the user.
@@ -124,6 +133,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // The session is over on this side in any case.
     }
+    forgetSessionKey()
     setSession(undefined)
     setExpired(false)
     setPhase('anonymous')

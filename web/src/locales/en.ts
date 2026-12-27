@@ -610,7 +610,8 @@ export const en = {
     base: 'Address',
     version: 'Version',
     access: 'Access',
-    accessBody: 'A request needs the cookie of a session, which the login gives. Each operation says which permission it needs. Keys for programs arrive in v0.8.0.',
+    accessBody:
+      'The login gives a cookie and a key. Each request needs both, with the key in the header OpenDeploy-Session-Key. Each operation says which permission it needs. Keys for programs arrive in v0.8.0.',
     errors: 'Errors',
     errorsBody: 'They are a JSON document with a code that does not change, as container.not_found.',
     language: 'Language',

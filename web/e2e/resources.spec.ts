@@ -1,5 +1,5 @@
 import { docker, image, needImage, removeContainers, runContainer, testLabels, testName } from './docker.ts'
-import { anonymous, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
+import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
 
 // The images, the volumes and the networks, against a real Docker.
 
@@ -174,8 +174,8 @@ test.describe('a viewer', () => {
       await card.getByRole('button', { name: `Actions for ${name}` }).click()
       await expect(page.getByRole('menuitem')).toHaveText(['Inspect'])
     }
-    expect((await page.request.delete(`/api/v1/volumes/${volume}`)).status()).toBe(403)
-    expect((await page.request.post('/api/v1/networks', { data: { name: `${run}-no` } })).status()).toBe(403)
-    expect((await page.request.post('/api/v1/images/pull', { data: { image } })).status()).toBe(403)
+    expect((await api(page).delete(`/api/v1/volumes/${volume}`)).status()).toBe(403)
+    expect((await api(page).post('/api/v1/networks', { name: `${run}-no` })).status()).toBe(403)
+    expect((await api(page).post('/api/v1/images/pull', { image })).status()).toBe(403)
   })
 })

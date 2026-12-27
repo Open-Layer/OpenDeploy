@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { readPreference, removePreference, writePreference } from '../lib/storage.ts'
+import { readStored, removeStored, writeStored } from '../lib/storage.ts'
 import {
   detectLocale,
   fieldProblemMessage,
@@ -34,19 +34,19 @@ interface I18nState {
 const I18nContext = createContext<I18nState | null>(null)
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => detectLocale(readPreference(localeKey), navigator.languages))
+  const [locale, setLocaleState] = useState<Locale>(() => detectLocale(readStored(localeKey), navigator.languages))
 
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
 
   const setLocale = useCallback((next: Locale) => {
-    writePreference(localeKey, next)
+    writeStored(localeKey, next)
     setLocaleState(next)
   }, [])
 
   const followBrowser = useCallback(() => {
-    removePreference(localeKey)
+    removeStored(localeKey)
     setLocaleState(detectLocale(null, navigator.languages))
   }, [])
 
