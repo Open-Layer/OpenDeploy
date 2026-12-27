@@ -1,43 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
-import { localeNames, locales } from '../../i18n/messages.ts'
-import { usePathname } from '../../router/router.tsx'
-import { useTheme } from '../../theme/ThemeProvider.tsx'
-import { themeChoices, type ThemeChoice } from '../../theme/theme.ts'
-import { CloseIcon, GlobeIcon, MenuIcon, MonitorIcon, MoonIcon, SunIcon } from '../icons.tsx'
+import { navigate, usePathname } from '../../router/router.tsx'
+import { useSession } from '../../session/SessionProvider.tsx'
+import { ChevronDownIcon, CloseIcon, LogoutIcon, MenuIcon, SettingsIcon } from '../icons.tsx'
+import { Avatar } from '../ui/Avatar.tsx'
 import { IconButton } from '../ui/Button.tsx'
-import { ChoiceMenu } from '../ui/Menu.tsx'
+import { ActionMenu } from '../ui/Menu.tsx'
+import { Preferences } from './Preferences.tsx'
 import { Brand, SectionMenu } from './Sidebar.tsx'
-
-const themeIcons: Record<ThemeChoice, typeof SunIcon> = { light: SunIcon, dark: MoonIcon, system: MonitorIcon }
-
-/** The choices of this browser: the language and the theme. */
-function Preferences() {
-  const { t, locale, setLocale } = useI18n()
-  const { choice, theme, setChoice } = useTheme()
-  const CurrentTheme = theme === 'dark' ? MoonIcon : SunIcon
-  return (
-    <div className="flex items-center gap-1">
-      <ChoiceMenu
-        label={t('language.label')}
-        icon={<GlobeIcon />}
-        value={locale}
-        onChange={setLocale}
-        options={locales.map((value) => ({ value, label: localeNames[value] }))}
-      />
-      <ChoiceMenu
-        label={t('theme.label')}
-        icon={<CurrentTheme />}
-        value={choice}
-        onChange={setChoice}
-        options={themeChoices.map((value) => {
-          const Icon = themeIcons[value]
-          return { value, label: t(`theme.${value}`), icon: <Icon className="size-4" /> }
-        })}
-      />
-    </div>
-  )
-}
 
 /**
  * The menu of the sections on a narrow screen: a drawer that covers the page.
@@ -84,6 +54,31 @@ function Drawer() {
   )
 }
 
+/** Who is logged in, with the way to its settings and out of the panel. */
+function AccountMenu() {
+  const { t } = useI18n()
+  const { session, logout } = useSession()
+  if (!session) {
+    return null
+  }
+  const { user } = session
+  const name = user.displayName || user.username
+  return (
+    <ActionMenu
+      label={t('session.menu', { name })}
+      className="flex h-9 cursor-pointer items-center gap-2 rounded-lg pr-1.5 pl-1 text-sm text-ink transition-colors hover:bg-raised"
+      actions={[
+        { label: t('session.settings'), icon: <SettingsIcon className="size-4" />, onSelect: () => navigate('/settings') },
+        { label: t('session.logout'), icon: <LogoutIcon className="size-4" />, onSelect: () => void logout() },
+      ]}
+    >
+      <Avatar displayName={user.displayName} username={user.username} className="size-7 text-xs" />
+      <span className="hidden max-w-40 truncate font-medium sm:block">{name}</span>
+      <ChevronDownIcon className="size-4 text-faint" />
+    </ActionMenu>
+  )
+}
+
 /** The bar above the page. On a narrow screen it also opens the menu. */
 export function Topbar() {
   return (
@@ -94,6 +89,8 @@ export function Topbar() {
       </div>
       <div className="flex-1" />
       <Preferences />
+      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+      <AccountMenu />
     </header>
   )
 }

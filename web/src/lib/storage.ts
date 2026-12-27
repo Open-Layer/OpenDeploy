@@ -16,3 +16,11 @@ export function writePreference(key: string, value: string): void {
     // The preference lasts until the page closes.
   }
 }
+
+export function removePreference(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // There is nothing to remove.
+  }
+}

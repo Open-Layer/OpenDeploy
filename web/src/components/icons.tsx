@@ -156,6 +156,72 @@ export const ToolsIcon = icon(
   </>,
 )
 
+export const EyeIcon = icon(
+  <>
+    <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </>,
+)
+
+export const EyeOffIcon = icon(
+  <>
+    <path d="m4 4 16 16" />
+    <path d="M9.9 5.8a9.6 9.6 0 0 1 2.1-.3c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4" />
+    <path d="M6.2 7.3C3.8 9 2.5 12 2.5 12S6 18.5 12 18.5c1.5 0 2.9-.4 4.1-1" />
+    <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+  </>,
+)
+
+export const ChevronDownIcon = icon(<path d="m6 9 6 6 6-6" />)
+
+export const MoreIcon = icon(
+  <>
+    <circle cx="5" cy="12" r="1" fill="currentColor" />
+    <circle cx="12" cy="12" r="1" fill="currentColor" />
+    <circle cx="19" cy="12" r="1" fill="currentColor" />
+  </>,
+)
+
+export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />)
+
+export const LogoutIcon = icon(
+  <>
+    <path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3" />
+    <path d="m14 8 4 4-4 4" />
+    <path d="M18 12H9" />
+  </>,
+)
+
+export const TrashIcon = icon(
+  <>
+    <path d="M4 7h16" />
+    <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+    <path d="m6 7 1 12a1.5 1.5 0 0 0 1.5 1.4h7A1.5 1.5 0 0 0 17 19l1-12" />
+    <path d="M10 11v5M14 11v5" />
+  </>,
+)
+
+export const KeyIcon = icon(
+  <>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m10.8 12.2 8.7-8.7M16 7l2.5 2.5M13.5 9.5l2 2" />
+  </>,
+)
+
+export const PencilIcon = icon(
+  <>
+    <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
+    <path d="m13.5 6.5 4 4" />
+  </>,
+)
+
+export const ShieldIcon = icon(
+  <>
+    <path d="m12 3 7.5 3v5.5c0 4.5-3 8.2-7.5 9.5-4.5-1.3-7.5-5-7.5-9.5V6L12 3Z" />
+    <path d="m9 12 2 2 4-4" />
+  </>,
+)
+
 /** The mark of OpenDeploy: something that goes up from a base. */
 export function Logo({ className = 'size-7' }: { className?: string }) {
   return (

@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { permissions, roles } from '../api/schema.ts'
 import {
   catalog,
   detectLocale,
+  fieldProblemMessage,
+  fieldProblems,
   keysOf,
   locales,
   lookup,
+  permissionName,
+  permissionNames,
   placeholdersOf,
   problemMessage,
   problems,
@@ -48,6 +53,37 @@ test('every language has the same messages for the errors of the API', () => {
   for (const locale of locales) {
     assert.deepEqual(Object.keys(problems[locale]).sort(), expected, `the errors of "${locale}" are not the ones of English`)
   }
+})
+
+test('every language has the same messages for the fields that the API refuses', () => {
+  const expected = Object.keys(fieldProblems.en).sort()
+  for (const locale of locales) {
+    assert.deepEqual(Object.keys(fieldProblems[locale]).sort(), expected, `the fields of "${locale}" are not the ones of English`)
+  }
+})
+
+test('every language names every permission and every role of the API', () => {
+  for (const locale of locales) {
+    assert.deepEqual(Object.keys(permissionNames[locale]).sort(), [...permissions].sort(), `the permissions of "${locale}" are not the ones of the API`)
+    for (const role of roles) {
+      assert.ok(lookup(catalog[locale], `roles.${role}`), `"${locale}" has no name for the role ${role}`)
+    }
+  }
+})
+
+test('fieldProblemMessage prefers the message of the field', () => {
+  assert.equal(fieldProblemMessage('en', 'password', 'too_short'), fieldProblems.en['password.too_short'])
+  assert.equal(fieldProblemMessage('en', 'newPassword', 'too_short'), fieldProblems.en['password.too_short'])
+  assert.equal(fieldProblemMessage('en', 'currentPassword', 'wrong'), fieldProblems.en['currentPassword.wrong'])
+  assert.equal(fieldProblemMessage('es', 'username', 'invalid_format'), fieldProblems.es['username.invalid_format'])
+  assert.equal(fieldProblemMessage('es', 'role', 'not_allowed'), fieldProblems.es.not_allowed)
+  assert.equal(fieldProblemMessage('es', 'owner.email', 'required'), fieldProblems.es.required)
+  assert.equal(fieldProblemMessage('es', 'anything', 'a_code_that_nobody_knows'), fieldProblems.es.unknown)
+})
+
+test('permissionName translates a permission and falls back to its name', () => {
+  assert.equal(permissionName('es', 'users.manage'), permissionNames.es['users.manage'])
+  assert.equal(permissionName('es', 'a.permission.of.the.future'), 'a.permission.of.the.future')
 })
 
 test('translate returns the text of the language', () => {

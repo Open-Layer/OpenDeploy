@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { Permission } from '../../api/schema.ts'
 import type { MessageKey } from '../../i18n/messages.ts'
 import {
   ContainersIcon,
@@ -16,6 +17,8 @@ export interface Section {
   path: string
   label: MessageKey
   icon: ComponentType<{ className?: string }>
+  /** What the user needs to see the section. Without it, every user sees it. */
+  permission?: Permission
 }
 
 export interface SectionGroup {
@@ -32,18 +35,18 @@ export const navigation: readonly SectionGroup[] = [
   {
     label: 'nav.groups.docker',
     sections: [
-      { path: '/containers', label: 'nav.containers', icon: ContainersIcon },
-      { path: '/images', label: 'nav.images', icon: ImagesIcon },
-      { path: '/volumes', label: 'nav.volumes', icon: VolumesIcon },
-      { path: '/networks', label: 'nav.networks', icon: NetworksIcon },
-      { path: '/registries', label: 'nav.registries', icon: RegistriesIcon },
-      { path: '/system', label: 'nav.system', icon: SystemIcon },
+      { path: '/containers', label: 'nav.containers', icon: ContainersIcon, permission: 'resources.read' },
+      { path: '/images', label: 'nav.images', icon: ImagesIcon, permission: 'resources.read' },
+      { path: '/volumes', label: 'nav.volumes', icon: VolumesIcon, permission: 'resources.read' },
+      { path: '/networks', label: 'nav.networks', icon: NetworksIcon, permission: 'resources.read' },
+      { path: '/registries', label: 'nav.registries', icon: RegistriesIcon, permission: 'registries.manage' },
+      { path: '/system', label: 'nav.system', icon: SystemIcon, permission: 'resources.read' },
     ],
   },
   {
     label: 'nav.groups.administration',
     sections: [
-      { path: '/users', label: 'nav.users', icon: UsersIcon },
+      { path: '/users', label: 'nav.users', icon: UsersIcon, permission: 'users.manage' },
       { path: '/settings', label: 'nav.settings', icon: SettingsIcon },
     ],
   },

@@ -33,6 +33,16 @@ export class ApiError extends Error {
   }
 }
 
+let sessionEnded: (() => void) | undefined
+
+/**
+ * Sets what happens when the API says that the session is over, as showing
+ * the login. Only one listener exists: the one of the session.
+ */
+export function onSessionEnded(listener: (() => void) | undefined): void {
+  sessionEnded = listener
+}
+
 type Values = Record<string, unknown> | undefined
 
 /** Builds the address of an operation from its parameters. */
@@ -93,7 +103,11 @@ export async function call<Name extends OperationName>(
     throw new ApiError(0, 'network', 'the panel does not answer')
   }
   if (!response.ok) {
-    throw await problemOf(response)
+    const error = await problemOf(response)
+    if (error.status === 401 && error.code === 'auth.required') {
+      sessionEnded?.()
+    }
+    throw error
   }
   if (response.status === 204) {
     // The result of an operation without content is void.

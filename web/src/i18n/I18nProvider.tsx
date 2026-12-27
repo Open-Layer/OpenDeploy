@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { readPreference, writePreference } from '../lib/storage.ts'
+import { readPreference, removePreference, writePreference } from '../lib/storage.ts'
 import {
   detectLocale,
+  fieldProblemMessage,
   localeKey,
+  permissionName,
   problemMessage,
   translate,
   type Locale,
@@ -13,10 +15,16 @@ import {
 interface I18nState {
   locale: Locale
   setLocale: (locale: Locale) => void
+  /** Forgets the choice of this browser and uses its language again. */
+  followBrowser: () => void
   /** Returns a text in the language of the panel. */
   t: (key: MessageKey, params?: Params) => string
   /** Returns the message of an error of the API, by its code. */
   problem: (code: string) => string
+  /** Returns the message of a field that the API refused. */
+  fieldProblem: (field: string, code: string) => string
+  /** Returns what a permission of the roles allows. */
+  permission: (name: string) => string
 }
 
 const I18nContext = createContext<I18nState | null>(null)
@@ -33,14 +41,22 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setLocaleState(next)
   }, [])
 
+  const followBrowser = useCallback(() => {
+    removePreference(localeKey)
+    setLocaleState(detectLocale(null, navigator.languages))
+  }, [])
+
   const state = useMemo<I18nState>(
     () => ({
       locale,
       setLocale,
+      followBrowser,
       t: (key, params) => translate(locale, key, params),
       problem: (code) => problemMessage(locale, code),
+      fieldProblem: (field, code) => fieldProblemMessage(locale, field, code),
+      permission: (name) => permissionName(locale, name),
     }),
-    [locale, setLocale],
+    [locale, setLocale, followBrowser],
   )
   return <I18nContext value={state}>{children}</I18nContext>
 }

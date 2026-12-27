@@ -1,8 +1,8 @@
 // The translations of the interface, without a library: a tree of texts for
 // each language, values between braces, and the plural rules of the browser.
 
-import { en, enProblems } from '../locales/en.ts'
-import { es, esProblems } from '../locales/es.ts'
+import { en, enFieldProblems, enPermissions, enProblems } from '../locales/en.ts'
+import { es, esFieldProblems, esPermissions, esProblems } from '../locales/es.ts'
 
 /** A text with a form for one and a form for the other numbers. */
 export interface Plural {
@@ -31,6 +31,8 @@ export const localeNames: Record<Locale, string> = { en: 'English', es: 'Españo
 
 export const catalog: Record<Locale, Messages> = { en, es }
 export const problems: Record<Locale, Record<string, string>> = { en: enProblems, es: esProblems }
+export const fieldProblems: Record<Locale, Record<string, string>> = { en: enFieldProblems, es: esFieldProblems }
+export const permissionNames: Record<Locale, Record<string, string>> = { en: enPermissions, es: esPermissions }
 
 export const localeKey = 'opendeploy.locale'
 
@@ -94,6 +96,28 @@ export function translate(locale: Locale, key: MessageKey, params?: Params): str
 export function problemMessage(locale: Locale, code: string): string {
   const own = problems[locale]
   return own[code] ?? problems.en[code] ?? own.unknown ?? code
+}
+
+/**
+ * Returns the message of a field that the API refused. A message for that
+ * field wins over the one for any field, and every field that holds a
+ * password shares the messages of "password".
+ */
+export function fieldProblemMessage(locale: Locale, field: string, code: string): string {
+  const name = field.split('.').at(-1) ?? field
+  const keys = [`${name}.${code}`, ...(/password$/i.test(name) ? [`password.${code}`] : []), code, 'unknown']
+  for (const key of keys) {
+    const found = fieldProblems[locale][key] ?? fieldProblems.en[key]
+    if (found !== undefined) {
+      return found
+    }
+  }
+  return code
+}
+
+/** Returns what a permission of the roles allows. */
+export function permissionName(locale: Locale, permission: string): string {
+  return permissionNames[locale][permission] ?? permissionNames.en[permission] ?? permission
 }
 
 /** Lists the keys of the texts of a tree. */

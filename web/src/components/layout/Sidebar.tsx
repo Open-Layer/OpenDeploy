@@ -2,6 +2,7 @@ import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { cx } from '../../lib/cx.ts'
 import { isWithin } from '../../router/match.ts'
 import { Link, usePathname } from '../../router/router.tsx'
+import { useSession } from '../../session/SessionProvider.tsx'
 import { Logo } from '../icons.tsx'
 import { navigation } from './navigation.ts'
 
@@ -19,10 +20,15 @@ export function Brand() {
 /** The menu of the sections. The wide layout and the drawer of a phone show the same one. */
 export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useI18n()
+  const { can } = useSession()
   const pathname = usePathname()
+  // A section that the role of the user does not include is not in the menu.
+  const groups = navigation
+    .map((group) => ({ ...group, sections: group.sections.filter((section) => !section.permission || can(section.permission)) }))
+    .filter((group) => group.sections.length > 0)
   return (
     <nav aria-label={t('nav.label')} className="flex flex-col gap-6">
-      {navigation.map((group) => (
+      {groups.map((group) => (
         <div key={group.label}>
           <p className="px-3 pb-1.5 text-xs font-medium text-faint">{t(group.label)}</p>
           <ul className="flex flex-col gap-0.5">

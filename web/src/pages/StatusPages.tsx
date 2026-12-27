@@ -1,0 +1,51 @@
+import { AlertIcon, Logo, ShieldIcon } from '../components/icons.tsx'
+import { AuthLayout } from '../components/layout/AuthLayout.tsx'
+import { PageHeader } from '../components/layout/AppShell.tsx'
+import { Button } from '../components/ui/Button.tsx'
+import { Notice } from '../components/ui/Notice.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import type { MessageKey } from '../i18n/messages.ts'
+import { usePageTitle } from '../lib/usePageTitle.ts'
+import { useSession } from '../session/SessionProvider.tsx'
+
+/** The page while the panel asks the server who is logged in. */
+export function LoadingPage() {
+  const { t } = useI18n()
+  return (
+    <div role="status" className="flex min-h-dvh flex-col items-center justify-center gap-4">
+      <Logo className="size-11 animate-pulse" />
+      <p className="text-sm text-muted">{t('common.loading')}</p>
+    </div>
+  )
+}
+
+/** The page when the server does not answer. */
+export function UnreachablePage() {
+  const { t, problem } = useI18n()
+  const { error, retry } = useSession()
+  return (
+    <AuthLayout title={t('unreachable.title')}>
+      <div className="flex flex-col items-center gap-4 text-center">
+        <span className="flex size-11 items-center justify-center rounded-full bg-danger-soft text-danger">
+          <AlertIcon />
+        </span>
+        <p className="text-sm text-muted">{error && error.code !== 'network' ? problem(error.code) : t('unreachable.body')}</p>
+        <Button variant="primary" onClick={retry}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    </AuthLayout>
+  )
+}
+
+/** The page of a section that the role of the user does not include. */
+export function NoAccessPage({ title }: { title: MessageKey }) {
+  const { t } = useI18n()
+  usePageTitle(t(title))
+  return (
+    <>
+      <PageHeader title={t(title)} />
+      <Notice icon={<ShieldIcon />} title={t('noAccess.title')} body={t('noAccess.body')} />
+    </>
+  )
+}
