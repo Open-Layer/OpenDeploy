@@ -1,0 +1,167 @@
+package docker
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+)
+
+// How long an answer of the engine is good for every page that asks for it.
+const (
+	infoTTL    = 2 * time.Second
+	summaryTTL = 2 * time.Second
+	usageTTL   = 3 * time.Second
+)
+
+// Shared prepares an engine for the many pages and users of the panel.
+//
+// Every open page asks again and again for the summary, the information and
+// the disk usage, and the last one is slow, because Docker measures it each
+// time. So the shared engine keeps each answer for a moment, and lets only
+// one request ask for it at a time: the ones that arrive meanwhile wait, and
+// get the same answer. Whoever can see the panel cannot make Docker work
+// without rest. A prune forgets the answers.
+//
+// It also writes to the log when the engine stops answering and when it
+// answers again: once for each change, and not once for each request.
+//
+// The values that it returns are shared: a caller must not change their
+// lists.
+func Shared(engine Engine, log *slog.Logger) Engine {
+	return &sharedEngine{
+		Engine:  engine,
+		log:     log,
+		info:    newMemo[Info](infoTTL),
+		summary: newMemo[Summary](summaryTTL),
+		usage:   newMemo[DiskUsage](usageTTL),
+	}
+}
+
+type sharedEngine struct {
+	Engine
+	log *slog.Logger
+
+	info    *memo[Info]
+	summary *memo[Summary]
+	usage   *memo[DiskUsage]
+
+	mu   sync.Mutex
+	down bool
+}
+
+// observe notes whether the engine answered, and writes each change to the
+// log. A request that its client abandoned says nothing about the engine.
+func (s *sharedEngine) observe(err error) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
+	down := errors.Is(err, ErrUnavailable)
+	s.mu.Lock()
+	changed := down != s.down
+	s.down = down
+	s.mu.Unlock()
+	if !changed || s.log == nil {
+		return
+	}
+	if down {
+		s.log.Warn("Docker does not answer", "error", err)
+	} else {
+		s.log.Info("Docker answers again")
+	}
+}
+
+func (s *sharedEngine) Ping(ctx context.Context) error {
+	err := s.Engine.Ping(ctx)
+	s.observe(err)
+	return err
+}
+
+func (s *sharedEngine) Info(ctx context.Context) (Info, error) {
+	value, err := s.info.get(ctx, s.Engine.Info)
+	s.observe(err)
+	return value, err
+}
+
+func (s *sharedEngine) Summary(ctx context.Context) (Summary, error) {
+	value, err := s.summary.get(ctx, s.Engine.Summary)
+	s.observe(err)
+	return value, err
+}
+
+func (s *sharedEngine) DiskUsage(ctx context.Context) (DiskUsage, error) {
+	value, err := s.usage.get(ctx, s.Engine.DiskUsage)
+	s.observe(err)
+	return value, err
+}
+
+func (s *sharedEngine) Prune(ctx context.Context, options PruneOptions) (PruneReport, error) {
+	report, err := s.Engine.Prune(ctx, options)
+	// Also after an error: a prune that failed can have deleted something.
+	s.summary.forget()
+	s.usage.forget()
+	s.observe(err)
+	return report, err
+}
+
+// memo keeps the last answer of something for a moment.
+type memo[T any] struct {
+	ttl time.Duration
+	// turn has room for one: who is in it is asking, and the rest wait.
+	turn chan struct{}
+
+	mu    sync.Mutex
+	value T
+	until time.Time
+	// forgotten counts the calls to forget, so an answer that was on its way
+	// when one came is not kept.
+	forgotten int
+}
+
+func newMemo[T any](ttl time.Duration) *memo[T] {
+	return &memo[T]{ttl: ttl, turn: make(chan struct{}, 1)}
+}
+
+func (m *memo[T]) fresh() (value T, ok bool, forgotten int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.value, time.Now().Before(m.until), m.forgotten
+}
+
+func (m *memo[T]) get(ctx context.Context, load func(context.Context) (T, error)) (T, error) {
+	var none T
+	if value, ok, _ := m.fresh(); ok {
+		return value, nil
+	}
+	select {
+	case m.turn <- struct{}{}:
+	case <-ctx.Done():
+		return none, ctx.Err()
+	}
+	defer func() { <-m.turn }()
+
+	// Whoever was asking may have left a fresh answer.
+	value, ok, forgotten := m.fresh()
+	if ok {
+		return value, nil
+	}
+	value, err := load(ctx)
+	if err != nil {
+		return none, err
+	}
+	m.mu.Lock()
+	if m.forgotten == forgotten {
+		m.value, m.until = value, time.Now().Add(m.ttl)
+	}
+	m.mu.Unlock()
+	return value, nil
+}
+
+// forget makes the next caller ask again.
+func (m *memo[T]) forget() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.until = time.Time{}
+	m.forgotten++
+}

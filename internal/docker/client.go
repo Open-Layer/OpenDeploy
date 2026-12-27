@@ -1,0 +1,304 @@
+package docker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/events"
+	"github.com/moby/moby/client"
+)
+
+// Client is the Engine of a Docker daemon, through the official SDK.
+type Client struct {
+	api *client.Client
+}
+
+// New connects to a Docker daemon. The host is an address such as
+// "unix:///var/run/docker.sock". The connection is made on the first
+// request, so this works while Docker is stopped.
+//
+// It does not read the environment: the panel has its own setting for the
+// address, and a stray DOCKER_HOST must not change where it connects.
+func New(host, userAgent string) (*Client, error) {
+	api, err := client.New(client.WithHost(host), client.WithUserAgent(userAgent))
+	if err != nil {
+		return nil, fmt.Errorf("docker: %w", err)
+	}
+	return &Client{api: api}, nil
+}
+
+// Close releases the connections to the daemon.
+func (c *Client) Close() error { return c.api.Close() }
+
+// translate turns an error of the SDK into one of the errors that the panel
+// tells apart. The message of Docker stays in the error, for the log and for
+// the user.
+func translate(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return err
+	case client.IsErrConnectionFailed(err), errdefs.IsUnavailable(err), isSocketError(err):
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	case errdefs.IsNotFound(err):
+		return fmt.Errorf("%w: %v", ErrNotFound, err)
+	case errdefs.IsConflict(err), errdefs.IsAlreadyExists(err), errdefs.IsFailedPrecondition(err):
+		return fmt.Errorf("%w: %v", ErrConflict, err)
+	case errdefs.IsInvalidArgument(err):
+		return fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	return fmt.Errorf("docker: %w", err)
+}
+
+// isSocketError recognizes the failures to reach the socket that the SDK
+// does not classify, as a socket that the panel is not allowed to use.
+func isSocketError(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "permission denied while trying to connect") ||
+		strings.Contains(text, "connect: permission denied") ||
+		strings.Contains(text, "connect: no such file or directory") ||
+		strings.Contains(text, "connect: connection refused")
+}
+
+// Message returns what Docker said in an error, without the prefixes that
+// the panel and the SDK add. The interface shows it next to its own text.
+func Message(err error) string {
+	if err == nil {
+		return ""
+	}
+	text := err.Error()
+	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid} {
+		text = strings.TrimPrefix(text, known.Error()+": ")
+	}
+	text = strings.TrimPrefix(text, "docker: ")
+	text = strings.TrimPrefix(text, "Error response from daemon: ")
+	return text
+}
+
+// Ping says whether the daemon answers.
+func (c *Client) Ping(ctx context.Context) error {
+	_, err := c.api.Ping(ctx, client.PingOptions{})
+	return translate(err)
+}
+
+// Info describes the daemon and the server that it runs on.
+func (c *Client) Info(ctx context.Context) (Info, error) {
+	result, err := c.api.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return Info{}, translate(err)
+	}
+	version, err := c.api.ServerVersion(ctx, client.ServerVersionOptions{})
+	if err != nil {
+		return Info{}, translate(err)
+	}
+	daemon := result.Info
+
+	info := Info{
+		ID:              daemon.ID,
+		Name:            daemon.Name,
+		Version:         version.Version,
+		APIVersion:      version.APIVersion,
+		MinAPIVersion:   version.MinAPIVersion,
+		OperatingSystem: daemon.OperatingSystem,
+		OSType:          daemon.OSType,
+		Architecture:    daemon.Architecture,
+		KernelVersion:   daemon.KernelVersion,
+		CPUs:            daemon.NCPU,
+		MemoryBytes:     daemon.MemTotal,
+		StorageDriver:   daemon.Driver,
+		LoggingDriver:   daemon.LoggingDriver,
+		CgroupDriver:    daemon.CgroupDriver,
+		CgroupVersion:   daemon.CgroupVersion,
+		DefaultRuntime:  daemon.DefaultRuntime,
+		RootDir:         daemon.DockerRootDir,
+		SecurityOptions: slices.Clone(daemon.SecurityOptions),
+		LiveRestore:     daemon.LiveRestoreEnabled,
+		Experimental:    version.Experimental,
+		Warnings:        slices.Clone(daemon.Warnings),
+	}
+	if daemon.FirewallBackend != nil {
+		info.FirewallBackend = daemon.FirewallBackend.Driver
+	}
+	for name := range daemon.Runtimes {
+		info.Runtimes = append(info.Runtimes, name)
+	}
+	slices.Sort(info.Runtimes)
+	for _, component := range version.Components {
+		info.Components = append(info.Components, Component{Name: component.Name, Version: component.Version})
+	}
+	return info, nil
+}
+
+// Summary counts the resources of the daemon.
+func (c *Client) Summary(ctx context.Context) (Summary, error) {
+	result, err := c.api.Info(ctx, client.InfoOptions{})
+	if err != nil {
+		return Summary{}, translate(err)
+	}
+	volumes, err := c.api.VolumeList(ctx, client.VolumeListOptions{})
+	if err != nil {
+		return Summary{}, translate(err)
+	}
+	networks, err := c.api.NetworkList(ctx, client.NetworkListOptions{})
+	if err != nil {
+		return Summary{}, translate(err)
+	}
+	return Summary{
+		Containers:        result.Info.Containers,
+		ContainersRunning: result.Info.ContainersRunning,
+		ContainersPaused:  result.Info.ContainersPaused,
+		ContainersStopped: result.Info.ContainersStopped,
+		Images:            result.Info.Images,
+		Volumes:           len(volumes.Items),
+		Networks:          len(networks.Items),
+	}, nil
+}
+
+// DiskUsage says how much space each kind of resource uses.
+func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
+	result, err := c.api.DiskUsage(ctx, client.DiskUsageOptions{Containers: true, Images: true, BuildCache: true, Volumes: true})
+	if err != nil {
+		return DiskUsage{}, translate(err)
+	}
+	return DiskUsage{
+		Images:     Usage{Count: result.Images.TotalCount, Active: result.Images.ActiveCount, Size: result.Images.TotalSize, Reclaimable: result.Images.Reclaimable},
+		Containers: Usage{Count: result.Containers.TotalCount, Active: result.Containers.ActiveCount, Size: result.Containers.TotalSize, Reclaimable: result.Containers.Reclaimable},
+		Volumes:    Usage{Count: result.Volumes.TotalCount, Active: result.Volumes.ActiveCount, Size: result.Volumes.TotalSize, Reclaimable: result.Volumes.Reclaimable},
+		BuildCache: Usage{Count: result.BuildCache.TotalCount, Active: result.BuildCache.ActiveCount, Size: result.BuildCache.TotalSize, Reclaimable: result.BuildCache.Reclaimable},
+	}, nil
+}
+
+// Events follows what happens in the daemon until the context ends. Docker
+// remembers its last events, so a moment in the past brings them back.
+func (c *Client) Events(ctx context.Context, since time.Time) (<-chan Event, <-chan error) {
+	options := client.EventsListOptions{}
+	if !since.IsZero() {
+		// Docker sends the events from a moment on, that moment included.
+		options.Since = since.Add(time.Nanosecond).UTC().Format(time.RFC3339Nano)
+	}
+	result := c.api.Events(ctx, options)
+	out := make(chan Event)
+	failed := make(chan error, 1)
+	go func() {
+		defer close(out)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case err := <-result.Err:
+				if err != nil && ctx.Err() == nil {
+					failed <- translate(err)
+				}
+				return
+			case message := <-result.Messages:
+				select {
+				case out <- eventOf(message):
+				case <-ctx.Done():
+					return
+				}
+			}
+		}
+	}()
+	return out, failed
+}
+
+// eventOf keeps what the panel shows of an event. The other attributes of a
+// container are its labels, which the panel does not need here.
+func eventOf(message events.Message) Event {
+	when := time.Unix(message.Time, 0)
+	if message.TimeNano != 0 {
+		when = time.Unix(0, message.TimeNano)
+	}
+	// Docker writes the command of an exec after its action, as
+	// "exec_start: mysql -pSECRET". A command can hold a secret, and whoever
+	// can see the events is not always allowed to see it.
+	action := string(message.Action)
+	if name, _, found := strings.Cut(action, ": "); found && strings.HasPrefix(name, "exec_") {
+		action = name
+	}
+	return Event{
+		Time:     when.UTC(),
+		Type:     string(message.Type),
+		Action:   action,
+		ID:       message.Actor.ID,
+		Name:     message.Actor.Attributes["name"],
+		Image:    message.Actor.Attributes["image"],
+		ExitCode: message.Actor.Attributes["exitCode"],
+	}
+}
+
+// Prune deletes unused resources, in the order that frees the most: the
+// stopped containers first, because they keep networks, volumes and images
+// in use.
+func (c *Client) Prune(ctx context.Context, options PruneOptions) (PruneReport, error) {
+	var report PruneReport
+	if options.Containers {
+		result, err := c.api.ContainerPrune(ctx, client.ContainerPruneOptions{})
+		if err != nil {
+			return report, translate(err)
+		}
+		report.Containers = len(result.Report.ContainersDeleted)
+		report.SpaceReclaimed += result.Report.SpaceReclaimed
+	}
+	if options.Networks {
+		result, err := c.api.NetworkPrune(ctx, client.NetworkPruneOptions{})
+		if err != nil {
+			return report, translate(err)
+		}
+		report.Networks = len(result.Report.NetworksDeleted)
+	}
+	if options.Volumes {
+		// Without All, Docker only deletes the volumes without a name.
+		result, err := c.api.VolumePrune(ctx, client.VolumePruneOptions{All: true})
+		if err != nil {
+			return report, translate(err)
+		}
+		report.Volumes = len(result.Report.VolumesDeleted)
+		report.SpaceReclaimed += result.Report.SpaceReclaimed
+	}
+	if options.Images != PruneImagesNone {
+		// Docker deletes only the dangling images unless the filter says no.
+		dangling := "true"
+		if options.Images == PruneImagesUnused {
+			dangling = "false"
+		}
+		// The report of Docker lists each name that it removed and each
+		// layer that it deleted, and not the images. So count the images of
+		// before that are in it.
+		before, err := c.api.ImageList(ctx, client.ImageListOptions{})
+		if err != nil {
+			return report, translate(err)
+		}
+		result, err := c.api.ImagePrune(ctx, client.ImagePruneOptions{Filters: make(client.Filters).Add("dangling", dangling)})
+		if err != nil {
+			return report, translate(err)
+		}
+		deleted := map[string]bool{}
+		for _, item := range result.Report.ImagesDeleted {
+			if item.Deleted != "" {
+				deleted[item.Deleted] = true
+			}
+		}
+		for _, image := range before.Items {
+			if deleted[image.ID] {
+				report.Images++
+			}
+		}
+		report.SpaceReclaimed += result.Report.SpaceReclaimed
+	}
+	if options.BuildCache {
+		result, err := c.api.BuildCachePrune(ctx, client.BuildCachePruneOptions{All: true})
+		if err != nil {
+			return report, translate(err)
+		}
+		report.BuildCache = len(result.Report.CachesDeleted)
+		report.SpaceReclaimed += result.Report.SpaceReclaimed
+	}
+	return report, nil
+}
