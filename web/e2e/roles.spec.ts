@@ -57,8 +57,8 @@ test('a user that an administrator disables loses its session', async ({ browser
     expect(disabled.status()).toBe(200)
   })
 
-  await page.getByRole('link', { name: 'Settings' }).click()
-  await page.reload()
+  // The page that was open can notice it first, and show the login by itself.
+  await page.goto('/settings')
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
   await context.close()
 })
