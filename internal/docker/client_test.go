@@ -88,6 +88,7 @@ func TestTranslate(t *testing.T) {
 		{"invalid", daemon(errdefs.ErrInvalidArgument, "invalid reference format"), ErrInvalid},
 		{"unavailable", daemon(errdefs.ErrUnavailable, "the daemon is shutting down"), ErrUnavailable},
 		{"no permission on the socket", errors.New("permission denied while trying to connect to the Docker daemon socket"), ErrUnavailable},
+		{"another server that does not answer", daemon(errdefs.ErrInternal, `Get "https://registry.example.com/v2/": dial tcp 10.0.0.9:443: connect: connection refused`), ErrFailed},
 		{"no socket", errors.New("dial unix /var/run/docker.sock: connect: no such file or directory"), ErrUnavailable},
 	}
 	for _, tc := range cases {

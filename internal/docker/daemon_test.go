@@ -15,6 +15,7 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/api/types/registry"
 )
 
 // daemon is a small Docker for the tests of the client: it speaks its API on
@@ -40,6 +41,10 @@ type daemon struct {
 	logs  []byte
 	stats string
 	pulls string
+	// auth is the header with the credentials of the last download, and login
+	// the last credentials that somebody checked.
+	auth  string
+	login registry.AuthConfig
 }
 
 type failure struct {
@@ -156,7 +161,13 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/_ping":
 		_, _ = w.Write([]byte("OK"))
+	case path == "/auth":
+		_ = json.NewDecoder(r.Body).Decode(&d.login)
+		if d.step(w, "login "+d.login.ServerAddress) {
+			d.answer(w, http.StatusOK, map[string]string{"Status": "Login Succeeded"})
+		}
 	case path == "/images/create":
+		d.auth = r.Header.Get("X-Registry-Auth")
 		d.pull(w, r.URL.Query().Get("fromImage")+":"+r.URL.Query().Get("tag"))
 	case parts[0] == "images":
 		name := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")

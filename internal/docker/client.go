@@ -89,9 +89,14 @@ func translate(err error) error {
 const daemonPrefix = "Error response from daemon: "
 
 // isSocketError recognizes the failures to reach the socket that the SDK
-// does not classify, as a socket that the panel is not allowed to use.
+// does not classify, as a socket that the panel is not allowed to use. The
+// same words in an answer of the daemon are about something else, as a
+// registry that is down.
 func isSocketError(err error) bool {
 	text := err.Error()
+	if strings.HasPrefix(text, daemonPrefix) {
+		return false
+	}
 	return strings.Contains(text, "permission denied while trying to connect") ||
 		strings.Contains(text, "connect: permission denied") ||
 		strings.Contains(text, "connect: no such file or directory") ||

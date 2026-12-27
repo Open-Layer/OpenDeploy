@@ -461,6 +461,16 @@ export interface NewPassword {
   password: string;
 }
 
+export interface NewRegistry {
+  /** A host, with its port if it has one. An image uses the registry when its name starts with this address. Docker Hub is docker.io. */
+  address: string;
+  name: string;
+  /** The password or an access token. A token that can only read is the best choice. */
+  password?: string;
+  /** Without it, the registry has no credentials. */
+  username?: string;
+}
+
 export interface NewUser {
   displayName?: string;
   /** 12 to 128 characters. */
@@ -564,6 +574,37 @@ export interface PullProgress {
 export interface PullRequest {
   /** Without a tag, it is the tag latest. Without a registry, it is Docker Hub. */
   image: string;
+}
+
+export interface Registry {
+  /** A host, with its port if it has one. Docker Hub is docker.io. */
+  address: string;
+  createdAt: string;
+  id: number;
+  name: string;
+  /** Whether the panel cannot read the stored password, as after losing its key. Then it has to be written again. */
+  unreadable: boolean;
+  updatedAt: string;
+  /** Empty for a registry without credentials. The API never returns the password. */
+  username: string;
+}
+
+export interface RegistryCheck {
+  address: string;
+  /** A stored registry. Without a password in the request, its own one is tried, if the address is the same. */
+  id?: number;
+  password?: string;
+  username?: string;
+}
+
+export interface RegistryUpdate {
+  /** Another address needs the password again. */
+  address?: string;
+  name?: string;
+  /** An empty one is the same as leaving it out. */
+  password?: string;
+  /** An empty one deletes the credentials. */
+  username?: string;
 }
 
 export interface ResourceCounts {
@@ -990,6 +1031,47 @@ export interface Operations {
     body: undefined;
     result: NetworkSummary[];
   };
+  /** Tries the connection with a registry. */
+  registriesCheck: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: RegistryCheck;
+    result: void;
+  };
+  /** Adds a registry. */
+  registriesCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NewRegistry;
+    result: Registry;
+  };
+  /** Deletes a registry and its credentials. */
+  registriesDelete: {
+    path: {
+      /** The identifier of the registry. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the registries. */
+  registriesList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: Registry[];
+  };
+  /** Changes a registry. */
+  registriesUpdate: {
+    path: {
+      /** The identifier of the registry. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: RegistryUpdate;
+    result: Registry;
+  };
   /** Returns the roles of the panel and what each one can do. */
   rolesList: {
     path: Record<string, never>;
@@ -1147,7 +1229,7 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "resources.read" | "resources.write" | "secrets.read" | "system.prune" | "users.manage";
+export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "system.prune" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
 export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "registries.manage", "users.manage", "settings.manage"] as const;
@@ -1192,6 +1274,11 @@ export const operations = {
   networksDisconnect: { id: "networks.disconnect", method: "DELETE", path: "/networks/{id}/containers/{container}", permission: "resources.write", kind: "json" },
   networksGet: { id: "networks.get", method: "GET", path: "/networks/{id}", permission: "resources.read", kind: "json" },
   networksList: { id: "networks.list", method: "GET", path: "/networks", permission: "resources.read", kind: "json" },
+  registriesCheck: { id: "registries.check", method: "POST", path: "/registries/check", permission: "registries.manage", kind: "json" },
+  registriesCreate: { id: "registries.create", method: "POST", path: "/registries", permission: "registries.manage", kind: "json" },
+  registriesDelete: { id: "registries.delete", method: "DELETE", path: "/registries/{id}", permission: "registries.manage", kind: "json" },
+  registriesList: { id: "registries.list", method: "GET", path: "/registries", permission: "registries.manage", kind: "json" },
+  registriesUpdate: { id: "registries.update", method: "PATCH", path: "/registries/{id}", permission: "registries.manage", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },
   systemDiskUsage: { id: "system.diskUsage", method: "GET", path: "/system/disk-usage", permission: "resources.read", kind: "json" },

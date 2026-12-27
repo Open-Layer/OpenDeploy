@@ -22,6 +22,8 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -61,6 +63,10 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 		t.Fatal(err)
 	}
 	engine := &dockertest.Fake{}
+	box, _, err := secrets.Load(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// The metrics of the machine that runs the tests, taken often enough for
 	// a test to see several samples.
 	host := hostinfo.NewSampler(hostinfo.NewReader(dataDir), 10*time.Millisecond, 20)
@@ -70,7 +76,7 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 
 	logs := &logBuffer{}
 	audit := slog.New(slog.NewTextHandler(logs, nil))
-	deps := Dependencies{Store: db, Auth: access, Engine: engine, Host: host, Log: audit}
+	deps := Dependencies{Store: db, Auth: access, Engine: engine, Registries: registries.NewService(db, box, engine), Host: host, Log: audit}
 	for _, apply := range change {
 		apply(&deps)
 	}

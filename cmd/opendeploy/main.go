@@ -19,6 +19,8 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/config"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
+	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/server"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 	"github.com/Open-Layer/OpenDeploy/internal/version"
@@ -103,6 +105,24 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	}
 	go access.KeepClean(ctx)
 
+	box, created, err := secrets.Load(cfg.DataDir)
+	if err != nil {
+		logger.Error("could not prepare the key of the panel", "error", err)
+		return 1
+	}
+	if created {
+		// It is normal on the first start. After restoring the database
+		// without its key, the credentials have to be written again.
+		lost, err := db.CountRegistrySecrets(ctx)
+		if err != nil {
+			logger.Error("could not read the registries", "error", err)
+			return 1
+		}
+		if lost > 0 {
+			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost)
+		}
+	}
+
 	self := docker.SelfID()
 	if self != "" {
 		logger.Info("the panel runs in a container, and it does not change that one", "container", self)
@@ -131,7 +151,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Engine: engine, Host: host, Log: logger}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Engine: engine, Registries: registries.NewService(db, box, engine), Host: host, Log: logger}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 	})

@@ -18,6 +18,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/registries"
 )
 
 const (
@@ -45,6 +46,7 @@ const (
 	tagImages     = "Images"
 	tagVolumes    = "Volumes"
 	tagNetworks   = "Networks"
+	tagRegistries = "Registries"
 )
 
 // Pinger says whether something answers.
@@ -62,6 +64,8 @@ type Dependencies struct {
 	Auth *auth.Service
 	// Engine is Docker.
 	Engine docker.Engine
+	// Registries keeps the registries of images and their credentials.
+	Registries *registries.Service
 	// Host measures the server.
 	Host *hostinfo.Sampler
 	// Log receives the security events of the operations.
@@ -101,6 +105,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagImages, Description: "The images that Docker has."},
 		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
 		{Name: tagNetworks, Description: "The networks, and the containers that are in them."},
+		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
 	roles := make([]string, len(rbac.Roles))
@@ -127,6 +132,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerImages(reg, deps)
 	registerVolumes(reg, deps)
 	registerNetworks(reg, deps)
+	registerRegistries(reg, deps)
 	registerTerminal(reg, deps)
 	return reg
 }

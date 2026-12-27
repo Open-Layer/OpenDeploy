@@ -21,7 +21,7 @@ const shellImage = "busybox:stable"
 func needImage(ctx context.Context, t *testing.T, c *Client) {
 	t.Helper()
 	steps := map[string]bool{}
-	if err := c.PullImage(ctx, shellImage, func(p PullProgress) error {
+	if err := c.PullImage(ctx, shellImage, nil, func(p PullProgress) error {
 		steps[p.Step] = true
 		return nil
 	}); err != nil {
@@ -397,7 +397,7 @@ func TestIntegrationReplaceGoesBack(t *testing.T) {
 	if _, err := c.CreateContainer(ctx, ContainerSpec{Name: ghost, Image: "opendeploy-test/missing:1", Labels: testLabels}, ChangeOptions{}); !errors.Is(err, ErrImageMissing) {
 		t.Errorf("create with an image that is not there: %v", err)
 	}
-	if err := c.PullImage(ctx, "opendeploy-test/missing:1", func(PullProgress) error { return nil }); !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDenied) {
+	if err := c.PullImage(ctx, "opendeploy-test/missing:1", nil, func(PullProgress) error { return nil }); !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDenied) {
 		t.Errorf("pull an image that does not exist: %v", err)
 	}
 }

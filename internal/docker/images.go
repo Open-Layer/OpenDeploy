@@ -13,8 +13,9 @@ type Images interface {
 	// Image describes an image.
 	Image(ctx context.Context, id string) (Image, error)
 	// PullImage downloads an image and sends its progress. It returns when
-	// the image is in the engine.
-	PullImage(ctx context.Context, reference string, send func(PullProgress) error) error
+	// the image is in the engine. The credentials are the ones of its
+	// registry, or nil.
+	PullImage(ctx context.Context, reference string, credentials *Credentials, send func(PullProgress) error) error
 	// TagImage gives an image another name.
 	TagImage(ctx context.Context, id, reference string) error
 	// RemoveImage takes a name away from an image. With its identifier, or

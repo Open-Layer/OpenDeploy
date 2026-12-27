@@ -71,6 +71,9 @@ There are three fixed roles. The server enforces them on every request. The inte
 | Settings of the system | Yes | No | No |
 
 - The options that give access to the host are: privileged mode, mounting paths of the host (the Docker socket included), the network, PID, IPC and user namespaces of the host, devices, added capabilities and changes to the security profiles. Only an administrator can create or recreate a container that uses any of them.
+- What leads to the same place by another way counts too: a volume whose options point to a path or to a device of the host, the volume with the data of the panel, the volumes or the namespaces of the container of the panel, and the networks that put a container in the network of the host (macvlan and ipvlan).
+- The panel looks at the final configuration of the container, and not only at the request. So an operator cannot edit a container that already has access to the host, and cannot open a terminal in it.
+- The complete description that Docker gives of a container has the values of its environment variables, so it needs the same permission as them.
 - A request without a permission declared for it is rejected. A test goes through every operation of the API and fails if one has no permission.
 - The last active administrator cannot be deleted, disabled or given another role.
 
@@ -78,6 +81,8 @@ There are three fixed roles. The server enforces them on every request. The inte
 
 - The credentials of the registries are encrypted with AES-256-GCM before they are stored. The key is created on the first start and lives in the data directory, readable only by the panel.
 - The API never returns a stored credential.
+- A stored password belongs to the address of its registry. The encryption includes the address, and another address needs the password again. Otherwise who can edit a registry could send its password to a server of their own.
+- Every download of an image uses the credentials of its registry, whoever starts it. An operator can use the images of a private registry, and only an administrator sees or changes the registries.
 - The log never contains passwords, tokens, cookies or the values of environment variables.
 - The events of Docker reach the panel without the commands that run inside the containers, because a command can hold a secret.
 

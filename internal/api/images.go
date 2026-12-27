@@ -129,18 +129,23 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 
 	stream(reg, deps, spec.Operation{
 		ID: "images.pull", Method: http.MethodPost, Path: "/images/pull", Tag: tagImages, Permission: write,
-		Summary:     "Downloads an image and follows its progress.",
-		Description: "The stream ends when the image is in the engine. Closing it stops the download.",
+		Summary: "Downloads an image and follows its progress.",
+		Description: "The stream ends when the image is in the engine. Closing it stops the download. " +
+			"An image of a registry of the panel is downloaded with the credentials of that registry.",
 	}, func(ctx context.Context, in *struct{ Body PullRequest }) (func(context.Context, func(PullProgress) error) error, error) {
 		// Fail with a normal answer when Docker does not answer at all.
 		if err := deps.Engine.Ping(ctx); err != nil {
 			return nil, dockerError(err, kindImage)
 		}
+		credentials, err := deps.Registries.For(ctx, in.Body.Image)
+		if err != nil {
+			return nil, err
+		}
 		return func(ctx context.Context, send func(PullProgress) error) error {
-			err := deps.Engine.PullImage(ctx, in.Body.Image, func(p docker.PullProgress) error {
+			err := deps.Engine.PullImage(ctx, in.Body.Image, credentials, func(p docker.PullProgress) error {
 				return send(PullProgress{Layer: p.Layer, Step: p.Step, Current: p.Current, Total: p.Total})
 			})
-			deps.audit(ctx, "image.pull", "image", in.Body.Image, "failed", err != nil)
+			deps.audit(ctx, "image.pull", "image", in.Body.Image, "credentials", credentials != nil, "failed", err != nil)
 			return dockerError(err, kindImage)
 		}, nil
 	})

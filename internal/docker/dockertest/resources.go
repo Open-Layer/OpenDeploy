@@ -80,6 +80,17 @@ func (f *Fake) RemoveImage(_ context.Context, id string, force bool) (docker.Ima
 	return removal, nil
 }
 
+// CheckRegistry accepts any credentials, unless ChangeErr is set.
+func (f *Fake) CheckRegistry(_ context.Context, credentials docker.Credentials) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return f.Err
+	}
+	f.record("CheckRegistry", credentials.Address, credentials)
+	return f.ChangeErr
+}
+
 // Volumes lists StoredVolumes.
 func (f *Fake) Volumes(ctx context.Context) ([]docker.Volume, error) {
 	if err := f.call(ctx, "Volumes"); err != nil {

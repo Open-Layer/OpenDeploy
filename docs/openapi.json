@@ -1689,6 +1689,44 @@
         ],
         "type": "object"
       },
+      "NewRegistry": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "A host, with its port if it has one. An image uses the registry when its name starts with this address. Docker Hub is docker.io.",
+            "examples": [
+              "ghcr.io"
+            ],
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "GitHub"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "description": "The password or an access token. A token that can only read is the best choice.",
+            "format": "password",
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "username": {
+            "description": "Without it, the registry has no credentials.",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "name"
+        ],
+        "type": "object"
+      },
       "NewUser": {
         "additionalProperties": false,
         "properties": {
@@ -2024,6 +2062,107 @@
         "required": [
           "image"
         ],
+        "type": "object"
+      },
+      "Registry": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "A host, with its port if it has one. Docker Hub is docker.io.",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unreadable": {
+            "description": "Whether the panel cannot read the stored password, as after losing its key. Then it has to be written again.",
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "username": {
+            "description": "Empty for a registry without credentials. The API never returns the password.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "createdAt",
+          "id",
+          "name",
+          "unreadable",
+          "updatedAt",
+          "username"
+        ],
+        "type": "object"
+      },
+      "RegistryCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "ghcr.io"
+            ],
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "description": "A stored registry. Without a password in the request, its own one is tried, if the address is the same.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
+      "RegistryUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Another address needs the password again.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "description": "An empty one is the same as leaving it out.",
+            "format": "password",
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "username": {
+            "description": "An empty one deletes the credentials.",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ResourceCounts": {
@@ -3202,7 +3341,7 @@
     },
     "/images/pull": {
       "post": {
-        "description": "The stream ends when the image is in the engine. Closing it stops the download.",
+        "description": "The stream ends when the image is in the engine. Closing it stops the download. An image of a registry of the panel is downloaded with the credentials of that registry.",
         "operationId": "imagesPull",
         "requestBody": {
           "content": {
@@ -3559,6 +3698,173 @@
           "Networks"
         ],
         "x-permission": "resources.write"
+      }
+    },
+    "/registries": {
+      "get": {
+        "operationId": "registriesList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Registry"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the registries.",
+        "tags": [
+          "Registries"
+        ],
+        "x-permission": "registries.manage"
+      },
+      "post": {
+        "description": "The password is stored encrypted. From then on, every download of an image of this registry uses the credentials, whoever starts it.",
+        "operationId": "registriesCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRegistry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registry"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds a registry.",
+        "tags": [
+          "Registries"
+        ],
+        "x-permission": "registries.manage"
+      }
+    },
+    "/registries/check": {
+      "post": {
+        "description": "Docker connects to it with the credentials of the request, or with the stored ones. It works before the registry is added, too.",
+        "operationId": "registriesCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Tries the connection with a registry.",
+        "tags": [
+          "Registries"
+        ],
+        "x-permission": "registries.manage"
+      }
+    },
+    "/registries/{id}": {
+      "delete": {
+        "description": "The images that came from it stay.",
+        "operationId": "registriesDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the registry.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a registry and its credentials.",
+        "tags": [
+          "Registries"
+        ],
+        "x-permission": "registries.manage"
+      },
+      "patch": {
+        "operationId": "registriesUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the registry.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registry"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a registry.",
+        "tags": [
+          "Registries"
+        ],
+        "x-permission": "registries.manage"
       }
     },
     "/roles": {
@@ -4240,6 +4546,10 @@
     {
       "description": "The networks, and the containers that are in them.",
       "name": "Networks"
+    },
+    {
+      "description": "The registries that the images come from, and their credentials.",
+      "name": "Registries"
     },
     {
       "description": "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources.",

@@ -40,6 +40,7 @@ type Engine interface {
 	Images
 	Volumes
 	Networks
+	Registries
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error

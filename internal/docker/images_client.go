@@ -3,13 +3,13 @@ package docker
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 )
@@ -146,13 +146,22 @@ func (c *Client) RemoveImage(ctx context.Context, id string, force bool) (ImageR
 const progressEvery = 200 * time.Millisecond
 
 // PullImage downloads an image and sends its progress.
-func (c *Client) PullImage(ctx context.Context, reference string, send func(PullProgress) error) error {
-	response, err := c.api.ImagePull(ctx, reference, client.ImagePullOptions{})
+func (c *Client) PullImage(ctx context.Context, reference string, credentials *Credentials, send func(PullProgress) error) error {
+	auth, err := encodeAuth(credentials)
 	if err != nil {
-		if errdefs.IsPermissionDenied(err) {
-			return fmt.Errorf("%w: %v", ErrDenied, err)
+		return fmt.Errorf("docker: %w", err)
+	}
+	// A registry does not say whether an image is private or does not exist.
+	// Without credentials, "denied" means one of the two.
+	refused := func(err error) error {
+		if credentials == nil && errors.Is(err, ErrDenied) {
+			return fmt.Errorf("%w: %s", ErrNotFound, Message(err))
 		}
-		return translate(err)
+		return err
+	}
+	response, err := c.api.ImagePull(ctx, reference, client.ImagePullOptions{RegistryAuth: auth})
+	if err != nil {
+		return refused(registryError(err))
 	}
 	defer func() { _ = response.Close() }()
 
@@ -169,7 +178,7 @@ func (c *Client) PullImage(ctx context.Context, reference string, send func(Pull
 			return translate(err)
 		}
 		if message.Error != nil {
-			return pullError(message.Error.Message)
+			return refused(fmt.Errorf("%w: %s", registryKind(message.Error.Message), message.Error.Message))
 		}
 		step := stepOf(message.Status)
 		if step == "" || message.ID == "" {
@@ -189,19 +198,6 @@ func (c *Client) PullImage(ctx context.Context, reference string, send func(Pull
 		}
 	}
 	return ctx.Err()
-}
-
-// pullError reads the reason of a download that failed after it started.
-// Then Docker only sends a text, and not the kind of the error.
-func pullError(text string) error {
-	kind := ErrFailed
-	switch lower := strings.ToLower(text); {
-	case strings.Contains(lower, "unauthorized"), strings.Contains(lower, "denied"), strings.Contains(lower, "authentication required"):
-		kind = ErrDenied
-	case strings.Contains(lower, "not found"), strings.Contains(lower, "manifest unknown"), strings.Contains(lower, "does not exist"):
-		kind = ErrNotFound
-	}
-	return fmt.Errorf("%w: %s", kind, text)
 }
 
 // stepOf reads the text that Docker writes about a layer. It is empty for a

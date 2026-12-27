@@ -137,8 +137,8 @@ func (s *sharedEngine) ControlContainer(ctx context.Context, id string, action A
 	return err
 }
 
-func (s *sharedEngine) PullImage(ctx context.Context, reference string, send func(PullProgress) error) error {
-	err := s.Engine.PullImage(ctx, reference, send)
+func (s *sharedEngine) PullImage(ctx context.Context, reference string, credentials *Credentials, send func(PullProgress) error) error {
+	err := s.Engine.PullImage(ctx, reference, credentials, send)
 	s.changed(err)
 	return err
 }
