@@ -40,6 +40,17 @@ export function SetupPage() {
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <FormError message={errors.form} />
         <TextField
+          label={t('setup.displayName')}
+          name="displayName"
+          value={displayName}
+          onChange={(event) => setDisplayName(event.target.value)}
+          error={errors.fields.displayName}
+          help={t('setup.displayNameHelp')}
+          autoComplete="name"
+          optional
+          autoFocus
+        />
+        <TextField
           label={t('setup.username')}
           name="username"
           value={username}
@@ -49,17 +60,6 @@ export function SetupPage() {
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
-          autoFocus
-        />
-        <TextField
-          label={t('setup.displayName')}
-          name="displayName"
-          value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
-          error={errors.fields.displayName}
-          help={t('setup.displayNameHelp')}
-          autoComplete="name"
-          optional
         />
         <PasswordField
           label={t('setup.password')}
@@ -78,7 +78,6 @@ export function SetupPage() {
           error={errors.fields.confirm}
           autoComplete="new-password"
         />
-        <p className="rounded-lg bg-warn-soft px-3 py-2.5 text-[13px] text-warn">{t('setup.warning')}</p>
         <Button type="submit" variant="primary" disabled={busy} className="h-10">
           {busy ? t('setup.submitting') : t('setup.submit')}
         </Button>

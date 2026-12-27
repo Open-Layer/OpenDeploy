@@ -91,7 +91,6 @@ export const es: Messages = {
     passwordHelp: 'Al menos 12 caracteres. Una frase larga funciona bien.',
     confirm: 'Repite la contraseña',
     mismatch: 'Las dos contraseñas no son iguales.',
-    warning: 'Este usuario tendrá el poder del usuario root del servidor.',
     submit: 'Crear el administrador',
     submitting: 'Creando',
   },

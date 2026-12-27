@@ -93,7 +93,6 @@ export const en = {
     passwordHelp: 'At least 12 characters. A long phrase works well.',
     confirm: 'Repeat the password',
     mismatch: 'The two passwords are not the same.',
-    warning: 'This user will have the power of the root user of the server.',
     submit: 'Create the administrator',
     submitting: 'Creating',
   },

@@ -15,6 +15,10 @@ setup('a new panel asks for its first administrator', async ({ page }) => {
   const confirm = page.getByLabel('Repeat the password')
   const submit = page.getByRole('button', { name: 'Create the administrator' })
 
+  // The name goes first, and a person can start to write at once.
+  await expect(page.getByRole('textbox').first()).toHaveAccessibleName(/^Name/)
+  await expect(page.getByLabel(/^Name/)).toBeFocused()
+
   await setup.step('two different passwords are refused before asking the server', async () => {
     await username.fill(credentials.username)
     await password.fill(credentials.password)
