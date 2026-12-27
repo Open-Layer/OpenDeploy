@@ -97,7 +97,8 @@ Before opening a pull request, run `make check` and
 24 or later, and the second one needs the browser of
 Playwright: `npx playwright install chromium` in web.
 After changing the operations of the API in
-internal/api, run `make generate`.
+internal/api, run `make generate`. After adding
+third-party software to the image, run `make notices`.
 
 `make integration` runs the tests that need a real
 Docker. It needs ODTEST_DOCKER_HOST, and only runs on a
@@ -114,13 +115,12 @@ decisions there.
 
 ## Current Status
 
-The decisions for v0.1.0 are approved and recorded. The
-binary serves the embedded interface over HTTPS, and
-the image runs it. The panel has its first-run setup,
-login, sessions, users and the three roles, the
-dashboard and the section of the system. It does not
-manage containers, images, volumes, networks or
-registries yet. docs/ROADMAP.md says what is done. No
-release exists yet.
+Everything in the scope of v0.1.0 is implemented:
+docs/ROADMAP.md says what is verified and what is
+missing. No release exists yet, and no image is
+published: the registry for it is a pending decision.
+deploy/README.md installs the panel from the source
+code, and docs/releases.md explains how to prepare a
+version.
 
 Do not implement unapproved decisions.

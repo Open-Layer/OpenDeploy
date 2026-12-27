@@ -8,6 +8,8 @@ This directory contains project-specific documentation.
 - [Architecture decisions](adr/README.md)
 - [API contract](openapi.json), which the code produces
 - [Deployment and operations](../deploy/README.md)
+- [Releases](releases.md)
+- [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
 - [Agent instructions](../AGENTS.md)
 - [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)
 

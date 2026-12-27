@@ -38,7 +38,7 @@ OpenDeploy is distributed as a Docker image.
 
 - The tags of the image follow Semantic Versioning.
 - An upgrade replaces the container and keeps the volume. On start, the panel copies the database to `/data/backups` before it applies new migrations.
-- A rollback starts the previous image again and restores that copy, because migrations only go forward.
+- A rollback starts the previous image again with the data from before the upgrade, because migrations only go forward. That data is a backup of the volume, or that copy.
 
 **Publication**
 

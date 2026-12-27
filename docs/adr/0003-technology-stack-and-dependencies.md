@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer chose the stack and approved this list of dependencies directly on 2026-12-26, without a decision issue.
+- Added on 2026-12-27, and waiting for the review of the maintainer: the two modules that came with an update of OpenTelemetry.
 
 ## Context
 
@@ -90,5 +91,6 @@ The interface loads no fonts, icons or files from other servers. The panel works
 
 - The project maintains code that libraries would provide, mostly in the interface. It is more work at the beginning, and fewer updates later.
 - The Docker SDK is most of the third-party code in the binary. Dependabot and the scan of known vulnerabilities watch it.
+- An update can bring modules that nobody chose. The version of OpenTelemetry that fixes the vulnerabilities GO-2026-6974 and GO-2026-6975 added two to the binary: `github.com/cespare/xxhash/v2` and `go.opentelemetry.io/otel/log`.
 - The binary cannot be compiled for another system from a computer without a C compiler for that system. The image is always built inside Docker, so releases do not depend on it.
 - Dialogs and menus depend on features of the browser, so the panel needs a browser from 2024 or later.

@@ -34,3 +34,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Registries: public and private ones, with credentials that are stored encrypted and a test of the connection.
 - Documentation of the API in a page of the panel, which also serves its contract at `/api/v1/openapi.json`.
 - Integration tests against a real Docker Engine.
+- Guide to upgrade the panel, back up its data, restore it and go back to the previous version, in `deploy/README.md`.
+- Release workflow that builds the images for `amd64` and `arm64` and publishes nothing, with its guide in `docs/releases.md`.
+- The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

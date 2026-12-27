@@ -2,18 +2,21 @@
 
 OpenDeploy is distributed as a Docker image that mounts the Docker socket of the host. See [ADR 0007](../docs/adr/0007-distribution-as-a-container.md).
 
-> **Status:** in development. This page only has what is implemented and verified. The panel has its login, its users, the dashboard and the section of the system, but it does not manage containers yet.
+> **Status:** in development, without a release yet. This page only has what is implemented and verified.
 
 ## Know before you install
 
 - The panel controls Docker through its socket. Whoever can use the panel has the power of the root user of the server. See the [security model](../docs/adr/0006-security-model.md).
 - No image is published yet. The installation builds it from the source code.
-- Upgrades, backups, restoration and rollback are not documented yet.
+- The containers do not depend on the panel. They keep running when it stops, and also while it is upgraded or restored.
 
 ## Requirements
 
 - A Linux server with Docker Engine and its Compose and Buildx plugins.
 - The source code of OpenDeploy on that server.
+- 256 MB of free memory. The panel uses about 10 MB when nobody uses it. It needs more for a moment to check a password, and it reached 220 MB in the tests.
+- 2 GB of free disk to build the image. The image has 20 MB, and `docker builder prune` gives back the rest.
+- A browser from 2024 or later on the computer of who uses the panel.
 
 Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10, Buildx 0.39 and Compose 5.8.
 
@@ -21,10 +24,10 @@ Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10, Buildx 0.39 and Compo
 
 Run the commands from the root of the source code.
 
-1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server.
+1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.1.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -55,6 +58,130 @@ The browser warns about the certificate, because the panel created it and no aut
 
    The password needs at least 12 characters. This user has the power of the root user of the server.
 
+## Upgrade
+
+1. Make a [backup](#back-up). It is the way back to the previous version.
+
+2. Put the new source code in place of the old one, and keep `deploy/.env`.
+
+3. Write the new version in `OPENDEPLOY_VERSION`, in `deploy/.env`. The image of the previous version keeps its own name.
+
+4. Build the image and replace the container:
+
+   ```bash
+   docker compose -f deploy/compose.yaml up -d --build
+   ```
+
+5. Check that it is healthy, and which version runs:
+
+   ```bash
+   docker compose -f deploy/compose.yaml ps
+   ```
+
+The panel changes its database by itself when the new version needs it. Before that, it copies the database to `/data/backups`, where the last 5 copies stay. An upgrade can end the sessions, and then everybody logs in again.
+
+If the new version does not work, [go back to the previous one](#go-back-to-the-previous-version).
+
+## Back up
+
+The volume of the panel has everything that it needs: its database, the key that reads the credentials of the registries, and its certificate. Stop the panel while you copy it, so the copy is complete. It takes a second.
+
+```bash
+docker compose -f deploy/compose.yaml stop
+```
+
+```bash
+(umask 077 && docker compose -f deploy/compose.yaml cp opendeploy:/data/. - > opendeploy-backup.tar)
+```
+
+```bash
+docker compose -f deploy/compose.yaml start
+```
+
+Check that the file has at least `./opendeploy.db` and `./secret.key`:
+
+```bash
+tar -tf opendeploy-backup.tar
+```
+
+Whoever has this file can take control of the panel. Protect it like the password of root, and keep a copy outside the server. `deploy/.env` is not in it.
+
+The backup only has the data of the panel. The images, the volumes and the rest of Docker are not in it.
+
+## Restore
+
+This replaces the data of the panel with the ones of a backup. On another server, do the first step of [Install](#install) and build the image with `docker compose -f deploy/compose.yaml build`, and then continue here.
+
+1. Keep what the panel has now, in case you need it: make a backup with another name.
+
+2. Delete the container and the data of the panel, and create them again without starting the panel:
+
+   ```bash
+   docker compose -f deploy/compose.yaml down --volumes
+   ```
+
+   ```bash
+   docker compose -f deploy/compose.yaml create --no-build
+   ```
+
+3. Copy the backup into the volume. `-a` gives the files to the user of the panel.
+
+   ```bash
+   docker compose -f deploy/compose.yaml cp -a - opendeploy:/data < opendeploy-backup.tar
+   ```
+
+4. Start the panel:
+
+   ```bash
+   docker compose -f deploy/compose.yaml start
+   ```
+
+The users, their passwords and the registries are the ones of the backup, and what changed after it is lost.
+
+## Go back to the previous version
+
+A version does not start with a database that a newer one changed. So going back needs the backup from before the upgrade.
+
+1. Write the previous version in `OPENDEPLOY_VERSION`, in `deploy/.env`.
+
+2. [Restore](#restore) the backup from before the upgrade.
+
+If `create` says that the image does not exist, a cleanup deleted it. Put the source code of that version back, and run `docker compose -f deploy/compose.yaml build`.
+
+**Without a backup.** The panel copied its database before changing it. Put that copy in the place of the database, and restore the result:
+
+```bash
+docker compose -f deploy/compose.yaml stop
+```
+
+```bash
+(umask 077 && docker compose -f deploy/compose.yaml cp opendeploy:/data/. - > opendeploy-current.tar)
+```
+
+```bash
+(umask 077 && mkdir opendeploy-data && tar -xf opendeploy-current.tar -C opendeploy-data)
+```
+
+```bash
+ls opendeploy-data/backups
+```
+
+The name of each copy says when the panel made it, and before which change. Use the one of the upgrade:
+
+```bash
+cp opendeploy-data/backups/THE-COPY.db opendeploy-data/opendeploy.db
+```
+
+```bash
+rm -f opendeploy-data/opendeploy.db-wal opendeploy-data/opendeploy.db-shm
+```
+
+```bash
+(umask 077 && tar -C opendeploy-data -cf opendeploy-backup.tar .)
+```
+
+Then [restore](#restore) `opendeploy-backup.tar`, and delete `opendeploy-data`.
+
 ## Settings of the installation
 
 `deploy/compose.yaml` reads them from `deploy/.env`.
@@ -65,7 +192,7 @@ The browser warns about the certificate, because the panel created it and no aut
 | `OPENDEPLOY_BIND` | `0.0.0.0` | The address of the server that publishes the panel. `127.0.0.1` keeps it local. |
 | `OPENDEPLOY_PORT` | `9700` | The port of the server that publishes the panel. |
 | `OPENDEPLOY_TLS_HOSTS` | Empty | More names or addresses for the certificate that the panel creates, separated by commas. |
-| `OPENDEPLOY_VERSION` | `local` | The tag of the image, and the version that the panel reports. |
+| `OPENDEPLOY_VERSION` | `local` | The version of the source code: the tag of the image, and what the panel says that it is. |
 
 ## Settings of the panel
 
@@ -89,6 +216,8 @@ Docker publishes the ports of the containers without asking firewalls such as uf
 - With `OPENDEPLOY_BIND=127.0.0.1`, the panel only answers on the server itself. Reach it through an SSH tunnel, as above.
 - With the default, `0.0.0.0`, the panel answers on every address of the server, and anybody who reaches it can try to log in. Create the first administrator before you publish it this way.
 
+A reverse proxy in front of the panel is not verified yet. The panel needs that the proxy keeps the `Host` header, that it lets WebSocket through, and that the browser reaches it over HTTPS.
+
 ## The certificate
 
 The panel always serves HTTPS. On its first start it creates a certificate and keeps it in its volume, so it is the same after an upgrade.
@@ -111,7 +240,15 @@ The panel always serves HTTPS. On its first start it creates a certificate and k
 
 ## Data
 
-The volume `opendeploy_data` holds everything that the panel stores, in `/data`: the database, with the users and the hashes of their passwords, the certificate and its key. Only the user of the panel can read it.
+The volume `opendeploy_data` holds everything that the panel stores, in `/data`. Only the user of the panel can read it.
+
+| File | Content |
+|---|---|
+| `opendeploy.db` | The users with the hashes of their passwords, the sessions, and the registries with their encrypted credentials. |
+| `secret.key` | The key that encrypts those credentials. Without it, they have to be written again. |
+| `tls/` | The certificate that the panel created, and its key. |
+| `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
+| `setup-token` | The setup token, until the first administrator exists. |
 
 ## Logs
 
@@ -126,7 +263,7 @@ docker compose -f deploy/compose.yaml logs -f
 ## Users and access
 
 - An administrator manages the users and their roles in the panel. The [security model](../docs/adr/0006-security-model.md) says what each role can do.
-- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes.
+- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. Through a tunnel or a proxy, everybody has the same address, so the failures of one person can make the others wait.
 - A session ends after 12 hours without use, and after 7 days in any case.
 
 When nobody can log in, give a user a new password from the server. The command prints a new random password once, ends the sessions of that user and enables it:
@@ -149,13 +286,28 @@ Remove its data too. This cannot be undone:
 docker compose -f deploy/compose.yaml down --volumes
 ```
 
-## Not documented yet
+## When something does not work
 
-Before publishing them, these procedures must be implemented and verified:
+The log of the panel says why it does not start, and what it cannot do:
 
-- Resource requirements.
-- Upgrade, migration and rollback.
-- Backups and tested restoration.
-- Troubleshooting and operational limitations.
+```bash
+docker compose -f deploy/compose.yaml logs --tail 20
+```
+
+| What happens | Why, and what to do |
+|---|---|
+| `required variable DOCKER_GID is missing a value` | `deploy/.env` is not there, or it has no `DOCKER_GID`. Do the first step of [Install](#install). |
+| The panel works, but it says that Docker does not answer, and the log has `permission denied while trying to connect to the docker API` | `DOCKER_GID` is not the group of the socket. Write the number that `stat -c %g /var/run/docker.sock` prints, and run `up -d` again. |
+| `Bind for … failed: port is already allocated` | Something else uses the port. Choose another one in `OPENDEPLOY_PORT`. |
+| The container restarts again and again, and the log has `the database comes from a newer version of OpenDeploy` | An older version started with the data of a newer one. Use the newer version, or [go back with a backup](#go-back-to-the-previous-version). |
+| `the setup token is not the one of the log of the panel` | A restart does not change the token. Copy it again from the last line of the log that has it. |
+| Nobody can log in | [Give a user a new password](#users-and-access). |
+| The credentials of the registries cannot be read | `secret.key` is not the one that encrypted them. Restore it with its database, or write the credentials again. |
+
+## Limits
+
+- The panel cannot stop, change or upgrade its own container. Do that from the server.
+- A cleanup of unused images, from the panel or with `docker image prune -a`, deletes the image of the previous version. Going back then needs to build it again.
+- The panel manages the Docker of its own server, and nothing else. Other servers arrive in v0.4.0.
 
 Use documented, reproducible procedures. Do not commit real secrets, access production without authorization, or execute destructive operations without explicit approval.

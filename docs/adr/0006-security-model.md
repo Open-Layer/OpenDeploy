@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose the three fixed roles and their permissions.
+- Added on 2026-12-27, and waiting for the review of the maintainer: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, and the absence of `Strict-Transport-Security`.
 
 ## Context
 
