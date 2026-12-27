@@ -11,13 +11,23 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 )
 
+// The kinds of resources, for the codes of the errors about them.
+const (
+	kindContainer = "container"
+	kindImage     = "image"
+	kindVolume    = "volume"
+	kindNetwork   = "network"
+	// kindEngine is for what is not about one resource.
+	kindEngine = "docker"
+)
+
 // dockerError turns an error of the engine into one that the client sees.
 //
-// notFound is the code for something that the engine does not have, as
-// "container.not_found". What Docker said goes in the detail, because it
-// explains the refusal better than the panel can. The interface shows it
-// next to its own text.
-func dockerError(err error, notFound string) error {
+// kind is what the request was about, so something that the engine does not
+// have gets a code as "container.not_found". What Docker said goes in the
+// detail, because it explains the refusal better than the panel can. The
+// interface shows it next to its own text.
+func dockerError(err error, kind string) error {
 	var (
 		access   *docker.HostAccessError
 		start    *docker.StartError
@@ -54,7 +64,9 @@ func dockerError(err error, notFound string) error {
 	case errors.Is(err, docker.ErrImageMissing):
 		return spec.NotFound("image.missing", message)
 	case errors.Is(err, docker.ErrNameTaken):
-		return spec.Conflict("container.name_taken", message)
+		return spec.Conflict(kind+".name_taken", message)
+	case errors.Is(err, docker.ErrPredefined):
+		return spec.Conflict("network.predefined", "Docker needs this network, and it cannot be deleted")
 	case errors.Is(err, docker.ErrPortTaken):
 		return spec.Conflict("container.port_taken", message)
 	case errors.Is(err, docker.ErrBusy):
@@ -65,7 +77,7 @@ func dockerError(err error, notFound string) error {
 		return spec.Conflict("container.not_running", "the container is not running")
 
 	case errors.Is(err, docker.ErrNotFound):
-		return spec.NotFound(notFound, message)
+		return spec.NotFound(kind+".not_found", message)
 	case errors.Is(err, docker.ErrConflict):
 		return spec.Conflict("docker.conflict", message)
 	case errors.Is(err, docker.ErrInvalid):

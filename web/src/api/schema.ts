@@ -295,6 +295,66 @@ export interface HostStorage {
   used: number;
 }
 
+export interface ImageDetail {
+  author: string;
+  command: string[];
+  created: string;
+  digests: string[];
+  entrypoint: string[];
+  /** Their values are null for a user without the permission secrets.read. */
+  env: EnvVar[];
+  id: string;
+  labels: Record<string, string>;
+  /** From the newest one. It is empty for a user without the permission secrets.read, because the commands can have the values of the environment. */
+  layers: ImageLayer[];
+  /** As "linux/amd64". */
+  platform: string;
+  /** The ports that it says that it uses, as "80/tcp". */
+  ports: string[];
+  /** In bytes. */
+  size: number;
+  tags: string[];
+  /** The names of the containers that use it. */
+  usedBy: string[];
+  user: string;
+  /** The paths where it keeps data. */
+  volumes: string[];
+  workingDir: string;
+}
+
+export interface ImageLayer {
+  /** What made the layer. */
+  command: string;
+  created: string;
+  /** In bytes. */
+  size: number;
+}
+
+export interface ImageRemoval {
+  /** Whether the image itself is gone. It stays while it has other names. */
+  deleted: boolean;
+  /** The names that Docker does not have anymore. */
+  untagged: string[];
+}
+
+export interface ImageSummary {
+  created: string;
+  /** Its names in the registries, with the digest. */
+  digests: string[];
+  id: string;
+  /** In bytes. */
+  size: number;
+  /** Its names. An image without any is one that a newer one replaced. */
+  tags: string[];
+  /** The names of the containers that use it. */
+  usedBy: string[];
+}
+
+export interface ImageTag {
+  /** With a tag after a colon. Without one, it is latest. */
+  name: string;
+}
+
 export interface LogBatch {
   lines: LogLine[];
 }
@@ -321,6 +381,81 @@ export interface Mount {
   type: "volume" | "bind" | "tmpfs";
 }
 
+export interface NetworkConnection {
+  /** More names for it in the network. */
+  aliases?: string[];
+  /** The identifier or the name of the container. */
+  container: string;
+  /** A fixed address. The network needs a range that somebody chose. */
+  ipv4Address?: string;
+  ipv6Address?: string;
+}
+
+export interface NetworkDetail {
+  attachable: boolean;
+  created: string;
+  driver: string;
+  id: string;
+  /** Whether its containers have no way out of the server. */
+  internal: boolean;
+  ipv6: boolean;
+  labels: Record<string, string>;
+  /** The containers that run in it, with their addresses. */
+  members: NetworkMember[];
+  name: string;
+  options: Record<string, string>;
+  /** Whether Docker created it by itself. Nobody can delete it. */
+  predefined: boolean;
+  /** The project of Docker Compose, if it created the network. */
+  project: string;
+  scope: string;
+  subnets: Subnet[];
+  /** The names of the containers that are in it. */
+  usedBy: string[];
+}
+
+export interface NetworkMember {
+  id: string;
+  ipv4Address: string;
+  ipv6Address: string;
+  macAddress: string;
+  name: string;
+  /** Whether it is the container of the panel. */
+  self: boolean;
+}
+
+export interface NetworkSummary {
+  created: string;
+  driver: string;
+  id: string;
+  /** Whether its containers have no way out of the server. */
+  internal: boolean;
+  ipv6: boolean;
+  name: string;
+  /** Whether Docker created it by itself. Nobody can delete it. */
+  predefined: boolean;
+  /** The project of Docker Compose, if it created the network. */
+  project: string;
+  scope: string;
+  subnets: Subnet[];
+  /** The names of the containers that are in it. */
+  usedBy: string[];
+}
+
+export interface NewNetwork {
+  /** Without it, bridge. The others put the containers in the network of the server, and need the permission host.access. */
+  driver?: "bridge" | "macvlan" | "ipvlan";
+  /** Leaves its containers without a way out of the server. */
+  internal?: boolean;
+  ipv6?: boolean;
+  labels?: Record<string, string>;
+  name: string;
+  /** The network card of the server, for macvlan and ipvlan. */
+  parent?: string;
+  /** Without them, Docker chooses one. */
+  subnets?: Subnet[];
+}
+
 export interface NewPassword {
   /** 12 to 128 characters. */
   password: string;
@@ -333,6 +468,15 @@ export interface NewUser {
   role: "admin" | "operator" | "viewer";
   /** 3 to 32 characters: lower case letters, digits, dots, dashes and underscores. */
   username: string;
+}
+
+export interface NewVolume {
+  /** Without it, local. */
+  driver?: string;
+  labels?: Record<string, string>;
+  name: string;
+  /** The options of the driver. The ones that point to a path or to a device of the server need the permission host.access. */
+  options?: Record<string, string>;
 }
 
 export interface Overview {
@@ -470,6 +614,14 @@ export interface Status {
   setupRequired: boolean;
 }
 
+export interface Subnet {
+  /** Without it, Docker chooses the first address. */
+  gateway?: string;
+  /** The part of the range that Docker gives by itself. Without it, all of it. */
+  ipRange?: string;
+  range: string;
+}
+
 export interface User {
   createdAt: string;
   /** A disabled user cannot log in. */
@@ -488,6 +640,34 @@ export interface UserUpdate {
   disabled?: boolean;
   displayName?: string;
   role?: "admin" | "operator" | "viewer";
+}
+
+export interface Volume {
+  /** Whether nobody gave it a name. Then its name is a long number. */
+  anonymous: boolean;
+  /** Null when its driver does not say. */
+  created: string | null;
+  driver: string;
+  labels: Record<string, string>;
+  /** Where it is in the server. */
+  mountpoint: string;
+  name: string;
+  /** Whether it is a path or a device of the server. A container that uses it needs the permission host.access. */
+  onHost: boolean;
+  /** The options of its driver. The ones that can hold a password are not here. */
+  options: Record<string, string>;
+  /** Whether it holds the data of the panel. */
+  panel: boolean;
+  /** The project of Docker Compose, if it created the volume. */
+  project: string;
+  scope: string;
+  /** The names of the containers that use it. */
+  usedBy: string[];
+}
+
+export interface VolumeSizes {
+  /** In bytes, by the name of the volume. The volumes of some drivers have no size. */
+  sizes: Record<string, number>;
 }
 
 /** The parameters, the body and the result of each operation. */
@@ -690,12 +870,52 @@ export interface Operations {
     body: ContainerConfig;
     result: ContainerChange;
   };
+  /** Deletes an image, or one of its names. */
+  imagesDelete: {
+    path: {
+      /** The identifier of the image, or one of its names. */
+      id: string;
+    };
+    query: {
+      /** Deletes it also if it has several names, or if stopped containers use it. */
+      force?: boolean;
+    };
+    body: undefined;
+    result: ImageRemoval;
+  };
+  /** Describes an image. */
+  imagesGet: {
+    path: {
+      /** The identifier of the image, or one of its names. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: ImageDetail;
+  };
+  /** Lists the images. */
+  imagesList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: ImageSummary[];
+  };
   /** Downloads an image and follows its progress. */
   imagesPull: {
     path: Record<string, never>;
     query: Record<string, never>;
     body: PullRequest;
     result: PullProgress;
+  };
+  /** Gives an image another name. */
+  imagesTag: {
+    path: {
+      /** The identifier of the image, or one of its names. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: ImageTag;
+    result: void;
   };
   /** Says whether the panel works. */
   metaHealth: {
@@ -710,6 +930,62 @@ export interface Operations {
     query: Record<string, never>;
     body: undefined;
     result: Status;
+  };
+  /** Puts a container in a network. */
+  networksConnect: {
+    path: {
+      /** The identifier or the name of the network. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: NetworkConnection;
+    result: void;
+  };
+  /** Creates a network. */
+  networksCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NewNetwork;
+    result: NetworkDetail;
+  };
+  /** Deletes a network. */
+  networksDelete: {
+    path: {
+      /** The identifier or the name of the network. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Takes a container out of a network. */
+  networksDisconnect: {
+    path: {
+      /** The identifier or the name of the container. */
+      container: string;
+      /** The identifier or the name of the network. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Describes a network, with the containers that are in it. */
+  networksGet: {
+    path: {
+      /** The identifier or the name of the network. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: NetworkDetail;
+  };
+  /** Lists the networks. */
+  networksList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: NetworkSummary[];
   };
   /** Returns the roles of the panel and what each one can do. */
   rolesList: {
@@ -824,6 +1100,47 @@ export interface Operations {
     body: UserUpdate;
     result: User;
   };
+  /** Creates a volume. */
+  volumesCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NewVolume;
+    result: Volume;
+  };
+  /** Deletes a volume and its data. */
+  volumesDelete: {
+    path: {
+      /** The name of the volume. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Describes a volume. */
+  volumesGet: {
+    path: {
+      /** The name of the volume. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Volume;
+  };
+  /** Lists the volumes. */
+  volumesList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: Volume[];
+  };
+  /** Measures the volumes. */
+  volumesSizes: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: VolumeSizes;
+  };
 }
 
 /** The permission that an operation can need. */
@@ -859,9 +1176,19 @@ export const operations = {
   containersTerminal: { id: "containers.terminal", method: "GET", path: "/containers/{id}/terminal", permission: "containers.exec", kind: "raw" },
   containersUnpause: { id: "containers.unpause", method: "POST", path: "/containers/{id}/unpause", permission: "containers.run", kind: "json" },
   containersUpdate: { id: "containers.update", method: "PUT", path: "/containers/{id}", permission: "resources.write", kind: "json" },
+  imagesDelete: { id: "images.delete", method: "DELETE", path: "/images/{id}", permission: "resources.write", kind: "json" },
+  imagesGet: { id: "images.get", method: "GET", path: "/images/{id}", permission: "resources.read", kind: "json" },
+  imagesList: { id: "images.list", method: "GET", path: "/images", permission: "resources.read", kind: "json" },
   imagesPull: { id: "images.pull", method: "POST", path: "/images/pull", permission: "resources.write", kind: "stream" },
+  imagesTag: { id: "images.tag", method: "POST", path: "/images/{id}/tags", permission: "resources.write", kind: "json" },
   metaHealth: { id: "meta.health", method: "GET", path: "/health", permission: "public", kind: "json" },
   metaStatus: { id: "meta.status", method: "GET", path: "/status", permission: "public", kind: "json" },
+  networksConnect: { id: "networks.connect", method: "POST", path: "/networks/{id}/containers", permission: "resources.write", kind: "json" },
+  networksCreate: { id: "networks.create", method: "POST", path: "/networks", permission: "resources.write", kind: "json" },
+  networksDelete: { id: "networks.delete", method: "DELETE", path: "/networks/{id}", permission: "resources.write", kind: "json" },
+  networksDisconnect: { id: "networks.disconnect", method: "DELETE", path: "/networks/{id}/containers/{container}", permission: "resources.write", kind: "json" },
+  networksGet: { id: "networks.get", method: "GET", path: "/networks/{id}", permission: "resources.read", kind: "json" },
+  networksList: { id: "networks.list", method: "GET", path: "/networks", permission: "resources.read", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },
   systemDiskUsage: { id: "system.diskUsage", method: "GET", path: "/system/disk-usage", permission: "resources.read", kind: "json" },
@@ -876,4 +1203,9 @@ export const operations = {
   usersList: { id: "users.list", method: "GET", path: "/users", permission: "users.manage", kind: "json" },
   usersSetPassword: { id: "users.setPassword", method: "POST", path: "/users/{id}/password", permission: "users.manage", kind: "json" },
   usersUpdate: { id: "users.update", method: "PATCH", path: "/users/{id}", permission: "users.manage", kind: "json" },
+  volumesCreate: { id: "volumes.create", method: "POST", path: "/volumes", permission: "resources.write", kind: "json" },
+  volumesDelete: { id: "volumes.delete", method: "DELETE", path: "/volumes/{name}", permission: "resources.write", kind: "json" },
+  volumesGet: { id: "volumes.get", method: "GET", path: "/volumes/{name}", permission: "resources.read", kind: "json" },
+  volumesList: { id: "volumes.list", method: "GET", path: "/volumes", permission: "resources.read", kind: "json" },
+  volumesSizes: { id: "volumes.sizes", method: "GET", path: "/system/volume-sizes", permission: "resources.read", kind: "json" },
 } as const;

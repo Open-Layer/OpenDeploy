@@ -201,7 +201,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 		switch {
 		case errors.Is(err, docker.ErrUnavailable):
 		case err != nil:
-			return Overview{}, dockerError(err, "")
+			return Overview{}, dockerError(err, kindEngine)
 		default:
 			overview.Docker = &ResourceCounts{
 				Containers:        summary.Containers,
@@ -264,7 +264,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, _ *struct{}) (EngineInfo, error) {
 		info, err := deps.Engine.Info(ctx)
 		if err != nil {
-			return EngineInfo{}, dockerError(err, "")
+			return EngineInfo{}, dockerError(err, kindEngine)
 		}
 		out := EngineInfo{
 			ID:              info.ID,
@@ -309,7 +309,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, _ *struct{}) (DiskUsage, error) {
 		usage, err := deps.Engine.DiskUsage(ctx)
 		if err != nil {
-			return DiskUsage{}, dockerError(err, "")
+			return DiskUsage{}, dockerError(err, kindEngine)
 		}
 		return DiskUsage{
 			Images:     usageOf(usage.Images),
@@ -335,7 +335,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 		}
 		// Fail with a normal answer when Docker does not answer at all.
 		if err := deps.Engine.Ping(ctx); err != nil {
-			return nil, dockerError(err, "")
+			return nil, dockerError(err, kindEngine)
 		}
 		return func(ctx context.Context, send func(EngineEvent) error) error {
 			events, failed := deps.Engine.Events(ctx, since)
@@ -344,15 +344,15 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 				case <-ctx.Done():
 					return nil
 				case err := <-failed:
-					return dockerError(err, "")
+					return dockerError(err, kindEngine)
 				case event, open := <-events:
 					if !open {
 						// The engine closed the stream. Say why, if it did.
 						select {
 						case err := <-failed:
-							return dockerError(err, "")
+							return dockerError(err, kindEngine)
 						default:
-							return dockerError(docker.ErrUnavailable, "")
+							return dockerError(docker.ErrUnavailable, kindEngine)
 						}
 					}
 					err := send(EngineEvent{
@@ -398,7 +398,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 			"containers", options.Containers, "networks", options.Networks, "volumes", options.Volumes,
 			"images", options.Images, "build_cache", options.BuildCache, "failed", err != nil)
 		if err != nil {
-			return PruneReport{}, dockerError(err, "")
+			return PruneReport{}, dockerError(err, kindEngine)
 		}
 		return PruneReport{
 			Containers:     report.Containers,

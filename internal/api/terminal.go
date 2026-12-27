@@ -131,7 +131,7 @@ func (t *terminalSession) run(ctx context.Context) {
 	cancel()
 	t.deps.audit(ctx, "container.terminal_opened", "container", t.in.ID, "container_user", t.in.User, "failed", err != nil)
 	if err != nil {
-		t.refuse(ctx, dockerError(err, "container.not_found"))
+		t.refuse(ctx, dockerError(err, kindContainer))
 		return
 	}
 	start := time.Now()

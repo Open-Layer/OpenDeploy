@@ -38,6 +38,8 @@ var (
 type Engine interface {
 	Containers
 	Images
+	Volumes
+	Networks
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error

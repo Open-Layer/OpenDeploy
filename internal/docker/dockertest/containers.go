@@ -144,7 +144,7 @@ func (f *Fake) check(spec docker.ContainerSpec, options docker.ChangeOptions, ex
 	if reasons := hostAccess(spec); len(reasons) > 0 && !options.AllowHostAccess {
 		return &docker.HostAccessError{Reasons: reasons}
 	}
-	if !slices.Contains(f.Images, spec.Image) {
+	if !slices.Contains(f.Pulled, spec.Image) {
 		return fmt.Errorf("%w: %s", docker.ErrImageMissing, spec.Image)
 	}
 	for _, c := range f.stored {
@@ -373,6 +373,6 @@ func (f *Fake) PullImage(ctx context.Context, reference string, send func(docker
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Images = append(f.Images, reference)
+	f.Pulled = append(f.Pulled, reference)
 	return ctx.Err()
 }

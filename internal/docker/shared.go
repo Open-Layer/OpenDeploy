@@ -36,6 +36,7 @@ func Shared(engine Engine, log *slog.Logger) Engine {
 		info:    newMemo[Info](infoTTL),
 		summary: newMemo[Summary](summaryTTL),
 		usage:   newMemo[DiskUsage](usageTTL),
+		sizes:   newMemo[map[string]int64](usageTTL),
 	}
 }
 
@@ -46,6 +47,7 @@ type sharedEngine struct {
 	info    *memo[Info]
 	summary *memo[Summary]
 	usage   *memo[DiskUsage]
+	sizes   *memo[map[string]int64]
 
 	mu   sync.Mutex
 	down bool
@@ -107,6 +109,7 @@ func (s *sharedEngine) Prune(ctx context.Context, options PruneOptions) (PruneRe
 func (s *sharedEngine) changed(err error) {
 	s.summary.forget()
 	s.usage.forget()
+	s.sizes.forget()
 	s.observe(err)
 }
 
@@ -138,6 +141,48 @@ func (s *sharedEngine) PullImage(ctx context.Context, reference string, send fun
 	err := s.Engine.PullImage(ctx, reference, send)
 	s.changed(err)
 	return err
+}
+
+func (s *sharedEngine) TagImage(ctx context.Context, id, reference string) error {
+	err := s.Engine.TagImage(ctx, id, reference)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) RemoveImage(ctx context.Context, id string, force bool) (ImageRemoval, error) {
+	removal, err := s.Engine.RemoveImage(ctx, id, force)
+	s.changed(err)
+	return removal, err
+}
+
+func (s *sharedEngine) CreateVolume(ctx context.Context, spec VolumeSpec, options ChangeOptions) error {
+	err := s.Engine.CreateVolume(ctx, spec, options)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) RemoveVolume(ctx context.Context, name string) error {
+	err := s.Engine.RemoveVolume(ctx, name)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) CreateNetwork(ctx context.Context, spec NetworkSpec, options ChangeOptions) (string, error) {
+	id, err := s.Engine.CreateNetwork(ctx, spec, options)
+	s.changed(err)
+	return id, err
+}
+
+func (s *sharedEngine) RemoveNetwork(ctx context.Context, id string) error {
+	err := s.Engine.RemoveNetwork(ctx, id)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) VolumeSizes(ctx context.Context) (map[string]int64, error) {
+	sizes, err := s.sizes.get(ctx, s.Engine.VolumeSizes)
+	s.observe(err)
+	return sizes, err
 }
 
 func (s *sharedEngine) Containers(ctx context.Context) ([]ContainerSummary, error) {

@@ -84,7 +84,7 @@ func TestCreateContainers(t *testing.T) {
 	admin := p.setup()
 	_, operator := p.member(admin, "operator", rbac.Operator)
 	_, viewer := p.member(admin, "viewer", rbac.Viewer)
-	p.engine.Images = []string{"nginx:alpine"}
+	p.engine.Pulled = []string{"nginx:alpine"}
 
 	config := ContainerConfig{
 		Name: "web", Image: "nginx:alpine", Env: []EnvVar{{"TOKEN", text("s3cret")}, {"EMPTY", text("")}},
@@ -126,7 +126,7 @@ func TestContainersWithAccessToTheServer(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
 	_, operator := p.member(admin, "operator", rbac.Operator)
-	p.engine.Images = []string{"nginx:alpine"}
+	p.engine.Pulled = []string{"nginx:alpine"}
 
 	for name, config := range map[string]ContainerConfig{
 		"privileged": {Privileged: true},
@@ -198,7 +198,7 @@ func TestAContainerThatIsNotValid(t *testing.T) {
 
 	// Docker chooses the ports of these two, so they are not the same.
 	random := []any{map[string]any{"containerPort": 80}, map[string]any{"containerPort": 81}}
-	p.engine.Images = []string{"nginx:alpine"}
+	p.engine.Pulled = []string{"nginx:alpine"}
 	body := valid()
 	body["ports"] = random
 	if got := p.do("POST", "/containers", body, admin); got.Code != http.StatusCreated {
@@ -211,7 +211,7 @@ func TestChangeAndDeleteContainers(t *testing.T) {
 	admin := p.setup()
 	_, operator := p.member(admin, "operator", rbac.Operator)
 	_, viewer := p.member(admin, "viewer", rbac.Viewer)
-	p.engine.Images = []string{"nginx:alpine", "nginx:2"}
+	p.engine.Pulled = []string{"nginx:alpine", "nginx:2"}
 	p.web()
 
 	// What the panel gives is what it takes back.
@@ -263,7 +263,7 @@ func TestChangeAndDeleteContainers(t *testing.T) {
 func TestWhyDockerRefusesAChange(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	p.engine.Images = []string{"nginx:alpine"}
+	p.engine.Pulled = []string{"nginx:alpine"}
 	p.web()
 	config := ContainerConfig{Name: "web", Image: "nginx:alpine"}
 	cases := []struct {
@@ -294,7 +294,7 @@ func TestWhyDockerRefusesAChange(t *testing.T) {
 func TestThePanelIsNotForChanging(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	p.engine.Images = []string{"nginx:alpine"}
+	p.engine.Pulled = []string{"nginx:alpine"}
 	p.engine.Add(docker.Container{Name: "panel", Self: true, Spec: docker.ContainerSpec{Image: "opendeploy"}})
 
 	attempts := map[string]answer{
@@ -390,7 +390,7 @@ func TestPullStream(t *testing.T) {
 	if got.Code != http.StatusOK || got.Body.String() != want {
 		t.Errorf("pull: %d %q", got.Code, got.Body)
 	}
-	if !slices.Contains(p.engine.Images, "nginx:alpine") {
+	if !slices.Contains(p.engine.Pulled, "nginx:alpine") {
 		t.Error("the image is not in the engine")
 	}
 	if refused := p.do("POST", "/images/pull", PullRequest{Image: "nginx"}, viewer); refused.Code != http.StatusForbidden {

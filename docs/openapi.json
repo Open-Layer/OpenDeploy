@@ -1080,6 +1080,232 @@
         ],
         "type": "object"
       },
+      "ImageDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "digests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "entrypoint": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env": {
+            "description": "Their values are null for a user without the permission secrets.read.",
+            "items": {
+              "$ref": "#/components/schemas/EnvVar"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "layers": {
+            "description": "From the newest one. It is empty for a user without the permission secrets.read, because the commands can have the values of the environment.",
+            "items": {
+              "$ref": "#/components/schemas/ImageLayer"
+            },
+            "type": "array"
+          },
+          "platform": {
+            "description": "As \"linux/amd64\".",
+            "type": "string"
+          },
+          "ports": {
+            "description": "The ports that it says that it uses, as \"80/tcp\".",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "In bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "usedBy": {
+            "description": "The names of the containers that use it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user": {
+            "type": "string"
+          },
+          "volumes": {
+            "description": "The paths where it keeps data.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "workingDir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "author",
+          "command",
+          "created",
+          "digests",
+          "entrypoint",
+          "env",
+          "id",
+          "labels",
+          "layers",
+          "platform",
+          "ports",
+          "size",
+          "tags",
+          "usedBy",
+          "user",
+          "volumes",
+          "workingDir"
+        ],
+        "type": "object"
+      },
+      "ImageLayer": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "What made the layer.",
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "size": {
+            "description": "In bytes.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "command",
+          "created",
+          "size"
+        ],
+        "type": "object"
+      },
+      "ImageRemoval": {
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "description": "Whether the image itself is gone. It stays while it has other names.",
+            "type": "boolean"
+          },
+          "untagged": {
+            "description": "The names that Docker does not have anymore.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deleted",
+          "untagged"
+        ],
+        "type": "object"
+      },
+      "ImageSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "digests": {
+            "description": "Its names in the registries, with the digest.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "size": {
+            "description": "In bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tags": {
+            "description": "Its names. An image without any is one that a newer one replaced.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "usedBy": {
+            "description": "The names of the containers that use it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "digests",
+          "id",
+          "size",
+          "tags",
+          "usedBy"
+        ],
+        "type": "object"
+      },
+      "ImageTag": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "With a tag after a colon. Without one, it is latest.",
+            "examples": [
+              "registry.example.com/team/web:1.2"
+            ],
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "LogBatch": {
         "additionalProperties": false,
         "properties": {
@@ -1173,6 +1399,281 @@
         ],
         "type": "object"
       },
+      "NetworkConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "description": "More names for it in the network.",
+            "items": {
+              "maxLength": 253,
+              "pattern": "^[a-zA-Z0-9]([a-zA-Z0-9_.-]*[a-zA-Z0-9])?$",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "container": {
+            "description": "The identifier or the name of the container.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ipv4Address": {
+            "description": "A fixed address. The network needs a range that somebody chose.",
+            "maxLength": 45,
+            "type": "string"
+          },
+          "ipv6Address": {
+            "maxLength": 45,
+            "type": "string"
+          }
+        },
+        "required": [
+          "container"
+        ],
+        "type": "object"
+      },
+      "NetworkDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "attachable": {
+            "type": "boolean"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "internal": {
+            "description": "Whether its containers have no way out of the server.",
+            "type": "boolean"
+          },
+          "ipv6": {
+            "type": "boolean"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "members": {
+            "description": "The containers that run in it, with their addresses.",
+            "items": {
+              "$ref": "#/components/schemas/NetworkMember"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "predefined": {
+            "description": "Whether Docker created it by itself. Nobody can delete it.",
+            "type": "boolean"
+          },
+          "project": {
+            "description": "The project of Docker Compose, if it created the network.",
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "subnets": {
+            "items": {
+              "$ref": "#/components/schemas/Subnet"
+            },
+            "type": "array"
+          },
+          "usedBy": {
+            "description": "The names of the containers that are in it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "attachable",
+          "created",
+          "driver",
+          "id",
+          "internal",
+          "ipv6",
+          "labels",
+          "members",
+          "name",
+          "options",
+          "predefined",
+          "project",
+          "scope",
+          "subnets",
+          "usedBy"
+        ],
+        "type": "object"
+      },
+      "NetworkMember": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ipv4Address": {
+            "type": "string"
+          },
+          "ipv6Address": {
+            "type": "string"
+          },
+          "macAddress": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "self": {
+            "description": "Whether it is the container of the panel.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ipv4Address",
+          "ipv6Address",
+          "macAddress",
+          "name",
+          "self"
+        ],
+        "type": "object"
+      },
+      "NetworkSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "internal": {
+            "description": "Whether its containers have no way out of the server.",
+            "type": "boolean"
+          },
+          "ipv6": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "predefined": {
+            "description": "Whether Docker created it by itself. Nobody can delete it.",
+            "type": "boolean"
+          },
+          "project": {
+            "description": "The project of Docker Compose, if it created the network.",
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "subnets": {
+            "items": {
+              "$ref": "#/components/schemas/Subnet"
+            },
+            "type": "array"
+          },
+          "usedBy": {
+            "description": "The names of the containers that are in it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "driver",
+          "id",
+          "internal",
+          "ipv6",
+          "name",
+          "predefined",
+          "project",
+          "scope",
+          "subnets",
+          "usedBy"
+        ],
+        "type": "object"
+      },
+      "NewNetwork": {
+        "additionalProperties": false,
+        "properties": {
+          "driver": {
+            "description": "Without it, bridge. The others put the containers in the network of the server, and need the permission host.access.",
+            "enum": [
+              "bridge",
+              "macvlan",
+              "ipvlan"
+            ],
+            "type": "string"
+          },
+          "internal": {
+            "description": "Leaves its containers without a way out of the server.",
+            "type": "boolean"
+          },
+          "ipv6": {
+            "type": "boolean"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "name": {
+            "examples": [
+              "backend"
+            ],
+            "maxLength": 255,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+            "type": "string"
+          },
+          "parent": {
+            "description": "The network card of the server, for macvlan and ipvlan.",
+            "examples": [
+              "eth0"
+            ],
+            "maxLength": 64,
+            "pattern": "^[a-zA-Z0-9_.@:-]+$",
+            "type": "string"
+          },
+          "subnets": {
+            "description": "Without them, Docker chooses one.",
+            "items": {
+              "$ref": "#/components/schemas/Subnet"
+            },
+            "maxItems": 8,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "NewPassword": {
         "additionalProperties": false,
         "properties": {
@@ -1219,6 +1720,41 @@
           "password",
           "role",
           "username"
+        ],
+        "type": "object"
+      },
+      "NewVolume": {
+        "additionalProperties": false,
+        "properties": {
+          "driver": {
+            "description": "Without it, local.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "name": {
+            "examples": [
+              "site-data"
+            ],
+            "maxLength": 255,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]+$",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The options of the driver. The ones that point to a path or to a device of the server need the permission host.access.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -1663,6 +2199,32 @@
         ],
         "type": "object"
       },
+      "Subnet": {
+        "additionalProperties": false,
+        "properties": {
+          "gateway": {
+            "description": "Without it, Docker chooses the first address.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "ipRange": {
+            "description": "The part of the range that Docker gives by itself. Without it, all of it.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "range": {
+            "examples": [
+              "172.28.0.0/16"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "range"
+        ],
+        "type": "object"
+      },
       "User": {
         "additionalProperties": false,
         "properties": {
@@ -1733,6 +2295,100 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Volume": {
+        "additionalProperties": false,
+        "properties": {
+          "anonymous": {
+            "description": "Whether nobody gave it a name. Then its name is a long number.",
+            "type": "boolean"
+          },
+          "created": {
+            "description": "Null when its driver does not say.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "driver": {
+            "type": "string"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "mountpoint": {
+            "description": "Where it is in the server.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onHost": {
+            "description": "Whether it is a path or a device of the server. A container that uses it needs the permission host.access.",
+            "type": "boolean"
+          },
+          "options": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The options of its driver. The ones that can hold a password are not here.",
+            "type": "object"
+          },
+          "panel": {
+            "description": "Whether it holds the data of the panel.",
+            "type": "boolean"
+          },
+          "project": {
+            "description": "The project of Docker Compose, if it created the volume.",
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "usedBy": {
+            "description": "The names of the containers that use it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "anonymous",
+          "created",
+          "driver",
+          "labels",
+          "mountpoint",
+          "name",
+          "onHost",
+          "options",
+          "panel",
+          "project",
+          "scope",
+          "usedBy"
+        ],
+        "type": "object"
+      },
+      "VolumeSizes": {
+        "additionalProperties": false,
+        "properties": {
+          "sizes": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "In bytes, by the name of the volume. The volumes of some drivers have no size.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "sizes"
+        ],
         "type": "object"
       }
     },
@@ -2507,6 +3163,34 @@
         "x-permission": "public"
       }
     },
+    "/images": {
+      "get": {
+        "operationId": "imagesList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImageSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the images.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
     "/images/pull": {
       "post": {
         "description": "The stream ends when the image is in the engine. Closing it stops the download.",
@@ -2543,6 +3227,328 @@
         "x-event": {
           "$ref": "#/components/schemas/PullProgress"
         },
+        "x-permission": "resources.write"
+      }
+    },
+    "/images/{id}": {
+      "delete": {
+        "description": "With a name, the image loses it, and it is only deleted when it has no other. Docker refuses to delete an image that a container uses.",
+        "operationId": "imagesDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the image, or one of its names.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deletes it also if it has several names, or if stopped containers use it.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageRemoval"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes an image, or one of its names.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "imagesGet",
+        "parameters": [
+          {
+            "description": "The identifier of the image, or one of its names.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes an image.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/images/{id}/tags": {
+      "post": {
+        "description": "If another image has the name, it loses it.",
+        "operationId": "imagesTag",
+        "parameters": [
+          {
+            "description": "The identifier of the image, or one of its names.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageTag"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Gives an image another name.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/networks": {
+      "get": {
+        "operationId": "networksList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetworkSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the networks.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "operationId": "networksCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNetwork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a network.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/networks/{id}": {
+      "delete": {
+        "description": "Docker refuses to delete a network that a container uses.",
+        "operationId": "networksDelete",
+        "parameters": [
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a network.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "networksGet",
+        "parameters": [
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a network, with the containers that are in it.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/networks/{id}/containers": {
+      "post": {
+        "operationId": "networksConnect",
+        "parameters": [
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Puts a container in a network.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/networks/{id}/containers/{container}": {
+      "delete": {
+        "operationId": "networksDisconnect",
+        "parameters": [
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "container",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Takes a container out of a network.",
+        "tags": [
+          "Networks"
+        ],
         "x-permission": "resources.write"
       }
     },
@@ -2821,6 +3827,32 @@
         "x-permission": "system.prune"
       }
     },
+    "/system/volume-sizes": {
+      "get": {
+        "description": "Docker goes through their files each time, so it can take a while.",
+        "operationId": "volumesSizes",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolumeSizes"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Measures the volumes.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
     "/users": {
       "get": {
         "operationId": "usersList",
@@ -3034,6 +4066,131 @@
         ],
         "x-permission": "users.manage"
       }
+    },
+    "/volumes": {
+      "get": {
+        "operationId": "volumesList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Volume"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the volumes.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "operationId": "volumesCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewVolume"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Volume"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a volume.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/volumes/{name}": {
+      "delete": {
+        "description": "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped.",
+        "operationId": "volumesDelete",
+        "parameters": [
+          {
+            "description": "The name of the volume.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a volume and its data.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "volumesGet",
+        "parameters": [
+          {
+            "description": "The name of the volume.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Volume"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a volume.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.read"
+      }
     }
   },
   "security": [
@@ -3066,6 +4223,14 @@
     {
       "description": "The images that Docker has.",
       "name": "Images"
+    },
+    {
+      "description": "The volumes, where the containers keep their data.",
+      "name": "Volumes"
+    },
+    {
+      "description": "The networks, and the containers that are in them.",
+      "name": "Networks"
     },
     {
       "description": "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources.",

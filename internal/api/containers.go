@@ -268,6 +268,16 @@ func detailOf(c docker.Container, secrets bool) ContainerDetail {
 	return out
 }
 
+// indexed names a field of an element of a list, as "ports[0].hostPort".
+func indexed(list string, i int, field string) string {
+	return list + "[" + strconv.Itoa(i) + "]." + field
+}
+
+// invalidFields refuses a request because of some of its fields.
+func invalidFields(problems []spec.FieldError) error {
+	return &spec.Error{Status: http.StatusUnprocessableEntity, Code: "request.invalid", Detail: "the request is not valid", Fields: problems}
+}
+
 // minMemory is the least memory that Docker accepts as a limit.
 const minMemory = 6 << 20
 
@@ -281,7 +291,6 @@ func specFrom(config ContainerConfig) (docker.ContainerSpec, error) {
 	fail := func(field, code, detail string) {
 		problems = append(problems, spec.FieldError{Field: field, Code: code, Detail: detail})
 	}
-	index := func(list string, i int, field string) string { return list + "[" + strconv.Itoa(i) + "]." + field }
 
 	out := docker.ContainerSpec{
 		Name: config.Name, Image: config.Image, Entrypoint: config.Entrypoint, Command: config.Command, WorkingDir: config.WorkingDir,
@@ -294,7 +303,7 @@ func specFrom(config ContainerConfig) (docker.ContainerSpec, error) {
 	names := map[string]bool{}
 	for i, v := range config.Env {
 		if names[v.Name] {
-			fail(index("env", i, "name"), "duplicate", "another variable has this name")
+			fail(indexed("env", i, "name"), "duplicate", "another variable has this name")
 		}
 		names[v.Name] = true
 		out.Env = append(out.Env, docker.EnvVar{Name: v.Name, Value: *v.Value})
@@ -307,7 +316,7 @@ func specFrom(config ContainerConfig) (docker.ContainerSpec, error) {
 		}
 		if p.HostIP != "" {
 			if _, err := netip.ParseAddr(p.HostIP); err != nil {
-				fail(index("ports", i, "hostIp"), "invalid_format", "it is not an IP address")
+				fail(indexed("ports", i, "hostIp"), "invalid_format", "it is not an IP address")
 			}
 		}
 		// The same port of the server cannot go to two places. When Docker
@@ -321,7 +330,7 @@ func specFrom(config ContainerConfig) (docker.ContainerSpec, error) {
 			if p.HostPort == 0 {
 				field = "containerPort"
 			}
-			fail(index("ports", i, field), "duplicate", "another line uses this port")
+			fail(indexed("ports", i, field), "duplicate", "another line uses this port")
 		}
 		published[key] = true
 		out.Ports = append(out.Ports, docker.PublishedPort{
@@ -331,7 +340,7 @@ func specFrom(config ContainerConfig) (docker.ContainerSpec, error) {
 
 	targets := map[string]bool{}
 	for i, m := range config.Mounts {
-		source := index("mounts", i, "source")
+		source := indexed("mounts", i, "source")
 		switch {
 		case m.Type == docker.MountTmpfs && m.Source != "":
 			fail(source, "not_allowed", "a tmpfs has no source")
@@ -343,7 +352,7 @@ func specFrom(config ContainerConfig) (docker.ContainerSpec, error) {
 			fail(source, "invalid_path", "it is not an absolute path")
 		}
 		if targets[m.Target] {
-			fail(index("mounts", i, "target"), "duplicate", "another line uses this path")
+			fail(indexed("mounts", i, "target"), "duplicate", "another line uses this path")
 		}
 		targets[m.Target] = true
 		out.Mounts = append(out.Mounts, docker.MountSpec{Type: m.Type, Source: m.Source, Target: m.Target, ReadOnly: m.ReadOnly})
@@ -363,7 +372,7 @@ func specFrom(config ContainerConfig) (docker.ContainerSpec, error) {
 		out.Devices = append(out.Devices, docker.DeviceSpec{HostPath: d.HostPath, ContainerPath: d.ContainerPath, Permissions: d.Permissions})
 	}
 	if len(problems) > 0 {
-		return docker.ContainerSpec{}, &spec.Error{Status: http.StatusUnprocessableEntity, Code: "request.invalid", Detail: "the request is not valid", Fields: problems}
+		return docker.ContainerSpec{}, invalidFields(problems)
 	}
 	return out, nil
 }
@@ -374,7 +383,6 @@ const changeTime = 5 * time.Minute
 
 func registerContainers(reg *spec.Registry, deps Dependencies) {
 	read, write, run := string(rbac.ResourcesRead), string(rbac.ResourcesWrite), string(rbac.ContainersRun)
-	const notFound = "container.not_found"
 
 	spec.Handle(reg, spec.Operation{
 		ID: "containers.list", Method: http.MethodGet, Path: "/containers", Tag: tagContainers, Permission: read,
@@ -382,7 +390,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, _ *struct{}) ([]ContainerSummary, error) {
 		list, err := deps.Engine.Containers(ctx)
 		if err != nil {
-			return nil, dockerError(err, notFound)
+			return nil, dockerError(err, kindContainer)
 		}
 		out := make([]ContainerSummary, 0, len(list))
 		for _, c := range list {
@@ -409,7 +417,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		change, err := deps.Engine.CreateContainer(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "container.create", "container", wanted.Name, "image", wanted.Image, "failed", err != nil)
 		if err != nil {
-			return ContainerChange{}, dockerError(err, "docker.not_found")
+			return ContainerChange{}, dockerError(err, kindContainer)
 		}
 		return changeOf(change), nil
 	})
@@ -421,7 +429,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, in *containerInput) (ContainerDetail, error) {
 		c, err := deps.Engine.Container(ctx, in.ID)
 		if err != nil {
-			return ContainerDetail{}, dockerError(err, notFound)
+			return ContainerDetail{}, dockerError(err, kindContainer)
 		}
 		return detailOf(c, can(ctx, rbac.SecretsRead)), nil
 	})
@@ -449,7 +457,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		change, err := deps.Engine.ReplaceContainer(ctx, in.ID, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "container.update", "container", in.ID, "image", wanted.Image, "recreated", change.Recreated, "failed", err != nil)
 		if err != nil {
-			return ContainerChange{}, dockerError(err, notFound)
+			return ContainerChange{}, dockerError(err, kindContainer)
 		}
 		return changeOf(change), nil
 	})
@@ -465,7 +473,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	}) (spec.None, error) {
 		err := deps.Engine.RemoveContainer(ctx, in.ID, docker.RemoveOptions{Force: in.Force, Volumes: in.Volumes})
 		deps.audit(ctx, "container.delete", "container", in.ID, "failed", err != nil)
-		return spec.None{}, dockerError(err, notFound)
+		return spec.None{}, dockerError(err, kindContainer)
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -474,7 +482,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		Description: "It has the values of the environment variables, so it needs the permission to see them.",
 	}, func(ctx context.Context, in *containerInput) (json.RawMessage, error) {
 		raw, err := deps.Engine.InspectContainer(ctx, in.ID)
-		return raw, dockerError(err, notFound)
+		return raw, dockerError(err, kindContainer)
 	})
 
 	for _, action := range []struct {
@@ -493,7 +501,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 			Tag: tagContainers, Permission: run, Timeout: changeTime, Summary: action.summary,
 		}, func(ctx context.Context, in *containerInput) (spec.None, error) {
 			err := deps.Engine.ControlContainer(ctx, in.ID, action.name)
-			return spec.None{}, dockerError(err, notFound)
+			return spec.None{}, dockerError(err, kindContainer)
 		})
 	}
 
@@ -515,7 +523,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		// Fail with a normal answer when the container does not exist.
 		c, err := deps.Engine.Container(ctx, in.ID)
 		if err != nil {
-			return nil, dockerError(err, notFound)
+			return nil, dockerError(err, kindContainer)
 		}
 		return func(ctx context.Context, send func(LogBatch) error) error {
 			err := deps.Engine.ContainerLogs(ctx, c.ID, options, func(lines []docker.LogLine) error {
@@ -525,7 +533,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 				}
 				return send(batch)
 			})
-			return dockerError(err, notFound)
+			return dockerError(err, kindContainer)
 		}, nil
 	})
 
@@ -536,10 +544,10 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, in *containerInput) (func(context.Context, func(ContainerUsage) error) error, error) {
 		c, err := deps.Engine.Container(ctx, in.ID)
 		if err != nil {
-			return nil, dockerError(err, notFound)
+			return nil, dockerError(err, kindContainer)
 		}
 		if c.State != docker.StateRunning && c.State != docker.StatePaused {
-			return nil, dockerError(docker.ErrNotRunning, notFound)
+			return nil, dockerError(docker.ErrNotRunning, kindContainer)
 		}
 		return func(ctx context.Context, send func(ContainerUsage) error) error {
 			err := deps.Engine.ContainerStats(ctx, c.ID, func(s docker.ContainerStats) error {
@@ -553,7 +561,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 				// It stopped between the two questions.
 				return nil
 			}
-			return dockerError(err, notFound)
+			return dockerError(err, kindContainer)
 		}, nil
 	})
 }

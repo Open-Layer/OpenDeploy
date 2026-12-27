@@ -43,6 +43,8 @@ const (
 
 	tagContainers = "Containers"
 	tagImages     = "Images"
+	tagVolumes    = "Volumes"
+	tagNetworks   = "Networks"
 )
 
 // Pinger says whether something answers.
@@ -97,6 +99,8 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagUsers, Description: "The users and their roles, for administrators."},
 		{Name: tagContainers, Description: "The containers of Docker, with their logs, their statistics and a terminal."},
 		{Name: tagImages, Description: "The images that Docker has."},
+		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
+		{Name: tagNetworks, Description: "The networks, and the containers that are in them."},
 		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
 	roles := make([]string, len(rbac.Roles))
@@ -121,6 +125,8 @@ func New(deps Dependencies) *spec.Registry {
 	registerSystem(reg, deps)
 	registerContainers(reg, deps)
 	registerImages(reg, deps)
+	registerVolumes(reg, deps)
+	registerNetworks(reg, deps)
 	registerTerminal(reg, deps)
 	return reg
 }

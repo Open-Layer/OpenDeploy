@@ -34,8 +34,15 @@ type Fake struct {
 	// a slow engine.
 	Delay time.Duration
 
-	// Images are the names of the images that the engine has.
-	Images []string
+	// Pulled are the names of the images that containers can use.
+	Pulled []string
+	// StoredImages, StoredVolumes and StoredNetworks are what the engine
+	// has. Creating and deleting changes them.
+	StoredImages   []docker.Image
+	StoredVolumes  []docker.Volume
+	StoredNetworks []docker.Network
+	// Sizes are the sizes of the volumes.
+	Sizes map[string]int64
 	// LogLines, StatsValue and PullProgress are what the streams send.
 	LogLines     []docker.LogLine
 	StatsValue   docker.ContainerStats

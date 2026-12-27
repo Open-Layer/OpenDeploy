@@ -1,14 +1,146 @@
 package docker
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/containerd/errdefs"
+	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 )
+
+// Images lists the images.
+func (c *Client) Images(ctx context.Context) ([]ImageSummary, error) {
+	result, err := c.api.ImageList(ctx, client.ImageListOptions{})
+	if err != nil {
+		return nil, translate(err)
+	}
+	usedBy, err := c.usage(ctx, func(item container.Summary) []string { return []string{item.ImageID} })
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ImageSummary, 0, len(result.Items))
+	for _, item := range result.Items {
+		out = append(out, ImageSummary{
+			ID:      item.ID,
+			Tags:    realNames(item.RepoTags),
+			Digests: realNames(item.RepoDigests),
+			Created: time.Unix(item.Created, 0).UTC(),
+			Size:    item.Size,
+			UsedBy:  usedBy[item.ID],
+		})
+	}
+	slices.SortFunc(out, func(a, b ImageSummary) int {
+		// The ones without a name go last.
+		return cmp.Or(cmp.Compare(min(len(b.Tags), 1), min(len(a.Tags), 1)), cmp.Compare(firstOf(a.Tags), firstOf(b.Tags)), b.Created.Compare(a.Created))
+	})
+	return out, nil
+}
+
+// realNames leaves out what some versions of Docker write for an image
+// without a name, as "<none>:<none>".
+func realNames(names []string) []string {
+	out := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return strings.Contains(name, "<none>") })
+	slices.Sort(out)
+	return out
+}
+
+func firstOf(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return names[0]
+}
+
+// usage says which containers use each resource. of returns the resources of
+// a container.
+func (c *Client) usage(ctx context.Context, of func(item container.Summary) []string) (map[string][]string, error) {
+	list, err := c.api.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return nil, translate(err)
+	}
+	out := map[string][]string{}
+	for _, item := range list.Items {
+		name := c.summaryOf(item).Name
+		for _, resource := range of(item) {
+			if resource != "" && !slices.Contains(out[resource], name) {
+				out[resource] = append(out[resource], name)
+			}
+		}
+	}
+	for _, names := range out {
+		slices.Sort(names)
+	}
+	return out, nil
+}
+
+// Image describes an image.
+func (c *Client) Image(ctx context.Context, id string) (Image, error) {
+	result, err := c.api.ImageInspect(ctx, id)
+	if err != nil {
+		return Image{}, translate(err)
+	}
+	usedBy, err := c.usage(ctx, func(item container.Summary) []string { return []string{item.ImageID} })
+	if err != nil {
+		return Image{}, err
+	}
+	history, err := c.api.ImageHistory(ctx, id)
+	if err != nil {
+		return Image{}, translate(err)
+	}
+
+	out := Image{
+		ImageSummary: ImageSummary{
+			ID: result.ID, Tags: realNames(result.RepoTags), Digests: realNames(result.RepoDigests), Created: parseTime(result.Created),
+			Size: result.Size, UsedBy: usedBy[result.ID],
+		},
+		Platform: strings.Trim(strings.Join([]string{result.Os, result.Architecture, result.Variant}, "/"), "/"),
+		Author:   result.Author,
+	}
+	if config := result.Config; config != nil {
+		out.Entrypoint, out.Command = config.Entrypoint, config.Cmd
+		out.WorkingDir, out.User, out.Labels = config.WorkingDir, config.User, config.Labels
+		out.Ports = slices.Sorted(maps.Keys(config.ExposedPorts))
+		out.Volumes = slices.Sorted(maps.Keys(config.Volumes))
+		for _, entry := range config.Env {
+			name, value, _ := strings.Cut(entry, "=")
+			out.Env = append(out.Env, EnvVar{Name: name, Value: value})
+		}
+	}
+	for _, item := range history.Items {
+		out.Layers = append(out.Layers, ImageLayer{Created: time.Unix(item.Created, 0).UTC(), Command: item.CreatedBy, Size: item.Size})
+	}
+	return out, nil
+}
+
+// TagImage gives an image another name.
+func (c *Client) TagImage(ctx context.Context, id, reference string) error {
+	_, err := c.api.ImageTag(ctx, client.ImageTagOptions{Source: id, Target: reference})
+	return translate(err)
+}
+
+// RemoveImage takes a name away from an image, or deletes it.
+func (c *Client) RemoveImage(ctx context.Context, id string, force bool) (ImageRemoval, error) {
+	result, err := c.api.ImageRemove(ctx, id, client.ImageRemoveOptions{Force: force, PruneChildren: true})
+	if err != nil {
+		return ImageRemoval{}, translate(err)
+	}
+	var out ImageRemoval
+	for _, item := range result.Items {
+		if item.Deleted != "" {
+			out.Deleted = true
+		}
+		if item.Untagged != "" && !strings.Contains(item.Untagged, "@") {
+			out.Untagged = append(out.Untagged, item.Untagged)
+		}
+	}
+	return out, nil
+}
 
 // progressEvery limits how often the download of a layer reports.
 const progressEvery = 200 * time.Millisecond

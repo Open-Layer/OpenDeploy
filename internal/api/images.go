@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
@@ -22,22 +23,154 @@ type PullProgress struct {
 	Total   int64  `json:"total" doc:"The bytes of this step. Zero when it does not say."`
 }
 
+// ImageSummary is an image in a list.
+type ImageSummary struct {
+	ID      string    `json:"id"`
+	Tags    []string  `json:"tags" doc:"Its names. An image without any is one that a newer one replaced."`
+	Digests []string  `json:"digests" doc:"Its names in the registries, with the digest."`
+	Created time.Time `json:"created"`
+	Size    int64     `json:"size" doc:"In bytes."`
+	UsedBy  []string  `json:"usedBy" doc:"The names of the containers that use it."`
+}
+
+// ImageLayer is a step of the construction of an image.
+type ImageLayer struct {
+	Created time.Time `json:"created"`
+	Command string    `json:"command" doc:"What made the layer."`
+	Size    int64     `json:"size" doc:"In bytes."`
+}
+
+// ImageDetail describes an image.
+type ImageDetail struct {
+	ID       string    `json:"id"`
+	Tags     []string  `json:"tags"`
+	Digests  []string  `json:"digests"`
+	Created  time.Time `json:"created"`
+	Size     int64     `json:"size" doc:"In bytes."`
+	UsedBy   []string  `json:"usedBy" doc:"The names of the containers that use it."`
+	Platform string    `json:"platform" doc:"As \"linux/amd64\"."`
+	Author   string    `json:"author"`
+
+	Entrypoint []string          `json:"entrypoint"`
+	Command    []string          `json:"command"`
+	Env        []EnvVar          `json:"env" doc:"Their values are null for a user without the permission secrets.read."`
+	WorkingDir string            `json:"workingDir"`
+	User       string            `json:"user"`
+	Ports      []string          `json:"ports" doc:"The ports that it says that it uses, as \"80/tcp\"."`
+	Volumes    []string          `json:"volumes" doc:"The paths where it keeps data."`
+	Labels     map[string]string `json:"labels"`
+	Layers     []ImageLayer      `json:"layers" doc:"From the newest one. It is empty for a user without the permission secrets.read, because the commands can have the values of the environment."`
+}
+
+// ImageTag is another name for an image.
+type ImageTag struct {
+	Name string `json:"name" minLength:"1" maxLength:"512" pattern:"^\\S+$" example:"registry.example.com/team/web:1.2" doc:"With a tag after a colon. Without one, it is latest."`
+}
+
+// ImageRemoval says what deleting an image did.
+type ImageRemoval struct {
+	Untagged []string `json:"untagged" doc:"The names that Docker does not have anymore."`
+	Deleted  bool     `json:"deleted" doc:"Whether the image itself is gone. It stays while it has other names."`
+}
+
+type imageInput struct {
+	ID string `path:"id" doc:"The identifier of the image, or one of its names."`
+}
+
+// list returns the values of a list, and never null.
+func list(values []string) []string { return append([]string{}, values...) }
+
+func labels(values map[string]string) map[string]string {
+	if values == nil {
+		return map[string]string{}
+	}
+	return values
+}
+
 func registerImages(reg *spec.Registry, deps Dependencies) {
+	read, write := string(rbac.ResourcesRead), string(rbac.ResourcesWrite)
+
+	spec.Handle(reg, spec.Operation{
+		ID: "images.list", Method: http.MethodGet, Path: "/images", Tag: tagImages, Permission: read,
+		Summary: "Lists the images.",
+	}, func(ctx context.Context, _ *struct{}) ([]ImageSummary, error) {
+		images, err := deps.Engine.Images(ctx)
+		if err != nil {
+			return nil, dockerError(err, kindImage)
+		}
+		out := make([]ImageSummary, 0, len(images))
+		for _, i := range images {
+			out = append(out, ImageSummary{ID: i.ID, Tags: list(i.Tags), Digests: list(i.Digests), Created: i.Created, Size: i.Size, UsedBy: list(i.UsedBy)})
+		}
+		return out, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "images.get", Method: http.MethodGet, Path: "/images/{id}", Tag: tagImages, Permission: read,
+		Summary: "Describes an image.",
+	}, func(ctx context.Context, in *imageInput) (ImageDetail, error) {
+		i, err := deps.Engine.Image(ctx, in.ID)
+		if err != nil {
+			return ImageDetail{}, dockerError(err, kindImage)
+		}
+		secrets := can(ctx, rbac.SecretsRead)
+		out := ImageDetail{
+			ID: i.ID, Tags: list(i.Tags), Digests: list(i.Digests), Created: i.Created, Size: i.Size, UsedBy: list(i.UsedBy),
+			Platform: i.Platform, Author: i.Author, Entrypoint: list(i.Entrypoint), Command: list(i.Command), Env: envVars(i.Env, secrets),
+			WorkingDir: i.WorkingDir, User: i.User, Ports: list(i.Ports), Volumes: list(i.Volumes), Labels: labels(i.Labels), Layers: []ImageLayer{},
+		}
+		if secrets {
+			for _, layer := range i.Layers {
+				out.Layers = append(out.Layers, ImageLayer{Created: layer.Created, Command: layer.Command, Size: layer.Size})
+			}
+		}
+		return out, nil
+	})
+
 	stream(reg, deps, spec.Operation{
-		ID: "images.pull", Method: http.MethodPost, Path: "/images/pull", Tag: tagImages, Permission: string(rbac.ResourcesWrite),
+		ID: "images.pull", Method: http.MethodPost, Path: "/images/pull", Tag: tagImages, Permission: write,
 		Summary:     "Downloads an image and follows its progress.",
 		Description: "The stream ends when the image is in the engine. Closing it stops the download.",
 	}, func(ctx context.Context, in *struct{ Body PullRequest }) (func(context.Context, func(PullProgress) error) error, error) {
 		// Fail with a normal answer when Docker does not answer at all.
 		if err := deps.Engine.Ping(ctx); err != nil {
-			return nil, dockerError(err, "image.not_found")
+			return nil, dockerError(err, kindImage)
 		}
 		return func(ctx context.Context, send func(PullProgress) error) error {
 			err := deps.Engine.PullImage(ctx, in.Body.Image, func(p docker.PullProgress) error {
 				return send(PullProgress{Layer: p.Layer, Step: p.Step, Current: p.Current, Total: p.Total})
 			})
 			deps.audit(ctx, "image.pull", "image", in.Body.Image, "failed", err != nil)
-			return dockerError(err, "image.not_found")
+			return dockerError(err, kindImage)
 		}, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "images.tag", Method: http.MethodPost, Path: "/images/{id}/tags", Tag: tagImages, Permission: write,
+		Summary:     "Gives an image another name.",
+		Description: "If another image has the name, it loses it.",
+	}, func(ctx context.Context, in *struct {
+		ID   string `path:"id" doc:"The identifier of the image, or one of its names."`
+		Body ImageTag
+	}) (spec.None, error) {
+		return spec.None{}, dockerError(deps.Engine.TagImage(ctx, in.ID, in.Body.Name), kindImage)
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "images.delete", Method: http.MethodDelete, Path: "/images/{id}", Tag: tagImages, Permission: write,
+		Timeout: 2 * time.Minute,
+		Summary: "Deletes an image, or one of its names.",
+		Description: "With a name, the image loses it, and it is only deleted when it has no other. " +
+			"Docker refuses to delete an image that a container uses.",
+	}, func(ctx context.Context, in *struct {
+		ID    string `path:"id" doc:"The identifier of the image, or one of its names."`
+		Force bool   `query:"force" doc:"Deletes it also if it has several names, or if stopped containers use it."`
+	}) (ImageRemoval, error) {
+		removal, err := deps.Engine.RemoveImage(ctx, in.ID, in.Force)
+		deps.audit(ctx, "image.delete", "image", in.ID, "failed", err != nil)
+		if err != nil {
+			return ImageRemoval{}, dockerError(err, kindImage)
+		}
+		return ImageRemoval{Untagged: list(removal.Untagged), Deleted: removal.Deleted}, nil
 	})
 }
