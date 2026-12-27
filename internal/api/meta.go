@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"sync"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 )
@@ -31,5 +33,19 @@ func registerMeta(reg *spec.Registry, deps Dependencies) {
 			}
 		}
 		return Health{Status: "ok"}, nil
+	})
+
+	// The contract is the same while the panel runs, so it is written once.
+	contract := sync.OnceValue(reg.OpenAPI)
+	spec.Handle(reg, spec.Operation{
+		ID:          "meta.contract",
+		Method:      http.MethodGet,
+		Path:        "/openapi.json",
+		Tag:         tagMeta,
+		Summary:     "Returns this contract.",
+		Description: "An OpenAPI 3.1 document. The panel shows it in its section API, and other tools can create a client from it.",
+		Permission:  spec.Authenticated,
+	}, func(context.Context, *struct{}) (json.RawMessage, error) {
+		return contract(), nil
 	})
 }

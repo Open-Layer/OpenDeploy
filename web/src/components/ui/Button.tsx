@@ -29,6 +29,11 @@ export function Button({ variant = 'secondary', size = 'md', type = 'button', cl
   return <button type={type} className={cx(base, variants[variant], sizes[size], className)} {...props} />
 }
 
+/** A link that looks like a button, as the one to download a file. */
+export function ButtonLink({ className, ...props }: ComponentProps<'a'>) {
+  return <a className={cx(base, variants.secondary, sizes.md, className)} {...props} />
+}
+
 interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label'> {
   /** What the button does. Its icon says nothing to a screen reader. */
   label: string

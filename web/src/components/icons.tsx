@@ -332,6 +332,13 @@ export const LinkIcon = icon(
   </>,
 )
 
+export const ApiIcon = icon(
+  <>
+    <path d="M9 4.5c-2 0-3 1-3 2.8v1.9c0 1.4-.7 2.3-2 2.8 1.3.5 2 1.4 2 2.8v1.9c0 1.8 1 2.8 3 2.8" />
+    <path d="M15 4.5c2 0 3 1 3 2.8v1.9c0 1.4.7 2.3 2 2.8-1.3.5-2 1.4-2 2.8v1.9c0 1.8-1 2.8-3 2.8" />
+  </>,
+)
+
 /** The mark of OpenDeploy: something that goes up from a base. */
 export function Logo({ className = 'size-7' }: { className?: string }) {
   return (

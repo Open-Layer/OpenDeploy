@@ -961,6 +961,13 @@ export interface Operations {
     body: ImageTag;
     result: void;
   };
+  /** Returns this contract. */
+  metaContract: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: unknown;
+  };
   /** Says whether the panel works. */
   metaHealth: {
     path: Record<string, never>;
@@ -1266,6 +1273,7 @@ export const operations = {
   imagesList: { id: "images.list", method: "GET", path: "/images", permission: "resources.read", kind: "json" },
   imagesPull: { id: "images.pull", method: "POST", path: "/images/pull", permission: "resources.write", kind: "stream" },
   imagesTag: { id: "images.tag", method: "POST", path: "/images/{id}/tags", permission: "resources.write", kind: "json" },
+  metaContract: { id: "meta.contract", method: "GET", path: "/openapi.json", permission: "authenticated", kind: "json" },
   metaHealth: { id: "meta.health", method: "GET", path: "/health", permission: "public", kind: "json" },
   metaStatus: { id: "meta.status", method: "GET", path: "/status", permission: "public", kind: "json" },
   networksConnect: { id: "networks.connect", method: "POST", path: "/networks/{id}/containers", permission: "resources.write", kind: "json" },

@@ -150,7 +150,7 @@ Each box says whether everything that is built so far meets the requirement.
 
 **API**
 
-- [ ] REST API and OpenAPI documentation
+- [x] REST API and OpenAPI documentation
 
 ## v0.2.0 — Docker Compose
 

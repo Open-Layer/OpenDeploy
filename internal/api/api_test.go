@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -434,6 +435,21 @@ func TestRoles(t *testing.T) {
 	}
 	if model.Roles[2].Name != "viewer" || len(model.Roles[2].Permissions) != 1 || model.Roles[2].Permissions[0] != "resources.read" {
 		t.Errorf("unexpected viewer: %+v", model.Roles[2])
+	}
+}
+
+func TestThePanelServesItsContract(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	got := p.do("GET", "/openapi.json", nil, viewer)
+	var served, written map[string]any
+	got.decode(t, &served)
+	if err := json.Unmarshal(New(Dependencies{}).OpenAPI(), &written); err != nil {
+		t.Fatal(err)
+	}
+	if got.Code != http.StatusOK || !reflect.DeepEqual(served, written) {
+		t.Errorf("the panel answered %d, and not the contract of docs/openapi.json", got.Code)
 	}
 }
 

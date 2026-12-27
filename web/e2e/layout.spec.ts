@@ -2,7 +2,7 @@ import { expect, test } from './support.ts'
 
 // The layout, on a computer and on a phone. This file runs once for each.
 
-const pages = ['/', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/users', '/settings', '/no-such-page']
+const pages = ['/', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/users', '/settings', '/api-docs', '/no-such-page']
 
 test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {
   await page.goto('/')

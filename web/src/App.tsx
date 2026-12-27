@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { AppShell } from './components/layout/AppShell.tsx'
 import { navigation, type Section } from './components/layout/navigation.ts'
 import { EngineEventsProvider } from './docker/EngineEvents.tsx'
+import { ApiPage } from './pages/ApiPage.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
 import { ContainersPage } from './pages/ContainersPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
@@ -32,6 +33,7 @@ const pages: Record<string, () => ReactNode> = {
   '/system': () => <SystemPage />,
   '/users': () => <UsersPage />,
   '/settings': () => <SettingsPage />,
+  '/api-docs': () => <ApiPage />,
 }
 
 const sections: readonly Section[] = navigation.flatMap((group) => group.sections)

@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { Permission } from '../../api/schema.ts'
 import type { MessageKey } from '../../i18n/messages.ts'
 import {
+  ApiIcon,
   ContainersIcon,
   DashboardIcon,
   ImagesIcon,
@@ -48,6 +49,7 @@ export const navigation: readonly SectionGroup[] = [
     sections: [
       { path: '/users', label: 'nav.users', icon: UsersIcon, permission: 'users.manage' },
       { path: '/settings', label: 'nav.settings', icon: SettingsIcon },
+      { path: '/api-docs', label: 'nav.api', icon: ApiIcon },
     ],
   },
 ]

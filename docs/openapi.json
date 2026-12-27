@@ -3700,6 +3700,30 @@
         "x-permission": "resources.write"
       }
     },
+    "/openapi.json": {
+      "get": {
+        "description": "An OpenAPI 3.1 document. The panel shows it in its section API, and other tools can create a client from it.",
+        "operationId": "metaContract",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns this contract.",
+        "tags": [
+          "Meta"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
     "/registries": {
       "get": {
         "operationId": "registriesList",

@@ -32,4 +32,5 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Images: download them with their progress, inspect them, give them more names and delete them.
 - Volumes and networks: create, inspect and delete them, and connect containers to networks.
 - Registries: public and private ones, with credentials that are stored encrypted and a test of the connection.
+- Documentation of the API in a page of the panel, which also serves its contract at `/api/v1/openapi.json`.
 - Integration tests against a real Docker Engine.
