@@ -8,6 +8,8 @@
 #                        the tests that need Docker.
 #   ODTEST_ALLOW_PRUNE   "1" runs also the tests of prune, which delete every
 #                        unused resource of that Docker.
+#
+# web/playwright.config.ts has two more, for the end-to-end tests.
 
 VERSION ?= dev
 IMAGE ?= opendeploy:local
@@ -22,6 +24,10 @@ help: ## List the commands
 .PHONY: generate
 generate: ## Write the API contract and the TypeScript types from the declarations
 	go run ./internal/tools/apigen
+
+.PHONY: notices
+notices: web/node_modules ## Write the licenses of the third-party software in the image
+	go run ./internal/tools/notices
 
 web/node_modules: web/package.json web/package-lock.json
 	cd web && npm ci --no-audit --no-fund

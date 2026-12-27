@@ -1,12 +1,15 @@
 # The build of the image only needs the code of the binary and of the
-# interface. Everything else stays out, and so do local files that could
-# hold secrets.
+# interface, and the licenses. Everything else stays out, and so do local files
+# that could hold secrets.
 *
 !go.mod
 !go.sum
 !cmd/
 !internal/
 !web/
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.txt
 web/node_modules/
 web/test-results/
 web/playwright-report/

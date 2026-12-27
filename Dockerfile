@@ -34,6 +34,13 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 RUN mkdir -p /out/data && chown 10001:10001 /out/data && chmod 0700 /out/data
 
 FROM scratch
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="OpenDeploy" \
+      org.opencontainers.image.description="Self-hosted panel to manage Docker" \
+      org.opencontainers.image.source="https://github.com/Open-Layer/OpenDeploy" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}"
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES.txt /licenses/
 COPY --from=build /out/opendeploy /opendeploy
 COPY --from=build --chown=10001:10001 /out/data /data
 USER 10001:10001
