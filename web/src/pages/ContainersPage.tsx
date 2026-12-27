@@ -1,7 +1,8 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
-import type { ContainerSummary } from '../api/schema.ts'
+import type { ContainerLoad, ContainersUsage, ContainerSummary } from '../api/schema.ts'
+import { useStream } from '../api/useStream.ts'
 import {
   ContainersIcon,
   LogsIcon,
@@ -19,6 +20,7 @@ import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button, IconButton } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
+import { Meter } from '../components/ui/Chart.tsx'
 import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
@@ -27,10 +29,12 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { ContainerForm } from '../containers/ContainerForm.tsx'
 import { controlsFor, DeleteContainer, portText, StateBadges, useControls, type Control } from '../containers/controls.tsx'
 import { exitCodeOf, uptimeOf } from '../containers/status.ts'
+import { cpuTop, type Loads, type Order } from '../containers/usage.ts'
+import { useOrder } from '../containers/useOrder.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
-import { formatDateTime, formatDuration } from '../lib/format.ts'
+import { formatBytes, formatDateTime, formatDuration, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { buildPath } from '../router/match.ts'
 import { Link, navigate } from '../router/router.tsx'
@@ -50,14 +54,35 @@ const controlIcons: Record<Control, ReactNode> = {
   kill: <AlertIcon className="size-4" />,
 }
 
+function Use({ label, value, percent }: { label: string; value: string | undefined; percent: number }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
+        <span className="truncate text-muted">{label}</span>
+        <span className="font-medium whitespace-nowrap text-ink tabular-nums">{value ?? '—'}</span>
+      </p>
+      <Meter percent={percent} label={label} valueText={value ?? '—'} />
+    </div>
+  )
+}
+
+/** What the bars of every container are compared with. */
+interface Scale {
+  cpu: number
+  memory: number
+}
+
 interface ContainerCardProps {
   container: ContainerSummary
+  /** How much it uses, when it is known. */
+  load: ContainerLoad | undefined
+  scale: Scale
   busy: boolean
   onControl: (control: Control) => void
   onDelete: () => void
 }
 
-function ContainerCard({ container, busy, onControl, onDelete }: ContainerCardProps) {
+function ContainerCard({ container, load, scale, busy, onControl, onDelete }: ContainerCardProps) {
   const { t, locale } = useI18n()
   const { can } = useSession()
   const { name, state } = container
@@ -108,7 +133,21 @@ function ContainerCard({ container, busy, onControl, onDelete }: ContainerCardPr
             {container.ports.length > 4 && <li className="py-0.5 text-xs text-faint">+{container.ports.length - 4}</li>}
           </ul>
         )}
-        <p className="mt-auto text-xs text-muted">
+        {isRunning(container) && (
+          <div className="mt-auto grid grid-cols-2 gap-4 pt-1">
+            <Use
+              label={t('containers.stats.cpu')}
+              value={load && formatPercent(locale, load.cpuPercent)}
+              percent={load ? (load.cpuPercent / scale.cpu) * 100 : 0}
+            />
+            <Use
+              label={t('containers.stats.memory')}
+              value={load && formatBytes(locale, load.memoryBytes)}
+              percent={load && scale.memory > 0 ? (load.memoryBytes / scale.memory) * 100 : 0}
+            />
+          </div>
+        )}
+        <p className={cx('text-xs text-muted', !isRunning(container) && 'mt-auto')}>
           {uptime === undefined
             ? t('containers.createdAt', { when: formatDateTime(locale, container.created) })
             : t('containers.uptime', { time: formatDuration(locale, uptime) })}
@@ -156,12 +195,21 @@ export function ContainersPage() {
   const { busy, run } = useControls(list.reload)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [order, setOrder] = useState<Order>('name')
+  const [usage, setUsage] = useState<ContainersUsage>()
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<ContainerSummary>()
 
   const all = list.data ?? []
   const found = all.filter((item) => matches(search, item.name, item.image, item.project, item.service))
-  const shown = found.filter((item) => filter === 'all' || isRunning(item) === (filter === 'running'))
+  const chosen = found.filter((item) => filter === 'all' || isRunning(item) === (filter === 'running'))
+
+  const stream = useStream('containersUsage', { onEvent: setUsage, enabled: all.some(isRunning) })
+  // Old measurements are worse than none when the new ones do not come.
+  const current = stream.error ? undefined : usage
+  const loads = useMemo<Loads | undefined>(() => current && new Map(current.containers.map((load) => [load.id, load])), [current])
+  const scale: Scale = { cpu: loads ? cpuTop(loads) : 100, memory: current?.memoryTotal ?? 0 }
+  const { list: listRef, ordered: shown } = useOrder(chosen, loads, order)
 
   return (
     <>
@@ -209,6 +257,21 @@ export function ContainersPage() {
                 { value: 'stopped', label: t('containers.filter.stopped'), count: found.filter((item) => !isRunning(item)).length },
               ]}
             />
+            <div className="flex items-center gap-2">
+              <span aria-hidden="true" className="text-[13px] text-muted">
+                {t('containers.order.label')}
+              </span>
+              <Choices<Order>
+                label={t('containers.order.label')}
+                value={order}
+                onChange={setOrder}
+                options={[
+                  { value: 'name', label: t('containers.order.name') },
+                  { value: 'cpu', label: t('containers.stats.cpu') },
+                  { value: 'memory', label: t('containers.stats.memory') },
+                ]}
+              />
+            </div>
           </Toolbar>
           {shown.length === 0 ? (
             <NoMatches
@@ -218,11 +281,13 @@ export function ContainersPage() {
               }}
             />
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul ref={listRef} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {shown.map((container) => (
                 <li key={container.id}>
                   <ContainerCard
                     container={container}
+                    load={loads?.get(container.id)}
+                    scale={scale}
                     busy={busy.has(container.id)}
                     onControl={(control) => void run(container, control)}
                     onDelete={() => setDeleting(container)}

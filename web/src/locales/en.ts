@@ -271,6 +271,10 @@ export const en = {
       running: 'Running',
       stopped: 'Stopped',
     },
+    order: {
+      label: 'Sort by',
+      name: 'Name',
+    },
     states: {
       created: 'Not started',
       running: 'Running',

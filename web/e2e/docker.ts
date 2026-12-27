@@ -87,13 +87,13 @@ export async function forgetImage(): Promise<void> {
 }
 
 /** Creates a container that runs, as another program would. It needs the image of the tests. */
-export async function runContainer(name: string, options: { command?: string[]; env?: string[]; binds?: string[] } = {}): Promise<string> {
+export async function runContainer(name: string, options: { command?: string[]; env?: string[]; binds?: string[]; cpus?: number } = {}): Promise<string> {
   const created = await docker<{ Id: string }>('POST', `/containers/create?name=${name}`, {
     Image: image,
     Cmd: options.command ?? ['sleep', '600'],
     Env: options.env ?? [],
     Labels: testLabels,
-    HostConfig: { Init: true, Binds: options.binds ?? [] },
+    HostConfig: { Init: true, Binds: options.binds ?? [], NanoCpus: (options.cpus ?? 0) * 1e9 },
   })
   if (created.status !== 201) {
     throw new Error(`Docker did not create the container: ${created.status} ${JSON.stringify(created.body)}`)

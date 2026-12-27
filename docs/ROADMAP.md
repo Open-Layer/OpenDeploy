@@ -107,6 +107,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Logs in real time
 - [x] Interactive terminal
 - [x] Statistics in real time
+- [x] Processor and memory of each container in the list, and the list in the order of what they use
 
 **Images**
 

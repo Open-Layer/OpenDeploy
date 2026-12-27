@@ -283,6 +283,49 @@ func TestIntegrationLogsAndStats(t *testing.T) {
 	}
 }
 
+func TestIntegrationContainersUsage(t *testing.T) {
+	c, ctx := engine(t)
+	needImage(ctx, t, c)
+	busy := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sh", "-c", "while :; do :; done"}, CPUs: 0.5}, ChangeOptions{})
+	idle := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sleep", "600"}}, ChangeOptions{})
+	paused := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sleep", "600"}}, ChangeOptions{})
+	if err := c.ControlContainer(ctx, paused.Name, ActionPause); err != nil {
+		t.Fatal(err)
+	}
+
+	enough := errors.New("enough")
+	id := func(name string) string {
+		found, err := c.Container(ctx, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return found.ID
+	}
+	loads := map[string]ContainerLoad{}
+	started := time.Now()
+	if err := c.ContainersUsage(ctx, func(usage ContainersUsage) error {
+		if usage.MemoryTotal < 64<<20 {
+			t.Errorf("the memory of the server is %d", usage.MemoryTotal)
+		}
+		for _, load := range usage.Containers {
+			loads[load.ID] = load
+		}
+		return enough
+	}); !errors.Is(err, enough) {
+		t.Fatal(err)
+	}
+	t.Logf("%d containers in %v: %+v", len(loads), time.Since(started), loads)
+	// It uses the half of a processor that it has.
+	if load := loads[id(busy.Name)]; load.CPUPercent < 25 || load.CPUPercent > 75 || load.MemoryBytes == 0 {
+		t.Errorf("the busy container: %+v", load)
+	}
+	for _, name := range []string{idle.Name, paused.Name} {
+		if load, found := loads[id(name)]; !found || load.CPUPercent > 5 || load.MemoryBytes == 0 {
+			t.Errorf("a container that does nothing: %+v, %v", load, found)
+		}
+	}
+}
+
 func TestIntegrationReplaceKeepsTheData(t *testing.T) {
 	c, ctx := engine(t)
 	needImage(ctx, t, c)

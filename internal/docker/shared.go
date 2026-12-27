@@ -22,7 +22,8 @@ const (
 // time. So the shared engine keeps each answer for a moment, and lets only
 // one request ask for it at a time: the ones that arrive meanwhile wait, and
 // get the same answer. Whoever can see the panel cannot make Docker work
-// without rest. A prune forgets the answers.
+// without rest. A prune forgets the answers. For the same reason, everybody who
+// follows the use of the containers shares one series of measurements.
 //
 // It also writes to the log when the engine stops answering and when it
 // answers again: once for each change, and not once for each request.
@@ -37,6 +38,7 @@ func Shared(engine Engine, log *slog.Logger) Engine {
 		summary: newMemo[Summary](summaryTTL),
 		usage:   newMemo[DiskUsage](usageTTL),
 		sizes:   newMemo[map[string]int64](usageTTL),
+		running: &broadcast[ContainersUsage]{source: engine.ContainersUsage},
 	}
 }
 
@@ -48,6 +50,7 @@ type sharedEngine struct {
 	summary *memo[Summary]
 	usage   *memo[DiskUsage]
 	sizes   *memo[map[string]int64]
+	running *broadcast[ContainersUsage]
 
 	mu   sync.Mutex
 	down bool
@@ -189,6 +192,12 @@ func (s *sharedEngine) Containers(ctx context.Context) ([]ContainerSummary, erro
 	list, err := s.Engine.Containers(ctx)
 	s.observe(err)
 	return list, err
+}
+
+func (s *sharedEngine) ContainersUsage(ctx context.Context, send func(ContainersUsage) error) error {
+	err := s.running.follow(ctx, send)
+	s.observe(err)
+	return err
 }
 
 // memo keeps the last answer of something for a moment.

@@ -419,6 +419,28 @@
         ],
         "type": "object"
       },
+      "ContainerLoad": {
+        "additionalProperties": false,
+        "properties": {
+          "cpuPercent": {
+            "description": "100 is one processor, so it can be more.",
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "memoryBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cpuPercent",
+          "id",
+          "memoryBytes"
+        ],
+        "type": "object"
+      },
       "ContainerMount": {
         "additionalProperties": false,
         "properties": {
@@ -632,6 +654,28 @@
           "networkSent",
           "processes",
           "time"
+        ],
+        "type": "object"
+      },
+      "ContainersUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "description": "The containers that run. One that just started is in the next sample.",
+            "items": {
+              "$ref": "#/components/schemas/ContainerLoad"
+            },
+            "type": "array"
+          },
+          "memoryTotal": {
+            "description": "The memory of the server.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "containers",
+          "memoryTotal"
         ],
         "type": "object"
       },
@@ -4013,6 +4057,35 @@
           "Meta"
         ],
         "x-permission": "public"
+      }
+    },
+    "/system/container-usage": {
+      "get": {
+        "description": "It sends one sample of all the containers that run every few seconds, for comparing them. The stream of one container has more details.",
+        "operationId": "containersUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Follows how much processor and memory each container uses.",
+        "tags": [
+          "Containers"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/ContainersUsage"
+        },
+        "x-permission": "resources.read"
       }
     },
     "/system/disk-usage": {

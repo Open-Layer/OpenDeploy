@@ -28,6 +28,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - System: information about Docker Engine, its disk usage, its events in real time, and the cleanup of unused resources for administrators.
 - Containers: create, edit, start, stop, restart, pause and delete them, with their environment variables, ports, volumes, networks and limits. A change that does not work brings the previous container back.
 - Logs, statistics and an interactive terminal of each container, in real time.
+- The list of containers says how much processor and memory each one uses, and can put first the ones that use more.
 - The options that give a container access to the server are only for administrators, and the panel does not change its own container.
 - Images: download them with their progress, inspect them, give them more names and delete them.
 - Volumes and networks: create, inspect and delete them, and connect containers to networks.

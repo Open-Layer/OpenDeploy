@@ -269,6 +269,10 @@ export const es: Messages = {
       running: 'En ejecución',
       stopped: 'Detenidos',
     },
+    order: {
+      label: 'Ordenar por',
+      name: 'Nombre',
+    },
     states: {
       created: 'Sin iniciar',
       running: 'En ejecución',

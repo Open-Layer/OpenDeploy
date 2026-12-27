@@ -379,6 +379,31 @@ func TestStatsStream(t *testing.T) {
 	}
 }
 
+func TestUsageStream(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	web := p.web()
+	p.engine.Add(docker.Container{Name: "old", State: docker.StateExited})
+	p.engine.InfoValue = docker.Info{MemoryBytes: 8000}
+	p.engine.StatsValue = docker.ContainerStats{CPUPercent: 12.5, MemoryBytes: 1000}
+
+	events, closeStream := p.stream(t, "/system/container-usage", viewer)
+	defer closeStream()
+	want := `data: {"memoryTotal":8000,"containers":[{"id":"` + web.ID + `","cpuPercent":12.5,"memoryBytes":1000}]}`
+	if got := next(t, events); got != want {
+		t.Errorf("usage = %s, want %s", got, want)
+	}
+
+	p.engine.Fail(docker.ErrUnavailable)
+	if failed := p.do("GET", "/system/container-usage", nil, admin); failed.Code != http.StatusServiceUnavailable || failed.code(t) != "docker.unavailable" {
+		t.Errorf("without Docker: %d %s", failed.Code, failed.Body)
+	}
+	if stranger := p.do("GET", "/system/container-usage", nil, nil); stranger.Code != http.StatusUnauthorized {
+		t.Errorf("without a session: %d", stranger.Code)
+	}
+}
+
 func TestPullStream(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()

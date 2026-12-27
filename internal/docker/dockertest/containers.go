@@ -278,6 +278,36 @@ func (f *Fake) ContainerStats(ctx context.Context, id string, send func(docker.C
 	}
 }
 
+// ContainersUsage sends StatsValue for each container that runs, again and
+// again.
+func (f *Fake) ContainersUsage(ctx context.Context, send func(docker.ContainersUsage) error) error {
+	if err := f.call(ctx, "ContainersUsage"); err != nil {
+		return err
+	}
+	for {
+		f.mu.Lock()
+		usage := docker.ContainersUsage{MemoryTotal: f.InfoValue.MemoryBytes, Containers: []docker.ContainerLoad{}}
+		for _, c := range f.stored {
+			if c.State == docker.StateRunning || c.State == docker.StatePaused {
+				usage.Containers = append(usage.Containers, docker.ContainerLoad{ID: c.ID, CPUPercent: f.StatsValue.CPUPercent, MemoryBytes: f.StatsValue.MemoryBytes})
+			}
+		}
+		err := f.Err
+		f.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		if err := send(usage); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
 // OpenTerminal opens a terminal that answers what somebody writes in it, and
 // that ends when it receives "exit" and a return.
 func (f *Fake) OpenTerminal(ctx context.Context, id string, options docker.TerminalOptions) (docker.Terminal, error) {

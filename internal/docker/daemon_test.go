@@ -44,7 +44,10 @@ type daemon struct {
 	shown map[string]string
 	logs  []byte
 	stats string
-	pulls string
+	// samples are the next statistics of each container, by its name. Each
+	// request takes one, and stats is the answer after the last.
+	samples map[string][]string
+	pulls   string
 	// auth is the header with the credentials of the last download, and login
 	// the last credentials that somebody checked.
 	auth  string
@@ -202,9 +205,14 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/containers/json":
 		list := []container.Summary{}
 		for _, c := range d.containers {
+			if r.URL.Query().Get("all") != "1" && !c.State.Running {
+				continue
+			}
 			list = append(list, container.Summary{ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status, Mounts: c.Mounts})
 		}
 		d.answer(w, http.StatusOK, list)
+	case path == "/info":
+		d.answer(w, http.StatusOK, map[string]any{"MemTotal": 8000})
 	case path == "/containers/create":
 		d.create(w, r)
 	case path == "/networks/create":
@@ -301,6 +309,11 @@ func (d *daemon) act(w http.ResponseWriter, r *http.Request, c *container.Inspec
 		_, _ = w.Write(d.logs)
 		return
 	case "stats":
+		if next := d.samples[name]; len(next) > 0 {
+			d.samples[name] = next[1:]
+			_, _ = w.Write([]byte(next[0]))
+			return
+		}
 		_, _ = w.Write([]byte(d.stats))
 		return
 	}

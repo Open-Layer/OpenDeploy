@@ -203,6 +203,20 @@ type ContainerUsage struct {
 	Processes       int64     `json:"processes"`
 }
 
+// ContainersUsage is how much the containers that run use at one moment, for
+// comparing them.
+type ContainersUsage struct {
+	MemoryTotal int64           `json:"memoryTotal" doc:"The memory of the server."`
+	Containers  []ContainerLoad `json:"containers" doc:"The containers that run. One that just started is in the next sample."`
+}
+
+// ContainerLoad is how much one container uses.
+type ContainerLoad struct {
+	ID          string  `json:"id"`
+	CPUPercent  float64 `json:"cpuPercent" doc:"100 is one processor, so it can be more."`
+	MemoryBytes int64   `json:"memoryBytes"`
+}
+
 type containerInput struct {
 	ID string `path:"id" doc:"The identifier or the name of the container."`
 }
@@ -571,6 +585,30 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 				return nil
 			}
 			return dockerError(err, kindContainer)
+		}, nil
+	})
+
+	// It is not under /containers: a container can have any name there, also
+	// "usage".
+	stream(reg, deps, spec.Operation{
+		ID: "containers.usage", Method: http.MethodGet, Path: "/system/container-usage", Tag: tagContainers, Permission: read,
+		Summary: "Follows how much processor and memory each container uses.",
+		Description: "It sends one sample of all the containers that run every few seconds, for comparing them. " +
+			"The stream of one container has more details.",
+	}, func(ctx context.Context, _ *struct{}) (func(context.Context, func(ContainersUsage) error) error, error) {
+		// Fail with a normal answer when Docker does not answer at all.
+		if err := deps.Engine.Ping(ctx); err != nil {
+			return nil, dockerError(err, kindEngine)
+		}
+		return func(ctx context.Context, send func(ContainersUsage) error) error {
+			err := deps.Engine.ContainersUsage(ctx, func(usage docker.ContainersUsage) error {
+				out := ContainersUsage{MemoryTotal: usage.MemoryTotal, Containers: make([]ContainerLoad, 0, len(usage.Containers))}
+				for _, c := range usage.Containers {
+					out.Containers = append(out.Containers, ContainerLoad{ID: c.ID, CPUPercent: c.CPUPercent, MemoryBytes: int64(c.MemoryBytes)})
+				}
+				return send(out)
+			})
+			return dockerError(err, kindEngine)
 		}, nil
 	})
 }

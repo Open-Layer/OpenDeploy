@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -144,6 +146,56 @@ func TestStatsOfAContainer(t *testing.T) {
 	}
 	if err := c.ContainerStats(context.Background(), "off", nil); !errors.Is(err, ErrNotRunning) {
 		t.Errorf("the statistics of a stopped container: %v", err)
+	}
+}
+
+func TestUsageOfAllTheContainers(t *testing.T) {
+	d := newDaemon(t)
+	web := d.add("web", "nginx:1", nil)
+	idle := d.add("idle", "nginx:1", nil)
+	gone := d.add("gone", "nginx:1", nil)
+	late := d.add("late", "nginx:1", nil)
+	d.add("off", "nginx:1", func(c *container.InspectResponse) { c.State = &container.State{Status: container.StateExited} })
+	sample := func(used, system, memory int) string {
+		return fmt.Sprintf(`{"read":"2026-12-27T10:00:01Z","cpu_stats":{"cpu_usage":{"total_usage":%d},"system_cpu_usage":%d,"online_cpus":4},`+
+			`"memory_stats":{"usage":%d,"limit":8000,"stats":{"inactive_file":1000}}}`, used, system, memory)
+	}
+	const stopped = `{"read":"0001-01-01T00:00:00Z"}`
+	d.stats = stopped
+	d.samples = map[string][]string{
+		"web":  {sample(1000, 100_000, 3000), sample(2000, 104_000, 3000), sample(4000, 108_000, 5000)},
+		"idle": {sample(50, 100_000, 2000), sample(50, 104_000, 2000), sample(50, 108_000, 2000)},
+		// One stops while Docker measures the others, and another one starts.
+		"gone": {sample(10, 100_000, 2000), stopped, stopped},
+		"late": {stopped, sample(0, 104_000, 2000), sample(500, 108_000, 2000)},
+	}
+	c := d.client("")
+
+	enough := errors.New("enough")
+	var got []ContainersUsage
+	if err := c.followUsage(context.Background(), time.Millisecond, time.Millisecond, func(usage ContainersUsage) error {
+		if got = append(got, usage); len(got) == 2 {
+			return enough
+		}
+		return nil
+	}); !errors.Is(err, enough) {
+		t.Fatal(err)
+	}
+	use := func(usage ContainersUsage) map[string]ContainerLoad {
+		out := map[string]ContainerLoad{}
+		for _, load := range usage.Containers {
+			out[load.ID] = load
+		}
+		return out
+	}
+	want := []map[string]ContainerLoad{
+		{web: {web, 100, 2000}, idle: {idle, 0, 1000}},
+		{web: {web, 200, 4000}, idle: {idle, 0, 1000}, late: {late, 50, 1000}},
+	}
+	for i, usage := range got {
+		if usage.MemoryTotal != 8000 || !maps.Equal(use(usage), want[i]) {
+			t.Errorf("measurement %d = %+v, want %+v (gone is %s)", i, usage, want[i], gone)
+		}
 	}
 }
 

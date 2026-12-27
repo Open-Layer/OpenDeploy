@@ -112,6 +112,13 @@ export interface ContainerDetail {
   state: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead";
 }
 
+export interface ContainerLoad {
+  /** 100 is one processor, so it can be more. */
+  cpuPercent: number;
+  id: string;
+  memoryBytes: number;
+}
+
 export interface ContainerMount {
   driver: string;
   /** The name of the volume. */
@@ -171,6 +178,13 @@ export interface ContainerUsage {
   networkSent: number;
   processes: number;
   time: string;
+}
+
+export interface ContainersUsage {
+  /** The containers that run. One that just started is in the next sample. */
+  containers: ContainerLoad[];
+  /** The memory of the server. */
+  memoryTotal: number;
 }
 
 export interface Device {
@@ -927,6 +941,13 @@ export interface Operations {
     body: ContainerConfig;
     result: ContainerChange;
   };
+  /** Follows how much processor and memory each container uses. */
+  containersUsage: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: ContainersUsage;
+  };
   /** Deletes an image, or one of its names. */
   imagesDelete: {
     path: {
@@ -1281,6 +1302,7 @@ export const operations = {
   containersTerminal: { id: "containers.terminal", method: "GET", path: "/containers/{id}/terminal", permission: "containers.exec", kind: "raw" },
   containersUnpause: { id: "containers.unpause", method: "POST", path: "/containers/{id}/unpause", permission: "containers.run", kind: "json" },
   containersUpdate: { id: "containers.update", method: "PUT", path: "/containers/{id}", permission: "resources.write", kind: "json" },
+  containersUsage: { id: "containers.usage", method: "GET", path: "/system/container-usage", permission: "resources.read", kind: "stream" },
   imagesDelete: { id: "images.delete", method: "DELETE", path: "/images/{id}", permission: "resources.write", kind: "json" },
   imagesGet: { id: "images.get", method: "GET", path: "/images/{id}", permission: "resources.read", kind: "json" },
   imagesList: { id: "images.list", method: "GET", path: "/images", permission: "resources.read", kind: "json" },

@@ -143,6 +143,9 @@ type Containers interface {
 	// ContainerStats sends the use of resources of a container about once
 	// per second. It returns when the container stops or the context ends.
 	ContainerStats(ctx context.Context, id string, send func(ContainerStats) error) error
+	// ContainersUsage sends every few seconds how much each container that
+	// runs uses, until the context ends.
+	ContainersUsage(ctx context.Context, send func(ContainersUsage) error) error
 	// OpenTerminal runs an interactive command inside a container.
 	OpenTerminal(ctx context.Context, id string, options TerminalOptions) (Terminal, error)
 }
@@ -399,6 +402,22 @@ type ContainerStats struct {
 	BlockRead       uint64
 	BlockWritten    uint64
 	Processes       uint64
+}
+
+// ContainersUsage is how much the containers that run use at one moment, for
+// comparing them.
+type ContainersUsage struct {
+	// MemoryTotal is the memory of the server.
+	MemoryTotal int64
+	Containers  []ContainerLoad
+}
+
+// ContainerLoad is how much one container uses.
+type ContainerLoad struct {
+	ID string
+	// CPUPercent is 100 for each processor that it uses completely.
+	CPUPercent  float64
+	MemoryBytes uint64
 }
 
 // TerminalOptions says what to run in a terminal.

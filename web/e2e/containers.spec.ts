@@ -119,6 +119,43 @@ test('the statistics and the terminal of a container work', async ({ page }) => 
   await expect(status).toHaveText('The command ended with the code 0')
 })
 
+test('the list says which container uses more', async ({ page }) => {
+  const idle = `${run}-use-a`
+  const busy = `${run}-use-b`
+  await needImage()
+  await runContainer(idle)
+  const id = await runContainer(busy, { command: ['sh', '-c', 'while :; do :; done'], cpus: 0.5 })
+
+  await page.goto('/containers')
+  await page.getByRole('searchbox').fill(`${run}-use`)
+  const cards = page.getByRole('main').getByRole('group', { name: new RegExp(`^${run}-use`) })
+  await expect(cards).toHaveCount(2)
+  await expect(cards.first()).toHaveAccessibleName(idle)
+  // Around the half of a processor that it has.
+  const use = page.getByRole('group', { name: busy, exact: true })
+  await expect(use.getByRole('meter', { name: 'Processor' })).toHaveAttribute('aria-valuetext', /^[3-7]\d%$/)
+  await expect(use.getByRole('meter', { name: 'Memory' })).toHaveAttribute('aria-valuetext', /^\d+(\.\d+)? (KiB|MiB)$/)
+
+  await page.getByRole('group', { name: 'Sort by' }).getByRole('button', { name: 'Processor' }).click()
+  await expect(cards.first()).toHaveAccessibleName(busy)
+
+  // The other one uses more now. The cards wait while somebody points at
+  // them, so nobody presses the button of another container.
+  await cards.first().getByRole('button', { name: 'Stop', exact: true }).hover()
+  await docker('POST', `/containers/${id}/pause`)
+  // The first measurement after the pause still has some work from before.
+  await expect(use.getByRole('meter', { name: 'Processor' })).toHaveAttribute('aria-valuetext', '0%', { timeout: 15_000 })
+  await page.waitForTimeout(500)
+  await expect(cards.first()).toHaveAccessibleName(busy)
+  await page.getByRole('searchbox').hover()
+  await expect(cards.first()).toHaveAccessibleName(idle)
+
+  // Nothing measures a container that is stopped.
+  await docker('POST', `/containers/${id}/unpause`)
+  await docker('POST', `/containers/${id}/kill`)
+  await expect(use.getByRole('meter')).toHaveCount(0)
+})
+
 test('a change makes a new container, and a wrong one brings the old one back', async ({ page }) => {
   test.slow()
   const name = `${run}-edit`
