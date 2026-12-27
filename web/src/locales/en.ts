@@ -682,7 +682,7 @@ export const en = {
     lanHelp: 'The containers appear in the network of the server, as other machines.',
     parent: 'Network card of the server',
     range: 'Range of addresses',
-    rangeHelp: 'Without a range, Docker chooses a free one. The server sends to this network what it had for the addresses of its range.',
+    rangeHelp: 'They are optional: without a range, Docker chooses a free one. The server sends to this network what it had for the addresses of its range.',
     gateway: 'Gateway',
     gatewayOf: 'gateway {address}',
     internal: 'Without a way out',

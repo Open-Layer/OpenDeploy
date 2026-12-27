@@ -106,7 +106,6 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField
                 label={t('networks.range')}
-                optional
                 value={range}
                 onChange={(event) => setRange(event.target.value)}
                 error={errors.fields.range}
@@ -115,7 +114,6 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
               />
               <TextField
                 label={t('networks.gateway')}
-                optional
                 value={gateway}
                 onChange={(event) => setGateway(event.target.value)}
                 error={errors.fields.gateway}

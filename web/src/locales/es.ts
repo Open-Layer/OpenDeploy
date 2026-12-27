@@ -680,7 +680,7 @@ export const es: Messages = {
     lanHelp: 'Los contenedores aparecen en la red del servidor, como otras máquinas.',
     parent: 'Tarjeta de red del servidor',
     range: 'Rango de direcciones',
-    rangeHelp: 'Sin un rango, Docker elige uno libre. El servidor envía a esta red lo que tenía para las direcciones de su rango.',
+    rangeHelp: 'Son opcionales: sin un rango, Docker elige uno libre. El servidor envía a esta red lo que tenía para las direcciones de su rango.',
     gateway: 'Puerta de enlace',
     gatewayOf: 'puerta de enlace {address}',
     internal: 'Sin salida',
