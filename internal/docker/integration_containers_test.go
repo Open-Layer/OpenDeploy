@@ -449,3 +449,39 @@ func TestIntegrationHostAccess(t *testing.T) {
 		t.Errorf("a plain container has %v, %v", found.HostAccess, err)
 	}
 }
+
+// A container can use the network of another one. When that one uses the
+// network of the server, both do.
+func TestIntegrationSharedNetwork(t *testing.T) {
+	c, ctx := engine(t)
+	needImage(ctx, t, c)
+	outside := testContainer(ctx, t, c, ContainerSpec{Networks: []string{"host"}}, ChangeOptions{AllowHostAccess: true})
+	inside := testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-inside"}, ChangeOptions{})
+
+	refused := ContainerSpec{Name: testName(t) + "-refused", Image: shellImage, Labels: testLabels, Networks: []string{"container:" + outside.Name}}
+	var access *HostAccessError
+	if _, err := c.CreateContainer(ctx, refused, ChangeOptions{}); !errors.As(err, &access) || !slices.Equal(access.Reasons, []string{HostNetwork}) {
+		t.Errorf("the network of the server through another container: %v", err)
+	}
+
+	guest := testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-guest", Networks: []string{"container:" + inside.Name}}, ChangeOptions{})
+	host, err := c.Container(ctx, inside.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := c.Container(ctx, guest.Name)
+	if err != nil || len(found.HostAccess) != 0 {
+		t.Fatalf("a container in the network of a plain one has %v, %v", found.HostAccess, err)
+	}
+	// Docker keeps the identifier, so another container that gets the name
+	// later does not get the guest.
+	if !slices.Equal(found.Spec.Networks, []string{"container:" + host.ID}) {
+		t.Errorf("Docker keeps %q", found.Spec.Networks)
+	}
+
+	missing := ContainerSpec{Name: testName(t) + "-missing", Image: shellImage, Labels: testLabels, Networks: []string{"container:" + testName(t) + "-nobody"}}
+	if _, err := c.CreateContainer(ctx, missing, ChangeOptions{}); err == nil {
+		t.Error("Docker started a container in the network of one that does not exist")
+		_ = c.RemoveContainer(ctx, missing.Name, RemoveOptions{Force: true})
+	}
+}

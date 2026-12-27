@@ -21,8 +21,9 @@ type Client struct {
 	// the panel does not run in one.
 	self string
 
+	// own has the volumes of the panel, or nil until somebody asks.
 	ownMu sync.Mutex
-	own   *ownContainer
+	own   []string
 
 	// changing has the containers that a request is replacing.
 	changingMu sync.Mutex

@@ -59,6 +59,12 @@ func TestImages(t *testing.T) {
 		t.Errorf("tag: %d %s", tagged.Code, tagged.Body)
 	}
 
+	// The name that a container with access to the server uses.
+	p.engine.Add(docker.Container{Name: "agent", Spec: docker.ContainerSpec{Image: "team/agent:1"}, HostAccess: []string{docker.HostPaths}})
+	if refused := p.do("POST", "/images/sha256:aaa/tags", ImageTag{Name: "team/agent:1"}, operator); refused.Code != http.StatusForbidden || refused.code(t) != "image.name_reserved" {
+		t.Errorf("an operator chose the image of a container with access to the server: %d %s", refused.Code, refused.Body)
+	}
+
 	var removal ImageRemoval
 	got = p.do("DELETE", named, nil, operator)
 	got.decode(t, &removal)
@@ -220,6 +226,24 @@ func TestNetworks(t *testing.T) {
 	} {
 		if attempt.Code != http.StatusConflict || attempt.code(t) != "container.is_panel" {
 			t.Errorf("the networks of the panel changed: %d %s", attempt.Code, attempt.Body)
+		}
+	}
+
+	p.engine.Add(docker.Container{Name: "agent", HostAccess: []string{docker.HostPaths}})
+	for _, attempt := range []answer{
+		p.do("POST", "/networks/back/containers", NetworkConnection{Container: "agent"}, operator),
+		p.do("DELETE", "/networks/back/containers/agent", nil, operator),
+	} {
+		if attempt.Code != http.StatusForbidden || attempt.code(t) != "container.host_access" {
+			t.Errorf("an operator changed the networks of a container with access to the server: %d %s", attempt.Code, attempt.Body)
+		}
+	}
+	for _, allowed := range []answer{
+		p.do("POST", "/networks/back/containers", NetworkConnection{Container: "agent"}, admin),
+		p.do("DELETE", "/networks/back/containers/agent", nil, admin),
+	} {
+		if allowed.Code != http.StatusNoContent {
+			t.Errorf("an administrator cannot: %d %s", allowed.Code, allowed.Body)
 		}
 	}
 

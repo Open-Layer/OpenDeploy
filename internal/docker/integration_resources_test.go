@@ -17,7 +17,7 @@ func TestIntegrationImages(t *testing.T) {
 	name := testName(t)
 	id := testImage(ctx, t, c, name+":one")
 
-	if err := c.TagImage(ctx, id, name+":two"); err != nil {
+	if err := c.TagImage(ctx, id, name+":two", ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	found, err := c.Image(ctx, name+":two")
@@ -64,7 +64,7 @@ func TestIntegrationImages(t *testing.T) {
 	if _, err := c.Image(ctx, id); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the image is still there: %v", err)
 	}
-	if err := c.TagImage(ctx, "opendeploy-test/missing", "x:1"); !errors.Is(err, ErrNotFound) {
+	if err := c.TagImage(ctx, "opendeploy-test/missing", "x:1", ChangeOptions{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("tag an image that does not exist: %v", err)
 	}
 }
@@ -134,10 +134,10 @@ func TestIntegrationNetworks(t *testing.T) {
 
 	box := testContainer(ctx, t, c, ContainerSpec{}, ChangeOptions{})
 	connection := NetworkConnection{Container: box.Name, Aliases: []string{"store"}, IPv4: "10.213.77.9"}
-	if err := c.ConnectNetwork(ctx, name, connection); err != nil {
+	if err := c.ConnectNetwork(ctx, name, connection, ChangeOptions{}); err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	if err := c.ConnectNetwork(ctx, name, connection); !errors.Is(err, ErrConflict) {
+	if err := c.ConnectNetwork(ctx, name, connection, ChangeOptions{}); !errors.Is(err, ErrConflict) {
 		t.Errorf("connect it again: %v", err)
 	}
 	found, err := c.Network(ctx, name)
@@ -157,7 +157,7 @@ func TestIntegrationNetworks(t *testing.T) {
 	if err := c.RemoveNetwork(ctx, name); !errors.Is(err, ErrConflict) {
 		t.Errorf("remove a network in use: %v", err)
 	}
-	if err := c.DisconnectNetwork(ctx, name, box.Name); err != nil {
+	if err := c.DisconnectNetwork(ctx, name, box.Name, ChangeOptions{}); err != nil {
 		t.Errorf("disconnect: %v", err)
 	}
 	if err := c.RemoveNetwork(ctx, name); err != nil {

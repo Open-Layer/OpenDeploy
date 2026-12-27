@@ -191,7 +191,8 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "networks.connect", Method: http.MethodPost, Path: "/networks/{id}/containers", Tag: tagNetworks, Permission: write,
-		Summary: "Puts a container in a network.",
+		Summary:     "Puts a container in a network.",
+		Description: "A container with access to the server needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct {
 		ID   string `path:"id" doc:"The identifier or the name of the network."`
 		Body NetworkConnection
@@ -210,19 +211,20 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 		}
 		err := deps.Engine.ConnectNetwork(ctx, in.ID, docker.NetworkConnection{
 			Container: in.Body.Container, Aliases: in.Body.Aliases, IPv4: in.Body.IPv4, IPv6: in.Body.IPv6,
-		})
+		}, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "network.connect", "network", in.ID, "container", in.Body.Container, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindNetwork)
 	})
 
 	spec.Handle(reg, spec.Operation{
 		ID: "networks.disconnect", Method: http.MethodDelete, Path: "/networks/{id}/containers/{container}", Tag: tagNetworks, Permission: write,
-		Summary: "Takes a container out of a network.",
+		Summary:     "Takes a container out of a network.",
+		Description: "A container with access to the server needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct {
 		ID        string `path:"id" doc:"The identifier or the name of the network."`
 		Container string `path:"container" doc:"The identifier or the name of the container."`
 	}) (spec.None, error) {
-		err := deps.Engine.DisconnectNetwork(ctx, in.ID, in.Container)
+		err := deps.Engine.DisconnectNetwork(ctx, in.ID, in.Container, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "network.disconnect", "network", in.ID, "container", in.Container, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindNetwork)
 	})

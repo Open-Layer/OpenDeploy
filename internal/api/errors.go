@@ -65,6 +65,8 @@ func dockerError(err error, kind string) error {
 		return spec.NotFound("image.missing", message)
 	case errors.Is(err, docker.ErrNameTaken):
 		return spec.Conflict(kind+".name_taken", message)
+	case errors.Is(err, docker.ErrNameReserved):
+		return spec.Forbidden("image.name_reserved", "a container with access to the server uses this name")
 	case errors.Is(err, docker.ErrPredefined):
 		return spec.Conflict("network.predefined", "Docker needs this network, and it cannot be deleted")
 	case errors.Is(err, docker.ErrPortTaken):

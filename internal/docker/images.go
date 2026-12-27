@@ -16,8 +16,10 @@ type Images interface {
 	// the image is in the engine. The credentials are the ones of its
 	// registry, or nil.
 	PullImage(ctx context.Context, reference string, credentials *Credentials, send func(PullProgress) error) error
-	// TagImage gives an image another name.
-	TagImage(ctx context.Context, id, reference string) error
+	// TagImage gives an image another name, which the image that had it
+	// loses. It fails with ErrNameReserved when a container with access to
+	// the server uses that name, and the options do not allow that access.
+	TagImage(ctx context.Context, id, reference string, options ChangeOptions) error
 	// RemoveImage takes a name away from an image. With its identifier, or
 	// with its last name, it deletes the image. force deletes one that has
 	// several names, or that stopped containers use.

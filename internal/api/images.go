@@ -152,13 +152,17 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "images.tag", Method: http.MethodPost, Path: "/images/{id}/tags", Tag: tagImages, Permission: write,
-		Summary:     "Gives an image another name.",
-		Description: "If another image has the name, it loses it.",
+		Summary: "Gives an image another name.",
+		Description: "If another image has the name, it loses it. " +
+			"A name that a container with access to the server uses, as the one of the panel, needs the permission `host.access` too: " +
+			"without it, the answer has the code `image.name_reserved`.",
 	}, func(ctx context.Context, in *struct {
 		ID   string `path:"id" doc:"The identifier of the image, or one of its names."`
 		Body ImageTag
 	}) (spec.None, error) {
-		return spec.None{}, dockerError(deps.Engine.TagImage(ctx, in.ID, in.Body.Name), kindImage)
+		err := deps.Engine.TagImage(ctx, in.ID, in.Body.Name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		deps.audit(ctx, "image.tag", "image", in.ID, "name", in.Body.Name, "failed", err != nil)
+		return spec.None{}, dockerError(err, kindImage)
 	})
 
 	spec.Handle(reg, spec.Operation{

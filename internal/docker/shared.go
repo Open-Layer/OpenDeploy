@@ -143,8 +143,8 @@ func (s *sharedEngine) PullImage(ctx context.Context, reference string, credenti
 	return err
 }
 
-func (s *sharedEngine) TagImage(ctx context.Context, id, reference string) error {
-	err := s.Engine.TagImage(ctx, id, reference)
+func (s *sharedEngine) TagImage(ctx context.Context, id, reference string, options ChangeOptions) error {
+	err := s.Engine.TagImage(ctx, id, reference, options)
 	s.changed(err)
 	return err
 }

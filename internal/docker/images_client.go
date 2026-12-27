@@ -119,9 +119,59 @@ func (c *Client) Image(ctx context.Context, id string) (Image, error) {
 }
 
 // TagImage gives an image another name.
-func (c *Client) TagImage(ctx context.Context, id, reference string) error {
+//
+// A container that is created again, as in an upgrade, uses the image that has
+// its name by then. So whoever cannot give a container access to the server
+// cannot choose the image of one that has it either.
+func (c *Client) TagImage(ctx context.Context, id, reference string, options ChangeOptions) error {
+	if !options.AllowHostAccess {
+		reserved, err := c.reservedName(ctx, reference)
+		if err != nil {
+			return err
+		}
+		if reserved {
+			return ErrNameReserved
+		}
+	}
 	_, err := c.api.ImageTag(ctx, client.ImageTagOptions{Source: id, Target: reference})
 	return translate(err)
+}
+
+// reservedName says whether a container with access to the server was created
+// with the name of an image. The one of the panel has that access.
+func (c *Client) reservedName(ctx context.Context, reference string) (bool, error) {
+	wanted := canonicalName(reference)
+	list, err := c.api.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return false, translate(err)
+	}
+	for _, item := range list.Items {
+		// Docker shows the identifier of the image when another one has the
+		// name now.
+		if canonicalName(item.Image) != wanted && !strings.HasPrefix(item.Image, "sha256:") {
+			continue
+		}
+		result, err := c.api.ContainerInspect(ctx, item.ID, client.ContainerInspectOptions{})
+		err = translate(err)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		found := result.Container
+		if found.Config == nil || canonicalName(found.Config.Image) != wanted || found.HostConfig == nil {
+			continue
+		}
+		reasons, err := c.hostAccess(ctx, found.HostConfig)
+		if err != nil {
+			return false, err
+		}
+		if len(reasons) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // RemoveImage takes a name away from an image, or deletes it.

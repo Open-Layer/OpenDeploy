@@ -19,6 +19,9 @@ var (
 	ErrImageMissing = errors.New("docker: the image is not in the engine")
 	// ErrNameTaken says that another container has the name.
 	ErrNameTaken = errors.New("docker: another container has this name")
+	// ErrNameReserved says that a container with access to the server uses
+	// the name of an image, so only who can give that access changes it.
+	ErrNameReserved = errors.New("docker: a container with access to the server uses this name")
 	// ErrPortTaken says that something uses a port of the server.
 	ErrPortTaken = errors.New("docker: a port of the server is in use")
 	// ErrBusy says that another change of the same container is running.

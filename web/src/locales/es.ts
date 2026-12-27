@@ -886,6 +886,7 @@ export const esProblems: Record<string, string> = {
   'container.auto_remove': 'Este contenedor se elimina solo al detenerse, así que no se puede cambiar mientras se ejecuta.',
   'container.not_running': 'El contenedor no está en ejecución.',
   'image.missing': 'El servidor no tiene esta imagen.',
+  'image.name_reserved': 'Un contenedor con acceso al servidor usa este nombre. Solo un administrador puede dárselo a otra imagen.',
   'image.not_found': 'Esta imagen no existe, o necesita un registro con credenciales.',
   'registry.denied': 'El registro no aceptó las credenciales del panel.',
   'registry.refused': 'El registro no acepta este usuario y contraseña.',

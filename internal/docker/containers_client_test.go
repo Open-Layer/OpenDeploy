@@ -318,6 +318,15 @@ func TestHostAccess(t *testing.T) {
 			{Type: mount.TypeBind, Source: "/var/run/docker.sock", Destination: "/var/run/docker.sock"},
 		}
 	})
+	// Containers whose namespaces others use. The last ones go through more
+	// than one container.
+	d.add("apart", "nginx:1", nil)
+	d.add("exporter", "nginx:1", func(c *container.InspectResponse) {
+		c.HostConfig.NetworkMode, c.HostConfig.PidMode, c.HostConfig.IpcMode = "host", "host", "host"
+	})
+	d.add("beside", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:exporter" })
+	d.add("beside-panel", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:panel" })
+	d.add("round", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:round" })
 	d.volumes["plain"] = map[string]any{"Name": "plain", "Driver": "local"}
 	d.volumes["limited"] = map[string]any{"Name": "limited", "Driver": "local", "Options": map[string]string{"o": "size=10G"}}
 	d.volumes["panel-data"] = map[string]any{"Name": "panel-data", "Driver": "local"}
@@ -365,6 +374,14 @@ func TestHostAccess(t *testing.T) {
 		{"the network of the panel", container.HostConfig{NetworkMode: "container:panel"}, HostPanel},
 		{"the processes of the panel", container.HostConfig{PidMode: container.PidMode("container:" + own[:20])}, HostPanel},
 		{"the memory of the panel", container.HostConfig{IpcMode: container.IpcMode("container:" + own)}, HostPanel},
+		{"the network of another container", container.HostConfig{NetworkMode: "container:apart"}, ""},
+		{"the network of a container that does not exist", container.HostConfig{NetworkMode: "container:nobody"}, ""},
+		{"the network of a container that uses the one of the server", container.HostConfig{NetworkMode: "container:exporter"}, HostNetwork},
+		{"the processes of a container that sees the ones of the server", container.HostConfig{PidMode: "container:exporter"}, HostPID},
+		{"the memory of a container that shares the one of the server", container.HostConfig{IpcMode: "container:exporter"}, HostIPC},
+		{"the network of the server, through two containers", container.HostConfig{NetworkMode: "container:beside"}, HostNetwork},
+		{"the network of the panel, through another container", container.HostConfig{NetworkMode: "container:beside-panel"}, HostPanel},
+		{"a network that goes around", container.HostConfig{NetworkMode: "container:round"}, HostNetwork},
 		{"two at once", container.HostConfig{Privileged: true, PidMode: "host"}, HostPID + " " + HostPrivileged},
 	}
 	for _, tc := range cases {
@@ -419,6 +436,88 @@ func TestOnlyWhoCanGivesAccessToTheServer(t *testing.T) {
 	}
 	if found, err := c.Container(ctx, "agent"); err != nil || len(found.HostAccess) != 0 {
 		t.Errorf("the container still has access: %v, %v", found.HostAccess, err)
+	}
+}
+
+// Whoever chooses the image of a container with access to the server chooses
+// what runs with that access.
+func TestTheNamesOfTheImagesWithAccessToTheServer(t *testing.T) {
+	ctx := context.Background()
+	d := newDaemon(t)
+	d.add("web", "nginx:1", nil)
+	d.add("agent", "team/agent", func(c *container.InspectResponse) { c.HostConfig.Privileged = true })
+	d.add("moved", "ghcr.io/team/moved:2", func(c *container.InspectResponse) { c.HostConfig.PidMode = "host" })
+	// Another image has its name now, so the list shows an identifier.
+	d.shown["moved"] = "sha256:0123"
+	own := d.add("panel", "opendeploy:local", func(c *container.InspectResponse) {
+		c.HostConfig.Binds = []string{"/var/run/docker.sock:/var/run/docker.sock"}
+	})
+	c := d.client(own)
+
+	for _, name := range []string{
+		"opendeploy:local", "docker.io/library/opendeploy:local", "index.docker.io/opendeploy:local",
+		"team/agent", "team/agent:latest", "docker.io/team/agent:latest", "ghcr.io/team/moved:2",
+	} {
+		if err := c.TagImage(ctx, "evil", name, ChangeOptions{}); !errors.Is(err, ErrNameReserved) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(d.steps) != 0 {
+		t.Errorf("a refused name reached Docker: %q", d.steps)
+	}
+	for _, name := range []string{"nginx:1", "opendeploy:other", "team/agent:2", "ghcr.io/team/moved", "localhost:5000/opendeploy:local"} {
+		if err := c.TagImage(ctx, "good", name, ChangeOptions{}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := c.TagImage(ctx, "new", "opendeploy:local", everything); err != nil {
+		t.Errorf("an administrator cannot: %v", err)
+	}
+}
+
+func TestCanonicalName(t *testing.T) {
+	for in, want := range map[string]string{
+		"nginx":                            "docker.io/library/nginx:latest",
+		"nginx:alpine":                     "docker.io/library/nginx:alpine",
+		"team/web":                         "docker.io/team/web:latest",
+		"docker.io/nginx":                  "docker.io/library/nginx:latest",
+		"index.docker.io/library/nginx:1":  "docker.io/library/nginx:1",
+		"ghcr.io/team/web:1@sha256:0123":   "ghcr.io/team/web:1",
+		"GHCR.io/team/web":                 "ghcr.io/team/web:latest",
+		"localhost/web":                    "localhost/web:latest",
+		"registry.example.com:5000/a/b/c":  "registry.example.com:5000/a/b/c:latest",
+		"registry.example.com:5000/web:v2": "registry.example.com:5000/web:v2",
+	} {
+		if got := canonicalName(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestTheNetworksOfAContainerWithAccessToTheServer(t *testing.T) {
+	ctx := context.Background()
+	d := newDaemon(t)
+	d.add("web", "nginx:1", nil)
+	d.add("agent", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.Privileged = true })
+	c := d.client("")
+
+	var access *HostAccessError
+	if err := c.ConnectNetwork(ctx, "back", NetworkConnection{Container: "agent"}, ChangeOptions{}); !errors.As(err, &access) {
+		t.Errorf("connect: %v", err)
+	}
+	if err := c.DisconnectNetwork(ctx, "bridge", "agent", ChangeOptions{}); !errors.As(err, &access) {
+		t.Errorf("disconnect: %v", err)
+	}
+	if len(d.steps) != 0 {
+		t.Errorf("a refused change reached Docker: %q", d.steps)
+	}
+	for name, options := range map[string]ChangeOptions{"web": {}, "agent": everything} {
+		if err := c.ConnectNetwork(ctx, "back", NetworkConnection{Container: name}, options); err != nil {
+			t.Errorf("connect %s: %v", name, err)
+		}
+		if err := c.DisconnectNetwork(ctx, "back", name, options); err != nil {
+			t.Errorf("disconnect %s: %v", name, err)
+		}
 	}
 }
 

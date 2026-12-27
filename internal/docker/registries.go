@@ -42,6 +42,24 @@ func (c Credentials) auth() registry.AuthConfig {
 	return registry.AuthConfig{Username: c.Username, Password: c.Password, ServerAddress: address}
 }
 
+// canonicalName writes the name of an image as Docker reads it, with its
+// registry and its tag: "nginx" is "docker.io/library/nginx:latest". Two names
+// that Docker takes for the same one are equal here.
+func canonicalName(reference string) string {
+	path, _, _ := strings.Cut(reference, "@")
+	registry := RegistryOf(path)
+	if first, rest, found := strings.Cut(path, "/"); found && (strings.ContainsAny(first, ".:") || first == "localhost") {
+		path = rest
+	}
+	if registry == DockerHub && !strings.Contains(path, "/") {
+		path = "library/" + path
+	}
+	if !strings.Contains(path[strings.LastIndexByte(path, '/')+1:], ":") {
+		path += ":latest"
+	}
+	return registry + "/" + path
+}
+
 // RegistryOf returns the address of the registry of an image. "nginx" and
 // "team/web" are in Docker Hub, and "ghcr.io/team/web" is in "ghcr.io".
 func RegistryOf(reference string) string {

@@ -171,9 +171,12 @@ func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
 }
 
 // ConnectNetwork puts a container in a network.
-func (c *Client) ConnectNetwork(ctx context.Context, id string, connection NetworkConnection) error {
+func (c *Client) ConnectNetwork(ctx context.Context, id string, connection NetworkConnection, options ChangeOptions) error {
 	target, err := c.ours(ctx, connection.Container)
 	if err != nil {
+		return err
+	}
+	if err := c.allowed(ctx, target.HostConfig, options); err != nil {
 		return err
 	}
 	endpoint := &network.EndpointSettings{Aliases: connection.Aliases}
@@ -203,9 +206,12 @@ func fixedAddress(text string) (netip.Addr, error) {
 }
 
 // DisconnectNetwork takes a container out of a network.
-func (c *Client) DisconnectNetwork(ctx context.Context, id, containerID string) error {
+func (c *Client) DisconnectNetwork(ctx context.Context, id, containerID string, options ChangeOptions) error {
 	target, err := c.ours(ctx, containerID)
 	if err != nil {
+		return err
+	}
+	if err := c.allowed(ctx, target.HostConfig, options); err != nil {
 		return err
 	}
 	_, err = c.api.NetworkDisconnect(ctx, id, client.NetworkDisconnectOptions{Container: target.ID})

@@ -265,7 +265,7 @@ func (c *Client) RemoveContainer(ctx context.Context, id string, options RemoveO
 // allowed fails when a configuration gives access to the server and the
 // change does not allow it.
 func (c *Client) allowed(ctx context.Context, host *container.HostConfig, options ChangeOptions) error {
-	if options.AllowHostAccess {
+	if options.AllowHostAccess || host == nil {
 		return nil
 	}
 	reasons, err := c.hostAccess(ctx, host)

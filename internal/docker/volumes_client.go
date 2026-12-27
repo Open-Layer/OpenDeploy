@@ -40,12 +40,10 @@ func (c *Client) volumeOf(ctx context.Context, v volume.Volume, usedBy []string)
 		UsedBy:     usedBy,
 		OnHost:     onHost(v.Driver, v.Options),
 	}
-	if c.self != "" {
-		// Not knowing is not a reason to fail: this is only for showing it.
-		// Docker does not delete a volume that the panel uses.
-		if own, err := c.panel(ctx); err == nil {
-			out.Panel = slices.Contains(own.volumes, v.Name)
-		}
+	// Not knowing is not a reason to fail: this is only for showing it.
+	// Docker does not delete a volume that the panel uses.
+	if own, err := c.panelVolumes(ctx); err == nil {
+		out.Panel = slices.Contains(own, v.Name)
 	}
 	return out
 }

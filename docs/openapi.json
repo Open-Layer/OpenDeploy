@@ -3460,7 +3460,7 @@
     },
     "/images/{id}/tags": {
       "post": {
-        "description": "If another image has the name, it loses it.",
+        "description": "If another image has the name, it loses it. A name that a container with access to the server uses, as the one of the panel, needs the permission `host.access` too: without it, the answer has the code `image.name_reserved`.",
         "operationId": "imagesTag",
         "parameters": [
           {
@@ -3625,6 +3625,7 @@
     },
     "/networks/{id}/containers": {
       "post": {
+        "description": "A container with access to the server needs the permission `host.access` too.",
         "operationId": "networksConnect",
         "parameters": [
           {
@@ -3664,6 +3665,7 @@
     },
     "/networks/{id}/containers/{container}": {
       "delete": {
+        "description": "A container with access to the server needs the permission `host.access` too.",
         "operationId": "networksDisconnect",
         "parameters": [
           {

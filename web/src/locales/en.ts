@@ -890,6 +890,7 @@ export const enProblems: Record<string, string> = {
   'container.auto_remove': 'This container deletes itself when it stops, so it cannot be changed while it runs.',
   'container.not_running': 'The container is not running.',
   'image.missing': 'The server does not have this image.',
+  'image.name_reserved': 'A container with access to the server uses this name. Only an administrator can give it to another image.',
   'image.not_found': 'This image does not exist, or it needs a registry with credentials.',
   'registry.denied': 'The registry did not accept the credentials of the panel.',
   'registry.refused': 'The registry does not accept this username and password.',

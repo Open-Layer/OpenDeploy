@@ -22,9 +22,9 @@ type Networks interface {
 	// RemoveNetwork deletes a network that no container uses.
 	RemoveNetwork(ctx context.Context, id string) error
 	// ConnectNetwork puts a container in a network.
-	ConnectNetwork(ctx context.Context, id string, connection NetworkConnection) error
+	ConnectNetwork(ctx context.Context, id string, connection NetworkConnection, options ChangeOptions) error
 	// DisconnectNetwork takes a container out of a network.
-	DisconnectNetwork(ctx context.Context, id, container string) error
+	DisconnectNetwork(ctx context.Context, id, container string, options ChangeOptions) error
 }
 
 // Network is a network of the engine.

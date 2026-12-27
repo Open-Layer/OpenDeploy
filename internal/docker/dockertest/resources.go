@@ -46,12 +46,17 @@ func (f *Fake) Image(_ context.Context, id string) (docker.Image, error) {
 }
 
 // TagImage adds a name to an image.
-func (f *Fake) TagImage(_ context.Context, id, reference string) error {
+func (f *Fake) TagImage(_ context.Context, id, reference string, options docker.ChangeOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at, err := f.image(id)
 	if err != nil {
 		return err
+	}
+	for _, c := range f.stored {
+		if c.Spec.Image == reference && len(c.HostAccess) > 0 && !options.AllowHostAccess {
+			return docker.ErrNameReserved
+		}
 	}
 	f.record("TagImage", id, reference)
 	f.StoredImages[at].Tags = append(f.StoredImages[at].Tags, reference)
@@ -239,12 +244,15 @@ func (f *Fake) RemoveNetwork(_ context.Context, id string) error {
 }
 
 // ConnectNetwork adds a container to a network.
-func (f *Fake) ConnectNetwork(_ context.Context, id string, connection docker.NetworkConnection) error {
+func (f *Fake) ConnectNetwork(_ context.Context, id string, connection docker.NetworkConnection, options docker.ChangeOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, err := f.ours(connection.Container)
 	if err != nil {
 		return err
+	}
+	if len(c.HostAccess) > 0 && !options.AllowHostAccess {
+		return &docker.HostAccessError{Reasons: c.HostAccess}
 	}
 	at, err := f.network(id)
 	if err != nil {
@@ -259,12 +267,15 @@ func (f *Fake) ConnectNetwork(_ context.Context, id string, connection docker.Ne
 }
 
 // DisconnectNetwork takes a container out of a network.
-func (f *Fake) DisconnectNetwork(_ context.Context, id, container string) error {
+func (f *Fake) DisconnectNetwork(_ context.Context, id, container string, options docker.ChangeOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, err := f.ours(container)
 	if err != nil {
 		return err
+	}
+	if len(c.HostAccess) > 0 && !options.AllowHostAccess {
+		return &docker.HostAccessError{Reasons: c.HostAccess}
 	}
 	at, err := f.network(id)
 	if err != nil {

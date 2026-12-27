@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -38,6 +39,9 @@ type daemon struct {
 	// exits makes a container end with a code right after it starts, by its
 	// image.
 	exits map[string]int
+	// shown is what the list says that is the image of a container, by its
+	// name. Without it, the list has the image that the container asked for.
+	shown map[string]string
 	logs  []byte
 	stats string
 	pulls string
@@ -61,6 +65,7 @@ func newDaemon(t *testing.T) *daemon {
 		volumes:    map[string]map[string]any{},
 		fail:       map[string]failure{},
 		exits:      map[string]int{},
+		shown:      map[string]string{},
 	}
 	d.image("nginx:1", map[string]any{"Env": []string{"PATH=/bin"}, "Cmd": []string{"nginx"}})
 	d.image("nginx:2", map[string]any{"Env": []string{"PATH=/sbin"}, "Cmd": []string{"nginx", "-2"}})
@@ -95,7 +100,8 @@ func (d *daemon) image(name string, config map[string]any) {
 // add puts a container that runs in the daemon.
 func (d *daemon) add(name, image string, change func(c *container.InspectResponse)) string {
 	d.created++
-	id := fmt.Sprintf("%064x", 0xc0de0000+d.created)
+	// The start of an identifier is enough to find a container, as in Docker.
+	id := fmt.Sprintf("%08x%056x", 0xc0de0000+d.created, 0)
 	c := &container.InspectResponse{
 		ID: id, Name: "/" + name, Image: "sha256:" + image,
 		State:           &container.State{Status: container.StateRunning, Running: true},
@@ -169,6 +175,10 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/images/create":
 		d.auth = r.Header.Get("X-Registry-Auth")
 		d.pull(w, r.URL.Query().Get("fromImage")+":"+r.URL.Query().Get("tag"))
+	case parts[0] == "images" && parts[len(parts)-1] == "tag":
+		if d.step(w, "tag "+r.URL.Query().Get("repo")+":"+r.URL.Query().Get("tag")) {
+			d.answer(w, http.StatusCreated, nil)
+		}
 	case parts[0] == "images":
 		name := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")
 		if image, found := d.images[name]; found {
@@ -182,6 +192,12 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.refuse(w, http.StatusNotFound, "get "+parts[1]+": no such volume")
+	case path == "/containers/json":
+		list := []container.Summary{}
+		for _, c := range d.containers {
+			list = append(list, container.Summary{ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status})
+		}
+		d.answer(w, http.StatusOK, list)
 	case path == "/containers/create":
 		d.create(w, r)
 	case parts[0] == "networks" && parts[2] == "connect":
@@ -189,6 +205,10 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		if d.step(w, "connect "+parts[1]) {
 			d.find(request.Container).NetworkSettings.Networks[parts[1]] = &network.EndpointSettings{}
+			d.answer(w, http.StatusOK, nil)
+		}
+	case parts[0] == "networks" && parts[2] == "disconnect":
+		if d.step(w, "disconnect "+parts[1]) {
 			d.answer(w, http.StatusOK, nil)
 		}
 	case parts[0] == "containers":

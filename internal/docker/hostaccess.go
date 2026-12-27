@@ -27,9 +27,6 @@ func (c *Client) hostAccess(ctx context.Context, host *container.HostConfig) ([]
 	}
 
 	add(HostPrivileged, host.Privileged)
-	add(HostNetwork, host.NetworkMode.IsHost())
-	add(HostPID, host.PidMode.IsHost())
-	add(HostIPC, host.IpcMode.IsHost())
 	add(HostUTS, host.UTSMode.IsHost())
 	add(HostUsers, host.UsernsMode.IsHost())
 	add(HostCgroups, host.CgroupnsMode.IsHost())
@@ -79,14 +76,76 @@ func (c *Client) hostAccess(ctx context.Context, host *container.HostConfig) ([]
 		add(HostVolume, onHost(result.Volume.Driver, result.Volume.Options))
 	}
 
-	usesPanel, err := c.usesPanel(ctx, host, volumes)
+	own, err := c.panelVolumes(ctx)
 	if err != nil {
 		return nil, err
 	}
-	add(HostPanel, usesPanel)
+	add(HostPanel, slices.ContainsFunc(volumes, func(name string) bool { return slices.Contains(own, name) }))
+
+	for _, space := range namespaces {
+		ofServer, ofPanel, err := c.namespaceOf(ctx, host, space.of)
+		if err != nil {
+			return nil, err
+		}
+		add(space.reason, ofServer)
+		add(HostPanel, ofPanel)
+	}
 
 	slices.Sort(reasons)
 	return reasons, nil
+}
+
+// namespaces are the ones that a container can share with the server or with
+// another container.
+var namespaces = []struct {
+	reason string
+	// of says whether a container uses the one of the server, or the name of
+	// the container that it shares it with.
+	of func(host *container.HostConfig) (server bool, other string)
+}{
+	{HostNetwork, func(host *container.HostConfig) (bool, string) {
+		return host.NetworkMode.IsHost(), host.NetworkMode.ConnectedContainer()
+	}},
+	{HostPID, func(host *container.HostConfig) (bool, string) {
+		return host.PidMode.IsHost(), host.PidMode.Container()
+	}},
+	{HostIPC, func(host *container.HostConfig) (bool, string) {
+		return host.IpcMode.IsHost(), host.IpcMode.Container()
+	}},
+}
+
+// maxShared is how many containers the panel goes through to find who has a
+// namespace that they share.
+const maxShared = 8
+
+// namespaceOf says whether the namespace that a container uses is the one of
+// the server or the one of the panel, also when it gets there through other
+// containers.
+func (c *Client) namespaceOf(ctx context.Context, host *container.HostConfig, of func(*container.HostConfig) (bool, string)) (server, panel bool, err error) {
+	for range maxShared {
+		server, other := of(host)
+		if server || other == "" {
+			return server, false, nil
+		}
+		result, err := c.api.ContainerInspect(ctx, other, client.ContainerInspectOptions{})
+		err = translate(err)
+		if errors.Is(err, ErrNotFound) {
+			// Docker refuses to start a container without the other one.
+			return false, false, nil
+		}
+		if err != nil {
+			return false, false, err
+		}
+		if c.isSelf(result.Container.ID) {
+			return false, true, nil
+		}
+		if result.Container.HostConfig == nil {
+			return false, false, nil
+		}
+		host = result.Container.HostConfig
+	}
+	// Nobody needs this many. Not knowing where it ends counts as access.
+	return true, false, nil
 }
 
 // isVolumeName tells the name of a volume from a path of the server.
@@ -143,74 +202,28 @@ func onHost(driver string, options map[string]string) bool {
 	return true
 }
 
-// usesPanel says whether a container would see the data of the panel or
-// share a namespace with it.
-func (c *Client) usesPanel(ctx context.Context, host *container.HostConfig, volumes []string) (bool, error) {
+// panelVolumes returns the volumes of the container of the panel. It asks the
+// engine once, because they do not change while the panel runs.
+func (c *Client) panelVolumes(ctx context.Context) ([]string, error) {
 	if c.self == "" {
-		return false, nil
+		return nil, nil
 	}
-	own, err := c.panel(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, name := range volumes {
-		if slices.Contains(own.volumes, name) {
-			return true, nil
-		}
-	}
-	shared := []string{host.NetworkMode.ConnectedContainer(), host.PidMode.Container(), host.IpcMode.Container()}
-	for _, from := range host.VolumesFrom {
-		name, _, _ := strings.Cut(from, ":")
-		shared = append(shared, name)
-	}
-	for _, name := range shared {
-		if name == "" {
-			continue
-		}
-		if name == own.name || strings.HasPrefix(own.id, name) {
-			return true, nil
-		}
-		result, err := c.api.ContainerInspect(ctx, name, client.ContainerInspectOptions{})
-		err = translate(err)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return false, err
-		}
-		if result.Container.ID == own.id {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// ownContainer is the container that runs the panel.
-type ownContainer struct {
-	id      string
-	name    string
-	volumes []string
-}
-
-// panel describes the container of the panel. It asks the engine once,
-// because its volumes do not change while it runs.
-func (c *Client) panel(ctx context.Context) (ownContainer, error) {
 	c.ownMu.Lock()
 	defer c.ownMu.Unlock()
 	if c.own != nil {
-		return *c.own, nil
+		return c.own, nil
 	}
 	result, err := c.api.ContainerInspect(ctx, c.self, client.ContainerInspectOptions{})
 	if err != nil {
-		return ownContainer{}, translate(err)
+		return nil, translate(err)
 	}
-	own := ownContainer{id: result.Container.ID, name: strings.TrimPrefix(result.Container.Name, "/")}
+	own := []string{}
 	for _, m := range result.Container.Mounts {
 		if m.Type == mount.TypeVolume {
-			own.volumes = append(own.volumes, m.Name)
+			own = append(own, m.Name)
 		}
 	}
-	c.own = &own
+	c.own = own
 	return own, nil
 }
 
