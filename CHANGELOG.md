@@ -26,4 +26,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - End-to-end tests in a real browser, on a computer and on a phone.
 - Dashboard: the processor, the memory and the storage of the server in real time, and the counts of the resources of Docker.
 - System: information about Docker Engine, its disk usage, its events in real time, and the cleanup of unused resources for administrators.
+- Containers: create, edit, start, stop, restart, pause and delete them, with their environment variables, ports, volumes, networks and limits. A change that does not work brings the previous container back.
+- Logs, statistics and an interactive terminal of each container, in real time.
+- The options that give a container access to the server are only for administrators, and the panel does not change its own container.
 - Integration tests against a real Docker Engine.

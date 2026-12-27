@@ -443,8 +443,9 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 			"it takes the name, the networks and the volumes of the old one, which is deleted when the new one works. " +
 			"If the new one does not start, or ends with an error in its first seconds, the old one comes back.",
 	}, func(ctx context.Context, in *struct {
-		ID   string `path:"id" doc:"The identifier or the name of the container."`
-		Body ContainerConfig
+		ID       string `path:"id" doc:"The identifier or the name of the container."`
+		Recreate bool   `query:"recreate" doc:"Makes a new container also when nothing changed, as to use a newer image with the same name."`
+		Body     ContainerConfig
 	}) (ContainerChange, error) {
 		// Whoever cannot see the values would take them away.
 		if !can(ctx, rbac.SecretsRead) {
@@ -454,7 +455,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return ContainerChange{}, err
 		}
-		change, err := deps.Engine.ReplaceContainer(ctx, in.ID, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		change, err := deps.Engine.ReplaceContainer(ctx, in.ID, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: in.Recreate})
 		deps.audit(ctx, "container.update", "container", in.ID, "image", wanted.Image, "recreated", change.Recreated, "failed", err != nil)
 		if err != nil {
 			return ContainerChange{}, dockerError(err, kindContainer)

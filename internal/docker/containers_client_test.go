@@ -192,8 +192,14 @@ func TestSomeChangesNeedNoNewContainer(t *testing.T) {
 		t.Errorf("the container is %+v, want %+v", got, spec)
 	}
 
-	// A limit cannot be taken away from a container that exists.
+	// The same container again, as to use a newer image with the same name.
 	quick(t)
+	change, err = c.ReplaceContainer(ctx, "site", spec, ChangeOptions{Recreate: true})
+	if err != nil || !change.Recreated || change.ID == id {
+		t.Errorf("the same container again: %+v, %v", change, err)
+	}
+
+	// A limit cannot be taken away from a container that exists.
 	spec.MemoryBytes = 0
 	if change, err = c.ReplaceContainer(ctx, "site", spec, ChangeOptions{}); err != nil || !change.Recreated {
 		t.Errorf("without a limit of memory: %+v, %v", change, err)

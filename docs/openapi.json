@@ -2707,6 +2707,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Makes a new container also when nothing changed, as to use a newer image with the same name.",
+            "in": "query",
+            "name": "recreate",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {

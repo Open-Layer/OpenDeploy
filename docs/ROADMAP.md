@@ -98,13 +98,13 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Containers**
 
-- [ ] Create, edit and delete containers
-- [ ] Start, stop, restart and pause
-- [ ] Inspect containers
-- [ ] Environment variables and ports
-- [ ] Logs in real time
-- [ ] Interactive terminal
-- [ ] Statistics in real time
+- [x] Create, edit and delete containers
+- [x] Start, stop, restart and pause
+- [x] Inspect containers
+- [x] Environment variables and ports
+- [x] Logs in real time
+- [x] Interactive terminal
+- [x] Statistics in real time
 
 **Images**
 

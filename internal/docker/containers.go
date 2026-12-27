@@ -333,6 +333,9 @@ type ChangeOptions struct {
 	// AllowHostAccess lets the container use options that give access to the
 	// server. Without it, the change fails with a HostAccessError.
 	AllowHostAccess bool
+	// Recreate makes a new container also when nothing changed, as to use a
+	// newer image with the same name.
+	Recreate bool
 }
 
 // ContainerChange is the result of creating or replacing a container.

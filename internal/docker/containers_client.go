@@ -390,11 +390,13 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 		}
 	}
 
-	if sameSpec(base.spec, spec) {
-		return ContainerChange{ID: old.ID}, nil
-	}
-	if update, ok := updateInPlace(base, spec); ok {
-		return c.updateContainer(ctx, old, base.spec, spec, update)
+	if !options.Recreate {
+		if sameSpec(base.spec, spec) {
+			return ContainerChange{ID: old.ID}, nil
+		}
+		if update, ok := updateInPlace(base, spec); ok {
+			return c.updateContainer(ctx, old, base.spec, spec, update)
+		}
 	}
 	if _, err := c.imageDefaults(ctx, spec.Image); err != nil {
 		return ContainerChange{}, err
