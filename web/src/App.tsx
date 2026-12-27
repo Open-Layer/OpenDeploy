@@ -5,7 +5,9 @@ import { EngineEventsProvider } from './docker/EngineEvents.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
 import { ContainersPage } from './pages/ContainersPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
+import { ImagesPage } from './pages/ImagesPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
+import { NetworksPage } from './pages/NetworksPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PendingPage } from './pages/PendingPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
@@ -13,6 +15,7 @@ import { SetupPage } from './pages/SetupPage.tsx'
 import { LoadingPage, NoAccessPage, UnreachablePage } from './pages/StatusPages.tsx'
 import { SystemPage } from './pages/SystemPage.tsx'
 import { UsersPage } from './pages/UsersPage.tsx'
+import { VolumesPage } from './pages/VolumesPage.tsx'
 import { Routes, type Route } from './router/router.tsx'
 import { useSession } from './session/SessionProvider.tsx'
 
@@ -21,6 +24,9 @@ import { useSession } from './session/SessionProvider.tsx'
 const pages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
   '/containers': () => <ContainersPage />,
+  '/images': () => <ImagesPage />,
+  '/volumes': () => <VolumesPage />,
+  '/networks': () => <NetworksPage />,
   '/system': () => <SystemPage />,
   '/users': () => <UsersPage />,
   '/settings': () => <SettingsPage />,

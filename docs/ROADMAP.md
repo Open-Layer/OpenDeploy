@@ -108,18 +108,18 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Images**
 
-- [ ] Pull and delete images
-- [ ] Inspect images
-- [ ] Tag images
+- [x] Pull and delete images
+- [x] Inspect images
+- [x] Tag images
 
 **Volumes**
 
-- [ ] Create, inspect and delete volumes
+- [x] Create, inspect and delete volumes
 
 **Networks**
 
-- [ ] Create, inspect and delete networks
-- [ ] Connect and disconnect containers
+- [x] Create, inspect and delete networks
+- [x] Connect and disconnect containers
 
 **Registries**
 
