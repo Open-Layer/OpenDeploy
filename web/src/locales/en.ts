@@ -330,6 +330,7 @@ export const en = {
       security_profiles: 'changed security profiles',
       host_volume: 'a volume that is a path of the server',
       panel: 'the data of this panel',
+      shared_volume: 'a volume of another container that has it',
     },
     delete: {
       action: 'Delete',

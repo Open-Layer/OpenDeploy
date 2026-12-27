@@ -92,6 +92,9 @@ const (
 	// HostPanel is a volume or a namespace of the panel. Whoever reads the
 	// data of the panel can take control of it, and with it of the server.
 	HostPanel = "panel"
+	// HostShared is a volume that a container with access to the server uses
+	// too. Whoever writes in it can decide what that one does.
+	HostShared = "shared_volume"
 )
 
 // The states of a container.

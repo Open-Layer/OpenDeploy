@@ -195,7 +195,7 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/containers/json":
 		list := []container.Summary{}
 		for _, c := range d.containers {
-			list = append(list, container.Summary{ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status})
+			list = append(list, container.Summary{ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status, Mounts: c.Mounts})
 		}
 		d.answer(w, http.StatusOK, list)
 	case path == "/containers/create":

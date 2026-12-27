@@ -485,3 +485,34 @@ func TestIntegrationSharedNetwork(t *testing.T) {
 		_ = c.RemoveContainer(ctx, missing.Name, RemoveOptions{Force: true})
 	}
 }
+
+// The files of a container with access to the server decide what it does, so
+// who cannot give that access cannot use its volumes either.
+func TestIntegrationSharedVolume(t *testing.T) {
+	c, ctx := engine(t)
+	needImage(ctx, t, c)
+	volume := testName(t) + "-data"
+	if err := c.CreateVolume(ctx, VolumeSpec{Name: volume, Labels: testLabels}, ChangeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.RemoveVolume(context.Background(), volume) })
+	mounts := []MountSpec{{Type: MountVolume, Source: volume, Target: "/data"}}
+
+	// Two plain containers can share it.
+	first := testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-first", Mounts: mounts}, ChangeOptions{})
+	if found, err := c.Container(ctx, first.Name); err != nil || len(found.HostAccess) != 0 {
+		t.Fatalf("a plain container with a volume has %v, %v", found.HostAccess, err)
+	}
+	testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-second", Mounts: mounts}, ChangeOptions{})
+
+	testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-manager", Mounts: mounts, Networks: []string{"host"}}, ChangeOptions{AllowHostAccess: true})
+	refused := ContainerSpec{Name: testName(t) + "-refused", Image: shellImage, Labels: testLabels, Mounts: mounts}
+	var access *HostAccessError
+	if _, err := c.CreateContainer(ctx, refused, ChangeOptions{}); !errors.As(err, &access) || !slices.Equal(access.Reasons, []string{HostShared}) {
+		t.Errorf("the volume of a container with access to the server: %v", err)
+	}
+	// The ones that already used it are in the same place now.
+	if found, err := c.Container(ctx, first.Name); err != nil || !slices.Equal(found.HostAccess, []string{HostShared}) {
+		t.Errorf("a container that shares its volume has %v, %v", found.HostAccess, err)
+	}
+}

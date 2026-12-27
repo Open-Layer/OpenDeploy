@@ -328,6 +328,7 @@ export const es: Messages = {
       security_profiles: 'perfiles de seguridad cambiados',
       host_volume: 'un volumen que es una ruta del servidor',
       panel: 'los datos de este panel',
+      shared_volume: 'un volumen de otro contenedor que lo tiene',
     },
     delete: {
       action: 'Eliminar',

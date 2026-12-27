@@ -12,14 +12,64 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// hostAccess lists the options of a container that give it access to the
-// server. It looks at the final configuration, and not at what a person asked
-// for, so it also sees the options that another tool set.
+// hostAccess lists what gives a container access to the server. It looks at
+// the final configuration, and not at what a person asked for, so it also sees
+// the options that another tool set.
 //
 // This decides who can create, replace or open a terminal in a container. An
 // option that is not known to be safe counts as one that gives access.
 func (c *Client) hostAccess(ctx context.Context, host *container.HostConfig) ([]string, error) {
-	var reasons []string
+	reasons, volumes, err := c.ownAccess(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	if len(reasons) == 0 && len(volumes) > 0 {
+		shared, err := c.sharesVolume(ctx, volumes)
+		if err != nil {
+			return nil, err
+		}
+		if shared {
+			reasons = []string{HostShared}
+		}
+	}
+	return reasons, nil
+}
+
+// sharesVolume says whether a container with access to the server uses one of
+// these volumes.
+func (c *Client) sharesVolume(ctx context.Context, volumes []string) (bool, error) {
+	list, err := c.api.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return false, translate(err)
+	}
+	for _, item := range list.Items {
+		if !slices.ContainsFunc(item.Mounts, func(m container.MountPoint) bool {
+			return m.Type == mount.TypeVolume && slices.Contains(volumes, m.Name)
+		}) {
+			continue
+		}
+		result, err := c.api.ContainerInspect(ctx, item.ID, client.ContainerInspectOptions{})
+		err = translate(err)
+		if errors.Is(err, ErrNotFound) || (err == nil && result.Container.HostConfig == nil) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		reasons, _, err := c.ownAccess(ctx, result.Container.HostConfig)
+		if err != nil {
+			return false, err
+		}
+		if len(reasons) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// ownAccess lists the options of a container that give it access to the
+// server, and the names of its volumes.
+func (c *Client) ownAccess(ctx context.Context, host *container.HostConfig) (reasons, volumes []string, err error) {
 	add := func(reason string, found bool) {
 		if found && !slices.Contains(reasons, reason) {
 			reasons = append(reasons, reason)
@@ -37,7 +87,6 @@ func (c *Client) hostAccess(ctx context.Context, host *container.HostConfig) ([]
 	// The volumes and the paths of another container, whatever they are.
 	add(HostPaths, len(host.VolumesFrom) > 0)
 
-	var volumes []string
 	for _, bind := range host.Binds {
 		source, _, _ := strings.Cut(bind, ":")
 		if isVolumeName(source) {
@@ -71,28 +120,28 @@ func (c *Client) hostAccess(ctx context.Context, host *container.HostConfig) ([]
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		add(HostVolume, onHost(result.Volume.Driver, result.Volume.Options))
 	}
 
 	own, err := c.panelVolumes(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	add(HostPanel, slices.ContainsFunc(volumes, func(name string) bool { return slices.Contains(own, name) }))
 
 	for _, space := range namespaces {
 		ofServer, ofPanel, err := c.namespaceOf(ctx, host, space.of)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		add(space.reason, ofServer)
 		add(HostPanel, ofPanel)
 	}
 
 	slices.Sort(reasons)
-	return reasons, nil
+	return reasons, volumes, nil
 }
 
 // namespaces are the ones that a container can share with the server or with

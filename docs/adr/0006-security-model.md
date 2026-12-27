@@ -80,7 +80,13 @@ There are three fixed roles. The server enforces them on every request. The inte
 | Settings of the system | Yes | No | No |
 
 - The options that give access to the host are: privileged mode, mounting paths of the host (the Docker socket included), the network, PID, IPC and user namespaces of the host, devices, added capabilities and changes to the security profiles. Only an administrator can create or recreate a container that uses any of them.
-- What leads to the same place by another way counts too: a volume whose options point to a path or to a device of the host, the volume with the data of the panel, the volumes or the namespaces of the container of the panel, and the networks that put a container in the network of the host (macvlan and ipvlan).
+- What leads to the same place by another way counts too:
+  - A volume whose options point to a path or to a device of the host.
+  - The volumes and the namespaces of the container of the panel.
+  - The namespaces of another container that uses the ones of the host.
+  - A volume of another container that has access to the host, because its files can decide what that container does.
+  - A new network that reaches the one of the host (macvlan and ipvlan).
+- Only an administrator changes the networks of a container with access to the host, or gives an image the name that such a container uses. The container would run that image the next time that something creates it again, as an upgrade of the panel does.
 - The panel looks at the final configuration of the container, and not only at the request. So an operator cannot edit a container that already has access to the host, and cannot open a terminal in it.
 - The complete description that Docker gives of a container has the values of its environment variables, so it needs the same permission as them.
 - A request without a permission declared for it is rejected. A test goes through every operation of the API and fails if one has no permission.
@@ -115,6 +121,7 @@ There are three fixed roles. The server enforces them on every request. The inte
 
 - An administrator has the power of root on the server. The role must go only to people who would have that access anyway.
 - An operator can run any image and any command inside containers, but cannot reach the host through the options of Docker. A flaw in the kernel or in the container runtime could still allow it.
+- An operator can connect containers to any network. A container that offers the API of Docker in a network, without asking who calls, gives the host to all the containers of that network. The panel cannot see that. Such a proxy needs an administrator that trusts every operator.
 - The browser shows a warning until the operator installs a trusted certificate. Automatic certificates arrive with the reverse proxy in v0.6.0.
 - Who can read the log or the data directory of the panel can take control of it. They are as sensitive as the Docker socket.
 - The panel only sees the address of who connects to it. Behind a proxy or a tunnel every login comes from the same address, so the failures of one person can make the others wait. The panel does not trust the headers in which a proxy says another address, because anybody can write them.

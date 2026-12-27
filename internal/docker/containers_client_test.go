@@ -327,6 +327,16 @@ func TestHostAccess(t *testing.T) {
 	d.add("beside", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:exporter" })
 	d.add("beside-panel", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:panel" })
 	d.add("round", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:round" })
+	// Containers whose volumes others use.
+	uses := func(volume string, privileged bool) func(c *container.InspectResponse) {
+		return func(c *container.InspectResponse) {
+			c.HostConfig.Privileged = privileged
+			c.HostConfig.Binds = []string{volume + ":/data"}
+			c.Mounts = []container.MountPoint{{Type: mount.TypeVolume, Name: volume, Destination: "/data"}}
+		}
+	}
+	d.add("manager", "nginx:1", uses("manager-data", true))
+	d.add("shop", "nginx:1", uses("shop-data", false))
 	d.volumes["plain"] = map[string]any{"Name": "plain", "Driver": "local"}
 	d.volumes["limited"] = map[string]any{"Name": "limited", "Driver": "local", "Options": map[string]string{"o": "size=10G"}}
 	d.volumes["panel-data"] = map[string]any{"Name": "panel-data", "Driver": "local"}
@@ -382,6 +392,9 @@ func TestHostAccess(t *testing.T) {
 		{"the network of the server, through two containers", container.HostConfig{NetworkMode: "container:beside"}, HostNetwork},
 		{"the network of the panel, through another container", container.HostConfig{NetworkMode: "container:beside-panel"}, HostPanel},
 		{"a network that goes around", container.HostConfig{NetworkMode: "container:round"}, HostNetwork},
+		{"the volume of a container with access to the server", container.HostConfig{Binds: []string{"plain:/a", "manager-data:/b:ro"}}, HostShared},
+		{"the volume of a container without it", container.HostConfig{Binds: []string{"shop-data:/data"}}, ""},
+		{"a container with access of its own, and a volume", container.HostConfig{Privileged: true, Binds: []string{"manager-data:/data"}}, HostPrivileged},
 		{"two at once", container.HostConfig{Privileged: true, PidMode: "host"}, HostPID + " " + HostPrivileged},
 	}
 	for _, tc := range cases {
