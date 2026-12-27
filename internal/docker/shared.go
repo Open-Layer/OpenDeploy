@@ -99,10 +99,51 @@ func (s *sharedEngine) DiskUsage(ctx context.Context) (DiskUsage, error) {
 func (s *sharedEngine) Prune(ctx context.Context, options PruneOptions) (PruneReport, error) {
 	report, err := s.Engine.Prune(ctx, options)
 	// Also after an error: a prune that failed can have deleted something.
+	s.changed(err)
+	return report, err
+}
+
+// changed forgets the answers that a change of the resources makes old.
+func (s *sharedEngine) changed(err error) {
 	s.summary.forget()
 	s.usage.forget()
 	s.observe(err)
-	return report, err
+}
+
+func (s *sharedEngine) CreateContainer(ctx context.Context, spec ContainerSpec, options ChangeOptions) (ContainerChange, error) {
+	change, err := s.Engine.CreateContainer(ctx, spec, options)
+	s.changed(err)
+	return change, err
+}
+
+func (s *sharedEngine) ReplaceContainer(ctx context.Context, id string, spec ContainerSpec, options ChangeOptions) (ContainerChange, error) {
+	change, err := s.Engine.ReplaceContainer(ctx, id, spec, options)
+	s.changed(err)
+	return change, err
+}
+
+func (s *sharedEngine) RemoveContainer(ctx context.Context, id string, options RemoveOptions) error {
+	err := s.Engine.RemoveContainer(ctx, id, options)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) ControlContainer(ctx context.Context, id string, action Action) error {
+	err := s.Engine.ControlContainer(ctx, id, action)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) PullImage(ctx context.Context, reference string, send func(PullProgress) error) error {
+	err := s.Engine.PullImage(ctx, reference, send)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) Containers(ctx context.Context) ([]ContainerSummary, error) {
+	list, err := s.Engine.Containers(ctx)
+	s.observe(err)
+	return list, err
 }
 
 // memo keeps the last answer of something for a moment.

@@ -30,10 +30,27 @@ type Fake struct {
 	// Pruned records the options of each prune.
 	Pruned []docker.PruneOptions
 
-	// Delay makes Info, Summary and DiskUsage take this long, as a slow
-	// engine.
+	// Delay makes Info, Summary, DiskUsage and Containers take this long, as
+	// a slow engine.
 	Delay time.Duration
 
+	// Images are the names of the images that the engine has.
+	Images []string
+	// LogLines, StatsValue and PullProgress are what the streams send.
+	LogLines     []docker.LogLine
+	StatsValue   docker.ContainerStats
+	PullProgress []docker.PullProgress
+
+	// ChangeErr, when it is set, is the answer of every change that the
+	// engine would accept.
+	ChangeErr error
+	// Changes are the changes that somebody asked for, in order.
+	Changes []Call
+	// Terminals are the terminals that somebody opened.
+	Terminals []*Terminal
+
+	stored    []*docker.Container
+	sequence  int
 	calls     map[string]int
 	followers []chan docker.Event
 }

@@ -27,10 +27,18 @@ var (
 	ErrConflict = errors.New("docker: conflict")
 	// ErrInvalid says that Docker does not accept a value of the request.
 	ErrInvalid = errors.New("docker: invalid request")
+	// ErrDenied says that a registry did not let Docker in.
+	ErrDenied = errors.New("docker: the registry refused the access")
+	// ErrFailed says that Docker tried and could not do it. What Docker said
+	// is in the error.
+	ErrFailed = errors.New("docker: the engine could not do it")
 )
 
 // Engine is what the panel needs from a container engine.
 type Engine interface {
+	Containers
+	Images
+
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error
 	// Info describes the engine and the server that it runs on.

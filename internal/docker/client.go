@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/containerd/errdefs"
@@ -16,20 +17,35 @@ import (
 // Client is the Engine of a Docker daemon, through the official SDK.
 type Client struct {
 	api *client.Client
+	// self is the identifier of the container of the panel, or empty when
+	// the panel does not run in one.
+	self string
+
+	ownMu sync.Mutex
+	own   *ownContainer
+
+	// changing has the containers that a request is replacing.
+	changingMu sync.Mutex
+	changing   map[string]bool
 }
+
+var _ Engine = (*Client)(nil)
 
 // New connects to a Docker daemon. The host is an address such as
 // "unix:///var/run/docker.sock". The connection is made on the first
 // request, so this works while Docker is stopped.
 //
+// self is the identifier of the container of the panel, as SelfID returns
+// it. The client refuses to change that container.
+//
 // It does not read the environment: the panel has its own setting for the
 // address, and a stray DOCKER_HOST must not change where it connects.
-func New(host, userAgent string) (*Client, error) {
+func New(host, userAgent, self string) (*Client, error) {
 	api, err := client.New(client.WithHost(host), client.WithUserAgent(userAgent))
 	if err != nil {
 		return nil, fmt.Errorf("docker: %w", err)
 	}
-	return &Client{api: api}, nil
+	return &Client{api: api, self: self, changing: map[string]bool{}}, nil
 }
 
 // Close releases the connections to the daemon.
@@ -46,15 +62,31 @@ func translate(err error) error {
 		return err
 	case client.IsErrConnectionFailed(err), errdefs.IsUnavailable(err), isSocketError(err):
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	text := err.Error()
+	switch {
+	// Docker reports these two as errors of different kinds, depending on
+	// where it finds them.
+	case strings.Contains(text, "is already in use by container"):
+		return fmt.Errorf("%w: %v", ErrNameTaken, err)
+	case strings.Contains(text, "port is already allocated"), strings.Contains(text, "address already in use"):
+		return fmt.Errorf("%w: %v", ErrPortTaken, err)
 	case errdefs.IsNotFound(err):
 		return fmt.Errorf("%w: %v", ErrNotFound, err)
 	case errdefs.IsConflict(err), errdefs.IsAlreadyExists(err), errdefs.IsFailedPrecondition(err):
 		return fmt.Errorf("%w: %v", ErrConflict, err)
 	case errdefs.IsInvalidArgument(err):
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
+	case errdefs.IsUnauthorized(err):
+		return fmt.Errorf("%w: %v", ErrDenied, err)
+	case strings.HasPrefix(text, daemonPrefix):
+		return fmt.Errorf("%w: %v", ErrFailed, err)
 	}
 	return fmt.Errorf("docker: %w", err)
 }
+
+// daemonPrefix is what the SDK writes before what the daemon said.
+const daemonPrefix = "Error response from daemon: "
 
 // isSocketError recognizes the failures to reach the socket that the SDK
 // does not classify, as a socket that the panel is not allowed to use.
@@ -73,11 +105,11 @@ func Message(err error) string {
 		return ""
 	}
 	text := err.Error()
-	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid} {
+	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid, ErrDenied, ErrFailed, ErrNameTaken, ErrPortTaken, ErrImageMissing} {
 		text = strings.TrimPrefix(text, known.Error()+": ")
 	}
 	text = strings.TrimPrefix(text, "docker: ")
-	text = strings.TrimPrefix(text, "Error response from daemon: ")
+	text = strings.TrimPrefix(text, daemonPrefix)
 	return text
 }
 

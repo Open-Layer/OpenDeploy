@@ -103,7 +103,11 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	}
 	go access.KeepClean(ctx)
 
-	client, err := docker.New(cfg.DockerHost, "opendeploy/"+version.Version)
+	self := docker.SelfID()
+	if self != "" {
+		logger.Info("the panel runs in a container, and it does not change that one", "container", self)
+	}
+	client, err := docker.New(cfg.DockerHost, "opendeploy/"+version.Version, self)
 	if err != nil {
 		logger.Error("could not prepare the connection to Docker", "error", err)
 		return 1

@@ -42,7 +42,7 @@ func engine(t *testing.T) (*Client, context.Context) {
 	if host == "" {
 		host = "unix:///var/run/docker.sock"
 	}
-	c, err := New(host, "opendeploy/integration-test")
+	c, err := New(host, "opendeploy/integration-test", "")
 	if err != nil {
 		t.Fatal(err)
 	}

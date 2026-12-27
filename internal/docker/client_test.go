@@ -29,7 +29,7 @@ func shortDir(t *testing.T) string {
 func TestAnEngineThatDoesNotAnswerIsUnavailable(t *testing.T) {
 	// Creating the client works while Docker is stopped: the panel starts,
 	// and it works when Docker is back.
-	engine, err := New("unix://"+filepath.Join(shortDir(t), "none.sock"), "opendeploy/test")
+	engine, err := New("unix://"+filepath.Join(shortDir(t), "none.sock"), "opendeploy/test", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestAnEngineThatDoesNotAnswerIsUnavailable(t *testing.T) {
 }
 
 func TestABadAddressIsRefused(t *testing.T) {
-	if _, err := New("not an address", "opendeploy/test"); err == nil {
+	if _, err := New("not an address", "opendeploy/test", ""); err == nil {
 		t.Error("an address that is not one was accepted")
 	}
 }
