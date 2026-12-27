@@ -408,7 +408,7 @@ export function UsersPage() {
       />
 
       {users.error && !users.data && <LoadError error={users.error} onRetry={users.reload} />}
-      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {users.loading && [1, 2, 3].map((key) => <li key={key}><CardSkeleton /></li>)}
         {users.data?.map((user) => (
           <li key={user.id}>

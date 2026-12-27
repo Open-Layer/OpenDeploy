@@ -230,7 +230,7 @@ export function ContainersPage() {
       {list.error && !list.data ? (
         <DockerUnavailable code={list.error.code} />
       ) : list.loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <CardSkeleton />
           <CardSkeleton />
           <CardSkeleton />
@@ -281,7 +281,7 @@ export function ContainersPage() {
               }}
             />
           ) : (
-            <ul ref={listRef} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul ref={listRef} className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {shown.map((container) => (
                 <li key={container.id}>
                   <ContainerCard

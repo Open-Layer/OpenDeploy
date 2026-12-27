@@ -423,13 +423,13 @@ export function SystemPage() {
       {info.error ? (
         <DockerUnavailable code={info.error.code} />
       ) : !info.data ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <CardSkeleton />
           <CardSkeleton />
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <EngineCard info={info.data} />
             <UsageCard usage={usage.data} error={usage.error} onRefresh={usage.reload} />
           </div>

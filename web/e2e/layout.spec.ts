@@ -38,6 +38,32 @@ test('no page is wider than the screen', async ({ page }) => {
   for (const path of pages) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // The page with its data, and not while it asks for it.
+    await expect(page.locator('main div.animate-pulse')).toHaveCount(0)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
+})
+
+test('a long name does not make the page wider', async ({ page }) => {
+  // The names of an image by its digest and of a container of a project are
+  // this long. The answers are of the test, so it does not need Docker.
+  const name = `registry.example.com/team/${'a-long-name-'.repeat(12)}`
+  const created = '2026-12-27T10:00:00Z'
+  await page.route('**/api/v1/containers', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 'a1', name: name.replaceAll('/', '-'), image: name, imageId: 'sha256:1', state: 'running', status: 'Up 2 hours', health: '',
+          created, project: '', service: '', self: false, ports: [], networks: [],
+        },
+      ],
+    }),
+  )
+  await page.route('**/api/v1/images', (route) => route.fulfill({ json: [{ id: 'sha256:1', tags: [name], digests: [], created, size: 1000, usedBy: [] }] }))
+  for (const path of ['/containers', '/images']) {
+    await page.goto(path)
+    await expect(page.getByRole('main').getByRole('group', { name: /a-long-name/ })).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
   }

@@ -103,7 +103,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
         )}
         {can('host.access') && (
           <div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <TextField
                 label={t('networks.range')}
                 value={range}
@@ -338,7 +338,7 @@ export function NetworksPage() {
       {list.error && !list.data ? (
         <DockerUnavailable code={list.error.code} />
       ) : list.loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <CardSkeleton />
           <CardSkeleton />
           <CardSkeleton />
@@ -351,7 +351,7 @@ export function NetworksPage() {
           {shown.length === 0 ? (
             <NoMatches onClear={() => setSearch('')} />
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {shown.map((network) => {
                 const actions: Action[] = [
                   { label: t(write ? 'networks.manage' : 'common.inspect'), icon: write ? <NetworksIcon className="size-4" /> : <EyeIcon className="size-4" />, onSelect: () => setDialog({ kind: 'inspect', network }) },

@@ -221,13 +221,13 @@ export function RegistriesPage() {
       {list.error && !list.data ? (
         <LoadError error={list.error} onRetry={list.reload} />
       ) : list.loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <CardSkeleton />
         </div>
       ) : all.length === 0 ? (
         <Notice icon={<RegistriesIcon />} title={t('registries.empty.title')} body={t('registries.empty.body')} />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {all.map((registry) => {
             const state = checks[registry.id]
             return (

@@ -263,7 +263,7 @@ function ResourceCard({ to, title, icon: Icon, count, children }: ResourceCardPr
 function DockerCards({ counts }: { counts: ResourceCounts }) {
   const { t } = useI18n()
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <ResourceCard to="/containers" title={t('dashboard.resources.containers')} icon={ContainersIcon} count={counts.containers}>
         {counts.containersRunning > 0 && (
           <Badge tone="ok" dot>
@@ -325,7 +325,7 @@ export function DashboardPage() {
         <SectionTitle id="dashboard-server" aside={<LiveBadge stream={stream} />}>
           {t('dashboard.server')}
         </SectionTitle>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
           <CpuCard sample={sample} samples={samples} />
           <MemoryCard sample={sample} samples={samples} />
           <StorageCard sample={sample} samples={samples} />
@@ -339,7 +339,7 @@ export function DashboardPage() {
         {overview.data?.docker ? (
           <DockerCards counts={overview.data.docker} />
         ) : overview.loading ? (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <CardSkeleton />
             <CardSkeleton />
             <CardSkeleton />

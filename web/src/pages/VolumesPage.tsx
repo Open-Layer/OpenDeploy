@@ -155,7 +155,7 @@ export function VolumesPage() {
       {list.error && !list.data ? (
         <DockerUnavailable code={list.error.code} />
       ) : list.loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <CardSkeleton />
           <CardSkeleton />
         </div>
@@ -184,7 +184,7 @@ export function VolumesPage() {
               }}
             />
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {shown.map((volume) => {
                 const actions: Action[] = [
                   { label: t('common.inspect'), icon: <EyeIcon className="size-4" />, onSelect: () => setDialog({ kind: 'inspect', volume }) },

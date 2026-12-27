@@ -82,7 +82,7 @@ export function StatsView({ id, run }: StatsViewProps) {
       <div className="mb-3 flex min-h-6 items-center">
         <LiveBadge stream={stream} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <StatCard title={t('containers.stats.cpu')} icon={<GaugeIcon className="size-[18px]" />}>
           <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">{last ? formatPercent(locale, last.cpuPercent) : '—'}</p>
           <p className="mt-1 min-h-5 text-[13px] text-muted">
@@ -106,13 +106,13 @@ export function StatsView({ id, run }: StatsViewProps) {
           />
         </StatCard>
         <StatCard title={t('containers.stats.network')} icon={<NetworksIcon className="size-[18px]" />}>
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Rate label={t('containers.stats.received')} values={ratesOf(samples, 'networkReceived')} total={last?.networkReceived ?? 0} />
             <Rate label={t('containers.stats.sent')} values={ratesOf(samples, 'networkSent')} total={last?.networkSent ?? 0} />
           </div>
         </StatCard>
         <StatCard title={t('containers.stats.disk')} icon={<DiskIcon className="size-[18px]" />}>
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Rate label={t('containers.stats.read')} values={ratesOf(samples, 'blockRead')} total={last?.blockRead ?? 0} />
             <Rate label={t('containers.stats.written')} values={ratesOf(samples, 'blockWritten')} total={last?.blockWritten ?? 0} />
           </div>
