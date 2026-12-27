@@ -40,9 +40,9 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 **Authentication**
 
 - Accounts are local: a user name and a password. There are no external identity providers.
-- There are no default credentials. On the first start the panel writes a one-time setup token to its log, and the first administrator is created with it.
-- Passwords are stored with Argon2id. They have at least 12 characters and no composition rules.
-- Failed logins are limited per account and per address. The answer does not say whether the user exists.
+- There are no default credentials. While the panel has no users, it keeps a setup token in its data directory and writes it to its log on each start. The first administrator is created with it, and then the token is deleted.
+- Passwords are stored with Argon2id, with the second cost that RFC 9106 recommends: 64 MiB of memory, 3 passes and 4 threads. They have 12 to 128 characters and no composition rules.
+- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. The answer does not say whether the user exists.
 - A command of the binary resets a password from inside the container, to recover access.
 
 **Sessions**

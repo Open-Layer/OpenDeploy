@@ -64,21 +64,21 @@ Each box says whether everything that is built so far meets the requirement.
 
 - [ ] Modern and minimalist design
 - [x] Side navigation menu
-- [ ] Cards to show resources
-- [ ] Modal windows for actions and settings
+- [x] Cards to show resources
+- [x] Modal windows for actions and settings
 - [x] Responsive layout
 - [x] Spanish and English
 
 **Security and quality**
 
-- [ ] Native authentication, without external providers
-- [ ] Role-based access control (RBAC)
+- [x] Native authentication, without external providers
+- [x] Role-based access control (RBAC)
 - [ ] Security from the first version
 - [x] Versioned database migrations
 - [x] API documented with OpenAPI
 - [x] Unit tests
 - [ ] Integration tests
-- [ ] End-to-end tests
+- [x] End-to-end tests
 - [ ] GitHub Actions for CI/CD
 - [x] Conventional Commits
 
@@ -133,19 +133,19 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Authentication**
 
-- [ ] Native authentication
+- [x] Native authentication
 
 **Users**
 
-- [ ] Administration of users
+- [x] Administration of users
 
 **Security**
 
-- [ ] Roles and permissions (RBAC)
+- [x] Roles and permissions (RBAC)
 
 **Settings**
 
-- [ ] Spanish and English
+- [x] Spanish and English
 - [x] Light and dark themes
 
 **API**

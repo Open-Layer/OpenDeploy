@@ -2,7 +2,7 @@
 
 OpenDeploy is distributed as a Docker image that mounts the Docker socket of the host. See [ADR 0007](../docs/adr/0007-distribution-as-a-container.md).
 
-> **Status:** in development. This page only has what is implemented and verified. The panel has no login yet, so publish it only on the local address of the server, as the steps below do.
+> **Status:** in development. This page only has what is implemented and verified. The panel has its login and its users, but it does not manage Docker yet.
 
 ## Know before you install
 
@@ -47,6 +47,14 @@ Run the commands from the root of the source code.
 
 The browser warns about the certificate, because the panel created it and no authority signed it. See [The certificate](#the-certificate).
 
+5. Create the first administrator. The panel has no default user or password: its first page asks for a setup token, which the panel writes to its log each time it starts, until that user exists.
+
+   ```bash
+   docker compose -f deploy/compose.yaml logs | grep setup_token
+   ```
+
+   The password needs at least 12 characters. This user has the power of the root user of the server.
+
 ## Settings of the installation
 
 `deploy/compose.yaml` reads them from `deploy/.env`.
@@ -79,7 +87,7 @@ The panel reads them from the environment of its container. Each one has a safe 
 Docker publishes the ports of the containers without asking firewalls such as ufw. A rule of ufw that denies port 9700 does not close it.
 
 - With `OPENDEPLOY_BIND=127.0.0.1`, the panel only answers on the server itself. Reach it through an SSH tunnel, as above.
-- With the default, `0.0.0.0`, the panel answers on every address of the server. Do not use it until the panel has its login.
+- With the default, `0.0.0.0`, the panel answers on every address of the server, and anybody who reaches it can try to log in. Create the first administrator before you publish it this way.
 
 ## The certificate
 
@@ -103,14 +111,28 @@ The panel always serves HTTPS. On its first start it creates a certificate and k
 
 ## Data
 
-The volume `opendeploy_data` holds everything that the panel stores, in `/data`: the database, the certificate and its key. Only the user of the panel can read it.
+The volume `opendeploy_data` holds everything that the panel stores, in `/data`: the database, with the users and the hashes of their passwords, the certificate and its key. Only the user of the panel can read it.
 
 ## Logs
 
-The panel writes one JSON line for each event to the log of its container. The lines never have passwords, tokens, cookies or the query of a request.
+The panel writes one JSON line for each event to the log of its container. Logins, failed logins, changes of users and refused requests are lines with the message `security event`.
+
+The lines never have passwords, session tokens, cookies or the query of a request. The setup token is the exception: it is only valid until the first administrator exists.
 
 ```bash
 docker compose -f deploy/compose.yaml logs -f
+```
+
+## Users and access
+
+- An administrator manages the users and their roles in the panel. The [security model](../docs/adr/0006-security-model.md) says what each role can do.
+- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes.
+- A session ends after 12 hours without use, and after 7 days in any case.
+
+When nobody can log in, give a user a new password from the server. The command prints a new random password once, ends the sessions of that user and enables it:
+
+```bash
+docker compose -f deploy/compose.yaml exec opendeploy /opendeploy admin reset-password USERNAME
 ```
 
 ## Stop and remove

@@ -66,7 +66,10 @@ completes a feature.
   code produces it, and a test compares them. See
   docs/adr/0005-rest-api-contract.md.
 - Every text of the interface exists in English and in
-  Spanish.
+  Spanish. The texts are in web/src/locales, and a test
+  compares the two languages.
+- The interface never shows an error of the API as it
+  comes. It translates the code of the error.
 - Tests that use a real Docker run only on a disposable
   machine or on a CI runner. See
   docs/adr/0008-testing-strategy-and-ci.md.
@@ -89,8 +92,10 @@ for the layout, and
 docs/adr/0007-distribution-as-a-container.md for the
 image.
 
-Before opening a pull request, run `make check`. It
-needs Go 1.27, a C compiler and Node.js 24 or later.
+Before opening a pull request, run `make check` and
+`make e2e`. They need Go 1.27, a C compiler and Node.js
+24 or later, and the second one needs the browser of
+Playwright: `npx playwright install chromium` in web.
 After changing the operations of the API in
 internal/api, run `make generate`.
 
@@ -104,10 +109,10 @@ decisions there.
 ## Current Status
 
 The decisions for v0.1.0 are approved and recorded. The
-skeleton works: the binary serves the embedded interface
-and a health check over HTTPS, and the image runs it.
-The panel has no login yet and does not manage Docker
-yet. docs/ROADMAP.md says what is done. No release
-exists yet.
+binary serves the embedded interface over HTTPS, and
+the image runs it. The panel has its first-run setup,
+login, sessions, users and the three roles. It does not
+manage Docker yet. docs/ROADMAP.md says what is done.
+No release exists yet.
 
 Do not implement unapproved decisions.

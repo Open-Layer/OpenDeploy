@@ -2,7 +2,7 @@
 
 Lightweight, self-hosted panel to manage Docker, on its way to a complete platform to deploy applications.
 
-> **Status:** in development. The skeleton of the panel works, but it has no login and does not manage Docker yet. There is no version to install.
+> **Status:** in development. The panel has its login, its users and its roles, but it does not manage Docker yet. There is no version to install.
 
 ## What v0.1.0 will include
 
