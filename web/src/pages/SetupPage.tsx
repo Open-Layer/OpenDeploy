@@ -12,7 +12,6 @@ export function SetupPage() {
   const i18n = useI18n()
   const { t } = i18n
   const { start } = useSession()
-  const [token, setToken] = useState('')
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
@@ -29,9 +28,9 @@ export function SetupPage() {
     setBusy(true)
     setErrors(noErrors)
     try {
-      start(await call('setupCreate', { body: { token, username, displayName, password } }))
+      start(await call('setupCreate', { body: { username, displayName, password } }))
     } catch (error) {
-      setErrors(formErrors(error, ['token', 'username', 'displayName', 'password'], i18n))
+      setErrors(formErrors(error, ['username', 'displayName', 'password'], i18n))
       setBusy(false)
     }
   }
@@ -40,27 +39,6 @@ export function SetupPage() {
     <AuthLayout title={t('setup.title')} subtitle={t('setup.subtitle')}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         <FormError message={errors.form} />
-        <TextField
-          label={t('setup.token')}
-          name="token"
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-          error={errors.fields.token}
-          help={
-            <>
-              {t('setup.tokenHelp')}
-              <code className="mt-1.5 block rounded-md bg-raised px-2 py-1.5 font-mono text-xs break-all text-ink">
-                {t('setup.tokenCommand')}
-              </code>
-            </>
-          }
-          placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-          autoComplete="off"
-          autoCapitalize="characters"
-          spellCheck={false}
-          className="font-mono"
-          autoFocus
-        />
         <TextField
           label={t('setup.username')}
           name="username"
@@ -71,6 +49,7 @@ export function SetupPage() {
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
+          autoFocus
         />
         <TextField
           label={t('setup.displayName')}

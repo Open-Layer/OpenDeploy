@@ -8,8 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -66,7 +65,7 @@ func openFixture(t *testing.T, dataDir string, clock *testClock, logs *syncBuffe
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	service := newService(Options{Store: db, Logger: logger, DataDir: dataDir, CookieName: cookieName}, cheapHasher(), clock.Now)
+	service := newService(Options{Store: db, Logger: logger, CookieName: cookieName}, cheapHasher(), clock.Now)
 	return &fixture{Service: service, store: db, clock: clock, logs: logs, dataDir: dataDir}
 }
 
@@ -117,46 +116,21 @@ func wantField(t *testing.T, err error, field, code string) {
 	t.Fatalf("the fields are %+v, want %s %s", visible.Fields, field, code)
 }
 
-func setupTokenOf(t *testing.T, f *fixture) string {
-	t.Helper()
-	content, err := os.ReadFile(filepath.Join(f.dataDir, setupTokenFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(content))
-}
-
 func TestSetup(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 
-	if err := f.PrepareSetup(ctx); err != nil {
-		t.Fatal(err)
-	}
 	if required, err := f.SetupRequired(ctx); err != nil || !required {
 		t.Fatalf("required = %v, %v", required, err)
 	}
-	token := setupTokenOf(t, f)
-	info, err := os.Stat(filepath.Join(f.dataDir, setupTokenFile))
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Errorf("the file of the setup token has the permissions %v, %v", info.Mode().Perm(), err)
-	}
-	if !strings.Contains(f.logs.String(), token) {
-		t.Error("the log does not have the setup token, so nobody could finish the installation")
-	}
-
-	_, err = f.Setup(ctx, "AAAAA-BBBBB-CCCCC-DDDDD", "root", "", goodPassword, client)
-	wantError(t, err, http.StatusForbidden, "setup.invalid_token")
-	_, err = f.Setup(ctx, token, "Root User!", "", "short", client)
+	_, err := f.Setup(ctx, "Root User!", "", "short", client)
 	wantField(t, err, "username", "invalid_format")
 	wantField(t, err, "password", PasswordTooShort)
 	if required, _ := f.SetupRequired(ctx); !required {
 		t.Fatal("a refused setup created a user")
 	}
 
-	// A person can type the token in lower case and without its dashes.
-	typed := strings.ToLower(strings.ReplaceAll(token, "-", ""))
-	login, err := f.Setup(ctx, typed, " Root ", " The Administrator ", goodPassword, client)
+	login, err := f.Setup(ctx, " Root ", " The Administrator ", goodPassword, client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,73 +143,42 @@ func TestSetup(t *testing.T) {
 	if stored, err := f.store.User(ctx, login.User.ID); err != nil || stored.LastLoginAt == nil {
 		t.Errorf("the setup logs the administrator in, and that login was not recorded: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(f.dataDir, setupTokenFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Error("the setup token still exists after it was used")
-	}
-
-	_, err = f.Setup(ctx, token, "second", "", goodPassword, client)
-	wantError(t, err, http.StatusConflict, "setup.completed")
-	if count, _ := f.store.CountUsers(ctx); count != 1 {
-		t.Errorf("the panel has %d users", count)
-	}
 }
 
-func TestTheSetupTokenSurvivesARestartAndGoesAwayWithTheFirstUser(t *testing.T) {
+func TestSetupOnlyWorksOnce(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	if err := f.PrepareSetup(ctx); err != nil {
-		t.Fatal(err)
+
+	// Many people at once: one of them is the administrator, and the others
+	// create nobody.
+	const people = 8
+	results := make(chan error, people)
+	for i := range people {
+		go func() {
+			_, err := f.Setup(ctx, "root"+strconv.Itoa(i), "", goodPassword, client)
+			results <- err
+		}()
 	}
-	token := setupTokenOf(t, f)
+	created := 0
+	for range people {
+		if err := <-results; err == nil {
+			created++
+		} else {
+			wantError(t, err, http.StatusConflict, "setup.completed")
+		}
+	}
+	if count, err := f.store.CountUsers(ctx); err != nil || created != 1 || count != 1 {
+		t.Fatalf("%d setups worked, and the panel has %d users (%v)", created, count, err)
+	}
 	_ = f.store.Close()
 
+	// A restart does not open it again.
 	again := openFixture(t, f.dataDir, f.clock, f.logs)
-	if err := again.PrepareSetup(ctx); err != nil {
-		t.Fatal(err)
+	if required, err := again.SetupRequired(ctx); err != nil || required {
+		t.Errorf("after a restart, required = %v, %v", required, err)
 	}
-	if got := setupTokenOf(t, again); got != token {
-		t.Errorf("a restart changed the setup token from %q to %q", token, got)
-	}
-	if _, err := again.Setup(ctx, token, "root", "", goodPassword, client); err != nil {
-		t.Fatal(err)
-	}
-	_ = again.store.Close()
-
-	// A file that somebody leaves there later gives no power.
-	if err := os.WriteFile(filepath.Join(f.dataDir, setupTokenFile), []byte(token), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	third := openFixture(t, f.dataDir, f.clock, f.logs)
-	if err := third.PrepareSetup(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(f.dataDir, setupTokenFile)); !errors.Is(err, os.ErrNotExist) {
-		t.Error("a panel with users kept a setup token")
-	}
-	_, err := third.Setup(ctx, token, "intruder", "", goodPassword, client)
+	_, err := again.Setup(ctx, "intruder", "", goodPassword, client)
 	wantError(t, err, http.StatusConflict, "setup.completed")
-}
-
-func TestGuessingTheSetupTokenIsSlowedDown(t *testing.T) {
-	ctx := context.Background()
-	f := newFixture(t)
-	if err := f.PrepareSetup(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for range 6 {
-		_, err := f.Setup(ctx, "AAAAA-BBBBB-CCCCC-DDDDD", "root", "", goodPassword, client)
-		wantError(t, err, http.StatusForbidden, "setup.invalid_token")
-	}
-	// The right token has to wait too.
-	_, err := f.Setup(ctx, setupTokenOf(t, f), "root", "", goodPassword, client)
-	refused := wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
-	if refused.Header.Get("Retry-After") != "30" {
-		t.Errorf("Retry-After = %q", refused.Header.Get("Retry-After"))
-	}
-	// Another address is not affected.
-	if _, err := f.Setup(ctx, setupTokenOf(t, f), "root", "", goodPassword, Client{Remote: "198.51.100.9"}); err != nil {
-		t.Errorf("another address was slowed down too: %v", err)
-	}
 }
 
 func TestLogin(t *testing.T) {

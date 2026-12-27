@@ -3,7 +3,6 @@ package auth
 import (
 	"bytes"
 	"crypto/sha256"
-	"regexp"
 	"strconv"
 	"sync"
 	"testing"
@@ -129,36 +128,6 @@ func TestSessionTokens(t *testing.T) {
 		if !bytes.Equal(hash, want[:]) || !bytes.Equal(hashToken(token), hash) {
 			t.Fatal("the hash is not the SHA-256 of the token")
 		}
-	}
-}
-
-func TestSetupTokens(t *testing.T) {
-	format := regexp.MustCompile(`^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$`)
-	seen := map[string]bool{}
-	for range 100 {
-		token := newSetupToken()
-		if !format.MatchString(token) {
-			t.Fatalf("unexpected token: %q", token)
-		}
-		if seen[token] {
-			t.Fatal("two tokens are equal")
-		}
-		seen[token] = true
-	}
-
-	expected := "K7QWX-2MNPA-9RTBC-HJ4LE"
-	for _, given := range []string{expected, "k7qwx-2mnpa-9rtbc-hj4le", "K7QWX2MNPA9RTBCHJ4LE", " K7QWX 2MNPA 9RTBC HJ4LE\n"} {
-		if !sameSetupToken(given, expected) {
-			t.Errorf("%q was refused", given)
-		}
-	}
-	for _, given := range []string{"", "K7QWX-2MNPA-9RTBC-HJ4LF", "K7QWX-2MNPA-9RTBC", expected + "A"} {
-		if sameSetupToken(given, expected) {
-			t.Errorf("%q was accepted", given)
-		}
-	}
-	if sameSetupToken("", "") || sameSetupToken("anything", "") {
-		t.Error("a panel without a setup token accepted one")
 	}
 }
 

@@ -4,6 +4,7 @@
 - Date: 2026-12-26
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose the three fixed roles and their permissions.
 - Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, the absence of `Strict-Transport-Security`, and what a review of the security changed: what is unknown counts as access to the host, the ranges of addresses of the networks, what a viewer does not see, and the limits by network.
+- Changed on 2026-12-27 by the maintainer directly, without a decision issue: the first administrator is created without a setup token.
 
 ## Context
 
@@ -27,8 +28,8 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 
 **First administrator**
 
-- **One-time setup token.** Only who can read the log of the container can create the first account.
-- **Open setup screen.** Whoever reaches the panel first becomes administrator.
+- **One-time setup token.** Only who can read the log of the container can create the first account. It adds a step on the server that is hard to understand, for something that happens once.
+- **Open setup screen.** The first page asks for a username and a password, and nothing else. Whoever reaches the panel first becomes administrator.
 - **Default password.** Many installations would keep it.
 
 **What identifies a session**
@@ -47,7 +48,7 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 **Authentication**
 
 - Accounts are local: a user name and a password. There are no external identity providers.
-- There are no default credentials. While the panel has no users, it keeps a setup token in its data directory and writes it to its log on each start. The first administrator is created with it, and then the token is deleted.
+- There are no default credentials. While the panel has no users, its first page creates the first administrator. The database accepts only one, also when several requests arrive together, and from then on the setup is closed. The log warns on each start while the panel has no users.
 - Passwords are stored with Argon2id, with the second cost that RFC 9106 recommends: 64 MiB of memory, 3 passes and 4 threads. They have 12 to 128 characters and no composition rules.
 - After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. For IPv6, an address is its network of 64 bits, because whoever has one address of it has them all. The answer does not say whether the user exists.
 - The panel checks one password at a time. Otherwise many logins at once would try more passwords than these limits, before the first failure counts.
@@ -130,7 +131,8 @@ There are three fixed roles. The server enforces them on every request. The inte
 - An operator can run any image and any command inside containers, but cannot reach the host through the options of Docker. A flaw in the kernel or in the container runtime could still allow it.
 - An operator can connect containers to any network. A container that offers the API of Docker in a network, without asking who calls, gives the host to all the containers of that network. The panel cannot see that. Such a proxy needs an administrator that trusts every operator.
 - The browser shows a warning until the operator installs a trusted certificate. Automatic certificates arrive with the reverse proxy in v0.6.0.
-- Who can read the log or the data directory of the panel can take control of it. They are as sensitive as the Docker socket.
+- Until the first administrator exists, whoever reaches the panel can become it, and has the power of root on the server. So the installation guide publishes the panel only on the server itself, and asks to create the administrator as soon as the panel starts.
+- Who can read the data directory of the panel can take control of it. It is as sensitive as the Docker socket.
 - The panel only sees the address of who connects to it. Behind a proxy or a tunnel every login comes from the same address, so the failures of one person can make the others wait. The panel does not trust the headers in which a proxy says another address, because anybody can write them.
 - A program that calls the API has to send the two halves of a session. API keys, which are simpler for programs, arrive in v0.8.0.
 - If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again.

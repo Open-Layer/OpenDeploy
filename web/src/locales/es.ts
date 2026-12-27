@@ -83,9 +83,6 @@ export const es: Messages = {
   setup: {
     title: 'Crea el primer administrador',
     subtitle: 'Este panel aún no tiene usuarios.',
-    token: 'Token de configuración',
-    tokenHelp: 'El panel lo escribe en sus logs cada vez que arranca, hasta que exista este usuario. En el servidor, léelo con:',
-    tokenCommand: 'docker compose -f deploy/compose.yaml logs',
     username: 'Usuario',
     usernameHelp: 'De 3 a 32 caracteres: letras minúsculas, dígitos, puntos, guiones y guiones bajos.',
     displayName: 'Nombre',
@@ -868,7 +865,6 @@ export const esProblems: Record<string, string> = {
   'auth.forbidden': 'Tu rol no puede hacer esto.',
   'auth.throttled': 'Demasiados intentos. Espera un momento y vuelve a intentarlo.',
   'setup.completed': 'Este panel ya tiene un administrador. Inicia sesión.',
-  'setup.invalid_token': 'El token de configuración no es el de los logs del panel.',
   'user.not_found': 'Este usuario ya no existe.',
   'user.username_taken': 'Otro usuario ya tiene este nombre de usuario.',
   'user.last_admin': 'El panel necesita un administrador que pueda iniciar sesión.',

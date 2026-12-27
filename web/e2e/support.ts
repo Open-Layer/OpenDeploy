@@ -50,11 +50,6 @@ export function admin(): Credentials {
   return JSON.parse(readFileSync(adminFile, 'utf8')) as Credentials
 }
 
-/** The setup token that a panel without users writes to its data directory. */
-export function setupToken(): string {
-  return readFileSync(path.join(dataDir, 'setup-token'), 'utf8').trim()
-}
-
 /** A browser without a session. */
 export const anonymous = { cookies: [], origins: [] }
 

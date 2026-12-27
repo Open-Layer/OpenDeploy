@@ -4,16 +4,12 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -30,9 +26,6 @@ const (
 	AbsoluteTimeout = 7 * 24 * time.Hour
 	// touchInterval is how often a session in use writes that it is.
 	touchInterval = time.Minute
-	// setupTokenFile holds the setup token, in the data directory, while the
-	// panel has no users.
-	setupTokenFile = "setup-token"
 
 	maxDisplayName = 64
 	maxUserAgent   = 200
@@ -131,8 +124,6 @@ type Login struct {
 type Options struct {
 	Store  *store.Store
 	Logger *slog.Logger
-	// DataDir is where the setup token waits for the first administrator.
-	DataDir string
 	// CookieName is the name of the cookie of the session.
 	CookieName string
 	// Hasher hashes the passwords. The panel leaves it empty, which means
@@ -146,7 +137,6 @@ type Service struct {
 	hasher     *Hasher
 	log        *slog.Logger
 	now        func() time.Time
-	dataDir    string
 	cookieName string
 	// A login fails for its account from its address, for its address and
 	// for its account. Each one has its own limit: the broad ones are
@@ -154,14 +144,10 @@ type Service struct {
 	logins    *throttle
 	addresses *throttle
 	accounts  *throttle
-	setups    *throttle
 	// checking lets one password be checked at a time. The next one then
 	// counts the failure of this one, so many logins at once try no more
 	// passwords than the same ones in a row.
 	checking chan struct{}
-
-	mu         sync.Mutex
-	setupToken string
 }
 
 // New returns the authentication of a panel.
@@ -179,12 +165,10 @@ func newService(opts Options, hasher *Hasher, now func() time.Time) *Service {
 		hasher:     hasher,
 		log:        opts.Logger,
 		now:        now,
-		dataDir:    opts.DataDir,
 		cookieName: opts.CookieName,
 		logins:     newThrottle(now, 5),
 		addresses:  newThrottle(now, 20),
 		accounts:   newThrottle(now, 50),
-		setups:     newThrottle(now, 5),
 		checking:   make(chan struct{}, 1),
 	}
 }
@@ -223,71 +207,26 @@ func cleanDisplayName(name string) (string, bool) {
 
 // --- The first administrator ---
 
-// PrepareSetup makes sure that a panel without users has a setup token, and
-// writes it to the log. A panel with users has none.
-func (s *Service) PrepareSetup(ctx context.Context) error {
-	count, err := s.store.CountUsers(ctx)
-	if err != nil {
-		return err
-	}
-	path := filepath.Join(s.dataDir, setupTokenFile)
-	if count > 0 {
-		_ = os.Remove(path)
-		return nil
-	}
-
-	token := ""
-	if content, err := os.ReadFile(path); err == nil {
-		if candidate := strings.TrimSpace(string(content)); len(normalizeSetupToken(candidate)) == 20 {
-			token = candidate
-		}
-	}
-	if token == "" {
-		token = newSetupToken()
-		if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
-			return fmt.Errorf("auth: write the setup token: %w", err)
-		}
-	}
-	s.mu.Lock()
-	s.setupToken = token
-	s.mu.Unlock()
-	s.log.Warn("the panel has no users yet: open it and create the first administrator with this setup token", "setup_token", token)
-	return nil
-}
-
 // SetupRequired says whether the panel still needs its first administrator.
 func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 	count, err := s.store.CountUsers(ctx)
 	return count == 0, err
 }
 
-// Setup creates the first administrator and logs it in. It needs the setup
-// token of the log, and it only works while the panel has no users.
-func (s *Service) Setup(ctx context.Context, token, username, displayName, password string, client Client) (*Login, error) {
-	key := "setup|" + client.network()
-	if wait := s.setups.wait(key); wait > 0 {
-		return nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
-	}
-	s.mu.Lock()
-	expected := s.setupToken
-	s.mu.Unlock()
-	if expected == "" {
+// Setup creates the first administrator and logs it in. It only works while
+// the panel has no users, and then whoever reaches the panel can call it.
+func (s *Service) Setup(ctx context.Context, username, displayName, password string, client Client) (*Login, error) {
+	// The store decides which one is the first. This only avoids the work of
+	// hashing a password for nothing.
+	if required, err := s.SetupRequired(ctx); err != nil {
+		return nil, err
+	} else if !required {
 		return nil, spec.Conflict("setup.completed", "the panel already has an administrator")
 	}
-	if !sameSetupToken(token, expected) {
-		s.setups.fail(key)
-		s.event(slog.LevelWarn, "setup.invalid_token", "remote", client.Remote)
-		return nil, spec.Forbidden("setup.invalid_token", "the setup token is not the one of the log of the panel")
-	}
-
 	user, err := s.createUser(ctx, NewUser{Username: username, DisplayName: displayName, Password: password, Role: rbac.Admin}, true)
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	s.setupToken = ""
-	s.mu.Unlock()
-	_ = os.Remove(filepath.Join(s.dataDir, setupTokenFile))
 	s.event(slog.LevelInfo, "setup.completed", "user", user.Username, "remote", client.Remote)
 	// Creating the first administrator also logs it in.
 	if err := s.store.RecordLogin(ctx, user.ID); err != nil {

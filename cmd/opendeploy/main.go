@@ -98,10 +98,12 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	}
 	defer func() { _ = db.Close() }()
 
-	access := auth.New(auth.Options{Store: db, Logger: logger, DataDir: cfg.DataDir, CookieName: api.SessionCookie})
-	if err := access.PrepareSetup(ctx); err != nil {
-		logger.Error("could not prepare the first administrator", "error", err)
+	access := auth.New(auth.Options{Store: db, Logger: logger, CookieName: api.SessionCookie})
+	if required, err := access.SetupRequired(ctx); err != nil {
+		logger.Error("could not read the users", "error", err)
 		return 1
+	} else if required {
+		logger.Warn("the panel has no users yet: whoever opens it first creates the administrator")
 	}
 	go access.KeepClean(ctx)
 
@@ -185,7 +187,7 @@ func admin(ctx context.Context, args, environ []string, stdout, stderr io.Writer
 	}
 	defer func() { _ = db.Close() }()
 
-	access := auth.New(auth.Options{Store: db, Logger: logger, DataDir: cfg.DataDir, CookieName: api.SessionCookie})
+	access := auth.New(auth.Options{Store: db, Logger: logger, CookieName: api.SessionCookie})
 	password, err := access.RecoverAccess(ctx, args[1])
 	if errors.Is(err, store.ErrNotFound) {
 		_, _ = fmt.Fprintf(stderr, "opendeploy: there is no user %q\n", args[1])

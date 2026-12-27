@@ -85,9 +85,6 @@ export const en = {
   setup: {
     title: 'Create the first administrator',
     subtitle: 'This panel has no users yet.',
-    token: 'Setup token',
-    tokenHelp: 'The panel writes it to its log each time it starts, until this user exists. On the server, read it with:',
-    tokenCommand: 'docker compose -f deploy/compose.yaml logs',
     username: 'Username',
     usernameHelp: '3 to 32 characters: lower case letters, digits, dots, dashes and underscores.',
     displayName: 'Name',
@@ -872,7 +869,6 @@ export const enProblems: Record<string, string> = {
   'auth.forbidden': 'Your role cannot do this.',
   'auth.throttled': 'Too many attempts. Wait a moment and try again.',
   'setup.completed': 'This panel already has an administrator. Log in.',
-  'setup.invalid_token': 'The setup token is not the one of the log of the panel.',
   'user.not_found': 'This user does not exist anymore.',
   'user.username_taken': 'Another user has this username.',
   'user.last_admin': 'The panel needs an administrator that can log in.',

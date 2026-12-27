@@ -33,7 +33,7 @@ The other repositories of the organization keep each application in `apps/`. Go 
 
 **Data directory**
 
-`/data` holds the database, its copies, the TLS certificate, the encryption key and the setup token. Nothing else has state.
+`/data` holds the database, its copies, the TLS certificate and the encryption key. Nothing else has state.
 
 **Configuration**
 

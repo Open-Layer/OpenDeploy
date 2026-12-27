@@ -50,13 +50,9 @@ Run the commands from the root of the source code.
 
 The browser warns about the certificate, because the panel created it and no authority signed it. See [The certificate](#the-certificate).
 
-5. Create the first administrator. The panel has no default user or password: its first page asks for a setup token, which the panel writes to its log each time it starts, until that user exists.
+5. Create the first administrator, with a username and a password of at least 12 characters. The panel has no default user or password.
 
-   ```bash
-   docker compose -f deploy/compose.yaml logs | grep setup_token
-   ```
-
-   The password needs at least 12 characters. This user has the power of the root user of the server.
+   Do it as soon as the panel starts: until then, whoever opens it first becomes its administrator. This user has the power of the root user of the server.
 
 ## Upgrade
 
@@ -248,13 +244,12 @@ The volume `opendeploy_data` holds everything that the panel stores, in `/data`.
 | `secret.key` | The key that encrypts those credentials. Without it, they have to be written again. |
 | `tls/` | The certificate that the panel created, and its key. |
 | `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
-| `setup-token` | The setup token, until the first administrator exists. |
 
 ## Logs
 
 The panel writes one JSON line for each event to the log of its container. Logins, failed logins, changes of users and refused requests are lines with the message `security event`.
 
-The lines never have passwords, session tokens, cookies or the query of a request. The setup token is the exception: it is only valid until the first administrator exists.
+The lines never have passwords, session tokens, cookies or the query of a request.
 
 ```bash
 docker compose -f deploy/compose.yaml logs -f
@@ -300,7 +295,6 @@ docker compose -f deploy/compose.yaml logs --tail 20
 | The panel works, but it says that Docker does not answer, and the log has `permission denied while trying to connect to the docker API` | `DOCKER_GID` is not the group of the socket. Write the number that `stat -c %g /var/run/docker.sock` prints, and run `up -d` again. |
 | `Bind for … failed: port is already allocated` | Something else uses the port. Choose another one in `OPENDEPLOY_PORT`. |
 | The container restarts again and again, and the log has `the database comes from a newer version of OpenDeploy` | An older version started with the data of a newer one. Use the newer version, or [go back with a backup](#go-back-to-the-previous-version). |
-| `the setup token is not the one of the log of the panel` | A restart does not change the token. Copy it again from the last line of the log that has it. |
 | Nobody can log in | [Give a user a new password](#users-and-access). |
 | The credentials of the registries cannot be read | `secret.key` is not the one that encrypted them. Restore it with its database, or write the credentials again. |
 

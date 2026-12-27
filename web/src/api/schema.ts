@@ -658,14 +658,12 @@ export interface SetupRequest {
   displayName?: string;
   /** 12 to 128 characters. */
   password: string;
-  /** The setup token that the panel wrote to its log. */
-  token: string;
   /** 3 to 32 characters: lower case letters, digits, dots, dashes and underscores. */
   username: string;
 }
 
 export interface Status {
-  /** True while the panel has no users. The first administrator is created with the setup token of the log of the panel. */
+  /** True while the panel has no users. Whoever opens it then creates the first administrator. */
   setupRequired: boolean;
 }
 

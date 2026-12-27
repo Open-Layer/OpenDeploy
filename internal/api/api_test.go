@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -40,7 +38,6 @@ type panel struct {
 	engine  *dockertest.Fake
 	host    *hostinfo.Sampler
 	logs    *logBuffer
-	dataDir string
 }
 
 func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
@@ -55,14 +52,10 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	access := auth.New(auth.Options{
 		Store:      db,
 		Logger:     logger,
-		DataDir:    dataDir,
 		CookieName: SessionCookie,
 		// The cost of the panel would make these tests take minutes.
 		Hasher: auth.NewHasherWithCost(1, 64, 1),
 	})
-	if err := access.PrepareSetup(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	engine := &dockertest.Fake{}
 	box, _, err := secrets.Load(dataDir)
 	if err != nil {
@@ -82,7 +75,7 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 		apply(&deps)
 	}
 	reg := New(deps)
-	return &panel{t: t, handler: reg.Handler(), reg: reg, access: access, store: db, engine: engine, host: host, logs: logs, dataDir: dataDir}
+	return &panel{t: t, handler: reg.Handler(), reg: reg, access: access, store: db, engine: engine, host: host, logs: logs}
 }
 
 // fakeEngine is the engine of the tests.
@@ -193,11 +186,7 @@ func (p *panel) doContext(ctx context.Context, method, path string, body any, as
 // setup creates the first administrator and returns its session.
 func (p *panel) setup() *caller {
 	p.t.Helper()
-	token, err := os.ReadFile(filepath.Join(p.dataDir, "setup-token"))
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	created := p.do("POST", "/setup", SetupRequest{Token: strings.TrimSpace(string(token)), Username: "root", DisplayName: "Root", Password: testPassword}, nil)
+	created := p.do("POST", "/setup", SetupRequest{Username: "root", DisplayName: "Root", Password: testPassword}, nil)
 	if created.Code != http.StatusCreated {
 		p.t.Fatalf("setup: %d %s", created.Code, created.Body)
 	}
@@ -228,14 +217,14 @@ func TestSetupLoginAndLogout(t *testing.T) {
 	if !status.SetupRequired {
 		t.Fatal("a new panel does not ask for its first administrator")
 	}
-	if refused := p.do("POST", "/setup", SetupRequest{Token: "AAAAA-BBBBB-CCCCC-DDDDD", Username: "root", Password: testPassword}, nil); refused.Code != http.StatusForbidden || refused.code(t) != "setup.invalid_token" {
-		t.Fatalf("a wrong token: %d %s", refused.Code, refused.Body)
-	}
 
 	root := p.setup()
 	p.do("GET", "/status", nil, nil).decode(t, &status)
 	if status.SetupRequired {
 		t.Error("the panel still asks for its first administrator")
+	}
+	if again := p.do("POST", "/setup", SetupRequest{Username: "intruder", Password: testPassword}, nil); again.Code != http.StatusConflict || again.code(t) != "setup.completed" || again.sessionCookie() != nil {
+		t.Errorf("a second first administrator: %d %s", again.Code, again.Body)
 	}
 
 	var session Session

@@ -62,12 +62,11 @@ func newSessionOf(login *auth.Login) NewSession {
 
 // Status says what the panel needs before anybody can log in.
 type Status struct {
-	SetupRequired bool `json:"setupRequired" doc:"True while the panel has no users. The first administrator is created with the setup token of the log of the panel."`
+	SetupRequired bool `json:"setupRequired" doc:"True while the panel has no users. Whoever opens it then creates the first administrator."`
 }
 
 // SetupRequest creates the first administrator.
 type SetupRequest struct {
-	Token       string `json:"token" maxLength:"64" doc:"The setup token that the panel wrote to its log."`
 	Username    string `json:"username" maxLength:"64" doc:"3 to 32 characters: lower case letters, digits, dots, dashes and underscores."`
 	DisplayName string `json:"displayName,omitempty" maxLength:"64"`
 	Password    string `json:"password" maxLength:"512" format:"password" doc:"12 to 128 characters."`
@@ -118,12 +117,12 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Path:    "/setup",
 		Tag:     tagAccess,
 		Summary: "Creates the first administrator.",
-		Description: "It only works while the panel has no users, and it needs the setup token that the panel writes to its log on each start until then. " +
+		Description: "It only works while the panel has no users. " +
 			"The answer starts the session of the new administrator, as a login does.",
 		Permission: spec.Public,
 		Status:     http.StatusCreated,
 	}, func(ctx context.Context, in *struct{ Body SetupRequest }) (NewSession, error) {
-		login, err := deps.Auth.Setup(ctx, in.Body.Token, in.Body.Username, in.Body.DisplayName, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
+		login, err := deps.Auth.Setup(ctx, in.Body.Username, in.Body.DisplayName, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
 			return NewSession{}, err
 		}
