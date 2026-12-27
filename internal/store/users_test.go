@@ -237,7 +237,7 @@ func TestSessions(t *testing.T) {
 		session("alice-3", alice, now, now.Add(-time.Minute)),
 		session("bob-1", bob, now, now.Add(time.Hour)),
 	} {
-		if err := s.CreateSession(ctx, sess); err != nil {
+		if err := s.CreateSession(ctx, sess, map[int64]string{alice.ID: alice.PasswordHash, bob.ID: bob.PasswordHash}[sess.UserID]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -277,7 +277,7 @@ func TestSessions(t *testing.T) {
 		t.Errorf("a deleted session still exists: %v", err)
 	}
 
-	if err := s.CreateSession(ctx, session("bob-2", bob, now, now.Add(time.Hour))); err != nil {
+	if err := s.CreateSession(ctx, session("bob-2", bob, now, now.Add(time.Hour)), bob.PasswordHash); err != nil {
 		t.Fatal(err)
 	}
 	if deleted, err := s.DeleteUserSessions(ctx, bob.ID); err != nil || deleted != 2 {
@@ -291,7 +291,7 @@ func TestDeletingAUserEndsItsSessions(t *testing.T) {
 	mustCreate(t, s, "root", "admin")
 	bob := mustCreate(t, s, "bob", "viewer")
 	now := time.Now()
-	if err := s.CreateSession(ctx, Session{TokenHash: []byte("bob"), KeyHash: []byte("key"), UserID: bob.ID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+	if err := s.CreateSession(ctx, Session{TokenHash: []byte("bob"), KeyHash: []byte("key"), UserID: bob.ID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}, bob.PasswordHash); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteUser(ctx, bob.ID); err != nil {
@@ -308,5 +308,39 @@ func TestDeletingAUserEndsItsSessions(t *testing.T) {
 	carol := mustCreate(t, s, "carol", "viewer")
 	if carol.ID <= bob.ID {
 		t.Errorf("the new user has the identifier %d, and the deleted one had %d", carol.ID, bob.ID)
+	}
+}
+
+// A session and a new password only follow the password that somebody proved
+// to know.
+func TestAPasswordThatIsNotTheOneOfBefore(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	mustCreate(t, s, "root", "admin")
+	bob := mustCreate(t, s, "bob", "viewer")
+	now := time.Now()
+	session := Session{TokenHash: []byte("bob"), KeyHash: []byte("key"), UserID: bob.ID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour)}
+
+	if err := s.ReplacePassword(ctx, bob.ID, "not this one", "stolen"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a password that is not the current one: %v", err)
+	}
+	if err := s.ReplacePassword(ctx, bob.ID, bob.PasswordHash, "second"); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := s.User(ctx, bob.ID); err != nil || found.PasswordHash != "second" {
+		t.Errorf("the password is %q, %v", found.PasswordHash, err)
+	}
+	if err := s.CreateSession(ctx, session, bob.PasswordHash); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a session with the old password: %v", err)
+	}
+	disabled := true
+	if _, err := s.UpdateUser(ctx, bob.ID, UserChange{Disabled: &disabled}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateSession(ctx, session, "second"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a session of a user that is disabled: %v", err)
+	}
+	if count, _ := s.CountSessions(ctx, bob.ID); count != 0 {
+		t.Errorf("bob has %d sessions", count)
 	}
 }

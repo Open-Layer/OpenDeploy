@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -985,5 +986,67 @@ func TestClientOf(t *testing.T) {
 	}
 	if len(got.UserAgent) != maxUserAgent {
 		t.Errorf("the user agent has %d characters", len(got.UserAgent))
+	}
+}
+
+// Hashing takes time, and a password can change in the meantime. Whoever
+// changes it expects that the old one opens nothing any more.
+func TestALoginInProgressDoesNotSurviveANewPassword(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	admin := f.as(t, f.user(t, "root", rbac.Admin))
+	count := 0
+	for name, change := range map[string]func(store.User) error{
+		"a new password": func(user store.User) error { return f.SetUserPassword(admin, user.ID, "another good password") },
+		"disabled": func(user store.User) error {
+			disabled := true
+			_, err := f.UpdateUser(admin, user.ID, UserChange{Disabled: &disabled})
+			return err
+		},
+		"deleted":   func(user store.User) error { return f.DeleteUser(admin, user.ID) },
+		"recovered": func(user store.User) error { _, err := f.RecoverAccess(ctx, user.Username); return err },
+	} {
+		// This is the user that a login read before the change.
+		count++
+		user := f.user(t, fmt.Sprintf("bob%d", count), rbac.Operator)
+		if err := change(user); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		_, err := f.openSession(ctx, user, client)
+		wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
+		if count, _ := f.store.CountSessions(ctx, user.ID); count != 0 {
+			t.Errorf("%s: the user has %d sessions", name, count)
+		}
+	}
+}
+
+// Whoever has an address of IPv6 usually has all the ones of its network.
+func TestTheAddressesOfANetworkCountTogether(t *testing.T) {
+	for remote, want := range map[string]string{
+		"192.0.2.7":               "192.0.2.7",
+		"::ffff:192.0.2.7":        "192.0.2.7",
+		"2001:db8:1:2::7":         "2001:db8:1:2::/64",
+		"2001:db8:1:2:ffff::9":    "2001:db8:1:2::/64",
+		"2001:db8:1:3::7":         "2001:db8:1:3::/64",
+		"fe80::1%eth0":            "fe80::/64",
+		"something without order": "something without order",
+	} {
+		if got := (Client{Remote: remote}).network(); got != want {
+			t.Errorf("the network of %s is %s, want %s", remote, got, want)
+		}
+	}
+
+	ctx := context.Background()
+	f := newFixture(t)
+	f.user(t, "ana", rbac.Admin)
+	from := func(i int) Client { return Client{Remote: fmt.Sprintf("2001:db8:1:2::%x", i+1)} }
+	for i := range 6 {
+		_, err := f.Login(ctx, "ana", "wrong password", from(i))
+		wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
+	}
+	_, err := f.Login(ctx, "ana", goodPassword, from(99))
+	wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
+	if _, err := f.Login(ctx, "ana", goodPassword, Client{Remote: "2001:db8:1:3::1"}); err != nil {
+		t.Errorf("another network has to wait too: %v", err)
 	}
 }

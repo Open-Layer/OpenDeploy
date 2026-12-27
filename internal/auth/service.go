@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -66,6 +67,21 @@ func ClientOf(r *http.Request) Client {
 		agent = agent[:maxUserAgent]
 	}
 	return Client{Remote: remote, UserAgent: agent}
+}
+
+// network is what the limits of attempts count: the address, or for IPv6 its
+// network of 64 bits. A house or a rented server has all the addresses of one,
+// so a limit for each address would not be a limit.
+func (c Client) network() string {
+	address, err := netip.ParseAddr(c.Remote)
+	if err != nil {
+		return c.Remote
+	}
+	address = address.Unmap().WithZone("")
+	if address.Is4() {
+		return address.String()
+	}
+	return netip.PrefixFrom(address, 64).Masked().String()
 }
 
 // Principal is the user of a request.
@@ -248,7 +264,7 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 // Setup creates the first administrator and logs it in. It needs the setup
 // token of the log, and it only works while the panel has no users.
 func (s *Service) Setup(ctx context.Context, token, username, displayName, password string, client Client) (*Login, error) {
-	key := "setup|" + client.Remote
+	key := "setup|" + client.network()
 	if wait := s.setups.wait(key); wait > 0 {
 		return nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
 	}
@@ -292,9 +308,9 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 	if len(name) > 64 {
 		name = name[:64]
 	}
-	pair := name + "|" + client.Remote
+	pair := name + "|" + client.network()
 	throttled := func() error {
-		wait := max(s.logins.wait(pair), s.addresses.wait(client.Remote), s.accounts.wait(name))
+		wait := max(s.logins.wait(pair), s.addresses.wait(client.network()), s.accounts.wait(name))
 		if wait == 0 {
 			return nil
 		}
@@ -316,7 +332,7 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 	invalid := spec.Unauthorized("auth.invalid_credentials", "the username or the password is wrong")
 	failed := func(known string, reason string) (*Login, error) {
 		s.logins.fail(pair)
-		s.addresses.fail(client.Remote)
+		s.addresses.fail(client.network())
 		s.accounts.fail(name)
 		s.event(slog.LevelWarn, "login.failure", "user", known, "reason", reason, "remote", client.Remote)
 		return nil, invalid
@@ -351,16 +367,24 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 	if outdated {
 		// The cost of the hashes changed since this one was made.
 		if hash, err := s.hasher.Hash(ctx, password); err == nil {
-			_ = s.store.SetPassword(ctx, user.ID, hash)
+			if err := s.store.ReplacePassword(ctx, user.ID, user.PasswordHash, hash); err == nil {
+				user.PasswordHash = hash
+			}
 		}
+	}
+	login, err := s.openSession(ctx, user, client)
+	if err != nil {
+		return nil, err
 	}
 	if err := s.store.RecordLogin(ctx, user.ID); err != nil {
 		return nil, err
 	}
 	s.event(slog.LevelInfo, "login.success", "user", user.Username, "remote", client.Remote)
-	return s.openSession(ctx, user, client)
+	return login, nil
 }
 
+// openSession starts a session of a user whose password was just checked. The
+// user has the hash that the check used.
 func (s *Service) openSession(ctx context.Context, user store.User, client Client) (*Login, error) {
 	token, hash := newSessionToken()
 	key, keyHash := newSessionToken()
@@ -375,7 +399,12 @@ func (s *Service) openSession(ctx context.Context, user store.User, client Clien
 		Remote:     client.Remote,
 		UserAgent:  client.UserAgent,
 	}
-	if err := s.store.CreateSession(ctx, session); err != nil {
+	err := s.store.CreateSession(ctx, session, user.PasswordHash)
+	if errors.Is(err, store.ErrNotFound) {
+		s.event(slog.LevelWarn, "login.failure", "user", user.Username, "reason", "the user changed", "remote", client.Remote)
+		return nil, spec.Unauthorized("auth.invalid_credentials", "the username or the password is wrong")
+	}
+	if err != nil {
 		return nil, err
 	}
 	return &Login{Token: token, Key: key, ExpiresAt: session.ExpiresAt, User: user}, nil

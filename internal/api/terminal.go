@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -23,6 +24,9 @@ const (
 	// terminalPing keeps the connection open through proxies, and finds the
 	// browsers that went away without saying so.
 	terminalPing = 30 * time.Second
+	// terminalGoodbye is how long a client has to hear that its session
+	// ended, before the terminal closes without waiting for it.
+	terminalGoodbye = 2 * time.Second
 	// maxTerminalMessage is what a person can paste at once.
 	maxTerminalMessage = 1 << 20
 	maxTerminalSize    = 1000
@@ -171,27 +175,52 @@ func (t *terminalSession) run(ctx context.Context) {
 		}
 	}()
 
-	// The session of the user can end while the terminal is open.
+	// hangUp ends the terminal whatever the client does: without the
+	// connection, the loop below ends.
+	hangUp := func() {
+		stop()
+		_ = t.conn.CloseNow()
+	}
+
+	// The session of the user can end while the terminal is open. This does
+	// not wait for the client, which could be the one that has to leave.
+	var over atomic.Bool
 	go func() {
-		check, ping := time.NewTicker(t.deps.sessionCheck), time.NewTicker(terminalPing)
+		check := time.NewTicker(t.deps.sessionCheck)
 		defer check.Stop()
-		defer ping.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-check.C:
-				if !t.deps.Auth.SessionAlive(ctx, string(rbac.ContainersExec)) {
-					t.refuse(ctx, spec.Unauthorized("auth.required", "the session ended"))
-					return
-				}
+			}
+			if t.deps.Auth.SessionAlive(ctx, string(rbac.ContainersExec)) {
+				continue
+			}
+			over.Store(true)
+			time.AfterFunc(terminalGoodbye, hangUp)
+			t.refuse(ctx, spec.Unauthorized("auth.required", "the session ended"))
+			hangUp()
+			return
+		}
+	}()
+
+	// A client that does not answer is gone.
+	go func() {
+		ping := time.NewTicker(t.deps.terminalPing)
+		defer ping.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
 			case <-ping.C:
-				waiting, cancel := context.WithTimeout(ctx, terminalPing)
-				err := t.conn.Ping(waiting)
-				cancel()
-				if err != nil {
-					return
-				}
+			}
+			waiting, cancel := context.WithTimeout(ctx, t.deps.terminalPing)
+			err := t.conn.Ping(waiting)
+			cancel()
+			if err != nil {
+				hangUp()
+				return
 			}
 		}
 	}()
@@ -199,7 +228,7 @@ func (t *terminalSession) run(ctx context.Context) {
 	// From the browser to the container. It ends when the connection does.
 	for {
 		kind, content, err := t.conn.Read(ctx)
-		if err != nil {
+		if err != nil || over.Load() {
 			break
 		}
 		if kind == websocket.MessageBinary {

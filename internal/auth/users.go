@@ -287,7 +287,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string, clie
 
 	// Guessing the current password here is as slow as guessing it at the
 	// login.
-	pair := user.Username + "|" + client.Remote
+	pair := user.Username + "|" + client.network()
 	done, err := s.turn(ctx)
 	if err != nil {
 		return nil, err
@@ -315,7 +315,21 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string, clie
 	if next == current {
 		return nil, invalid(spec.FieldError{Field: "newPassword", Code: "unchanged", Detail: "it is your current password"})
 	}
-	if err := s.replacePassword(ctx, user, next); err != nil {
+	hash, err := s.hasher.Hash(ctx, next)
+	if err != nil {
+		return nil, err
+	}
+	// Somebody else can give the user another password while this one is
+	// checked. Then this change is of somebody with the old one.
+	err = s.store.ReplacePassword(ctx, user.ID, user.PasswordHash, hash)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, invalid(spec.FieldError{Field: "currentPassword", Code: "wrong", Detail: "it is not your current password"})
+	}
+	if err != nil {
+		return nil, err
+	}
+	user.PasswordHash = hash
+	if _, err := s.store.DeleteUserSessions(ctx, user.ID); err != nil {
 		return nil, err
 	}
 	s.event(slog.LevelInfo, "password.changed", "user", user.Username, "remote", client.Remote)

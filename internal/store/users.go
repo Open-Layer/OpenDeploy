@@ -277,6 +277,25 @@ func (s *Store) SetPassword(ctx context.Context, id int64, hash string) error {
 	return nil
 }
 
+// ReplacePassword does the same only while the password is still the one with
+// the first hash. Otherwise it fails with ErrNotFound, and the password that
+// somebody else set stays.
+func (s *Store) ReplacePassword(ctx context.Context, id int64, from, to string) error {
+	result, err := s.db.ExecContext(ctx,
+		`UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ? AND password_hash = ?`, to, formatTime(s.now()), id, from)
+	if err != nil {
+		return fmt.Errorf("store: replace the password of the user %d: %w", id, err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: replace the password of the user %d: %w", id, err)
+	}
+	if changed == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // RecordLogin stores the moment of the last login of a user.
 func (s *Store) RecordLogin(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, formatTime(s.now()), id)

@@ -612,3 +612,50 @@ func TestATerminalEndsWithItsSession(t *testing.T) {
 		t.Errorf("the connection stayed open: %v", err)
 	}
 }
+
+// A browser answers the pings by itself. A client that does not could keep the
+// terminal, also after its user was deleted.
+func TestATerminalWhoseClientDoesNotAnswerCloses(t *testing.T) {
+	p := newPanel(t, func(deps *Dependencies) { deps.terminalPing = 20 * time.Millisecond })
+	admin := p.setup()
+	p.web()
+	conn, _, err := p.terminal(t, "/containers/web/terminal", admin, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The library only answers while somebody reads.
+	readMessage(t, conn)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, _, closed := p.engine.Terminals[0].State(); closed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the terminal of the container stayed open")
+		}
+	}
+}
+
+// A client that does not read what it receives has to lose its terminal at
+// once too, when its session ends.
+func TestATerminalWithoutASessionReceivesNothing(t *testing.T) {
+	p := newPanel(t, func(deps *Dependencies) { deps.sessionCheck = 20 * time.Millisecond })
+	admin := p.setup()
+	user, operator := p.member(admin, "operator", rbac.Operator)
+	p.web()
+	conn, _, err := p.terminal(t, "/containers/web/terminal", operator, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readMessage(t, conn)
+	if deleted := p.do("DELETE", "/users/"+itoa(user.ID), nil, admin); deleted.Code != http.StatusNoContent {
+		t.Fatal(deleted.Body)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, _, closed := p.engine.Terminals[0].State(); closed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the terminal of the container stayed open")
+		}
+	}
+}

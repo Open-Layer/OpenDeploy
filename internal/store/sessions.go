@@ -22,15 +22,25 @@ type Session struct {
 	UserAgent string
 }
 
-// CreateSession stores a new session.
-func (s *Store) CreateSession(ctx context.Context, session Session) error {
-	_, err := s.db.ExecContext(ctx, `
+// CreateSession stores a new session of a user that proved to know the
+// password with this hash. It fails with ErrNotFound when the password is
+// another one by now, or when the user cannot log in any more: that check
+// takes time, and the change ended only the sessions that existed.
+func (s *Store) CreateSession(ctx context.Context, session Session, passwordHash string) error {
+	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO sessions (token_hash, key_hash, user_id, created_at, last_used_at, expires_at, remote, user_agent)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		session.TokenHash, session.KeyHash, session.UserID, formatTime(session.CreatedAt), formatTime(session.LastUsedAt),
-		formatTime(session.ExpiresAt), session.Remote, session.UserAgent)
+		SELECT ?, ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ? AND password_hash = ? AND disabled = 0`,
+		session.TokenHash, session.KeyHash, formatTime(session.CreatedAt), formatTime(session.LastUsedAt),
+		formatTime(session.ExpiresAt), session.Remote, session.UserAgent, session.UserID, passwordHash)
 	if err != nil {
 		return fmt.Errorf("store: create the session: %w", err)
+	}
+	created, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: create the session: %w", err)
+	}
+	if created == 0 {
+		return ErrNotFound
 	}
 	return nil
 }

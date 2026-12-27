@@ -76,6 +76,9 @@ type Dependencies struct {
 	// sessionCheck is how often a stream asks whether its session is still
 	// valid. The tests make it shorter than the constant of the same name.
 	sessionCheck time.Duration
+	// terminalPing is how often a terminal asks whether its client is still
+	// there, and how long the answer can take.
+	terminalPing time.Duration
 }
 
 // New declares the operations of the API.
@@ -83,6 +86,9 @@ func New(deps Dependencies) *spec.Registry {
 	deps.streams = newStreamLimits(maxStreamsPerUser, maxStreams)
 	if deps.sessionCheck == 0 {
 		deps.sessionCheck = sessionCheck
+	}
+	if deps.terminalPing == 0 {
+		deps.terminalPing = terminalPing
 	}
 	reg := spec.NewRegistry(spec.Info{
 		Title:   "OpenDeploy API",
