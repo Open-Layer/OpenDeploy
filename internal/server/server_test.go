@@ -128,17 +128,6 @@ func TestSecurityHeaders(t *testing.T) {
 		if w.Header().Get("Permissions-Policy") == "" {
 			t.Errorf("%s: no Permissions-Policy", target)
 		}
-		if w.Header().Get("Strict-Transport-Security") != "" {
-			t.Errorf("%s: a plain HTTP answer promises HTTPS", target)
-		}
-	}
-
-	r := httptest.NewRequest("GET", "/", nil)
-	r.TLS = &tls.ConnectionState{}
-	w := httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, r)
-	if got := w.Header().Get("Strict-Transport-Security"); got != "max-age=31536000" {
-		t.Errorf("Strict-Transport-Security = %q", got)
 	}
 }
 
@@ -418,8 +407,10 @@ func TestRunServesHTTPSAndStops(t *testing.T) {
 	if response.TLS == nil || response.TLS.Version < tls.VersionTLS12 {
 		t.Errorf("unexpected TLS state: %+v", response.TLS)
 	}
-	if got := response.Header.Get("Strict-Transport-Security"); got == "" {
-		t.Error("an HTTPS answer has no Strict-Transport-Security")
+	// A browser applies it to every port of the server, and there it would
+	// stop the applications that answer over plain HTTP.
+	if got := response.Header.Get("Strict-Transport-Security"); got != "" {
+		t.Errorf("the panel asks for HTTPS in the other ports of the server: %q", got)
 	}
 
 	if err := Probe(context.Background(), cfg, healthPath); err != nil {
