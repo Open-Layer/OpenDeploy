@@ -659,3 +659,22 @@ func TestATerminalWithoutASessionReceivesNothing(t *testing.T) {
 		}
 	}
 }
+
+// The log of the panel says who logs in, and from where.
+func TestWhoReadsTheLogOfThePanel(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	p.engine.Add(docker.Container{Name: "panel", Self: true, State: docker.StateExited})
+	p.engine.LogLines = []docker.LogLine{{Time: time.Now(), Stream: "stdout", Text: "event=login.success"}}
+	for name, tc := range map[string]struct {
+		as     *caller
+		status int
+	}{"an administrator": {admin, http.StatusOK}, "an operator": {operator, http.StatusForbidden}, "a viewer": {viewer, http.StatusForbidden}} {
+		got := p.do("GET", "/containers/panel/logs?tail=10", nil, tc.as)
+		if got.Code != tc.status || strings.Contains(got.Body.String(), "login.success") != (tc.status == http.StatusOK) {
+			t.Errorf("%s: %d %s", name, got.Code, got.Body)
+		}
+	}
+}

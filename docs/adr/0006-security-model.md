@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose the three fixed roles and their permissions.
-- Added on 2026-12-27, and waiting for the review of the maintainer: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, and the absence of `Strict-Transport-Security`.
+- Added on 2026-12-27, and waiting for the review of the maintainer: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, the absence of `Strict-Transport-Security`, and what a review of the security changed: what is unknown counts as access to the host, the ranges of addresses of the networks, what a viewer does not see, and the limits by network.
 
 ## Context
 
@@ -49,7 +49,7 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 - Accounts are local: a user name and a password. There are no external identity providers.
 - There are no default credentials. While the panel has no users, it keeps a setup token in its data directory and writes it to its log on each start. The first administrator is created with it, and then the token is deleted.
 - Passwords are stored with Argon2id, with the second cost that RFC 9106 recommends: 64 MiB of memory, 3 passes and 4 threads. They have 12 to 128 characters and no composition rules.
-- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. The answer does not say whether the user exists.
+- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. For IPv6, an address is its network of 64 bits, because whoever has one address of it has them all. The answer does not say whether the user exists.
 - The panel checks one password at a time. Otherwise many logins at once would try more passwords than these limits, before the first failure counts.
 - A command of the binary resets a password from inside the container, to recover access.
 
@@ -59,9 +59,9 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
   - The token is in a cookie, which is `HttpOnly`, `Secure` and `SameSite=Strict`.
   - The key is in the answer of the login. The interface keeps it in the storage of the browser and sends it in a header, or as a protocol when the request is a WebSocket.
 - A request with only one of them is refused, and the log records a cookie that arrives without its key.
-- A session ends after 12 hours without use, after 7 days in any case, and on logout. All the sessions of a user end when their password or role changes and when the user is disabled.
+- A session ends after 12 hours without use, after 7 days in any case, and on logout. All the sessions of a user end when their password or role changes and when the user is disabled. A login that was in progress then does not start one: the session is only stored while the password is still the one that was checked.
 - Requests that change something are rejected when they come from another origin. The connection of the terminal checks the origin too.
-- A live view, as the events or the logs, is a request that stays open. It asks every 30 seconds whether its session is still valid and still has its permission, and ends when it does not. Each user can have a limited number of them.
+- A live view, as the events or the logs, is a request that stays open. It asks every 30 seconds whether its session is still valid and still has its permission, and ends when it does not, whatever the client does. Each user can have a limited number of them.
 
 **Roles and permissions**
 
@@ -70,7 +70,7 @@ There are three fixed roles. The server enforces them on every request. The inte
 | Permission | Administrator | Operator | Viewer |
 |---|---|---|---|
 | See resources, logs and statistics | Yes | Yes | Yes |
-| See the values of environment variables | Yes | Yes | No |
+| See the values of environment variables, and the others that can be secrets | Yes | Yes | No |
 | Create, edit and delete containers, images, volumes and networks | Yes | Yes | No |
 | Start, stop, restart and pause containers | Yes | Yes | No |
 | Interactive terminal | Yes | Yes | No |
@@ -82,14 +82,19 @@ There are three fixed roles. The server enforces them on every request. The inte
 
 - The options that give access to the host are: privileged mode, mounting paths of the host (the Docker socket included), the network, PID, IPC and user namespaces of the host, devices, added capabilities and changes to the security profiles. Only an administrator can create or recreate a container that uses any of them.
 - What leads to the same place by another way counts too:
-  - A volume whose options point to a path or to a device of the host.
+  - A volume that is, or could be, a path or a device of the host. The local driver gives its options to `mount`, and with `bind` the kernel ignores the type of the file system. So only the options that are known to be safe are free: a size, memory, and a folder of another server. The options of any other driver count as access.
   - The volumes and the namespaces of the container of the panel.
-  - The namespaces of another container that uses the ones of the host.
+  - The namespaces of another container that uses the ones of the host, or of one that the panel cannot identify, because it does not exist or only its name is known. Docker receives the identifier of the other container, because a name can pass to another one.
   - A volume of another container that has access to the host, because its files can decide what that container does.
   - A new network that reaches the one of the host (macvlan and ipvlan).
-- Only an administrator changes the networks of a container with access to the host, or gives an image the name that such a container uses. The container would run that image the next time that something creates it again, as an upgrade of the panel does.
+  - A range of addresses that somebody chooses for a new network. The host sends to that network what it had for those addresses, as the questions to its DNS server. Without a range, Docker chooses one that the host does not use.
+- Only an administrator changes the networks of a container with access to the host, or gives an image the name that such a container uses, with a tag or with a download. The container would run that image the next time that something creates it again, as an upgrade of the panel does.
+- What the panel does not know counts as access to the host. An unknown option, driver or container is never a reason to allow something.
 - The panel looks at the final configuration of the container, and not only at the request. So an operator cannot edit a container that already has access to the host, and cannot open a terminal in it.
 - The complete description that Docker gives of a container has the values of its environment variables, so it needs the same permission as them.
+- People also write passwords in other places. Without that permission, a user does not see the commands and the entry points, the values of the labels, or the options of the volumes and the networks that are not known to have none.
+- The log of the panel says who logs in and from where, so it needs the permission over the users. The logs of the other containers do not: a program that writes a password in its log shows it to every user of the panel.
+- The names that a request gives reach the API of Docker in the path of a request. The panel refuses the ones that would leave their place in it, as `../containers/web` in the place of an image.
 - A request without a permission declared for it is rejected. A test goes through every operation of the API and fails if one has no permission.
 - The last active administrator cannot be deleted, disabled or given another role.
 
@@ -97,6 +102,7 @@ There are three fixed roles. The server enforces them on every request. The inte
 
 - The credentials of the registries are encrypted with AES-256-GCM before they are stored. The key is created on the first start and lives in the data directory, readable only by the panel.
 - The API never returns a stored credential.
+- The panel finds the registry of an image with the same rules as Docker. With others, it could give Docker the password of one registry for an image of another.
 - A stored password belongs to the address of its registry. The encryption includes the address, and another address needs the password again. Otherwise who can edit a registry could send its password to a server of their own.
 - Every download of an image uses the credentials of its registry, whoever starts it. An operator can use the images of a private registry, and only an administrator sees or changes the registries.
 - The log never contains passwords, tokens, cookies or the values of environment variables.

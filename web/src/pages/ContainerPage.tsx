@@ -24,6 +24,7 @@ import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton, DockerUnavailable, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { hiddenValue, Pairs } from '../components/ui/Resource.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { ContainerForm } from '../containers/ContainerForm.tsx'
@@ -75,7 +76,7 @@ function Environment({ own, image }: { own: readonly EnvVar[]; image: readonly E
       {items.map((item) => (
         <li key={item.name} className="grid gap-x-6 gap-y-0.5 py-2 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
           <Code>{item.name}</Code>
-          <span className="min-w-0 font-mono text-[13px] break-all text-muted">{visible && item.value !== null ? item.value : '••••••'}</span>
+          <span className="min-w-0 font-mono text-[13px] break-all text-muted">{visible && item.value !== null ? item.value : hiddenValue}</span>
         </li>
       ))}
     </ul>
@@ -107,11 +108,17 @@ function Environment({ own, image }: { own: readonly EnvVar[]; image: readonly E
 
 function Overview({ container }: { container: ContainerDetail }) {
   const { t, locale } = useI18n()
+  const { can } = useSession()
   const { config } = container
-  const command = joinCommand(config.command ?? [])
-  const entrypoint = joinCommand(config.entrypoint ?? [])
-  const labels = Object.entries(config.labels ?? {})
-  const fromImage = <span className="text-muted">{t('containers.detail.fromImage')}</span>
+  const labels = config.labels ?? {}
+  const words = (command: readonly string[] = []) =>
+    !can('secrets.read') ? (
+      <span className="text-muted">{hiddenValue}</span>
+    ) : command.length > 0 ? (
+      <Code>{joinCommand(command)}</Code>
+    ) : (
+      <span className="text-muted">{t('containers.detail.fromImage')}</span>
+    )
   return (
     <div className="flex flex-col gap-4">
       {container.error !== '' && (
@@ -199,8 +206,8 @@ function Overview({ container }: { container: ContainerDetail }) {
             <Fact label={t('containers.form.image')}>
               <Code>{config.image}</Code>
             </Fact>
-            <Fact label={t('containers.form.command')}>{command ? <Code>{command}</Code> : fromImage}</Fact>
-            <Fact label={t('containers.form.entrypoint')}>{entrypoint ? <Code>{entrypoint}</Code> : fromImage}</Fact>
+            <Fact label={t('containers.form.command')}>{words(config.command)}</Fact>
+            <Fact label={t('containers.form.entrypoint')}>{words(config.entrypoint)}</Fact>
             {config.workingDir && (
               <Fact label={t('containers.form.workingDir')}>
                 <Code>{config.workingDir}</Code>
@@ -236,16 +243,9 @@ function Overview({ container }: { container: ContainerDetail }) {
         )}
       </Section>
       <Environment own={config.env ?? []} image={container.imageEnv} />
-      {labels.length > 0 && (
+      {Object.keys(labels).length > 0 && (
         <Section title={t('containers.form.labels.title')}>
-          <ul className="divide-y divide-line">
-            {labels.map(([name, value]) => (
-              <li key={name} className="grid gap-x-6 gap-y-0.5 py-2 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-                <Code>{name}</Code>
-                <span className="min-w-0 font-mono text-[13px] break-all text-muted">{value}</span>
-              </li>
-            ))}
-          </ul>
+          <Pairs values={labels} empty="" />
         </Section>
       )}
     </div>
@@ -319,7 +319,11 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
   const hostOnly = container.hostAccess.length > 0 && !can('host.access')
   const running = container.state === 'running'
   const visible = tabs.filter(
-    (item) => (item !== 'terminal' || (can('containers.exec') && !own)) && (item !== 'inspect' || can('secrets.read')),
+    (item) =>
+      (item !== 'terminal' || (can('containers.exec') && !own)) &&
+      (item !== 'inspect' || can('secrets.read')) &&
+      // The log of the panel says who logs in.
+      (item !== 'logs' || !own || can('users.manage')),
   )
   const current: Tab = visible.find((item) => item === tab) ?? 'overview'
   const controls = can('containers.run') && !own ? controlsFor(container.state) : []

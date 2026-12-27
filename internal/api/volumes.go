@@ -18,8 +18,8 @@ type Volume struct {
 	Mountpoint string            `json:"mountpoint" doc:"Where it is in the server."`
 	Scope      string            `json:"scope"`
 	Created    *time.Time        `json:"created" doc:"Null when its driver does not say."`
-	Labels     map[string]string `json:"labels"`
-	Options    map[string]string `json:"options" doc:"The options of its driver. The ones that can hold a password are not here."`
+	Labels     map[string]string `json:"labels" doc:"Their values are empty for a user without the permission secrets.read."`
+	Options    map[string]string `json:"options" doc:"The options of its driver. For a user without the permission secrets.read, only type, device and size have their values."`
 	Project    string            `json:"project" doc:"The project of Docker Compose, if it created the volume."`
 	UsedBy     []string          `json:"usedBy" doc:"The names of the containers that use it."`
 	OnHost     bool              `json:"onHost" doc:"Whether it is a path or a device of the server, or could be one. A container that uses it needs the permission host.access."`
@@ -39,18 +39,18 @@ type VolumeSizes struct {
 	Sizes map[string]int64 `json:"sizes" doc:"In bytes, by the name of the volume. The volumes of some drivers have no size."`
 }
 
-func volumeFrom(v docker.Volume) Volume {
+func volumeFrom(v docker.Volume, secrets bool) Volume {
 	out := Volume{
 		Name: v.Name, Anonymous: v.Anonymous, Driver: v.Driver, Mountpoint: v.Mountpoint, Scope: v.Scope, Created: moment(v.Created),
-		Labels: labels(v.Labels), Options: map[string]string{}, Project: v.Project, UsedBy: list(v.UsedBy), OnHost: v.OnHost, Panel: v.Panel,
+		Labels: labels(v.Labels, secrets), Project: v.Project, UsedBy: list(v.UsedBy), OnHost: v.OnHost, Panel: v.Panel,
 	}
-	for name, value := range v.Options {
-		// The options of mount go together in this one, and for a shared
-		// folder of Windows they have the password.
-		if name == "o" {
-			value = hidePassword(value)
-		}
-		out.Options[name] = value
+	out.Options = pairs(v.Options, func(name string) bool {
+		return secrets || name == "type" || name == "device" || name == "size"
+	})
+	// The options of mount go together in this one, and for a shared folder
+	// of Windows they have the password.
+	if options, ok := out.Options["o"]; ok {
+		out.Options["o"] = hidePassword(options)
 	}
 	return out
 }
@@ -72,7 +72,7 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 		}
 		out := make([]Volume, 0, len(volumes))
 		for _, v := range volumes {
-			out = append(out, volumeFrom(v))
+			out = append(out, volumeFrom(v, can(ctx, rbac.SecretsRead)))
 		}
 		return out, nil
 	})
@@ -101,7 +101,7 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return Volume{}, dockerError(err, kindVolume)
 		}
-		return volumeFrom(v), nil
+		return volumeFrom(v, can(ctx, rbac.SecretsRead)), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -118,7 +118,7 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return Volume{}, dockerError(err, kindVolume)
 		}
-		return volumeFrom(v), nil
+		return volumeFrom(v, can(ctx, rbac.SecretsRead)), nil
 	})
 
 	spec.Handle(reg, spec.Operation{

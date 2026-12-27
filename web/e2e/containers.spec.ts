@@ -233,6 +233,8 @@ test.describe('the other roles', () => {
     const detail = await api(page).get(`/api/v1/containers/${plain}`)
     expect(detail.status()).toBe(200)
     expect(await detail.text()).not.toContain('s3cret')
+    const configuration = page.getByRole('group', { name: 'Configuration' })
+    await expect(configuration.getByText('••••••')).toHaveCount(2)
     const container = `/api/v1/containers/${plain}`
     for (const attempt of [
       await api(page).get(`${container}/inspect`),

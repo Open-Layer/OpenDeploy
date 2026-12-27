@@ -111,6 +111,7 @@
             "type": "array"
           },
           "command": {
+            "description": "Without it, the one of the image. A user without the permission secrets.read does not receive it.",
             "items": {
               "maxLength": 32768,
               "type": "string"
@@ -133,6 +134,7 @@
             "type": "array"
           },
           "entrypoint": {
+            "description": "Without it, the one of the image. A user without the permission secrets.read does not receive it.",
             "items": {
               "maxLength": 32768,
               "type": "string"
@@ -181,6 +183,7 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Their values are empty for a user without the permission secrets.read.",
             "type": "object"
           },
           "maxRetries": {
@@ -1087,6 +1090,7 @@
             "type": "string"
           },
           "command": {
+            "description": "Empty for a user without the permission secrets.read.",
             "items": {
               "type": "string"
             },
@@ -1103,6 +1107,7 @@
             "type": "array"
           },
           "entrypoint": {
+            "description": "Empty for a user without the permission secrets.read.",
             "items": {
               "type": "string"
             },
@@ -1122,6 +1127,7 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Their values are empty for a user without the permission secrets.read.",
             "type": "object"
           },
           "layers": {
@@ -1460,6 +1466,7 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Their values are empty for a user without the permission secrets.read.",
             "type": "object"
           },
           "members": {
@@ -1476,6 +1483,7 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "The options of its driver. For a user without the permission secrets.read, only the ones of Docker have their values.",
             "type": "object"
           },
           "predefined": {
@@ -2475,6 +2483,7 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "Their values are empty for a user without the permission secrets.read.",
             "type": "object"
           },
           "mountpoint": {
@@ -2492,7 +2501,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "The options of its driver. The ones that can hold a password are not here.",
+            "description": "The options of its driver. For a user without the permission secrets.read, only type, device and size have their values.",
             "type": "object"
           },
           "panel": {
@@ -2985,7 +2994,7 @@
     },
     "/containers/{id}/logs": {
       "get": {
-        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has.",
+        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has. The log of the panel itself says who logs in, so it needs the permission `users.manage` too.",
         "operationId": "containersLogs",
         "parameters": [
           {

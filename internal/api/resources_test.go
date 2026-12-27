@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -104,8 +105,16 @@ func TestVolumes(t *testing.T) {
 	if got.Code != http.StatusOK || len(volumes) != 2 || volumes[0].Created == nil || volumes[1].Created != nil || volumes[1].UsedBy == nil {
 		t.Fatalf("list: %d %s", got.Code, got.Body)
 	}
-	if volumes[1].Options["o"] != "username=ana,password=***,vers=3" || strings.Contains(got.Body.String(), "hunter2") {
-		t.Errorf("the password of a shared folder is in the answer: %s", got.Body)
+	if volumes[1].Options["o"] != "" || strings.Contains(got.Body.String(), "hunter2") {
+		t.Errorf("a viewer sees the options of a shared folder: %s", got.Body)
+	}
+	// Nobody sees the password, whatever the role is.
+	for name, as := range map[string]*caller{"operator": operator, "administrator": admin} {
+		got := p.do("GET", "/volumes", nil, as)
+		got.decode(t, &volumes)
+		if volumes[1].Options["o"] != "username=ana,password=***,vers=3" || strings.Contains(got.Body.String(), "hunter2") {
+			t.Errorf("the password of a shared folder is in the answer for an %s: %s", name, got.Body)
+		}
 	}
 	var sizes VolumeSizes
 	p.do("GET", "/system/volume-sizes", nil, viewer).decode(t, &sizes)
@@ -295,10 +304,59 @@ func TestHidePassword(t *testing.T) {
 		"addr=10.0.0.9,rw":                     "addr=10.0.0.9,rw",
 		"username=a,password=b=c,vers=3":       "username=a,password=***,vers=3",
 		"PASSWORD=x":                           "PASSWORD=***",
+		"password2=x,rw":                       "password2=***,rw",
+		"password=a,,b,rw":                     "password=***,rw",
 		"credentials=/etc/secret,pass=y,uid=1": "credentials=***,pass=***,uid=1",
 	} {
 		if got := hidePassword(in); got != want {
 			t.Errorf("%q became %q, want %q", in, got, want)
 		}
+	}
+}
+
+// People write passwords in many places. A viewer sees the names, and the
+// values only of what is known to have none.
+func TestAViewerSeesNoSecrets(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	const secret = "hunter2"
+	secrets := map[string]string{"proxy.users": "ana:" + secret}
+	p.engine.Add(docker.Container{Name: "cache", Spec: docker.ContainerSpec{
+		Image: "cache:1", Command: []string{"cache-server", "--password", secret}, Entrypoint: []string{"start", "--key=" + secret}, Labels: secrets,
+	}})
+	p.engine.StoredImages = []docker.Image{{ID: "sha256:aaa", Tags: []string{"cache:1"}, Command: []string{"run", secret}, Entrypoint: []string{"start", secret}, Labels: secrets}}
+	p.engine.StoredVolumes = []docker.Volume{
+		{Name: "bucket", Driver: "cloud", Options: map[string]string{"secret-key": secret, "size": "10G"}, Labels: secrets},
+		{Name: "share", Driver: "local", Options: map[string]string{"type": "cifs", "device": "//nas/files", "o": "username=ana,vers=3"}},
+	}
+	p.engine.StoredNetworks = []docker.Network{
+		{ID: "n1", Name: "mesh", Driver: "mesh", Options: map[string]string{"key": secret, "com.docker.network.driver.mtu": "1400"}, Labels: secrets},
+	}
+
+	for _, path := range []string{"/containers", "/containers/cache", "/images", "/images/sha256:aaa", "/volumes", "/volumes/bucket", "/networks", "/networks/n1"} {
+		got := p.do("GET", path, nil, viewer)
+		if got.Code != http.StatusOK || strings.Contains(got.Body.String(), secret) {
+			t.Errorf("a viewer in %s: %d %s", path, got.Code, got.Body)
+		}
+	}
+	for _, path := range []string{"/containers/cache", "/images/sha256:aaa", "/volumes/bucket", "/networks/n1"} {
+		if got := p.do("GET", path, nil, viewer); !strings.Contains(got.Body.String(), "proxy.users") {
+			t.Errorf("a viewer does not see the names of the labels in %s: %s", path, got.Body)
+		}
+		if got := p.do("GET", path, nil, operator); strings.Count(got.Body.String(), secret) < 2 {
+			t.Errorf("an operator does not see the values in %s: %s", path, got.Body)
+		}
+	}
+	var volume Volume
+	p.do("GET", "/volumes/share", nil, viewer).decode(t, &volume)
+	if want := map[string]string{"type": "cifs", "device": "//nas/files", "o": ""}; !maps.Equal(volume.Options, want) {
+		t.Errorf("the options of a volume are %v, want %v", volume.Options, want)
+	}
+	var network NetworkDetail
+	p.do("GET", "/networks/n1", nil, viewer).decode(t, &network)
+	if want := map[string]string{"key": "", "com.docker.network.driver.mtu": "1400"}; !maps.Equal(network.Options, want) {
+		t.Errorf("the options of a network are %v, want %v", network.Options, want)
 	}
 }

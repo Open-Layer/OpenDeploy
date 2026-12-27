@@ -14,7 +14,7 @@ import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components
 import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { CardSkeleton, DockerUnavailable, LoadError, Notice } from '../components/ui/Notice.tsx'
-import { Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
+import { hiddenValue, Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { PullStatus } from '../containers/PullStatus.tsx'
 import { pullImage, type PullState } from '../containers/pull.ts'
@@ -199,6 +199,7 @@ function InspectDialog({ id }: { id: string }) {
     )
   }
   const list = (values: readonly string[]) => (values.length > 0 ? <Code>{values.join(', ')}</Code> : '—')
+  const words = (command: readonly string[]) => (!can('secrets.read') ? hiddenValue : command.length > 0 ? <Code>{joinCommand(command)}</Code> : '—')
   return (
     <ModalBody>
       <Facts>
@@ -212,8 +213,8 @@ function InspectDialog({ id }: { id: string }) {
         <Fact label={t('images.size')}>{formatBytes(locale, image.size)}</Fact>
         <Fact label={t('containers.detail.created')}>{formatDateTime(locale, image.created)}</Fact>
         <Fact label={t('images.platform')}>{image.platform || '—'}</Fact>
-        <Fact label={t('containers.form.entrypoint')}>{image.entrypoint.length > 0 ? <Code>{joinCommand(image.entrypoint)}</Code> : '—'}</Fact>
-        <Fact label={t('containers.form.command')}>{image.command.length > 0 ? <Code>{joinCommand(image.command)}</Code> : '—'}</Fact>
+        <Fact label={t('containers.form.entrypoint')}>{words(image.entrypoint)}</Fact>
+        <Fact label={t('containers.form.command')}>{words(image.command)}</Fact>
         <Fact label={t('containers.form.workingDir')}>{image.workingDir ? <Code>{image.workingDir}</Code> : '—'}</Fact>
         <Fact label={t('containers.form.user')}>{image.user || '—'}</Fact>
         <Fact label={t('images.ports')}>{list(image.ports)}</Fact>
@@ -223,7 +224,7 @@ function InspectDialog({ id }: { id: string }) {
         </Fact>
       </Facts>
       <Part title={t('containers.detail.env')}>
-        <Pairs values={Object.fromEntries(image.env.map((item) => [item.name, item.value ?? '••••••']))} empty={t('images.noEnv')} />
+        <Pairs values={Object.fromEntries(image.env.map((item) => [item.name, item.value ?? hiddenValue]))} empty={t('images.noEnv')} />
       </Part>
       <Part title={t('containers.form.labels.title')}>
         <Pairs values={image.labels} empty={t('containers.form.labels.empty')} />

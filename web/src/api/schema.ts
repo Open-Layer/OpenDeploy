@@ -28,11 +28,13 @@ export interface ContainerConfig {
   capAdd?: string[];
   /** Capabilities of the kernel to take away. */
   capDrop?: string[];
+  /** Without it, the one of the image. A user without the permission secrets.read does not receive it. */
   command?: string[];
   /** The limit of processors, as 1.5. Without it, there is none. */
   cpus?: number;
   /** It needs the permission host.access. */
   devices?: Device[];
+  /** Without it, the one of the image. A user without the permission secrets.read does not receive it. */
   entrypoint?: string[];
   env?: EnvVar[];
   /** Shares the memory between processes of the server. It needs the permission host.access. */
@@ -46,6 +48,7 @@ export interface ContainerConfig {
   init?: boolean;
   /** Keeps the input of the main process open. */
   interactive?: boolean;
+  /** Their values are empty for a user without the permission secrets.read. */
   labels?: Record<string, string>;
   /** How many times on-failure tries. Without it, there is no limit. */
   maxRetries?: number;
@@ -297,13 +300,16 @@ export interface HostStorage {
 
 export interface ImageDetail {
   author: string;
+  /** Empty for a user without the permission secrets.read. */
   command: string[];
   created: string;
   digests: string[];
+  /** Empty for a user without the permission secrets.read. */
   entrypoint: string[];
   /** Their values are null for a user without the permission secrets.read. */
   env: EnvVar[];
   id: string;
+  /** Their values are empty for a user without the permission secrets.read. */
   labels: Record<string, string>;
   /** From the newest one. It is empty for a user without the permission secrets.read, because the commands can have the values of the environment. */
   layers: ImageLayer[];
@@ -399,10 +405,12 @@ export interface NetworkDetail {
   /** Whether its containers have no way out of the server. */
   internal: boolean;
   ipv6: boolean;
+  /** Their values are empty for a user without the permission secrets.read. */
   labels: Record<string, string>;
   /** The containers that run in it, with their addresses. */
   members: NetworkMember[];
   name: string;
+  /** The options of its driver. For a user without the permission secrets.read, only the ones of Docker have their values. */
   options: Record<string, string>;
   /** Whether Docker created it by itself. Nobody can delete it. */
   predefined: boolean;
@@ -695,13 +703,14 @@ export interface Volume {
   /** Null when its driver does not say. */
   created: string | null;
   driver: string;
+  /** Their values are empty for a user without the permission secrets.read. */
   labels: Record<string, string>;
   /** Where it is in the server. */
   mountpoint: string;
   name: string;
   /** Whether it is a path or a device of the server, or could be one. A container that uses it needs the permission host.access. */
   onHost: boolean;
-  /** The options of its driver. The ones that can hold a password are not here. */
+  /** The options of its driver. For a user without the permission secrets.read, only type, device and size have their values. */
   options: Record<string, string>;
   /** Whether it holds the data of the panel. */
   panel: boolean;

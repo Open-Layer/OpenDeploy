@@ -85,13 +85,13 @@ type Device struct {
 type ContainerConfig struct {
 	Name       string            `json:"name" pattern:"^[a-zA-Z0-9][a-zA-Z0-9_.-]+$" maxLength:"128" example:"web"`
 	Image      string            `json:"image" minLength:"1" maxLength:"512" example:"nginx:alpine" doc:"It has to be in the engine. Pull it first."`
-	Entrypoint []string          `json:"entrypoint,omitempty" maxItems:"256" maxLength:"32768"`
-	Command    []string          `json:"command,omitempty" maxItems:"256" maxLength:"32768"`
+	Entrypoint []string          `json:"entrypoint,omitempty" maxItems:"256" maxLength:"32768" doc:"Without it, the one of the image. A user without the permission secrets.read does not receive it."`
+	Command    []string          `json:"command,omitempty" maxItems:"256" maxLength:"32768" doc:"Without it, the one of the image. A user without the permission secrets.read does not receive it."`
 	WorkingDir string            `json:"workingDir,omitempty" pattern:"^/" maxLength:"4096"`
 	User       string            `json:"user,omitempty" maxLength:"128" doc:"A name or a number, with a group after a colon if it needs one."`
 	Hostname   string            `json:"hostname,omitempty" pattern:"^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$" maxLength:"253"`
 	Env        []EnvVar          `json:"env,omitempty" maxItems:"1000"`
-	Labels     map[string]string `json:"labels,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty" doc:"Their values are empty for a user without the permission secrets.read."`
 	Ports      []PortBinding     `json:"ports,omitempty" maxItems:"500"`
 	Mounts     []Mount           `json:"mounts,omitempty" maxItems:"200"`
 	Networks   []string          `json:"networks,omitempty" maxItems:"50" minLength:"1" maxLength:"256" doc:"The names of the networks, the main one first. Without them, the default one of Docker. \"host\", which needs the permission host.access, \"none\" and \"container:NAME\" go alone."`
@@ -232,11 +232,15 @@ func envVars(vars []docker.EnvVar, visible bool) []EnvVar {
 func detailOf(c docker.Container, secrets bool) ContainerDetail {
 	s := c.Spec
 	config := ContainerConfig{
-		Name: s.Name, Image: s.Image, Entrypoint: s.Entrypoint, Command: s.Command, WorkingDir: s.WorkingDir, User: s.User,
-		Hostname: s.Hostname, Env: envVars(s.Env, secrets), Labels: s.Labels, Networks: s.Networks,
+		Name: s.Name, Image: s.Image, WorkingDir: s.WorkingDir, User: s.User,
+		Hostname: s.Hostname, Env: envVars(s.Env, secrets), Labels: labels(s.Labels, secrets), Networks: s.Networks,
 		RestartPolicy: s.RestartPolicy, MaxRetries: s.MaxRetries, MemoryBytes: s.MemoryBytes, CPUs: s.CPUs,
 		TTY: s.TTY, Interactive: s.Interactive, Init: s.Init, ReadOnlyRootfs: s.ReadOnlyRootfs,
 		Privileged: s.Privileged, CapAdd: s.CapAdd, CapDrop: s.CapDrop, HostPID: s.HostPID, HostIPC: s.HostIPC,
+	}
+	if secrets {
+		// Many programs take their passwords as arguments.
+		config.Entrypoint, config.Command = s.Entrypoint, s.Command
 	}
 	for _, p := range s.Ports {
 		config.Ports = append(config.Ports, PortBinding{HostIP: p.HostIP, HostPort: int(p.HostPort), ContainerPort: int(p.ContainerPort), Protocol: p.Protocol})
@@ -510,7 +514,8 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		ID: "containers.logs", Method: http.MethodGet, Path: "/containers/{id}/logs", Tag: tagContainers, Permission: read,
 		Summary: "Follows the log of a container.",
 		Description: "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. " +
-			"A client that connects again sends the time of the last line that it has.",
+			"A client that connects again sends the time of the last line that it has. " +
+			"The log of the panel itself says who logs in, so it needs the permission `users.manage` too.",
 	}, func(ctx context.Context, in *struct {
 		ID    string `path:"id" doc:"The identifier or the name of the container."`
 		Tail  int    `query:"tail" minimum:"0" maximum:"10000" example:"500" doc:"How many of the last lines to send first. Zero, or nothing, sends only the new ones."`
@@ -525,6 +530,9 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		c, err := deps.Engine.Container(ctx, in.ID)
 		if err != nil {
 			return nil, dockerError(err, kindContainer)
+		}
+		if c.Self && !can(ctx, rbac.UsersManage) {
+			return nil, spec.Forbidden("auth.forbidden", "the log of the panel needs the permission users.manage")
 		}
 		return func(ctx context.Context, send func(LogBatch) error) error {
 			err := deps.Engine.ContainerLogs(ctx, c.ID, options, func(lines []docker.LogLine) error {

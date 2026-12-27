@@ -49,8 +49,8 @@ type NetworkMember struct {
 type NetworkDetail struct {
 	NetworkSummary
 	Attachable bool              `json:"attachable"`
-	Labels     map[string]string `json:"labels"`
-	Options    map[string]string `json:"options"`
+	Labels     map[string]string `json:"labels" doc:"Their values are empty for a user without the permission secrets.read."`
+	Options    map[string]string `json:"options" doc:"The options of its driver. For a user without the permission secrets.read, only the ones of Docker have their values."`
 	Members    []NetworkMember   `json:"members" doc:"The containers that run in it, with their addresses."`
 }
 
@@ -85,8 +85,8 @@ func networkFrom(n docker.Network) NetworkSummary {
 }
 
 // password matches the option of mount that has a password, up to the next
-// comma.
-var password = regexp.MustCompile(`(?i)\b(pass|password|credentials)=[^,]*`)
+// comma. Two commas together are one inside the password.
+var password = regexp.MustCompile(`(?i)\b(pass|password2?|credentials)=(?:,,|[^,])*`)
 
 func hidePassword(options string) string { return password.ReplaceAllString(options, "$1=***") }
 
@@ -151,7 +151,11 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return NetworkDetail{}, dockerError(err, kindNetwork)
 		}
-		out := NetworkDetail{NetworkSummary: networkFrom(n), Attachable: n.Attachable, Labels: labels(n.Labels), Options: labels(n.Options), Members: []NetworkMember{}}
+		secrets := can(ctx, rbac.SecretsRead)
+		out := NetworkDetail{
+			NetworkSummary: networkFrom(n), Attachable: n.Attachable, Labels: labels(n.Labels, secrets), Members: []NetworkMember{},
+			Options: pairs(n.Options, func(name string) bool { return secrets || strings.HasPrefix(name, "com.docker.network.") }),
+		}
 		for _, m := range n.Members {
 			out.Members = append(out.Members, NetworkMember{ID: m.ID, Name: m.Name, IPv4: m.IPv4, IPv6: m.IPv6, MACAddress: m.MACAddress, Self: m.Self})
 		}

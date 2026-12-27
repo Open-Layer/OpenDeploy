@@ -51,14 +51,14 @@ type ImageDetail struct {
 	Platform string    `json:"platform" doc:"As \"linux/amd64\"."`
 	Author   string    `json:"author"`
 
-	Entrypoint []string          `json:"entrypoint"`
-	Command    []string          `json:"command"`
+	Entrypoint []string          `json:"entrypoint" doc:"Empty for a user without the permission secrets.read."`
+	Command    []string          `json:"command" doc:"Empty for a user without the permission secrets.read."`
 	Env        []EnvVar          `json:"env" doc:"Their values are null for a user without the permission secrets.read."`
 	WorkingDir string            `json:"workingDir"`
 	User       string            `json:"user"`
 	Ports      []string          `json:"ports" doc:"The ports that it says that it uses, as \"80/tcp\"."`
 	Volumes    []string          `json:"volumes" doc:"The paths where it keeps data."`
-	Labels     map[string]string `json:"labels"`
+	Labels     map[string]string `json:"labels" doc:"Their values are empty for a user without the permission secrets.read."`
 	Layers     []ImageLayer      `json:"layers" doc:"From the newest one. It is empty for a user without the permission secrets.read, because the commands can have the values of the environment."`
 }
 
@@ -80,11 +80,23 @@ type imageInput struct {
 // list returns the values of a list, and never null.
 func list(values []string) []string { return append([]string{}, values...) }
 
-func labels(values map[string]string) map[string]string {
-	if values == nil {
-		return map[string]string{}
+// labels returns the names and values that people wrote. The values are only
+// for who can see secrets: some programs read their passwords from there.
+func labels(values map[string]string, visible bool) map[string]string {
+	return pairs(values, func(string) bool { return visible })
+}
+
+// pairs returns some names and their values, and leaves empty the ones that
+// are not to be shown.
+func pairs(values map[string]string, visible func(name string) bool) map[string]string {
+	out := make(map[string]string, len(values))
+	for name, value := range values {
+		if !visible(name) {
+			value = ""
+		}
+		out[name] = value
 	}
-	return values
+	return out
 }
 
 func registerImages(reg *spec.Registry, deps Dependencies) {
@@ -116,10 +128,11 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 		secrets := can(ctx, rbac.SecretsRead)
 		out := ImageDetail{
 			ID: i.ID, Tags: list(i.Tags), Digests: list(i.Digests), Created: i.Created, Size: i.Size, UsedBy: list(i.UsedBy),
-			Platform: i.Platform, Author: i.Author, Entrypoint: list(i.Entrypoint), Command: list(i.Command), Env: envVars(i.Env, secrets),
-			WorkingDir: i.WorkingDir, User: i.User, Ports: list(i.Ports), Volumes: list(i.Volumes), Labels: labels(i.Labels), Layers: []ImageLayer{},
+			Platform: i.Platform, Author: i.Author, Entrypoint: []string{}, Command: []string{}, Env: envVars(i.Env, secrets),
+			WorkingDir: i.WorkingDir, User: i.User, Ports: list(i.Ports), Volumes: list(i.Volumes), Labels: labels(i.Labels, secrets), Layers: []ImageLayer{},
 		}
 		if secrets {
+			out.Entrypoint, out.Command = list(i.Entrypoint), list(i.Command)
 			for _, layer := range i.Layers {
 				out.Layers = append(out.Layers, ImageLayer{Created: layer.Created, Command: layer.Command, Size: layer.Size})
 			}

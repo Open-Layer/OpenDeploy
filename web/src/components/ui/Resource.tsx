@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { buildPath } from '../../router/match.ts'
 import { Link } from '../../router/router.tsx'
+import { useSession } from '../../session/SessionProvider.tsx'
 import { MoreIcon } from '../icons.tsx'
 import { Card } from './Card.tsx'
 import { ActionMenu, type Action } from './Menu.tsx'
@@ -67,8 +68,15 @@ export function UsedBy({ names, limit = 3 }: { names: readonly string[]; limit?:
   )
 }
 
-/** The names and values of a resource, as its labels. */
+/** What a person sees in the place of a value that could be a password. */
+export const hiddenValue = '••••••'
+
+/**
+ * The names and values of a resource, as its labels. The server sends an empty
+ * value in the place of one that the role of the person cannot see.
+ */
 export function Pairs({ values, empty }: { values: Record<string, string>; empty: string }) {
+  const { can } = useSession()
   const entries = Object.entries(values)
   if (entries.length === 0) {
     return <p className="text-[13px] text-muted">{empty}</p>
@@ -78,7 +86,7 @@ export function Pairs({ values, empty }: { values: Record<string, string>; empty
       {entries.map(([name, value]) => (
         <li key={name} className="grid gap-x-4 gap-y-0.5 py-1.5 font-mono text-xs sm:grid-cols-2">
           <span className="min-w-0 break-all text-ink">{name}</span>
-          <span className="min-w-0 break-all text-muted">{value}</span>
+          <span className="min-w-0 break-all text-muted">{value === '' && !can('secrets.read') ? hiddenValue : value}</span>
         </li>
       ))}
     </ul>
