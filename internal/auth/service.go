@@ -414,6 +414,30 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 	return WithPrincipal(r.Context(), principal), nil
 }
 
+// SessionAlive says whether the session of a request that is still running,
+// as a stream, is still valid and still has a permission. A stream asks from
+// time to time, so it ends when its user logs out, is disabled or loses the
+// role that allowed it.
+func (s *Service) SessionAlive(ctx context.Context, permission string) bool {
+	principal := PrincipalFrom(ctx)
+	if principal == nil {
+		return false
+	}
+	session, user, err := s.store.SessionWithUser(ctx, principal.session)
+	if err != nil {
+		return false
+	}
+	now := s.now()
+	if !now.Before(session.ExpiresAt) || user.Disabled {
+		return false
+	}
+	// The stream itself is a use of the session.
+	if now.Sub(session.LastUsedAt) >= touchInterval {
+		_ = s.store.TouchSession(ctx, principal.session, now)
+	}
+	return permission == spec.Authenticated || rbac.Allows(rbac.Role(user.Role), rbac.Permission(permission))
+}
+
 // Logout ends the session of the request.
 func (s *Service) Logout(ctx context.Context) error {
 	principal := PrincipalFrom(ctx)

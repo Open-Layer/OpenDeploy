@@ -64,6 +64,207 @@
         },
         "type": "object"
       },
+      "DiskUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "buildCache": {
+            "$ref": "#/components/schemas/ResourceUsage"
+          },
+          "containers": {
+            "$ref": "#/components/schemas/ResourceUsage"
+          },
+          "images": {
+            "$ref": "#/components/schemas/ResourceUsage"
+          },
+          "volumes": {
+            "$ref": "#/components/schemas/ResourceUsage"
+          }
+        },
+        "required": [
+          "buildCache",
+          "containers",
+          "images",
+          "volumes"
+        ],
+        "type": "object"
+      },
+      "EngineComponent": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
+      "EngineEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "What happened: create, start, die, pull, destroy... The action of an exec comes without its command, which can hold a secret.",
+            "type": "string"
+          },
+          "exitCode": {
+            "description": "The exit code of a container that stopped. Empty for the rest.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "description": "The image of a container. Empty for the rest.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Empty when it has no name.",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "description": "What it happened to: container, image, volume, network...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "exitCode",
+          "id",
+          "image",
+          "name",
+          "time",
+          "type"
+        ],
+        "type": "object"
+      },
+      "EngineInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "apiVersion": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "cgroupDriver": {
+            "type": "string"
+          },
+          "cgroupVersion": {
+            "type": "string"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/EngineComponent"
+            },
+            "type": "array"
+          },
+          "cpus": {
+            "type": "integer"
+          },
+          "defaultRuntime": {
+            "type": "string"
+          },
+          "experimental": {
+            "type": "boolean"
+          },
+          "firewallBackend": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kernelVersion": {
+            "type": "string"
+          },
+          "liveRestore": {
+            "type": "boolean"
+          },
+          "loggingDriver": {
+            "type": "string"
+          },
+          "memoryBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "minApiVersion": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the host.",
+            "type": "string"
+          },
+          "operatingSystem": {
+            "type": "string"
+          },
+          "osType": {
+            "type": "string"
+          },
+          "rootDir": {
+            "type": "string"
+          },
+          "runtimes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "securityOptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "storageDriver": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "warnings": {
+            "description": "What Docker reports about its own configuration.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "apiVersion",
+          "architecture",
+          "cgroupDriver",
+          "cgroupVersion",
+          "components",
+          "cpus",
+          "defaultRuntime",
+          "experimental",
+          "firewallBackend",
+          "id",
+          "kernelVersion",
+          "liveRestore",
+          "loggingDriver",
+          "memoryBytes",
+          "minApiVersion",
+          "name",
+          "operatingSystem",
+          "osType",
+          "rootDir",
+          "runtimes",
+          "securityOptions",
+          "storageDriver",
+          "version",
+          "warnings"
+        ],
+        "type": "object"
+      },
       "FieldError": {
         "additionalProperties": false,
         "properties": {
@@ -99,6 +300,167 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "HostCPU": {
+        "additionalProperties": false,
+        "properties": {
+          "cores": {
+            "type": "integer"
+          },
+          "percent": {
+            "description": "From 0 to 100, for all the processors together.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "cores",
+          "percent"
+        ],
+        "type": "object"
+      },
+      "HostLoad": {
+        "additionalProperties": false,
+        "properties": {
+          "fifteen": {
+            "type": "number"
+          },
+          "five": {
+            "type": "number"
+          },
+          "one": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fifteen",
+          "five",
+          "one"
+        ],
+        "type": "object"
+      },
+      "HostMemory": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "swapTotal": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "swapUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "description": "What programs hold and the system cannot give to others.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "swapTotal",
+          "swapUsed",
+          "total",
+          "used"
+        ],
+        "type": "object"
+      },
+      "HostSample": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HostCPU"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null in the first sample, and where the system does not report it."
+          },
+          "load": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HostLoad"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null where the system does not report it."
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HostMemory"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null where the system does not report it."
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HostStorage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null where the system does not report it."
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uptimeSeconds": {
+            "description": "Zero when it is unknown.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cpu",
+          "load",
+          "memory",
+          "storage",
+          "time",
+          "uptimeSeconds"
+        ],
+        "type": "object"
+      },
+      "HostStorage": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "total",
+          "used"
         ],
         "type": "object"
       },
@@ -170,6 +532,31 @@
         ],
         "type": "object"
       },
+      "Overview": {
+        "additionalProperties": false,
+        "properties": {
+          "docker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceCounts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when Docker does not answer."
+          },
+          "host": {
+            "$ref": "#/components/schemas/HostSample",
+            "description": "The last sample of the server."
+          }
+        },
+        "required": [
+          "docker",
+          "host"
+        ],
+        "type": "object"
+      },
       "PasswordChange": {
         "additionalProperties": false,
         "properties": {
@@ -231,6 +618,136 @@
           "status",
           "title",
           "type"
+        ],
+        "type": "object"
+      },
+      "PruneReport": {
+        "additionalProperties": false,
+        "properties": {
+          "buildCache": {
+            "type": "integer"
+          },
+          "containers": {
+            "type": "integer"
+          },
+          "images": {
+            "type": "integer"
+          },
+          "networks": {
+            "type": "integer"
+          },
+          "spaceReclaimed": {
+            "description": "In bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "volumes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "buildCache",
+          "containers",
+          "images",
+          "networks",
+          "spaceReclaimed",
+          "volumes"
+        ],
+        "type": "object"
+      },
+      "PruneRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "buildCache": {
+            "description": "The cache of the image builds.",
+            "type": "boolean"
+          },
+          "containers": {
+            "description": "The stopped containers.",
+            "type": "boolean"
+          },
+          "images": {
+            "description": "\"dangling\" deletes the images without a name that nothing uses, and \"unused\" every image that no container uses.",
+            "enum": [
+              "dangling",
+              "unused"
+            ],
+            "type": "string"
+          },
+          "networks": {
+            "description": "The networks that no container uses.",
+            "type": "boolean"
+          },
+          "volumes": {
+            "description": "The volumes that no container uses, with their data.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ResourceCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "type": "integer"
+          },
+          "containersPaused": {
+            "type": "integer"
+          },
+          "containersRunning": {
+            "type": "integer"
+          },
+          "containersStopped": {
+            "type": "integer"
+          },
+          "images": {
+            "type": "integer"
+          },
+          "networks": {
+            "type": "integer"
+          },
+          "volumes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "containers",
+          "containersPaused",
+          "containersRunning",
+          "containersStopped",
+          "images",
+          "networks",
+          "volumes"
+        ],
+        "type": "object"
+      },
+      "ResourceUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "How many are in use.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reclaimable": {
+            "description": "What deleting the unused ones would free.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "count",
+          "reclaimable",
+          "size"
         ],
         "type": "object"
       },
@@ -424,7 +941,7 @@
     }
   },
   "info": {
-    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nThe API can change between minor versions until v1.0.0.",
+    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
     "version": "0.1.0"
   },
@@ -690,6 +1207,192 @@
         "x-permission": "public"
       }
     },
+    "/system/disk-usage": {
+      "get": {
+        "description": "Docker measures it when it is asked, which can take a moment on a server with many resources.",
+        "operationId": "systemDiskUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskUsage"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the space that the resources of Docker use.",
+        "tags": [
+          "System"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/system/events": {
+      "get": {
+        "description": "It sends the events as they happen: containers that start or stop, images that are pulled, and so on. Docker remembers its last events, and `since` brings them back. A client that connects again sends the time of the last event that it has.",
+        "operationId": "systemEvents",
+        "parameters": [
+          {
+            "description": "Sends first the events after this moment that Docker still remembers. Without it, the stream only has the new events.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "examples": [
+                "2026-12-26T12:00:00Z"
+              ],
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Follows what happens in Docker.",
+        "tags": [
+          "System"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/EngineEvent"
+        },
+        "x-permission": "resources.read"
+      }
+    },
+    "/system/info": {
+      "get": {
+        "operationId": "systemInfo",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineInfo"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes Docker Engine and the server that it runs on.",
+        "tags": [
+          "System"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/system/metrics": {
+      "get": {
+        "description": "It sends first the samples of the last minutes, from the oldest one, and then a new one every few seconds. A client that connects again gets samples that it already has, and tells them apart by their time.",
+        "operationId": "systemMetrics",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Follows the processor, the memory and the storage of the server.",
+        "tags": [
+          "System"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/HostSample"
+        },
+        "x-permission": "resources.read"
+      }
+    },
+    "/system/overview": {
+      "get": {
+        "description": "It is what the dashboard shows first. It answers also when Docker does not: then `docker` is null, and the state of the server is still there.",
+        "operationId": "systemOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the state of the server and the counts of Docker.",
+        "tags": [
+          "System"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/system/prune": {
+      "post": {
+        "description": "It deletes what the request names: stopped containers, networks, volumes, images and build cache that nothing uses. It cannot be undone. Deleting volumes deletes their data.",
+        "operationId": "systemPrune",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PruneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruneReport"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes unused resources.",
+        "tags": [
+          "System"
+        ],
+        "x-permission": "system.prune"
+      }
+    },
     "/users": {
       "get": {
         "operationId": "usersList",
@@ -927,6 +1630,10 @@
     {
       "description": "The users and their roles, for administrators.",
       "name": "Users"
+    },
+    {
+      "description": "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources.",
+      "name": "System"
     }
   ]
 }

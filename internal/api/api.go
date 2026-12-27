@@ -10,9 +10,12 @@ package api
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 )
 
@@ -35,6 +38,7 @@ const (
 	tagMeta   = "Meta"
 	tagAccess = "Access"
 	tagUsers  = "Users"
+	tagSystem = "System"
 )
 
 // Pinger says whether something answers.
@@ -50,10 +54,20 @@ type Dependencies struct {
 	// Auth is the authentication. It also decides whether a request can run
 	// an operation.
 	Auth *auth.Service
+	// Engine is Docker.
+	Engine docker.Engine
+	// Host measures the server.
+	Host *hostinfo.Sampler
+	// Log receives the security events of the operations.
+	Log *slog.Logger
+
+	// streams counts the streams that are open.
+	streams *streamLimits
 }
 
 // New declares the operations of the API.
 func New(deps Dependencies) *spec.Registry {
+	deps.streams = newStreamLimits(maxStreamsPerUser, maxStreams)
 	reg := spec.NewRegistry(spec.Info{
 		Title:   "OpenDeploy API",
 		Version: ContractVersion,
@@ -61,6 +75,9 @@ func New(deps Dependencies) *spec.Registry {
 			"Every operation says which permission it needs in `x-permission`: `public` needs no session, " +
 			"`authenticated` needs a session with any role, and the rest are permissions of the roles.\n\n" +
 			"Errors are problem details (RFC 9457) with a stable `code`.\n\n" +
+			"Some operations answer with server-sent events (`text/event-stream`) until the client goes away. " +
+			"Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. " +
+			"An event named `end` says that the stream is over, and that connecting again brings nothing.\n\n" +
 			"The API can change between minor versions until v1.0.0.",
 	}, BasePath)
 	reg.SessionCookie(SessionCookie)
@@ -68,6 +85,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagMeta, Description: "The panel itself."},
 		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},
 		{Name: tagUsers, Description: "The users and their roles, for administrators."},
+		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
 	roles := make([]string, len(rbac.Roles))
 	for i, role := range rbac.Roles {
@@ -88,5 +106,6 @@ func New(deps Dependencies) *spec.Registry {
 	registerMeta(reg, deps)
 	registerAuth(reg, deps)
 	registerUsers(reg, deps)
+	registerSystem(reg, deps)
 	return reg
 }

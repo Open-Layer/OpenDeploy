@@ -17,6 +17,8 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/api"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/config"
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/server"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 	"github.com/Open-Layer/OpenDeploy/internal/version"
@@ -101,6 +103,22 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	}
 	go access.KeepClean(ctx)
 
+	client, err := docker.New(cfg.DockerHost, "opendeploy/"+version.Version)
+	if err != nil {
+		logger.Error("could not prepare the connection to Docker", "error", err)
+		return 1
+	}
+	engine := docker.Shared(client, logger)
+	defer func() { _ = engine.Close() }()
+	// The panel starts also when Docker does not answer. The engine writes
+	// that to the log, every page that needs Docker says it, and all of it
+	// works when Docker is back.
+	_ = engine.Ping(ctx)
+
+	// One sample every two seconds, and five minutes of them for the charts.
+	host := hostinfo.NewSampler(hostinfo.NewReader(cfg.DataDir), 2*time.Second, 150)
+	go host.Run(ctx)
+
 	ui := webui.New()
 	if !ui.Built() {
 		logger.Warn("this build has no interface: only the API answers")
@@ -109,7 +127,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Engine: engine, Host: host, Log: logger}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 	})

@@ -39,6 +39,10 @@ type Error struct {
 	Header http.Header
 	// Err is the cause. The client never sees it.
 	Err error
+	// Quiet keeps a server error out of the report of the registry, when
+	// whoever made it already wrote it to the log. Without it, something that
+	// stays broken would write one line for each request.
+	Quiet bool
 }
 
 func (e *Error) Error() string {
@@ -124,7 +128,7 @@ func (reg *Registry) writeError(w http.ResponseWriter, r *http.Request, op *Oper
 			reg.Report(r, op, err)
 		}
 		visible = NewError(http.StatusInternalServerError, "internal", "the server could not complete the request")
-	} else if visible.Status >= http.StatusInternalServerError && reg.Report != nil {
+	} else if visible.Status >= http.StatusInternalServerError && !visible.Quiet && reg.Report != nil {
 		reg.Report(r, op, err)
 	}
 

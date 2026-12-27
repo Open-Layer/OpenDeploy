@@ -140,6 +140,33 @@ func newTestRegistry(t *testing.T) (*Registry, *[]error) {
 	return reg, &reported
 }
 
+// TestServerErrorsReachTheLog checks which of the errors that the API explains
+// are reported. One that whoever made it already wrote to the log is not, so
+// something that stays broken does not write a line for each request.
+func TestServerErrorsReachTheLog(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"an error of the client", NotFound("widget.not_found", "there is no such widget"), 0},
+		{"an error of the server", &Error{Status: http.StatusServiceUnavailable, Code: "widget.unavailable"}, 1},
+		{"an error of the server that is quiet", &Error{Status: http.StatusServiceUnavailable, Code: "widget.unavailable", Quiet: true}, 0},
+	}
+	for _, tc := range cases {
+		reg, reported := newTestRegistry(t)
+		w := httptest.NewRecorder()
+		reg.WriteError(w, httptest.NewRequest(http.MethodGet, "/api/v1/widgets", nil), tc.err)
+		if len(*reported) != tc.want {
+			t.Errorf("%s: %d reports, want %d: %v", tc.name, len(*reported), tc.want, *reported)
+		}
+		var visible *Error
+		if !errors.As(tc.err, &visible) || w.Code != visible.Status || !strings.Contains(w.Body.String(), visible.Code) {
+			t.Errorf("%s: the client got %d %s", tc.name, w.Code, w.Body)
+		}
+	}
+}
+
 type request struct {
 	method  string
 	path    string

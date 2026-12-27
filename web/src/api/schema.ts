@@ -15,6 +15,62 @@ export interface AccountUpdate {
   theme?: "light" | "dark" | "system";
 }
 
+export interface DiskUsage {
+  buildCache: ResourceUsage;
+  containers: ResourceUsage;
+  images: ResourceUsage;
+  volumes: ResourceUsage;
+}
+
+export interface EngineComponent {
+  name: string;
+  version: string;
+}
+
+export interface EngineEvent {
+  /** What happened: create, start, die, pull, destroy... The action of an exec comes without its command, which can hold a secret. */
+  action: string;
+  /** The exit code of a container that stopped. Empty for the rest. */
+  exitCode: string;
+  id: string;
+  /** The image of a container. Empty for the rest. */
+  image: string;
+  /** Empty when it has no name. */
+  name: string;
+  time: string;
+  /** What it happened to: container, image, volume, network... */
+  type: string;
+}
+
+export interface EngineInfo {
+  apiVersion: string;
+  architecture: string;
+  cgroupDriver: string;
+  cgroupVersion: string;
+  components: EngineComponent[];
+  cpus: number;
+  defaultRuntime: string;
+  experimental: boolean;
+  firewallBackend: string;
+  id: string;
+  kernelVersion: string;
+  liveRestore: boolean;
+  loggingDriver: string;
+  memoryBytes: number;
+  minApiVersion: string;
+  /** The name of the host. */
+  name: string;
+  operatingSystem: string;
+  osType: string;
+  rootDir: string;
+  runtimes: string[];
+  securityOptions: string[];
+  storageDriver: string;
+  version: string;
+  /** What Docker reports about its own configuration. */
+  warnings: string[];
+}
+
 export interface FieldError {
   /** A stable identifier of what is wrong, as "required" or "too_long". */
   code: string;
@@ -27,6 +83,47 @@ export interface FieldError {
 export interface Health {
   /** Always "ok". A panel that does not work answers with a problem. */
   status: "ok";
+}
+
+export interface HostCPU {
+  cores: number;
+  /** From 0 to 100, for all the processors together. */
+  percent: number;
+}
+
+export interface HostLoad {
+  fifteen: number;
+  five: number;
+  one: number;
+}
+
+export interface HostMemory {
+  available: number;
+  swapTotal: number;
+  swapUsed: number;
+  total: number;
+  /** What programs hold and the system cannot give to others. */
+  used: number;
+}
+
+export interface HostSample {
+  /** Null in the first sample, and where the system does not report it. */
+  cpu: HostCPU | null;
+  /** Null where the system does not report it. */
+  load: HostLoad | null;
+  /** Null where the system does not report it. */
+  memory: HostMemory | null;
+  /** Null where the system does not report it. */
+  storage: HostStorage | null;
+  time: string;
+  /** Zero when it is unknown. */
+  uptimeSeconds: number;
+}
+
+export interface HostStorage {
+  available: number;
+  total: number;
+  used: number;
 }
 
 export interface LoginRequest {
@@ -46,6 +143,13 @@ export interface NewUser {
   role: "admin" | "operator" | "viewer";
   /** 3 to 32 characters: lower case letters, digits, dots, dashes and underscores. */
   username: string;
+}
+
+export interface Overview {
+  /** Null when Docker does not answer. */
+  docker: ResourceCounts | null;
+  /** The last sample of the server. */
+  host: HostSample;
 }
 
 export interface PasswordChange {
@@ -69,6 +173,48 @@ export interface Problem {
   title: string;
   /** Always "about:blank". The code identifies the error. */
   type: string;
+}
+
+export interface PruneReport {
+  buildCache: number;
+  containers: number;
+  images: number;
+  networks: number;
+  /** In bytes. */
+  spaceReclaimed: number;
+  volumes: number;
+}
+
+export interface PruneRequest {
+  /** The cache of the image builds. */
+  buildCache?: boolean;
+  /** The stopped containers. */
+  containers?: boolean;
+  /** "dangling" deletes the images without a name that nothing uses, and "unused" every image that no container uses. */
+  images?: "dangling" | "unused";
+  /** The networks that no container uses. */
+  networks?: boolean;
+  /** The volumes that no container uses, with their data. */
+  volumes?: boolean;
+}
+
+export interface ResourceCounts {
+  containers: number;
+  containersPaused: number;
+  containersRunning: number;
+  containersStopped: number;
+  images: number;
+  networks: number;
+  volumes: number;
+}
+
+export interface ResourceUsage {
+  /** How many are in use. */
+  active: number;
+  count: number;
+  /** What deleting the unused ones would free. */
+  reclaimable: number;
+  size: number;
 }
 
 export interface RoleInfo {
@@ -185,6 +331,51 @@ export interface Operations {
     body: SetupRequest;
     result: Session;
   };
+  /** Returns the space that the resources of Docker use. */
+  systemDiskUsage: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: DiskUsage;
+  };
+  /** Follows what happens in Docker. */
+  systemEvents: {
+    path: Record<string, never>;
+    query: {
+      /** Sends first the events after this moment that Docker still remembers. Without it, the stream only has the new events. */
+      since?: string;
+    };
+    body: undefined;
+    result: EngineEvent;
+  };
+  /** Describes Docker Engine and the server that it runs on. */
+  systemInfo: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: EngineInfo;
+  };
+  /** Follows the processor, the memory and the storage of the server. */
+  systemMetrics: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: HostSample;
+  };
+  /** Returns the state of the server and the counts of Docker. */
+  systemOverview: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: Overview;
+  };
+  /** Deletes unused resources. */
+  systemPrune: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: PruneRequest;
+    result: PruneReport;
+  };
   /** Creates a user. */
   usersCreate: {
     path: Record<string, never>;
@@ -242,7 +433,7 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "public" | "users.manage";
+export type OperationPermission = "authenticated" | "public" | "resources.read" | "system.prune" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
 export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "registries.manage", "users.manage", "settings.manage"] as const;
@@ -263,6 +454,12 @@ export const operations = {
   metaStatus: { id: "meta.status", method: "GET", path: "/status", permission: "public", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },
+  systemDiskUsage: { id: "system.diskUsage", method: "GET", path: "/system/disk-usage", permission: "resources.read", kind: "json" },
+  systemEvents: { id: "system.events", method: "GET", path: "/system/events", permission: "resources.read", kind: "stream" },
+  systemInfo: { id: "system.info", method: "GET", path: "/system/info", permission: "resources.read", kind: "json" },
+  systemMetrics: { id: "system.metrics", method: "GET", path: "/system/metrics", permission: "resources.read", kind: "stream" },
+  systemOverview: { id: "system.overview", method: "GET", path: "/system/overview", permission: "resources.read", kind: "json" },
+  systemPrune: { id: "system.prune", method: "POST", path: "/system/prune", permission: "system.prune", kind: "json" },
   usersCreate: { id: "users.create", method: "POST", path: "/users", permission: "users.manage", kind: "json" },
   usersDelete: { id: "users.delete", method: "DELETE", path: "/users/{id}", permission: "users.manage", kind: "json" },
   usersGet: { id: "users.get", method: "GET", path: "/users/{id}", permission: "users.manage", kind: "json" },

@@ -520,6 +520,71 @@ func TestSessionsEnd(t *testing.T) {
 	})
 }
 
+func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	user := f.user(t, "ana", rbac.Operator)
+	login, err := f.Login(ctx, "ana", goodPassword, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := f.Authorize(request(f.Cookie(login)), operation(string(rbac.ResourcesWrite)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write, read := string(rbac.ResourcesWrite), string(rbac.ResourcesRead)
+
+	if !f.SessionAlive(stream, write) || !f.SessionAlive(stream, spec.Authenticated) {
+		t.Fatal("a valid session is not alive")
+	}
+	if f.SessionAlive(stream, string(rbac.UsersManage)) || f.SessionAlive(context.Background(), read) {
+		t.Error("a session is alive for a permission that it does not have, or without a user")
+	}
+
+	// A stream that stays open keeps its session in use, until its limit.
+	f.clock.Advance(IdleTimeout + time.Hour)
+	if !f.SessionAlive(stream, write) {
+		t.Error("an open stream let its own session end for lack of use")
+	}
+
+	// A change of role applies to the streams that are already open.
+	role := string(rbac.Viewer)
+	if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Role: &role}); err != nil {
+		t.Fatal(err)
+	}
+	if f.SessionAlive(stream, write) || !f.SessionAlive(stream, read) {
+		t.Error("a stream kept the permission that its user lost")
+	}
+
+	off := true
+	if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Disabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if f.SessionAlive(stream, read) {
+		t.Error("the stream of a disabled user is still alive")
+	}
+
+	other := f.user(t, "bob", rbac.Viewer)
+	login, err = f.Login(ctx, "bob", goodPassword, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err = f.Authorize(request(f.Cookie(login)), operation(read))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.clock.Advance(AbsoluteTimeout + time.Minute)
+	if f.SessionAlive(stream, read) {
+		t.Error("a stream outlived the limit of its session")
+	}
+	if _, err := f.store.DeleteUserSessions(ctx, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f.SessionAlive(stream, read) {
+		t.Error("a stream is alive after its session was deleted")
+	}
+}
+
 func TestCreateUser(t *testing.T) {
 	f := newFixture(t)
 	admin := f.as(t, f.user(t, "root", rbac.Admin))

@@ -13,10 +13,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
+	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
@@ -29,6 +33,10 @@ type panel struct {
 	handler http.Handler
 	reg     *spec.Registry
 	access  *auth.Service
+	store   *store.Store
+	engine  *dockertest.Fake
+	host    *hostinfo.Sampler
+	logs    *bytes.Buffer
 	dataDir string
 }
 
@@ -52,8 +60,30 @@ func newPanel(t *testing.T) *panel {
 	if err := access.PrepareSetup(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	reg := New(Dependencies{Store: db, Auth: access})
-	return &panel{t: t, handler: reg.Handler(), reg: reg, access: access, dataDir: dataDir}
+	engine := &dockertest.Fake{}
+	// The metrics of the machine that runs the tests, taken often enough for
+	// a test to see several samples.
+	host := hostinfo.NewSampler(hostinfo.NewReader(dataDir), 10*time.Millisecond, 20)
+	ctx, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+	go host.Run(ctx)
+
+	logs := &bytes.Buffer{}
+	audit := slog.New(slog.NewTextHandler(&lockedWriter{w: logs}, nil))
+	reg := New(Dependencies{Store: db, Auth: access, Engine: engine, Host: host, Log: audit})
+	return &panel{t: t, handler: reg.Handler(), reg: reg, access: access, store: db, engine: engine, host: host, logs: logs, dataDir: dataDir}
+}
+
+// lockedWriter lets several goroutines write the log of a test.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 type answer struct {
@@ -87,6 +117,13 @@ func (a answer) sessionCookie() *http.Cookie {
 // do sends a request to the API. The body, when there is one, is sent as JSON.
 func (p *panel) do(method, path string, body any, cookie *http.Cookie) answer {
 	p.t.Helper()
+	return p.doContext(context.Background(), method, path, body, cookie)
+}
+
+// doContext sends a request that ends with a context, as a browser that
+// closes a stream.
+func (p *panel) doContext(ctx context.Context, method, path string, body any, cookie *http.Cookie) answer {
+	p.t.Helper()
 	var reader io.Reader
 	if body != nil {
 		content, err := json.Marshal(body)
@@ -95,7 +132,7 @@ func (p *panel) do(method, path string, body any, cookie *http.Cookie) answer {
 		}
 		reader = bytes.NewReader(content)
 	}
-	r := httptest.NewRequest(method, BasePath+path, reader)
+	r := httptest.NewRequest(method, BasePath+path, reader).WithContext(ctx)
 	r.RemoteAddr = "192.0.2.7:5555"
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
@@ -210,7 +247,14 @@ func (p *panel) send(op *spec.Operation, cookie *http.Cookie) answer {
 	if op.Method == http.MethodPost || op.Method == http.MethodPut || op.Method == http.MethodPatch {
 		body = map[string]any{}
 	}
-	return p.do(op.Method, path, body, cookie)
+	ctx := context.Background()
+	if op.Kind() != spec.KindJSON {
+		// A stream answers until its client goes away.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 100*time.Millisecond)
+		defer cancel()
+	}
+	return p.doContext(ctx, op.Method, path, body, cookie)
 }
 
 // TestEveryOperationIsGuarded goes through every operation of the API with

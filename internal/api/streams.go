@@ -1,0 +1,127 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/auth"
+)
+
+// A live view of the panel is a connection that stays open, and some hold a
+// connection to Docker too. These limits keep one user, or all of them
+// together, from using every connection of the server.
+const (
+	maxStreamsPerUser = 24
+	maxStreams        = 256
+)
+
+// sessionCheck is how often a stream asks whether its session is still
+// valid. The tests make it shorter.
+var sessionCheck = 30 * time.Second
+
+var errSessionEnded = errors.New("api: the session of the stream ended")
+
+// streamLimits counts the streams that are open.
+type streamLimits struct {
+	mu      sync.Mutex
+	perUser int
+	max     int
+	total   int
+	users   map[int64]int
+}
+
+func newStreamLimits(perUser, maxTotal int) *streamLimits {
+	return &streamLimits{perUser: perUser, max: maxTotal, users: map[int64]int{}}
+}
+
+// open counts a new stream of a user. It returns the function that ends the
+// count, or false when the user or the panel has too many.
+func (l *streamLimits) open(user int64) (done func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.total >= l.max || l.users[user] >= l.perUser {
+		return nil, false
+	}
+	l.total++
+	l.users[user]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			l.total--
+			if l.users[user]--; l.users[user] <= 0 {
+				delete(l.users, user)
+			}
+		})
+	}, true
+}
+
+// stream registers an operation that answers with events until its client
+// goes away. On top of spec.Stream:
+//
+//   - It refuses a new stream when too many are open.
+//   - It ends a stream when the session of its user is not valid anymore, or
+//     lost the permission of the operation. The context of run ends then.
+//
+// open can still fail with a normal error. run sends the events and returns
+// when its context ends.
+func stream[In, Event any](
+	reg *spec.Registry,
+	deps Dependencies,
+	op spec.Operation,
+	open func(ctx context.Context, in *In) (run func(ctx context.Context, send func(Event) error) error, err error),
+) {
+	spec.Stream(reg, op, func(ctx context.Context, in *In) (spec.Run[Event], error) {
+		principal := auth.PrincipalFrom(ctx)
+		if principal == nil {
+			return nil, spec.Unauthorized("auth.required", "log in to use the panel")
+		}
+		release, ok := deps.streams.open(principal.UserID)
+		if !ok {
+			return nil, spec.TooManyRequests("stream.limit", "too many live views are open", 5*time.Second)
+		}
+		run, err := open(ctx, in)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		return func(send func(Event) error) error {
+			defer release()
+			return deps.whileSessionLives(ctx, op.Permission, func(ctx context.Context) error {
+				return run(ctx, send)
+			})
+		}, nil
+	})
+}
+
+// whileSessionLives runs a stream with a context that ends when the session
+// of the request does. The stream then tells its client to log in again.
+func (deps Dependencies) whileSessionLives(ctx context.Context, permission string, run func(ctx context.Context) error) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	go func() {
+		ticker := time.NewTicker(sessionCheck)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if !deps.Auth.SessionAlive(ctx, permission) {
+					cancel(errSessionEnded)
+					return
+				}
+			}
+		}
+	}()
+
+	err := run(ctx)
+	if errors.Is(context.Cause(ctx), errSessionEnded) {
+		return spec.Unauthorized("auth.required", "the session ended")
+	}
+	return err
+}
