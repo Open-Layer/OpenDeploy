@@ -62,6 +62,7 @@ func newTestRegistry(t *testing.T) (*Registry, *[]error) {
 	reg := NewRegistry(Info{Title: "Widgets", Version: "1.2.3", Description: "A test API."}, "/api/v1")
 	reg.Tags = []Tag{{Name: "Widgets", Description: "Things."}, {Name: "Meta"}}
 	reg.SessionCookie("session")
+	reg.DeclareValues("sizes", []string{"small", "large"})
 	reg.RequestID = func(context.Context) string { return "req-1" }
 	var reported []error
 	reg.Report = func(_ *http.Request, _ *Operation, err error) { reported = append(reported, err) }
@@ -694,6 +695,7 @@ func TestTypeScript(t *testing.T) {
 		"    result: WidgetEvent;\n",
 		"  metaPing: {\n    path: Record<string, never>;\n    query: Record<string, never>;\n    body: undefined;\n    result: Record<string, string>;\n",
 		"export type OperationPermission = \"public\" | \"widgets.read\" | \"widgets.write\";\n",
+		"export const sizes = [\"small\", \"large\"] as const;\nexport type Size = (typeof sizes)[number];\n",
 		"  widgetsCreate: { id: \"widgets.create\", method: \"POST\", path: \"/widgets\", permission: \"widgets.write\", kind: \"json\" },\n",
 		"  widgetsWatch: { id: \"widgets.watch\", method: \"GET\", path: \"/widgets/{id}/events\", permission: \"widgets.read\", kind: \"stream\" },\n",
 		"} as const;\n",

@@ -1,0 +1,452 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/store"
+)
+
+const (
+	// IdleTimeout ends a session that nobody uses.
+	IdleTimeout = 12 * time.Hour
+	// AbsoluteTimeout ends a session whether it is used or not.
+	AbsoluteTimeout = 7 * 24 * time.Hour
+	// touchInterval is how often a session in use writes that it is.
+	touchInterval = time.Minute
+	// setupTokenFile holds the setup token, in the data directory, while the
+	// panel has no users.
+	setupTokenFile = "setup-token"
+
+	maxDisplayName = 64
+	maxUserAgent   = 200
+)
+
+// usernamePattern allows short names in lower case, as "ana" or "j.perez".
+var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,31}$`)
+
+// Client is what the panel remembers about who opened a session.
+type Client struct {
+	Remote    string
+	UserAgent string
+}
+
+// ClientOf describes the other end of a request. The address is the one of
+// the connection: the headers that proxies add can be invented.
+func ClientOf(r *http.Request) Client {
+	remote, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		remote = r.RemoteAddr
+	}
+	agent := r.UserAgent()
+	if len(agent) > maxUserAgent {
+		agent = agent[:maxUserAgent]
+	}
+	return Client{Remote: remote, UserAgent: agent}
+}
+
+// Principal is the user of a request.
+type Principal struct {
+	UserID   int64
+	Username string
+	Role     rbac.Role
+	// session is the hash of the token of the session of the request.
+	session []byte
+}
+
+// Can says whether the user has a permission.
+func (p *Principal) Can(permission rbac.Permission) bool {
+	return p != nil && rbac.Allows(p.Role, permission)
+}
+
+type principalKey struct{}
+
+// PrincipalFrom returns the user of a request, or nil when it has none.
+func PrincipalFrom(ctx context.Context) *Principal {
+	principal, _ := ctx.Value(principalKey{}).(*Principal)
+	return principal
+}
+
+// WithPrincipal returns a context with a user, as the one that an authorized
+// request receives. The tests of other packages use it.
+func WithPrincipal(ctx context.Context, principal *Principal) context.Context {
+	return context.WithValue(ctx, principalKey{}, principal)
+}
+
+// Login is a session that just started.
+type Login struct {
+	// Token goes to the browser, in a cookie. Nothing else keeps it.
+	Token     string
+	ExpiresAt time.Time
+	User      store.User
+}
+
+// Options is what a Service needs.
+type Options struct {
+	Store  *store.Store
+	Logger *slog.Logger
+	// DataDir is where the setup token waits for the first administrator.
+	DataDir string
+	// CookieName is the name of the cookie of the session.
+	CookieName string
+	// Hasher hashes the passwords. The panel leaves it empty, which means
+	// the cost of NewHasher.
+	Hasher *Hasher
+}
+
+// Service is the authentication of the panel.
+type Service struct {
+	store      *store.Store
+	hasher     *Hasher
+	log        *slog.Logger
+	now        func() time.Time
+	dataDir    string
+	cookieName string
+	// A login fails for its account from its address, for its address and
+	// for its account. Each one has its own limit: the broad ones are
+	// higher, so one person cannot lock everybody else out easily.
+	logins    *throttle
+	addresses *throttle
+	accounts  *throttle
+	setups    *throttle
+
+	mu         sync.Mutex
+	setupToken string
+}
+
+// New returns the authentication of a panel.
+func New(opts Options) *Service {
+	hasher := opts.Hasher
+	if hasher == nil {
+		hasher = NewHasher()
+	}
+	return newService(opts, hasher, time.Now)
+}
+
+func newService(opts Options, hasher *Hasher, now func() time.Time) *Service {
+	return &Service{
+		store:      opts.Store,
+		hasher:     hasher,
+		log:        opts.Logger,
+		now:        now,
+		dataDir:    opts.DataDir,
+		cookieName: opts.CookieName,
+		logins:     newThrottle(now, 5),
+		addresses:  newThrottle(now, 20),
+		accounts:   newThrottle(now, 50),
+		setups:     newThrottle(now, 5),
+	}
+}
+
+// event writes a security event to the log. The events never have a
+// password or a token, and they only name users that exist.
+func (s *Service) event(level slog.Level, name string, attrs ...any) {
+	s.log.Log(context.Background(), level, "security event", append([]any{"event", name}, attrs...)...)
+}
+
+// normalizeUsername makes "  Ana " and "ana" the same name.
+func normalizeUsername(username string) string {
+	return strings.ToLower(strings.TrimSpace(username))
+}
+
+// cleanDisplayName removes the spaces around a name and refuses what could
+// break a log or a page: control characters and names that are too long.
+func cleanDisplayName(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	if utf8.RuneCountInString(name) > maxDisplayName || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", false
+	}
+	return name, true
+}
+
+// --- The first administrator ---
+
+// PrepareSetup makes sure that a panel without users has a setup token, and
+// writes it to the log. A panel with users has none.
+func (s *Service) PrepareSetup(ctx context.Context) error {
+	count, err := s.store.CountUsers(ctx)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(s.dataDir, setupTokenFile)
+	if count > 0 {
+		_ = os.Remove(path)
+		return nil
+	}
+
+	token := ""
+	if content, err := os.ReadFile(path); err == nil {
+		if candidate := strings.TrimSpace(string(content)); len(normalizeSetupToken(candidate)) == 20 {
+			token = candidate
+		}
+	}
+	if token == "" {
+		token = newSetupToken()
+		if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
+			return fmt.Errorf("auth: write the setup token: %w", err)
+		}
+	}
+	s.mu.Lock()
+	s.setupToken = token
+	s.mu.Unlock()
+	s.log.Warn("the panel has no users yet: open it and create the first administrator with this setup token", "setup_token", token)
+	return nil
+}
+
+// SetupRequired says whether the panel still needs its first administrator.
+func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
+	count, err := s.store.CountUsers(ctx)
+	return count == 0, err
+}
+
+// Setup creates the first administrator and logs it in. It needs the setup
+// token of the log, and it only works while the panel has no users.
+func (s *Service) Setup(ctx context.Context, token, username, displayName, password string, client Client) (*Login, error) {
+	key := "setup|" + client.Remote
+	if wait := s.setups.wait(key); wait > 0 {
+		return nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
+	}
+	s.mu.Lock()
+	expected := s.setupToken
+	s.mu.Unlock()
+	if expected == "" {
+		return nil, spec.Conflict("setup.completed", "the panel already has an administrator")
+	}
+	if !sameSetupToken(token, expected) {
+		s.setups.fail(key)
+		s.event(slog.LevelWarn, "setup.invalid_token", "remote", client.Remote)
+		return nil, spec.Forbidden("setup.invalid_token", "the setup token is not the one of the log of the panel")
+	}
+
+	user, err := s.createUser(ctx, NewUser{Username: username, DisplayName: displayName, Password: password, Role: rbac.Admin}, true)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.setupToken = ""
+	s.mu.Unlock()
+	_ = os.Remove(filepath.Join(s.dataDir, setupTokenFile))
+	s.event(slog.LevelInfo, "setup.completed", "user", user.Username, "remote", client.Remote)
+	// Creating the first administrator also logs it in.
+	if err := s.store.RecordLogin(ctx, user.ID); err != nil {
+		return nil, err
+	}
+	return s.openSession(ctx, user, client)
+}
+
+// --- Sessions ---
+
+// Login checks a username and a password and starts a session.
+//
+// A wrong username, a wrong password and a disabled user get the same
+// answer, after the same time, so nothing says which one it was.
+func (s *Service) Login(ctx context.Context, username, password string, client Client) (*Login, error) {
+	username = normalizeUsername(username)
+	name := username
+	if len(name) > 64 {
+		name = name[:64]
+	}
+	pair := name + "|" + client.Remote
+	if wait := max(s.logins.wait(pair), s.addresses.wait(client.Remote), s.accounts.wait(name)); wait > 0 {
+		s.event(slog.LevelWarn, "login.throttled", "remote", client.Remote)
+		return nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
+	}
+	invalid := spec.Unauthorized("auth.invalid_credentials", "the username or the password is wrong")
+	failed := func(known string, reason string) (*Login, error) {
+		s.logins.fail(pair)
+		s.addresses.fail(client.Remote)
+		s.accounts.fail(name)
+		s.event(slog.LevelWarn, "login.failure", "user", known, "reason", reason, "remote", client.Remote)
+		return nil, invalid
+	}
+
+	if len(password) > 4*MaxPasswordLength {
+		// Nobody has a password this long, and hashing it would be a way to
+		// keep the panel busy.
+		return failed("", "password")
+	}
+	user, err := s.store.UserByUsername(ctx, username)
+	if errors.Is(err, store.ErrNotFound) {
+		s.hasher.Waste(ctx, password)
+		// The name is not in the log: people type passwords there by mistake.
+		return failed("", "unknown user")
+	}
+	if err != nil {
+		return nil, err
+	}
+	matches, outdated, err := s.hasher.Verify(ctx, password, user.PasswordHash)
+	if err != nil {
+		return nil, err
+	}
+	if !matches {
+		return failed(user.Username, "password")
+	}
+	if user.Disabled {
+		return failed(user.Username, "disabled")
+	}
+	s.logins.succeed(pair)
+
+	if outdated {
+		// The cost of the hashes changed since this one was made.
+		if hash, err := s.hasher.Hash(ctx, password); err == nil {
+			_ = s.store.SetPassword(ctx, user.ID, hash)
+		}
+	}
+	if err := s.store.RecordLogin(ctx, user.ID); err != nil {
+		return nil, err
+	}
+	s.event(slog.LevelInfo, "login.success", "user", user.Username, "remote", client.Remote)
+	return s.openSession(ctx, user, client)
+}
+
+func (s *Service) openSession(ctx context.Context, user store.User, client Client) (*Login, error) {
+	token, hash := newSessionToken()
+	now := s.now()
+	session := store.Session{
+		TokenHash:  hash,
+		UserID:     user.ID,
+		CreatedAt:  now,
+		LastUsedAt: now,
+		ExpiresAt:  now.Add(AbsoluteTimeout),
+		Remote:     client.Remote,
+		UserAgent:  client.UserAgent,
+	}
+	if err := s.store.CreateSession(ctx, session); err != nil {
+		return nil, err
+	}
+	return &Login{Token: token, ExpiresAt: session.ExpiresAt, User: user}, nil
+}
+
+// Cookie returns the cookie of a session that just started. Only the panel
+// reads it, only over HTTPS, and no other site can make the browser send it.
+func (s *Service) Cookie(login *Login) *http.Cookie {
+	return &http.Cookie{
+		Name:     s.cookieName,
+		Value:    login.Token,
+		Path:     "/",
+		MaxAge:   int(login.ExpiresAt.Sub(s.now()).Seconds()),
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	}
+}
+
+// ExpiredCookie returns a cookie that makes the browser forget the session.
+func (s *Service) ExpiredCookie() *http.Cookie {
+	return &http.Cookie{
+		Name:     s.cookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	}
+}
+
+var errNoSession = errors.New("auth: the request has no valid session")
+
+// authenticate finds the user of a request by the cookie of its session.
+func (s *Service) authenticate(r *http.Request) (*Principal, error) {
+	cookie, err := r.Cookie(s.cookieName)
+	if err != nil || cookie.Value == "" {
+		return nil, errNoSession
+	}
+	ctx := r.Context()
+	hash := hashToken(cookie.Value)
+	session, user, err := s.store.SessionWithUser(ctx, hash)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, errNoSession
+	}
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	if !now.Before(session.ExpiresAt) || now.Sub(session.LastUsedAt) >= IdleTimeout || user.Disabled {
+		_ = s.store.DeleteSession(ctx, hash)
+		return nil, errNoSession
+	}
+	if now.Sub(session.LastUsedAt) >= touchInterval {
+		if err := s.store.TouchSession(ctx, hash, now); err != nil {
+			return nil, err
+		}
+	}
+	return &Principal{UserID: user.ID, Username: user.Username, Role: rbac.Role(user.Role), session: hash}, nil
+}
+
+// Authorize is the access control of the API. An operation runs only when
+// the session of the request belongs to a user whose role has its
+// permission. Everything else is refused.
+func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Context, error) {
+	if op.Permission == spec.Public {
+		return nil, nil
+	}
+	principal, err := s.authenticate(r)
+	if errors.Is(err, errNoSession) {
+		refused := spec.Unauthorized("auth.required", "log in to use the panel")
+		if _, sent := r.Cookie(s.cookieName); sent == nil {
+			// The browser sent a session that is over. Make it forget it.
+			refused.Header = http.Header{"Set-Cookie": []string{s.ExpiredCookie().String()}}
+		}
+		return nil, refused
+	}
+	if err != nil {
+		return nil, err
+	}
+	if op.Permission != spec.Authenticated && !principal.Can(rbac.Permission(op.Permission)) {
+		s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "operation", op.ID, "permission", op.Permission)
+		return nil, spec.Forbidden("auth.forbidden", "your role cannot do this")
+	}
+	return WithPrincipal(r.Context(), principal), nil
+}
+
+// Logout ends the session of the request.
+func (s *Service) Logout(ctx context.Context) error {
+	principal := PrincipalFrom(ctx)
+	if principal == nil {
+		return nil
+	}
+	if err := s.store.DeleteSession(ctx, principal.session); err != nil {
+		return err
+	}
+	s.event(slog.LevelInfo, "logout", "user", principal.Username)
+	return nil
+}
+
+// CleanSessions deletes the sessions that are over.
+func (s *Service) CleanSessions(ctx context.Context) error {
+	now := s.now()
+	_, err := s.store.DeleteExpiredSessions(ctx, now, now.Add(-IdleTimeout))
+	return err
+}
+
+// KeepClean deletes the sessions that are over, now and every hour, until
+// the context ends.
+func (s *Service) KeepClean(ctx context.Context) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		if err := s.CleanSessions(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("could not delete the expired sessions", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}

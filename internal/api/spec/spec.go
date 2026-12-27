@@ -137,6 +137,7 @@ type Registry struct {
 	ops           []*Operation
 	schemas       *schemaSet
 	sessionCookie string
+	values        map[string][]string
 }
 
 // NewRegistry creates an empty registry.
@@ -147,6 +148,16 @@ func NewRegistry(info Info, basePath string) *Registry {
 		MaxBodyBytes: 1 << 20,
 		schemas:      newSchemaSet(),
 	}
+}
+
+// DeclareValues gives the interface a list of values that the API uses, as
+// the names of the permissions. The TypeScript types have it as a constant
+// and as a type, so a test of the interface can check that it knows them all.
+func (reg *Registry) DeclareValues(name string, values []string) {
+	if reg.values == nil {
+		reg.values = map[string][]string{}
+	}
+	reg.values[name] = append([]string(nil), values...)
 }
 
 // Operations returns the registered operations, in the order of registration.

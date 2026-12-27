@@ -86,6 +86,22 @@ func (reg *Registry) TypeScript() []byte {
 	}
 	fmt.Fprintf(&b, "export type OperationPermission = %s;\n", strings.Join(sorted, " | "))
 
+	names = names[:0]
+	for name := range reg.values {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		quoted := make([]string, len(reg.values[name]))
+		for i, value := range reg.values[name] {
+			quoted[i] = strconv.Quote(value)
+		}
+		typeName := strings.ToUpper(name[:1]) + name[1:]
+		fmt.Fprintf(&b, "\n/** The values of %s that the API uses, in its order. */\n", name)
+		fmt.Fprintf(&b, "export const %s = [%s] as const;\n", name, strings.Join(quoted, ", "))
+		fmt.Fprintf(&b, "export type %s = (typeof %s)[number];\n", strings.TrimSuffix(typeName, "s"), name)
+	}
+
 	b.WriteString("\n/** How to call each operation. */\n")
 	b.WriteString("export const operations = {\n")
 	for _, op := range reg.sortedOps() {

@@ -1,0 +1,97 @@
+// Package rbac defines the roles of the panel and what each one can do.
+//
+// The roles are fixed. Each operation of the API declares one permission,
+// and a role either has it or not. See docs/adr/0006-security-model.md.
+package rbac
+
+import "slices"
+
+// Role is one of the fixed roles of a user.
+type Role string
+
+// The roles, from the one that can do everything to the one that only sees.
+const (
+	Admin    Role = "admin"
+	Operator Role = "operator"
+	Viewer   Role = "viewer"
+)
+
+// Roles lists every role, from the most powerful to the least.
+var Roles = []Role{Admin, Operator, Viewer}
+
+// Valid says whether a text is the name of a role.
+func (r Role) Valid() bool { return slices.Contains(Roles, r) }
+
+// Permission is something that a role can do.
+type Permission string
+
+// The permissions. They are the rows of the table of ADR 0006.
+const (
+	// ResourcesRead sees containers, images, volumes, networks, their logs
+	// and their statistics.
+	ResourcesRead Permission = "resources.read"
+	// SecretsRead sees the values of the environment variables of the
+	// containers, which often hold passwords.
+	SecretsRead Permission = "secrets.read"
+	// ResourcesWrite creates, edits and deletes containers, images, volumes
+	// and networks.
+	ResourcesWrite Permission = "resources.write"
+	// ContainersRun starts, stops, restarts and pauses containers.
+	ContainersRun Permission = "containers.run"
+	// ContainersExec opens a terminal inside a container.
+	ContainersExec Permission = "containers.exec"
+	// HostAccess uses the options of Docker that reach the host: privileged
+	// mode, paths of the host, its namespaces, devices and capabilities.
+	HostAccess Permission = "host.access"
+	// SystemPrune deletes every unused resource at once.
+	SystemPrune Permission = "system.prune"
+	// RegistriesManage manages the registries and their credentials.
+	RegistriesManage Permission = "registries.manage"
+	// UsersManage manages the users and their roles.
+	UsersManage Permission = "users.manage"
+	// SettingsManage changes the settings of the panel.
+	SettingsManage Permission = "settings.manage"
+)
+
+// Permissions lists every permission, in the order of the table.
+var Permissions = []Permission{
+	ResourcesRead,
+	SecretsRead,
+	ResourcesWrite,
+	ContainersRun,
+	ContainersExec,
+	HostAccess,
+	SystemPrune,
+	RegistriesManage,
+	UsersManage,
+	SettingsManage,
+}
+
+// Valid says whether a text is the name of a permission.
+func (p Permission) Valid() bool { return slices.Contains(Permissions, p) }
+
+// granted is what each role can do. A role that is not here, or a permission
+// that is not in its list, means no.
+var granted = map[Role][]Permission{
+	Admin: Permissions,
+	Operator: {
+		ResourcesRead,
+		SecretsRead,
+		ResourcesWrite,
+		ContainersRun,
+		ContainersExec,
+	},
+	Viewer: {
+		ResourcesRead,
+	},
+}
+
+// Allows says whether a role has a permission.
+func Allows(role Role, permission Permission) bool {
+	return slices.Contains(granted[role], permission)
+}
+
+// Of lists the permissions of a role, in the order of the table.
+func Of(role Role) []Permission {
+	return slices.Clone(granted[role])
+}

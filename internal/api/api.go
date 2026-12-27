@@ -12,6 +12,8 @@ import (
 	"context"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 )
 
 const (
@@ -30,7 +32,9 @@ const (
 
 // The groups of the operations in the contract.
 const (
-	tagMeta = "Meta"
+	tagMeta   = "Meta"
+	tagAccess = "Access"
+	tagUsers  = "Users"
 )
 
 // Pinger says whether something answers.
@@ -43,6 +47,9 @@ type Pinger interface {
 type Dependencies struct {
 	// Store is the database of the panel.
 	Store Pinger
+	// Auth is the authentication. It also decides whether a request can run
+	// an operation.
+	Auth *auth.Service
 }
 
 // New declares the operations of the API.
@@ -59,8 +66,27 @@ func New(deps Dependencies) *spec.Registry {
 	reg.SessionCookie(SessionCookie)
 	reg.Tags = []spec.Tag{
 		{Name: tagMeta, Description: "The panel itself."},
+		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},
+		{Name: tagUsers, Description: "The users and their roles, for administrators."},
+	}
+	roles := make([]string, len(rbac.Roles))
+	for i, role := range rbac.Roles {
+		roles[i] = string(role)
+	}
+	permissions := make([]string, len(rbac.Permissions))
+	for i, permission := range rbac.Permissions {
+		permissions[i] = string(permission)
+	}
+	reg.DeclareValues("roles", roles)
+	reg.DeclareValues("permissions", permissions)
+
+	// Without an authorizer, the registry only answers public operations.
+	if deps.Auth != nil {
+		reg.Authorizer = deps.Auth.Authorize
 	}
 
 	registerMeta(reg, deps)
+	registerAuth(reg, deps)
+	registerUsers(reg, deps)
 	return reg
 }

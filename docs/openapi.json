@@ -13,6 +13,57 @@
       }
     },
     "schemas": {
+      "AccessModel": {
+        "additionalProperties": false,
+        "properties": {
+          "permissions": {
+            "description": "Every permission, in the order of the table of the security model.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "roles": {
+            "description": "The roles, from the one that can do everything to the one that only sees.",
+            "items": {
+              "$ref": "#/components/schemas/RoleInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "permissions",
+          "roles"
+        ],
+        "type": "object"
+      },
+      "AccountUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "locale": {
+            "description": "Empty follows the language of the browser.",
+            "enum": [
+              "",
+              "en",
+              "es"
+            ],
+            "type": "string"
+          },
+          "theme": {
+            "enum": [
+              "light",
+              "dark",
+              "system"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "FieldError": {
         "additionalProperties": false,
         "properties": {
@@ -48,6 +99,95 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "LoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "username"
+        ],
+        "type": "object"
+      },
+      "NewPassword": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "description": "12 to 128 characters.",
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "type": "object"
+      },
+      "NewUser": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "password": {
+            "description": "12 to 128 characters.",
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "operator",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "3 to 32 characters: lower case letters, digits, dots, dashes and underscores.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "role",
+          "username"
+        ],
+        "type": "object"
+      },
+      "PasswordChange": {
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "newPassword": {
+            "description": "12 to 128 characters.",
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
         ],
         "type": "object"
       },
@@ -93,6 +233,185 @@
           "type"
         ],
         "type": "object"
+      },
+      "RoleInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "enum": [
+              "admin",
+              "operator",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "permissions"
+        ],
+        "type": "object"
+      },
+      "Session": {
+        "additionalProperties": false,
+        "properties": {
+          "locale": {
+            "description": "The language that the user chose. Empty means the one of the browser.",
+            "enum": [
+              "",
+              "en",
+              "es"
+            ],
+            "type": "string"
+          },
+          "permissions": {
+            "description": "What the role of the user can do. The interface uses it to hide what the user cannot use, and the server checks every request anyway.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "theme": {
+            "enum": [
+              "light",
+              "dark",
+              "system"
+            ],
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "locale",
+          "permissions",
+          "theme",
+          "user"
+        ],
+        "type": "object"
+      },
+      "SetupRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "displayName": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "password": {
+            "description": "12 to 128 characters.",
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "token": {
+            "description": "The setup token that the panel wrote to its log.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "username": {
+            "description": "3 to 32 characters: lower case letters, digits, dots, dashes and underscores.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "token",
+          "username"
+        ],
+        "type": "object"
+      },
+      "Status": {
+        "additionalProperties": false,
+        "properties": {
+          "setupRequired": {
+            "description": "True while the panel has no users. The first administrator is created with the setup token of the log of the panel.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "setupRequired"
+        ],
+        "type": "object"
+      },
+      "User": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "disabled": {
+            "description": "A disabled user cannot log in.",
+            "type": "boolean"
+          },
+          "displayName": {
+            "description": "The name that the interface shows. It can be empty.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastLoginAt": {
+            "description": "Null when the user never logged in.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "operator",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "The name to log in with. It is unique, in lower case.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "disabled",
+          "displayName",
+          "id",
+          "lastLoginAt",
+          "role",
+          "username"
+        ],
+        "type": "object"
+      },
+      "UserUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "operator",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -111,6 +430,150 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/account": {
+      "patch": {
+        "operationId": "accountUpdate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes the name and the preferences of the user of the session.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/account/password": {
+      "post": {
+        "description": "It needs the current password. Every session of the user ends, also the ones of other browsers, and the answer sets the cookie of a new session for this one.",
+        "operationId": "accountChangePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes the password of the user of the session.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "description": "The answer sets the cookie of the session. A wrong username, a wrong password and a disabled user get the same answer. After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
+        "operationId": "authLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Starts a session with a username and a password.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "public"
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "operationId": "authLogout",
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Ends the session.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/auth/session": {
+      "get": {
+        "operationId": "authSession",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the user of the session and what it can do.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
     "/health": {
       "get": {
         "description": "The health check of the image uses it. It answers 503 when the panel cannot reach its database.",
@@ -137,6 +600,309 @@
         ],
         "x-permission": "public"
       }
+    },
+    "/roles": {
+      "get": {
+        "operationId": "rolesList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessModel"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the roles of the panel and what each one can do.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/setup": {
+      "post": {
+        "description": "It only works while the panel has no users, and it needs the setup token that the panel writes to its log on each start until then. The answer starts the session of the new administrator, as a login does.",
+        "operationId": "setupCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Creates the first administrator.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "public"
+      }
+    },
+    "/status": {
+      "get": {
+        "description": "The interface asks it before showing the login.",
+        "operationId": "metaStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Says whether the panel still needs its first administrator.",
+        "tags": [
+          "Meta"
+        ],
+        "x-permission": "public"
+      }
+    },
+    "/users": {
+      "get": {
+        "operationId": "usersList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/User"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the users.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      },
+      "post": {
+        "operationId": "usersCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a user.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}": {
+      "delete": {
+        "description": "Nobody deletes itself, and the panel always keeps an administrator that can log in.",
+        "operationId": "usersDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the user.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a user and its sessions.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      },
+      "get": {
+        "operationId": "usersGet",
+        "parameters": [
+          {
+            "description": "The identifier of the user.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns a user.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      },
+      "patch": {
+        "description": "A change of role, or disabling the user, ends its sessions. Nobody changes its own role or disables itself, and the panel always keeps an administrator that can log in.",
+        "operationId": "usersUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the user.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes the name, the role or the state of a user.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}/password": {
+      "post": {
+        "description": "It ends every session of the user.",
+        "operationId": "usersSetPassword",
+        "parameters": [
+          {
+            "description": "The identifier of the user.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Gives a user a new password.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      }
     }
   },
   "security": [
@@ -153,6 +919,14 @@
     {
       "description": "The panel itself.",
       "name": "Meta"
+    },
+    {
+      "description": "The first administrator, the sessions and the account of each user.",
+      "name": "Access"
+    },
+    {
+      "description": "The users and their roles, for administrators.",
+      "name": "Users"
     }
   ]
 }

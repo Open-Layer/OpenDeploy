@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api"
+	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/config"
 	"github.com/Open-Layer/OpenDeploy/internal/server"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
@@ -29,6 +31,9 @@ Usage:
 Commands:
   serve        Run the panel. It is the default.
   healthcheck  Ask the running panel whether it works. The image uses it.
+  admin reset-password USERNAME
+               Give a user a new random password, end its sessions and enable
+               it. It prints the password once. Use it when nobody can log in.
   version      Print the version.
   help         Print this text.
 
@@ -52,6 +57,8 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 		return serve(ctx, environ, stdout, stderr)
 	case "healthcheck":
 		return healthcheck(ctx, environ, stderr)
+	case "admin":
+		return admin(ctx, args[1:], environ, stdout, stderr)
 	case "version", "--version":
 		_, _ = fmt.Fprintln(stdout, version.Version)
 		return 0
@@ -87,6 +94,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	}
 	defer func() { _ = db.Close() }()
 
+	access := auth.New(auth.Options{Store: db, Logger: logger, DataDir: cfg.DataDir, CookieName: api.SessionCookie})
+	if err := access.PrepareSetup(ctx); err != nil {
+		logger.Error("could not prepare the first administrator", "error", err)
+		return 1
+	}
+	go access.KeepClean(ctx)
+
 	ui := webui.New()
 	if !ui.Built() {
 		logger.Warn("this build has no interface: only the API answers")
@@ -95,7 +109,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 	})
@@ -104,6 +118,42 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		return 1
 	}
 	logger.Info("the panel stopped")
+	return 0
+}
+
+// admin runs the commands for who has access to the server and not to the
+// panel. They work on the database directly, also while the panel runs.
+func admin(ctx context.Context, args, environ []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 || args[0] != "reset-password" {
+		_, _ = fmt.Fprintln(stderr, "usage: opendeploy admin reset-password USERNAME")
+		return 2
+	}
+	cfg, err := config.Load(environ)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "opendeploy:", err)
+		return 2
+	}
+	// The log of this command goes to the error output, so the standard
+	// output only has the password.
+	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	db, err := store.Open(ctx, cfg.DataDir, logger)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "opendeploy:", err)
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+
+	access := auth.New(auth.Options{Store: db, Logger: logger, DataDir: cfg.DataDir, CookieName: api.SessionCookie})
+	password, err := access.RecoverAccess(ctx, args[1])
+	if errors.Is(err, store.ErrNotFound) {
+		_, _ = fmt.Fprintf(stderr, "opendeploy: there is no user %q\n", args[1])
+		return 1
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "opendeploy:", err)
+		return 1
+	}
+	_, _ = fmt.Fprintln(stdout, password)
 	return 0
 }
 

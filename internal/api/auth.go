@@ -1,0 +1,208 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/store"
+)
+
+// User is a user of the panel. The API never returns a password or its hash.
+type User struct {
+	ID          int64      `json:"id"`
+	Username    string     `json:"username" doc:"The name to log in with. It is unique, in lower case."`
+	DisplayName string     `json:"displayName" doc:"The name that the interface shows. It can be empty."`
+	Role        string     `json:"role" enum:"admin,operator,viewer"`
+	Disabled    bool       `json:"disabled" doc:"A disabled user cannot log in."`
+	CreatedAt   time.Time  `json:"createdAt"`
+	LastLoginAt *time.Time `json:"lastLoginAt" doc:"Null when the user never logged in."`
+}
+
+func userOf(u store.User) User {
+	return User{
+		ID:          u.ID,
+		Username:    u.Username,
+		DisplayName: u.DisplayName,
+		Role:        u.Role,
+		Disabled:    u.Disabled,
+		CreatedAt:   u.CreatedAt,
+		LastLoginAt: u.LastLoginAt,
+	}
+}
+
+// Session says who the browser is logged in as, and what that user can do.
+type Session struct {
+	User        User     `json:"user"`
+	Permissions []string `json:"permissions" doc:"What the role of the user can do. The interface uses it to hide what the user cannot use, and the server checks every request anyway."`
+	Locale      string   `json:"locale" enum:",en,es" doc:"The language that the user chose. Empty means the one of the browser."`
+	Theme       string   `json:"theme" enum:"light,dark,system"`
+}
+
+func sessionOf(u store.User) Session {
+	permissions := []string{}
+	for _, permission := range rbac.Of(rbac.Role(u.Role)) {
+		permissions = append(permissions, string(permission))
+	}
+	return Session{User: userOf(u), Permissions: permissions, Locale: u.Locale, Theme: u.Theme}
+}
+
+// Status says what the panel needs before anybody can log in.
+type Status struct {
+	SetupRequired bool `json:"setupRequired" doc:"True while the panel has no users. The first administrator is created with the setup token of the log of the panel."`
+}
+
+// SetupRequest creates the first administrator.
+type SetupRequest struct {
+	Token       string `json:"token" maxLength:"64" doc:"The setup token that the panel wrote to its log."`
+	Username    string `json:"username" maxLength:"64" doc:"3 to 32 characters: lower case letters, digits, dots, dashes and underscores."`
+	DisplayName string `json:"displayName,omitempty" maxLength:"64"`
+	Password    string `json:"password" maxLength:"512" format:"password" doc:"12 to 128 characters."`
+}
+
+// LoginRequest starts a session.
+type LoginRequest struct {
+	Username string `json:"username" maxLength:"64"`
+	Password string `json:"password" maxLength:"512" format:"password"`
+}
+
+// AccountUpdate changes the name and the preferences of the user of the
+// session. A field that is left out stays as it is.
+type AccountUpdate struct {
+	DisplayName *string `json:"displayName,omitempty" maxLength:"64"`
+	Locale      *string `json:"locale,omitempty" enum:",en,es" doc:"Empty follows the language of the browser."`
+	Theme       *string `json:"theme,omitempty" enum:"light,dark,system"`
+}
+
+// PasswordChange replaces the password of the user of the session.
+type PasswordChange struct {
+	CurrentPassword string `json:"currentPassword" maxLength:"512" format:"password"`
+	NewPassword     string `json:"newPassword" maxLength:"512" format:"password" doc:"12 to 128 characters."`
+}
+
+// setCookie adds a cookie to the answer of an operation.
+func setCookie(ctx context.Context, cookie *http.Cookie) {
+	spec.ResponseHeader(ctx).Add("Set-Cookie", cookie.String())
+}
+
+func registerAuth(reg *spec.Registry, deps Dependencies) {
+	spec.Handle(reg, spec.Operation{
+		ID:          "meta.status",
+		Method:      http.MethodGet,
+		Path:        "/status",
+		Tag:         tagMeta,
+		Summary:     "Says whether the panel still needs its first administrator.",
+		Description: "The interface asks it before showing the login.",
+		Permission:  spec.Public,
+	}, func(ctx context.Context, _ *struct{}) (Status, error) {
+		required, err := deps.Auth.SetupRequired(ctx)
+		return Status{SetupRequired: required}, err
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID:      "setup.create",
+		Method:  http.MethodPost,
+		Path:    "/setup",
+		Tag:     tagAccess,
+		Summary: "Creates the first administrator.",
+		Description: "It only works while the panel has no users, and it needs the setup token that the panel writes to its log on each start until then. " +
+			"The answer starts the session of the new administrator, as a login does.",
+		Permission: spec.Public,
+		Status:     http.StatusCreated,
+	}, func(ctx context.Context, in *struct{ Body SetupRequest }) (Session, error) {
+		login, err := deps.Auth.Setup(ctx, in.Body.Token, in.Body.Username, in.Body.DisplayName, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
+		if err != nil {
+			return Session{}, err
+		}
+		setCookie(ctx, deps.Auth.Cookie(login))
+		return sessionOf(login.User), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID:      "auth.login",
+		Method:  http.MethodPost,
+		Path:    "/auth/login",
+		Tag:     tagAccess,
+		Summary: "Starts a session with a username and a password.",
+		Description: "The answer sets the cookie of the session. A wrong username, a wrong password and a disabled user get the same answer. " +
+			"After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
+		Permission: spec.Public,
+	}, func(ctx context.Context, in *struct{ Body LoginRequest }) (Session, error) {
+		login, err := deps.Auth.Login(ctx, in.Body.Username, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
+		if err != nil {
+			return Session{}, err
+		}
+		setCookie(ctx, deps.Auth.Cookie(login))
+		return sessionOf(login.User), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID:         "auth.logout",
+		Method:     http.MethodPost,
+		Path:       "/auth/logout",
+		Tag:        tagAccess,
+		Summary:    "Ends the session.",
+		Permission: spec.Authenticated,
+	}, func(ctx context.Context, _ *struct{}) (spec.None, error) {
+		if err := deps.Auth.Logout(ctx); err != nil {
+			return spec.None{}, err
+		}
+		setCookie(ctx, deps.Auth.ExpiredCookie())
+		return spec.None{}, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID:         "auth.session",
+		Method:     http.MethodGet,
+		Path:       "/auth/session",
+		Tag:        tagAccess,
+		Summary:    "Returns the user of the session and what it can do.",
+		Permission: spec.Authenticated,
+	}, func(ctx context.Context, _ *struct{}) (Session, error) {
+		user, err := deps.Auth.Account(ctx)
+		if err != nil {
+			return Session{}, err
+		}
+		return sessionOf(user), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID:         "account.update",
+		Method:     http.MethodPatch,
+		Path:       "/account",
+		Tag:        tagAccess,
+		Summary:    "Changes the name and the preferences of the user of the session.",
+		Permission: spec.Authenticated,
+	}, func(ctx context.Context, in *struct{ Body AccountUpdate }) (Session, error) {
+		user, err := deps.Auth.UpdateAccount(ctx, auth.ProfileChange{
+			DisplayName: in.Body.DisplayName,
+			Locale:      in.Body.Locale,
+			Theme:       in.Body.Theme,
+		})
+		if err != nil {
+			return Session{}, err
+		}
+		return sessionOf(user), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID:      "account.changePassword",
+		Method:  http.MethodPost,
+		Path:    "/account/password",
+		Tag:     tagAccess,
+		Summary: "Changes the password of the user of the session.",
+		Description: "It needs the current password. Every session of the user ends, also the ones of other browsers, " +
+			"and the answer sets the cookie of a new session for this one.",
+		Permission: spec.Authenticated,
+	}, func(ctx context.Context, in *struct{ Body PasswordChange }) (spec.None, error) {
+		login, err := deps.Auth.ChangePassword(ctx, in.Body.CurrentPassword, in.Body.NewPassword, auth.ClientOf(spec.Request(ctx)))
+		if err != nil {
+			return spec.None{}, err
+		}
+		setCookie(ctx, deps.Auth.Cookie(login))
+		return spec.None{}, nil
+	})
+}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -18,8 +19,11 @@ func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)
 // clock returns a different moment on every call, so the copies of the
 // database made by a test have different names.
 func clock() func() time.Time {
+	var mu sync.Mutex
 	current := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	return func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
 		current = current.Add(time.Second)
 		return current
 	}
