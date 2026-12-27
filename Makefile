@@ -1,4 +1,13 @@
 # The commands of the project. Run "make" to list them.
+#
+# "make integration" and "make e2e" read two variables, for a disposable
+# machine or a CI runner:
+#
+#   ODTEST_DOCKER_HOST   the Docker that the tests use. Without it, the first
+#                        one uses the local socket, and the second one skips
+#                        the tests that need Docker.
+#   ODTEST_ALLOW_PRUNE   "1" runs also the tests of prune, which delete every
+#                        unused resource of that Docker.
 
 VERSION ?= dev
 IMAGE ?= opendeploy:local
@@ -8,7 +17,7 @@ GO_FILES := cmd internal
 
 .PHONY: help
 help: ## List the commands
-	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 .PHONY: generate
 generate: ## Write the API contract and the TypeScript types from the declarations
@@ -44,6 +53,10 @@ check: web/node_modules ## Run everything that CI runs without Docker
 	cd web && npm test
 	cd web && npm run build
 	go build ./...
+
+.PHONY: integration
+integration: ## Run the tests that need a real Docker, on a disposable machine
+	go test -race -count=1 -tags integration -run Integration ./internal/docker/
 
 .PHONY: e2e
 e2e: build ## Run the end-to-end tests in a browser, against a panel started for them

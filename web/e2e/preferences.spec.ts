@@ -19,7 +19,7 @@ test('the language follows the user', async ({ page, browser }) => {
   await page.getByRole('menuitemradio', { name: 'Español' }).click()
   await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
-  await expect(page.getByRole('link', { name: 'Contenedores' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Contenedores' })).toBeVisible()
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible()

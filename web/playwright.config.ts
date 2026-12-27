@@ -1,10 +1,25 @@
 import { defineConfig, devices } from '@playwright/test'
 import { rmSync } from 'node:fs'
-import { adminState, dataDir, origin, port } from './e2e/support.ts'
+import { adminState, dataDir, dockerHost, noDockerHost, origin, port } from './e2e/support.ts'
 
 // The end-to-end tests drive a real browser against a panel that this
 // configuration starts, with an empty data directory. Build the binary
 // first: "make e2e" does both. See docs/adr/0008-testing-strategy-and-ci.md.
+//
+// The panel of the run has no Docker, and the tests that need one are
+// skipped. These variables change that, on a disposable machine or on a CI
+// runner:
+//
+//   ODTEST_DOCKER_HOST   gives the panel a Docker, as
+//                        unix:///var/run/docker.sock, and runs the tests that
+//                        need one instead of the ones for a panel without it.
+//   ODTEST_ALLOW_PRUNE   "1" runs also the test of the cleanup, which deletes
+//                        every unused network of that Docker.
+//   ODTEST_BINARY        the binary of the panel. The default is the one that
+//                        "make build" leaves in bin.
+//
+// Their names do not start with OPENDEPLOY_: the panel refuses to start with
+// a variable of that name that it does not know.
 
 // Each worker loads this file too. Only the first load, which starts the
 // panel, empties its data.
@@ -29,7 +44,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: `${process.env.OPENDEPLOY_E2E_BINARY ?? '../bin/opendeploy'} serve`,
+    command: `${process.env.ODTEST_BINARY ?? '../bin/opendeploy'} serve`,
     url: `${origin}/api/v1/health`,
     reuseExistingServer: false,
     env: {
@@ -39,6 +54,9 @@ export default defineConfig({
       OPENDEPLOY_TLS: 'off',
       OPENDEPLOY_DATA_DIR: dataDir,
       OPENDEPLOY_LOG_FORMAT: 'text',
+      // Without ODTEST_DOCKER_HOST the panel has no Docker, whatever the
+      // machine has, so a run never touches the Docker of a developer.
+      OPENDEPLOY_DOCKER_HOST: dockerHost || noDockerHost,
     },
     stdout: 'ignore',
     stderr: 'pipe',

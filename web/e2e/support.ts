@@ -19,6 +19,17 @@ export const dataDir = path.join(work, 'data')
 export const adminState = path.join(work, 'admin-state.json')
 const adminFile = path.join(work, 'admin.json')
 
+/**
+ * The Docker that the panel of the run uses, as unix:///var/run/docker.sock.
+ * It is empty unless the run was asked to use one, on a disposable machine
+ * or on a CI runner: some tests create and delete resources in it.
+ */
+export const dockerHost = process.env.ODTEST_DOCKER_HOST ?? ''
+/** Whether the run may delete every unused resource of that Docker. */
+export const allowPrune = dockerHost !== '' && process.env.ODTEST_ALLOW_PRUNE === '1'
+/** An address where no Docker answers, for the runs without one. */
+export const noDockerHost = 'unix:///nonexistent/opendeploy-e2e.sock'
+
 export interface Credentials {
   username: string
   password: string
