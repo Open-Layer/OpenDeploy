@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer chose the stack and approved this list of dependencies directly on 2026-12-26, without a decision issue.
-- Added on 2026-12-27, and waiting for the review of the maintainer: the two modules that came with an update of OpenTelemetry.
+- Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: the two modules that came with an update of OpenTelemetry.
 
 ## Context
 

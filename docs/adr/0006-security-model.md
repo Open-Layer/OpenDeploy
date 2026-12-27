@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose the three fixed roles and their permissions.
-- Added on 2026-12-27, and waiting for the review of the maintainer: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, the absence of `Strict-Transport-Security`, and what a review of the security changed: what is unknown counts as access to the host, the ranges of addresses of the networks, what a viewer does not see, and the limits by network.
+- Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, the absence of `Strict-Transport-Security`, and what a review of the security changed: what is unknown counts as access to the host, the ranges of addresses of the networks, what a viewer does not see, and the limits by network.
 
 ## Context
 
