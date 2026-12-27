@@ -268,5 +268,20 @@ test.describe('the other roles', () => {
     const refused = await api(page).post('/api/v1/containers', { name: `${run}-no`, image, privileged: true })
     expect(refused.status()).toBe(403)
     expect(await refused.json()).toMatchObject({ code: 'container.host_access' })
+
+    // A range of addresses could take the traffic of the server.
+    await page.goto('/networks')
+    await page.getByRole('button', { name: 'New network' }).click()
+    const network = page.getByRole('dialog', { name: 'New network' })
+    await expect(network.getByLabel('Name', { exact: true })).toBeVisible()
+    await expect(network.getByLabel('Range of addresses')).toHaveCount(0)
+    for (const [path, data] of [
+      ['/api/v1/networks', { name: `${run}-no`, subnets: [{ range: '198.51.100.0/24' }] }],
+      ['/api/v1/volumes', { name: `${run}-no`, options: { type: 'tmpfs', device: '/', o: 'bind' } }],
+    ] as const) {
+      const attempt = await api(page).post(path, data)
+      expect(attempt.status(), path).toBe(403)
+      expect(await attempt.json()).toMatchObject({ code: 'container.host_access' })
+    }
   })
 })
