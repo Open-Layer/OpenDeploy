@@ -78,7 +78,7 @@ function CreateDialog({ onClose, onDone }: DialogProps) {
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          autoFocus
+          data-autofocus
         />
         <TextField
           label={t('users.displayName')}
@@ -157,7 +157,7 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
           error={errors.fields.displayName}
           autoComplete="off"
           optional
-          autoFocus
+          data-autofocus
         />
         <SelectField
           label={t('users.role')}
@@ -224,7 +224,7 @@ function PasswordDialog({ user, onClose, onDone }: DialogProps & { user: User })
           error={errors.fields.password}
           help={t('users.passwordHelp')}
           autoComplete="new-password"
-          autoFocus
+          data-autofocus
         />
       </ModalBody>
       <ModalFooter>
@@ -265,7 +265,7 @@ function DeleteDialog({ user, onClose, onDone }: DialogProps & { user: User }) {
         <FormError message={errors.form} />
       </ModalBody>
       <ModalFooter>
-        <Button onClick={onClose} autoFocus>
+        <Button onClick={onClose} data-autofocus>
           {t('common.cancel')}
         </Button>
         <Button variant="danger" onClick={remove} disabled={busy}>

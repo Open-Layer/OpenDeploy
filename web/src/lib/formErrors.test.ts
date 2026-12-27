@@ -42,3 +42,14 @@ test('an error without fields goes above the form', () => {
 test('an error that is not of the API gets the generic message', () => {
   assert.deepEqual(formErrors(new TypeError('boom'), [], texts), { form: 'problem:unknown', fields: {} })
 })
+
+test('what Docker said goes with the message that it explains', () => {
+  const problem = (code: string) => new ApiError(409, code, '', { type: 'about:blank', title: 'Conflict', status: 409, code, detail: 'port is already allocated' })
+  assert.deepEqual(formErrors(problem('container.port_taken'), [], texts), {
+    form: 'problem:container.port_taken',
+    fields: {},
+    detail: 'port is already allocated',
+  })
+  // The other errors have a text of the panel, and nothing in English.
+  assert.deepEqual(formErrors(problem('user.last_admin'), [], texts), { form: 'problem:user.last_admin', fields: {} })
+})

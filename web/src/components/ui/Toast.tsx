@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { ApiError } from '../../api/client.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { cx } from '../../lib/cx.ts'
+import { dockerWords } from '../../lib/dockerWords.ts'
 import { AlertIcon, CheckIcon, CloseIcon } from '../icons.tsx'
 
 type Tone = 'ok' | 'danger'
@@ -10,6 +11,8 @@ interface Toast {
   id: number
   tone: Tone
   message: string
+  /** What Docker said, when it explains the message. */
+  detail: string | undefined
 }
 
 interface ToastApi {
@@ -23,6 +26,7 @@ const ToastContext = createContext<ToastApi | null>(null)
 
 /** How long a notice stays. A person has to be able to read it. */
 const lifetime = 6000
+const longLifetime = 15_000
 
 /**
  * Short notices about what just happened, in a corner of the page. They go
@@ -38,10 +42,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const show = useCallback(
-    (tone: Tone, message: string) => {
+    (tone: Tone, message: string, detail?: string) => {
       const id = nextId.current++
-      setToasts((current) => [...current.slice(-3), { id, tone, message }])
-      setTimeout(() => dismiss(id), lifetime)
+      setToasts((current) => [...current.slice(-3), { id, tone, message, detail }])
+      setTimeout(() => dismiss(id), detail ? longLifetime : lifetime)
     },
     [dismiss],
   )
@@ -49,7 +53,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const api = useMemo<ToastApi>(
     () => ({
       success: (message) => show('ok', message),
-      failure: (error) => show('danger', problem(error instanceof ApiError ? error.code : 'unknown')),
+      failure: (error) => show('danger', problem(error instanceof ApiError ? error.code : 'unknown'), dockerWords(error)),
     }),
     [show, problem],
   )
@@ -70,7 +74,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <span className={cx('mt-0.5', toast.tone === 'ok' ? 'text-ok' : 'text-danger')}>
               {toast.tone === 'ok' ? <CheckIcon className="size-[18px]" /> : <AlertIcon className="size-[18px]" />}
             </span>
-            <p className="min-w-0 flex-1 py-0.5">{toast.message}</p>
+            <div className="min-w-0 flex-1 py-0.5">
+              <p>{toast.message}</p>
+              {toast.detail && <p className="mt-1 font-mono text-xs break-words whitespace-pre-wrap text-muted">{toast.detail}</p>}
+            </div>
             <button
               type="button"
               aria-label={t('common.dismiss')}

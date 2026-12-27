@@ -27,7 +27,12 @@ interface Options<Name extends StreamName> {
   onEvent: (event: Operations[Name]['result']) => void
   /** False keeps the stream closed. */
   enabled?: boolean
+  /** Another value starts the stream again, also when it had ended. */
+  restart?: string | number
 }
+
+/** The errors that another attempt does not change. */
+const final = new Set(['auth.forbidden', 'request.invalid', 'container.not_found', 'container.not_running'])
 
 /** The longest wait before trying again. */
 const maxWait = 15_000
@@ -45,7 +50,10 @@ function asApiError(error: unknown): ApiError {
  * the connection while the page is hidden. The functions of the options can
  * change between renders: the stream uses the last ones.
  */
-export function useStream<Name extends StreamName>(name: Name, { input, onEvent, enabled = true }: Options<Name>): Stream {
+export function useStream<Name extends StreamName>(
+  name: Name,
+  { input, onEvent, enabled = true, restart = '' }: Options<Name>,
+): Stream {
   const [stream, setStream] = useState<Stream>({ state: enabled ? 'connecting' : 'paused', error: undefined })
   const latest = useRef({ input, onEvent })
   useEffect(() => {
@@ -98,8 +106,8 @@ export function useStream<Name extends StreamName>(name: Name, { input, onEvent,
             return
           }
           const error = asApiError(reason)
-          if (error.code === 'auth.forbidden') {
-            // The role of the user does not include it. Trying again changes nothing.
+          if (final.has(error.code)) {
+            // Trying again changes nothing.
             finished = true
             setStream({ state: 'ended', error })
             return
@@ -138,7 +146,7 @@ export function useStream<Name extends StreamName>(name: Name, { input, onEvent,
       clearTimeout(timer)
       connection?.abort()
     }
-  }, [name, enabled])
+  }, [name, enabled, restart])
 
   return stream
 }

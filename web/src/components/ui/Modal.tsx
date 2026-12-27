@@ -1,12 +1,17 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
+import { cx } from '../../lib/cx.ts'
 import { CloseIcon } from '../icons.tsx'
 import { IconButton } from './Button.tsx'
+
+const widths = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-4xl' } as const
 
 interface ModalProps {
   open: boolean
   onClose: () => void
   title: string
+  /** How wide it can be. A small one is for a question or a short form. */
+  size?: keyof typeof widths
   children: ReactNode
 }
 
@@ -17,7 +22,7 @@ interface ModalProps {
  * Escape, and nothing behind it can be used while it is open. Its content
  * only exists while it is open, so a form starts empty each time.
  */
-export function Modal({ open, onClose, title, children }: ModalProps) {
+export function Modal({ open, onClose, title, size = 'md', children }: ModalProps) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -29,6 +34,9 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
     }
     if (open && !element.open) {
       element.showModal()
+      // The browser puts the focus in the first control, which is the button
+      // to close. "data-autofocus" marks a better one.
+      element.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     } else if (!open && element.open) {
       element.close()
     }
@@ -49,11 +57,16 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
           onClose()
         }
       }}
-      className="m-auto w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-line bg-surface p-0 text-ink shadow-float backdrop:bg-overlay"
+      className={cx(
+        // The title and the buttons stay in place, and what is between them scrolls.
+        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-float backdrop:bg-overlay open:flex',
+        '[&>form]:flex [&>form]:min-h-0 [&>form]:flex-col',
+        widths[size],
+      )}
     >
       {open && (
         <>
-          <div className="flex items-start gap-3 px-5 pt-4 pb-1">
+          <div className="flex shrink-0 items-start gap-3 px-5 pt-4 pb-1">
             <h2 id={titleId} className="min-w-0 flex-1 py-1.5 text-base font-semibold tracking-tight">
               {title}
             </h2>
@@ -70,10 +83,10 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
 
 /** The content of a modal, above its buttons. */
 export function ModalBody({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-4 px-5 pt-2 pb-5">{children}</div>
+  return <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-2 pb-5">{children}</div>
 }
 
 /** The buttons of a modal. The main one goes last. */
 export function ModalFooter({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3.5">{children}</div>
+  return <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-5 py-3.5">{children}</div>
 }

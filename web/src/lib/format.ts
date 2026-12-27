@@ -59,9 +59,10 @@ export function formatDecimal(locale: string, value: number): string {
   return numberFormat(locale, 'decimal', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)
 }
 
-/** Writes a part of a hundred, as "42%". */
+/** Writes a part of a hundred, as "42%". A small one keeps a decimal, as "0.4%". */
 export function formatPercent(locale: string, value: number): string {
-  return numberFormat(locale, 'percent', { style: 'percent', maximumFractionDigits: 0 }).format(value / 100)
+  const decimals = value > 0 && value < 9.95 ? 1 : 0
+  return numberFormat(locale, `percent${decimals}`, { style: 'percent', maximumFractionDigits: decimals }).format(value / 100)
 }
 
 const byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'] as const

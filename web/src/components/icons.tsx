@@ -266,6 +266,72 @@ export const BroomIcon = icon(
   </>,
 )
 
+export const SearchIcon = icon(
+  <>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4.25 4.25" />
+  </>,
+)
+
+export const CopyIcon = icon(
+  <>
+    <rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2" />
+    <path d="M15.5 8.5V6A2 2 0 0 0 13.5 4H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" />
+  </>,
+)
+
+export const PlayIcon = icon(<path d="M7.5 5.2v13.6a.75.75 0 0 0 1.15.63l10.6-6.8a.75.75 0 0 0 0-1.26L8.65 4.57a.75.75 0 0 0-1.15.63Z" />)
+
+export const StopIcon = icon(<rect x="6" y="6" width="12" height="12" rx="2" />)
+
+export const PauseIcon = icon(<path d="M9 5.5v13M15 5.5v13" />)
+
+export const RestartIcon = icon(
+  <>
+    <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3l2.2 2.2" />
+    <path d="M19.5 4.5v4.4h-4.4" />
+  </>,
+)
+
+export const TerminalIcon = icon(
+  <>
+    <rect x="3.5" y="5" width="17" height="14" rx="2" />
+    <path d="m7.5 9.5 3 2.5-3 2.5M12.5 15h4" />
+  </>,
+)
+
+export const LogsIcon = icon(<path d="M5 6.5h14M5 10.5h9M5 14.5h12M5 18.5h7" />)
+
+export const ChartIcon = icon(
+  <>
+    <path d="M4 4.5v13A1.5 1.5 0 0 0 5.5 19h14" />
+    <path d="m7.5 14 3.5-4 3 2.5 4.5-5.5" />
+  </>,
+)
+
+export const DownloadIcon = icon(
+  <>
+    <path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5" />
+    <path d="M4.5 19h15" />
+  </>,
+)
+
+export const TagIcon = icon(
+  <>
+    <path d="M4 11.2V5.5A1.5 1.5 0 0 1 5.5 4h5.7a1.5 1.5 0 0 1 1.06.44l7.3 7.3a1.5 1.5 0 0 1 0 2.12l-5.7 5.7a1.5 1.5 0 0 1-2.12 0l-7.3-7.3A1.5 1.5 0 0 1 4 11.2Z" />
+    <path d="M8.25 8.25v.01" />
+  </>,
+)
+
+export const ArrowLeftIcon = icon(<path d="M19 12H5M10.5 6.5 5 12l5.5 5.5" />)
+
+export const LinkIcon = icon(
+  <>
+    <path d="M10 14a4 4 0 0 0 5.8.2l2.9-2.9a4 4 0 0 0-5.7-5.7l-1.2 1.2" />
+    <path d="M14 10a4 4 0 0 0-5.8-.2l-2.9 2.9a4 4 0 0 0 5.7 5.7l1.2-1.2" />
+  </>,
+)
+
 /** The mark of OpenDeploy: something that goes up from a base. */
 export function Logo({ className = 'size-7' }: { className?: string }) {
   return (

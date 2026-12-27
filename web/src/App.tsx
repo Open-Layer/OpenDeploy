@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react'
 import { AppShell } from './components/layout/AppShell.tsx'
 import { navigation, type Section } from './components/layout/navigation.ts'
+import { EngineEventsProvider } from './docker/EngineEvents.tsx'
+import { ContainerPage } from './pages/ContainerPage.tsx'
+import { ContainersPage } from './pages/ContainersPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
@@ -17,6 +20,7 @@ import { useSession } from './session/SessionProvider.tsx'
 // says that it is in development.
 const pages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
+  '/containers': () => <ContainersPage />,
   '/system': () => <SystemPage />,
   '/users': () => <UsersPage />,
   '/settings': () => <SettingsPage />,
@@ -38,10 +42,17 @@ function Panel() {
       return pages[section.path]?.() ?? <PendingPage title={section.label} />
     },
   }))
+  // The pages inside a section. The server lists what each role can see.
+  routes.push(
+    { path: '/containers/:name', render: ({ name = '' }) => <ContainerPage key={name} name={name} /> },
+    { path: '/containers/:name/:tab', render: ({ name = '', tab }) => <ContainerPage key={name} name={name} tab={tab} /> },
+  )
   return (
-    <AppShell>
-      <Routes routes={routes} fallback={<NotFoundPage />} />
-    </AppShell>
+    <EngineEventsProvider>
+      <AppShell>
+        <Routes routes={routes} fallback={<NotFoundPage />} />
+      </AppShell>
+    </EngineEventsProvider>
   )
 }
 

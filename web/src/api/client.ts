@@ -11,7 +11,9 @@ export type StreamName = {
 }[OperationName]
 
 /** The operations that answer once. */
-export type CallName = Exclude<OperationName, StreamName>
+export type CallName = {
+  [Name in OperationName]: (typeof operations)[Name]['kind'] extends 'json' ? Name : never
+}[OperationName]
 
 type Empty = Record<string, never>
 

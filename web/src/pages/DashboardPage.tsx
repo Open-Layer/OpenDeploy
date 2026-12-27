@@ -21,6 +21,7 @@ import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Meter, Sparkline, toneOf } from '../components/ui/Chart.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { CardSkeleton, DockerUnavailable } from '../components/ui/Notice.tsx'
+import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatBytes, formatCount, formatDecimal, formatDuration, formatPercent } from '../lib/format.ts'
@@ -313,6 +314,7 @@ export function DashboardPage() {
     useCallback(() => call('systemOverview'), []),
     { refreshMs: 10_000 },
   )
+  useRefreshOn('container image volume network', overview.reload)
   const sample = samples.at(-1) ?? overview.data?.host
 
   return (

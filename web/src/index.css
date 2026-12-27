@@ -30,6 +30,14 @@
   --info-soft: oklch(0.955 0.025 245);
   --shadow-color: oklch(0.2 0.02 260 / 0.07);
   --overlay: oklch(0.2 0.02 260 / 0.35);
+
+  /* The terminal and the logs are dark in both themes, because programs
+     choose their colors for a dark screen. They are the colors of
+     src/containers/terminalScreen.ts. */
+  --term: #10131a;
+  --term-ink: #e3e6ee;
+  --term-faint: #7d8598;
+  --term-error: #f47c7c;
 }
 
 [data-theme="dark"] {
@@ -89,6 +97,10 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-overlay: var(--overlay);
+  --color-term: var(--term);
+  --color-term-ink: var(--term-ink);
+  --color-term-faint: var(--term-faint);
+  --color-term-error: var(--term-error);
   --shadow-card: 0 1px 2px var(--shadow-color), 0 2px 6px var(--shadow-color);
   --shadow-float: 0 4px 12px var(--shadow-color), 0 12px 32px var(--shadow-color);
 }
@@ -120,4 +132,40 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* The sixteen colors of the terminals, for the logs. */
+@layer components {
+  .ansi-fg-0 { color: #6b7284; }
+  .ansi-bg-0 { background-color: #2a2f3c; }
+  .ansi-fg-1 { color: #f47c7c; }
+  .ansi-bg-1 { background-color: #f47c7c; }
+  .ansi-fg-2 { color: #7fd1a0; }
+  .ansi-bg-2 { background-color: #7fd1a0; }
+  .ansi-fg-3 { color: #e6c07b; }
+  .ansi-bg-3 { background-color: #e6c07b; }
+  .ansi-fg-4 { color: #7aa7f7; }
+  .ansi-bg-4 { background-color: #7aa7f7; }
+  .ansi-fg-5 { color: #c79bf2; }
+  .ansi-bg-5 { background-color: #c79bf2; }
+  .ansi-fg-6 { color: #6fcbd6; }
+  .ansi-bg-6 { background-color: #6fcbd6; }
+  .ansi-fg-7 { color: #c9cedb; }
+  .ansi-bg-7 { background-color: #c9cedb; }
+  .ansi-fg-8 { color: #6b7284; }
+  .ansi-bg-8 { background-color: #6b7284; }
+  .ansi-fg-9 { color: #ff9b9b; }
+  .ansi-bg-9 { background-color: #ff9b9b; }
+  .ansi-fg-10 { color: #9fe3ba; }
+  .ansi-bg-10 { background-color: #9fe3ba; }
+  .ansi-fg-11 { color: #f3d79c; }
+  .ansi-bg-11 { background-color: #f3d79c; }
+  .ansi-fg-12 { color: #9dc0ff; }
+  .ansi-bg-12 { background-color: #9dc0ff; }
+  .ansi-fg-13 { color: #dcb9ff; }
+  .ansi-bg-13 { background-color: #dcb9ff; }
+  .ansi-fg-14 { color: #97e1ea; }
+  .ansi-bg-14 { background-color: #97e1ea; }
+  .ansi-fg-15 { color: #ffffff; }
+  .ansi-bg-15 { background-color: #ffffff; }
 }

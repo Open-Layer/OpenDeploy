@@ -1,31 +1,23 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { DiskUsage, EngineEvent, EngineInfo, PruneReport, PruneRequest } from '../api/schema.ts'
-import { useStream } from '../api/useStream.ts'
 import { ActivityIcon, AlertIcon, BroomIcon, CheckIcon, DiskIcon, RefreshIcon, ServerIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button, IconButton } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
+import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
 import { CheckField, FormError, SelectField } from '../components/ui/Field.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { CardSkeleton, DockerUnavailable } from '../components/ui/Notice.tsx'
+import { isCommand, useEngineEvents } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatBytes, formatCount, formatMoment } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { useSession } from '../session/SessionProvider.tsx'
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-x-6 gap-y-0.5 sm:grid-cols-[11rem_minmax(0,1fr)]">
-      <dt className="text-[13px] text-muted">{label}</dt>
-      <dd className="min-w-0 text-sm break-words text-ink">{children}</dd>
-    </div>
-  )
-}
 
 /**
  * Writes a security option of Docker, which comes as
@@ -70,7 +62,7 @@ function EngineCard({ info }: { info: EngineInfo }) {
             </div>
           </div>
         )}
-        <dl className="flex flex-col gap-2.5">
+        <Facts>
           <Fact label={t('system.engine.version')}>{text(info.version)}</Fact>
           <Fact label={t('system.engine.api')}>{t('system.engine.apiValue', { version: info.apiVersion, min: info.minApiVersion })}</Fact>
           <Fact label={t('system.engine.components')}>
@@ -92,12 +84,12 @@ function EngineCard({ info }: { info: EngineInfo }) {
           </Fact>
           <Fact label={t('system.engine.firewall')}>{text(info.firewallBackend)}</Fact>
           <Fact label={t('system.engine.rootDir')}>
-            <span className="font-mono text-[13px]">{text(info.rootDir)}</span>
+            <Code>{text(info.rootDir)}</Code>
           </Fact>
           <Fact label={t('system.engine.security')}>{list(info.securityOptions.map(securityOption))}</Fact>
           <Fact label={t('system.engine.liveRestore')}>{t(info.liveRestore ? 'system.engine.on' : 'system.engine.off')}</Fact>
           <Fact label={t('system.engine.experimental')}>{t(info.experimental ? 'system.engine.on' : 'system.engine.off')}</Fact>
-        </dl>
+        </Facts>
       </CardBody>
     </Card>
   )
@@ -183,23 +175,8 @@ function UsageCard({ usage, error, onRefresh }: UsageCardProps) {
   )
 }
 
-interface EventRow extends EngineEvent {
-  /** The order of arrival, to tell apart two events that are the same. */
-  key: number
-}
-
-/** How many events the page keeps, and how many it shows. */
-const keptEvents = 1000
+/** How many events the page shows. */
 const shownEvents = 200
-
-/**
- * Says whether an event is a command that ran inside a container. Docker
- * runs one for each health check, so they are many, and the page hides them
- * until the user asks for them.
- */
-function isCommand(event: EngineEvent): boolean {
-  return event.action.startsWith('exec_')
-}
 
 /** What an event happened to: its name, or the start of its identifier. */
 function subjectOf(event: EngineEvent): string {
@@ -211,23 +188,9 @@ function subjectOf(event: EngineEvent): string {
 /** What happens in Docker, as it happens. */
 function EventsCard() {
   const { t, locale, name } = useI18n()
-  const [rows, setRows] = useState<EventRow[]>([])
+  const { rows, stream } = useEngineEvents()
   const [commands, setCommands] = useState(false)
   const commandsId = useId()
-  const nextKey = useRef(1)
-  const lastTime = useRef<string | undefined>(undefined)
-  // Docker remembers its last events: start with the ones of the last hour.
-  const [since] = useState(() => new Date(Date.now() - 3_600_000).toISOString())
-
-  const stream = useStream('systemEvents', {
-    // A stream that connects again asks for what came after its last event.
-    input: () => ({ query: { since: lastTime.current ?? since } }),
-    onEvent: (event) => {
-      lastTime.current = event.time
-      const key = nextKey.current++
-      setRows((current) => [{ ...event, key }, ...current].slice(0, keptEvents))
-    },
-  })
 
   const shown = (commands ? rows : rows.filter((row) => !isCommand(row))).slice(0, shownEvents)
 

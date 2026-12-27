@@ -67,3 +67,45 @@ export async function createNetwork(): Promise<{ id: string; name: string }> {
 export async function removeNetwork(id: string): Promise<void> {
   await docker('DELETE', `/networks/${id}`)
 }
+
+/** A small image with a shell. The first test downloads it with the panel. */
+export const image = 'busybox:stable'
+
+/** Deletes the containers of a run, whatever their names are by now. */
+export async function removeContainers(prefix: string): Promise<void> {
+  const list = await docker<{ Id: string; Names: string[] }[]>('GET', '/containers/json?all=1')
+  for (const item of list.body) {
+    if (item.Names.some((name) => name.startsWith(`/${prefix}`))) {
+      await docker('DELETE', `/containers/${item.Id}?force=1&v=1`)
+    }
+  }
+}
+
+/** Deletes the image of the tests, so the panel has to download it. */
+export async function forgetImage(): Promise<void> {
+  await docker('DELETE', `/images/${image}?force=1`)
+}
+
+/** Creates a container that runs, as another program would. It needs the image of the tests. */
+export async function runContainer(name: string, options: { command?: string[]; env?: string[]; binds?: string[] } = {}): Promise<string> {
+  const created = await docker<{ Id: string }>('POST', `/containers/create?name=${name}`, {
+    Image: image,
+    Cmd: options.command ?? ['sleep', '600'],
+    Env: options.env ?? [],
+    Labels: testLabels,
+    HostConfig: { Init: true, Binds: options.binds ?? [] },
+  })
+  if (created.status !== 201) {
+    throw new Error(`Docker did not create the container: ${created.status} ${JSON.stringify(created.body)}`)
+  }
+  await docker('POST', `/containers/${created.body.Id}/start`)
+  return created.body.Id
+}
+
+/** Downloads the image of the tests, if Docker does not have it. */
+export async function needImage(): Promise<void> {
+  const found = await docker('GET', `/images/${image}/json`)
+  if (found.status !== 200) {
+    await docker('POST', `/images/create?fromImage=busybox&tag=stable`)
+  }
+}

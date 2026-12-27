@@ -866,7 +866,10 @@ export interface Operations {
       /** The identifier or the name of the container. */
       id: string;
     };
-    query: Record<string, never>;
+    query: {
+      /** Makes a new container also when nothing changed, as to use a newer image with the same name. */
+      recreate?: boolean;
+    };
     body: ContainerConfig;
     result: ContainerChange;
   };

@@ -1,0 +1,268 @@
+import { docker, forgetImage, image, needImage, removeContainers, runContainer, testName } from './docker.ts'
+import { anonymous, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
+
+// The containers, against a real Docker: a person creates one, looks at it,
+// changes it and deletes it.
+
+test.skip(!dockerHost, 'needs a Docker: ODTEST_DOCKER_HOST, on a disposable machine')
+
+const run = testName()
+
+test.afterAll(async () => {
+  if (dockerHost) {
+    await removeContainers(run)
+  }
+})
+
+test('a container is created with an image that the server does not have', async ({ page }) => {
+  test.slow()
+  const name = `${run}-new`
+  await forgetImage()
+  await page.goto('/containers')
+  await page.getByRole('button', { name: 'New container' }).first().click()
+  const form = page.getByRole('dialog', { name: 'New container' })
+
+  // The form says what is wrong next to each field, and goes to its part.
+  await form.getByRole('button', { name: 'Variables' }).click()
+  await form.getByRole('button', { name: 'Create and start' }).click()
+  await expect(form.getByLabel('Name', { exact: true })).toBeFocused()
+  await expect(form.getByText('Write a name.')).toBeVisible()
+  await expect(form.getByText('Write the name of an image.')).toBeVisible()
+
+  await form.getByLabel('Name', { exact: true }).fill(name)
+  await form.getByLabel('Image', { exact: true }).fill(image)
+
+  // The lines of a .env file become lines of the form.
+  await form.getByRole('button', { name: 'Variables' }).click()
+  await form.getByRole('button', { name: 'Add a variable' }).click()
+  await form.getByLabel('Name', { exact: true }).focus()
+  await page.evaluate(() => {
+    const data = new DataTransfer()
+    data.setData('text', '# a comment\nGREETING="hello world"\nTOKEN=s3cret\n')
+    document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await expect(form.getByLabel('Name', { exact: true })).toHaveCount(2)
+  await expect(form.getByLabel('Value', { exact: true }).nth(0)).toHaveValue('hello world')
+
+  await form.getByRole('button', { name: 'Ports' }).click()
+  await form.getByRole('button', { name: 'Publish a port' }).click()
+  await form.getByLabel('Container port').fill('8080')
+  await form.getByLabel('Server address').fill('127.0.0.1')
+
+  await form.getByRole('button', { name: 'Limits' }).click()
+  await form.getByLabel('Memory, in MiB').fill('32')
+
+  await form.getByRole('button', { name: 'Advanced' }).click()
+  await form.getByLabel('Command').fill(`sh -c 'echo "ready: $GREETING"; echo oops >&2; exec sleep 600'`)
+  await form.getByLabel('Init process').check()
+  await form.getByRole('button', { name: 'Add a label' }).click()
+  await form.getByLabel('Name', { exact: true }).fill('io.opendeploy.test')
+  await form.getByLabel('Value', { exact: true }).fill('1')
+
+  await form.getByRole('button', { name: 'Create and start' }).click()
+  await expect(form.getByText(`Downloading ${image}`)).toBeVisible()
+  await expect(form).toBeHidden({ timeout: 60_000 })
+  await expect(page.getByText(`The container ${name} was created and started.`)).toBeVisible()
+
+  const card = page.getByRole('group', { name, exact: true })
+  await expect(card.getByText('Running', { exact: true })).toBeVisible()
+  await expect(card.getByText(/^127\.0\.0\.1:\d+ → 8080\/tcp$/)).toBeVisible()
+
+  // Its page, with the values of the variables hidden until they are asked for.
+  await card.getByRole('link', { name }).click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  const variables = page.getByRole('group', { name: 'Environment variables' })
+  await expect(variables.getByText('GREETING')).toBeVisible()
+  await expect(variables.getByText('s3cret')).toHaveCount(0)
+  await variables.getByRole('button', { name: 'Show the values' }).click()
+  await expect(variables.getByText('s3cret')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Configuration' })).toContainText('32.0 MiB')
+
+  await page.getByRole('link', { name: 'Logs', exact: true }).click()
+  const log = page.getByRole('log', { name: `Log of ${name}` })
+  await expect(log).toContainText('ready: hello world')
+  await expect(log).toContainText('oops')
+  await page.getByRole('searchbox', { name: 'Search in the log' }).fill('OOPS')
+  await expect(log).not.toContainText('ready')
+  await expect(log).toContainText('oops')
+})
+
+test('the statistics and the terminal of a container work', async ({ page }) => {
+  const name = `${run}-live`
+  await needImage()
+  await runContainer(name, { env: ['WHO=world'] })
+
+  await page.goto(`/containers/${name}/stats`)
+  await expect(page.getByText('Live', { exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Memory' })).toContainText(/\d+(\.\d+)? (KiB|MiB)/)
+  await expect(page.getByRole('group', { name: 'Network' })).toContainText(/\d+(\.\d+)? (B|KiB)\/s/)
+
+  await page.getByRole('link', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('button', { name: 'Open the terminal' }).click()
+  const status = page.getByRole('main').getByRole('status')
+  await expect(status).toHaveText('Open')
+  const screen = page.locator('.xterm-rows')
+  await page.keyboard.type('echo "hello $WHO $((40 + 2))"; stty size\n')
+  await expect(screen).toContainText('hello world 42')
+  // The terminal has the size of its box, and not the one of a new terminal.
+  await expect(screen).not.toContainText('24 80')
+  await page.keyboard.type('exit 3\n')
+  await expect(status).toHaveText('The command ended with the code 3')
+  await expect(page.getByRole('button', { name: 'Open it again' })).toBeVisible()
+
+  // Another command, with another user.
+  await page.getByLabel('Command').selectOption({ label: 'Another one' })
+  await page.getByLabel('Which one').fill('id -un')
+  await page.getByLabel('User').fill('nobody')
+  await page.getByRole('button', { name: 'Open it again' }).click()
+  await expect(screen).toContainText('nobody')
+  await expect(status).toHaveText('The command ended with the code 0')
+})
+
+test('a change makes a new container, and a wrong one brings the old one back', async ({ page }) => {
+  test.slow()
+  const name = `${run}-edit`
+  await needImage()
+  const before = await runContainer(name, { env: ['VERSION=1'] })
+  await page.goto(`/containers/${name}`)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  let form = page.getByRole('dialog', { name: `Edit ${name}` })
+
+  // A command that ends with an error. Docker's words are in the message.
+  await form.getByRole('button', { name: 'Advanced' }).click()
+  await form.getByLabel('Command').fill(`sh -c 'echo there is no configuration; exit 4'`)
+  await form.getByRole('button', { name: 'Save' }).click()
+  const alert = form.getByRole('alert')
+  await expect(alert).toContainText('the previous one is running again', { timeout: 30_000 })
+  await expect(alert).toContainText('exit code 4')
+  await expect(alert).toContainText('there is no configuration')
+  expect((await docker<{ State: { Running: boolean } }>('GET', `/containers/${before}/json`)).body.State.Running).toBe(true)
+
+  // The form keeps what the person wrote. Correct it, and change a variable.
+  await form.getByLabel('Command').fill('sleep 500')
+  await form.getByRole('button', { name: 'Variables' }).click()
+  await form.getByLabel('Value', { exact: true }).fill('2')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form).toBeHidden({ timeout: 30_000 })
+  await expect(page.getByText(`The container ${name} was updated with a new one.`)).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Configuration' })).toContainText('sleep 500')
+  const after = await docker<{ Id: string; Config: { Env: string[] } }>('GET', `/containers/${name}/json`)
+  expect(after.body.Id).not.toBe(before)
+  expect(after.body.Config.Env).toContain('VERSION=2')
+
+  // A new name stays in the same container, and the address follows it.
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  form = page.getByRole('dialog', { name: `Edit ${name}` })
+  await form.getByLabel('Name', { exact: true }).fill(`${name}-2`)
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: `${name}-2`, level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/containers/${name}-2$`))
+  expect((await docker<{ Id: string }>('GET', `/containers/${name}-2/json`)).body.Id).toBe(after.body.Id)
+})
+
+test('a container is stopped, started and deleted', async ({ page }) => {
+  test.slow()
+  const name = `${run}-life`
+  await needImage()
+  await runContainer(name)
+  await page.goto('/containers')
+  await page.getByRole('searchbox', { name: 'Search by name or image' }).fill(name)
+  const card = page.getByRole('group', { name, exact: true })
+  await expect(page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading') })).toHaveCount(1)
+
+  await card.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByText(`${name} stopped.`)).toBeVisible({ timeout: 20_000 })
+  await expect(card.getByText(/Stopped|Ended with the code/)).toBeVisible()
+  await page.getByRole('group', { name: 'State' }).getByRole('button', { name: 'Running' }).click()
+  await expect(card).toBeHidden()
+  await page.getByRole('button', { name: 'Show everything' }).click()
+  await page.getByRole('searchbox', { name: 'Search by name or image' }).fill(name)
+  await card.getByRole('button', { name: 'Start' }).click()
+  await expect(card.getByText('Running', { exact: true })).toBeVisible()
+
+  // Something else pauses it, and the page shows it without asking again.
+  await docker('POST', `/containers/${name}/pause`)
+  await expect(card.getByText('Paused', { exact: true })).toBeVisible()
+  await card.getByRole('button', { name: 'Resume' }).click()
+  await expect(card.getByText('Running', { exact: true })).toBeVisible()
+
+  await card.getByRole('button', { name: `Actions for ${name}` }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  const dialog = page.getByRole('dialog', { name: `Delete ${name}?` })
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await expect(dialog).toContainText('It is running.')
+  await dialog.getByRole('button', { name: 'Delete the container' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(card).toBeHidden()
+  expect((await docker('GET', `/containers/${name}/json`)).status).toBe(404)
+})
+
+test.describe('the other roles', () => {
+  test.use({ storageState: anonymous })
+  let operator: Credentials
+  let viewer: Credentials
+  const plain = `${run}-roles`
+  const powerful = `${run}-host`
+
+  test.beforeAll(async ({ browser }) => {
+    ;[operator, viewer] = await asAdmin(browser, async (request) => [
+      await createUser(request, 'operator.e2e', 'operator'),
+      await createUser(request, 'viewer.e2e', 'viewer'),
+    ])
+    await needImage()
+    await runContainer(plain, { env: ['TOKEN=s3cret'] })
+    await runContainer(powerful, { binds: ['/tmp:/host:ro'] })
+  })
+
+  test('a viewer only looks', async ({ page }) => {
+    await logIn(page, viewer)
+    await page.goto('/containers')
+    const card = page.getByRole('group', { name: plain, exact: true })
+    await expect(card).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New container' })).toHaveCount(0)
+    await expect(card.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+
+    await card.getByRole('link', { name: plain }).click()
+    const parts = page.getByRole('navigation', { name: `Parts of ${plain}` })
+    await expect(parts.getByRole('link')).toHaveText(['Overview', 'Logs', 'Statistics'])
+    const variables = page.getByRole('group', { name: 'Environment variables' })
+    await expect(variables.getByText('TOKEN')).toBeVisible()
+    await expect(variables.getByRole('button', { name: 'Show the values' })).toHaveCount(0)
+
+    // The server does not send the values, whatever the page shows.
+    const detail = await page.request.get(`/api/v1/containers/${plain}`)
+    expect(await detail.text()).not.toContain('s3cret')
+    for (const [method, path] of [
+      ['GET', 'inspect'],
+      ['POST', 'stop'],
+      ['POST', 'start'],
+    ] as const) {
+      expect((await page.request.fetch(`/api/v1/containers/${plain}/${path}`, { method })).status(), path).toBe(403)
+    }
+    expect((await page.request.delete(`/api/v1/containers/${plain}`)).status()).toBe(403)
+  })
+
+  test('an operator cannot give a container access to the server', async ({ page }) => {
+    await logIn(page, operator)
+    await page.goto(`/containers/${powerful}`)
+    await expect(page.getByText('This container has access to the server: paths of the server.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled()
+    await page.getByRole('link', { name: 'Terminal', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Only for administrators' })).toBeVisible()
+
+    // The form does not offer those options.
+    await page.goto('/containers')
+    await page.getByRole('button', { name: 'New container' }).first().click()
+    const form = page.getByRole('dialog', { name: 'New container' })
+    await form.getByRole('button', { name: 'Volumes' }).click()
+    await form.getByRole('button', { name: 'Add a volume' }).click()
+    await expect(form.getByLabel('Type').getByRole('option')).toHaveText(['Volume', 'Memory'])
+    await form.getByRole('button', { name: 'Advanced' }).click()
+    await expect(form.getByText('Privileged mode')).toHaveCount(0)
+
+    // And the server refuses them.
+    const refused = await page.request.post('/api/v1/containers', { data: { name: `${run}-no`, image, privileged: true } })
+    expect(refused.status()).toBe(403)
+    expect(await refused.json()).toMatchObject({ code: 'container.host_access' })
+  })
+})

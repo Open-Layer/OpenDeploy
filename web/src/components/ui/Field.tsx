@@ -178,15 +178,24 @@ export function CheckField({ label, help, className, ...props }: CheckFieldProps
   )
 }
 
+interface FormErrorProps {
+  message: string | undefined
+  /** What Docker said, when it explains the message. */
+  detail?: string
+}
+
 /** The error of a whole form, as a wrong password. A screen reader announces it. */
-export function FormError({ message }: { message: string | undefined }) {
+export function FormError({ message, detail }: FormErrorProps) {
   if (!message) {
     return null
   }
   return (
-    <p role="alert" className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
+    <div role="alert" className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
       <AlertIcon className="mt-px size-4 shrink-0" />
-      <span>{message}</span>
-    </p>
+      <div className="min-w-0">
+        <p>{message}</p>
+        {detail && <p className="mt-1 font-mono text-xs break-words whitespace-pre-wrap">{detail}</p>}
+      </div>
+    </div>
   )
 }

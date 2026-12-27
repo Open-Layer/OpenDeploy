@@ -1,10 +1,13 @@
 import { ApiError } from '../api/client.ts'
+import { dockerWords } from './dockerWords.ts'
 
 export interface FormErrors {
   /** The message for the whole form, when the error is not about a field that it shows. */
   form: string | undefined
   /** The message of each field, by its name. */
   fields: Record<string, string>
+  /** What Docker said, when it explains the message for the form. */
+  detail?: string
 }
 
 export const noErrors: FormErrors = { form: undefined, fields: {} }
@@ -34,5 +37,10 @@ export function formErrors(error: unknown, known: readonly string[], texts: Text
     }
   }
   const explained = Object.keys(fields).length > 0 && !unplaced
-  return { form: explained ? undefined : texts.problem(error.code), fields }
+  const errors: FormErrors = { form: explained ? undefined : texts.problem(error.code), fields }
+  const detail = dockerWords(error)
+  if (detail) {
+    errors.detail = detail
+  }
+  return errors
 }
