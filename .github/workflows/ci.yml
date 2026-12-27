@@ -104,7 +104,7 @@ jobs:
           name: e2e-report
           path: |
             web/playwright-report
-            web/test-results/artifacts
+            web/test-results/artifacts-*
           retention-days: 7
   # The image, started as deploy/README.md says. It is healthy when its own health check passes.
   image:

@@ -31,4 +31,5 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The options that give a container access to the server are only for administrators, and the panel does not change its own container.
 - Images: download them with their progress, inspect them, give them more names and delete them.
 - Volumes and networks: create, inspect and delete them, and connect containers to networks.
+- Registries: public and private ones, with credentials that are stored encrypted and a test of the connection.
 - Integration tests against a real Docker Engine.

@@ -15,6 +15,7 @@ import { adminState, dataDir, dockerHost, noDockerHost, origin, port } from './e
 //                        need one instead of the ones for a panel without it.
 //   ODTEST_ALLOW_PRUNE   "1" runs also the test of the cleanup, which deletes
 //                        every unused network of that Docker.
+//   ODTEST_PORT          the port of the panel of the run. The default is 19800.
 //   ODTEST_BINARY        the binary of the panel. The default is the one that
 //                        "make build" leaves in bin.
 //
@@ -29,7 +30,7 @@ if (!process.env.TEST_WORKER_INDEX) {
 
 export default defineConfig({
   testDir: './e2e',
-  outputDir: './test-results/artifacts',
+  outputDir: `./test-results/artifacts-${port}`,
   // The tests share one panel and its database, so they run one by one.
   fullyParallel: false,
   workers: 1,

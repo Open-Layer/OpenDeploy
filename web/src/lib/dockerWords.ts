@@ -12,6 +12,9 @@ const explained = new Set([
   'container.rollback_failed',
   'image.not_found',
   'registry.denied',
+  'registry.refused',
+  'registry.private',
+  'registry.unreachable',
 ])
 
 /** Returns what Docker said about an error, when it is worth reading. */

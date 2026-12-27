@@ -123,7 +123,7 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Registries**
 
-- [ ] Manage public and private registries
+- [x] Manage public and private registries
 
 **System**
 

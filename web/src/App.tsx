@@ -10,6 +10,7 @@ import { LoginPage } from './pages/LoginPage.tsx'
 import { NetworksPage } from './pages/NetworksPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { PendingPage } from './pages/PendingPage.tsx'
+import { RegistriesPage } from './pages/RegistriesPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
 import { LoadingPage, NoAccessPage, UnreachablePage } from './pages/StatusPages.tsx'
@@ -27,6 +28,7 @@ const pages: Record<string, () => ReactNode> = {
   '/images': () => <ImagesPage />,
   '/volumes': () => <VolumesPage />,
   '/networks': () => <NetworksPage />,
+  '/registries': () => <RegistriesPage />,
   '/system': () => <SystemPage />,
   '/users': () => <UsersPage />,
   '/settings': () => <SettingsPage />,

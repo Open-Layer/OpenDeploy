@@ -9,10 +9,11 @@ import path from 'node:path'
 // No password is written in the tests. Each run creates its own, for a panel
 // that only exists during the run.
 
-export const port = 19800
+/** Two runs with different ports can go at the same time. */
+export const port = Number(process.env.ODTEST_PORT ?? 19800)
 export const origin = `http://localhost:${port}`
 
-const work = path.resolve(import.meta.dirname, '../test-results/e2e')
+const work = path.resolve(import.meta.dirname, `../test-results/e2e-${port}`)
 /** The data directory of the panel of the run. */
 export const dataDir = path.join(work, 'data')
 /** The session of the first administrator, for the tests that start logged in. */

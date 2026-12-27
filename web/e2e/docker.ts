@@ -19,7 +19,7 @@ interface Answer<T> {
 }
 
 /** Calls the API of the Docker of the run. */
-export function docker<T = unknown>(method: string, path: string, body?: unknown): Promise<Answer<T>> {
+export function docker<T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer<T>> {
   const address = new URL(dockerHost)
   if (address.protocol !== 'unix:') {
     throw new Error(`the tests reach Docker through a socket, and ${dockerHost} is not one`)
@@ -31,7 +31,7 @@ export function docker<T = unknown>(method: string, path: string, body?: unknown
         socketPath: address.pathname,
         method,
         path,
-        headers: payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+        headers: payload === undefined ? headers : { ...headers, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
       },
       (response) => {
         const chunks: Buffer[] = []
@@ -108,4 +108,66 @@ export async function needImage(): Promise<void> {
   if (found.status !== 200) {
     await docker('POST', `/images/create?fromImage=busybox&tag=stable`)
   }
+}
+
+/** The registry that the distribution project publishes. */
+const registryImage = 'registry:3'
+
+export interface PrivateRegistry {
+  /** Where it is, for the Docker of the run. */
+  address: string
+  username: string
+  password: string
+}
+
+/**
+ * Starts a private registry in the server. Without a file of users, the
+ * registry creates one with a random password, and writes it to its log. So
+ * each run has its own, and the tests have none.
+ */
+export async function startRegistry(name: string): Promise<PrivateRegistry> {
+  if ((await docker('GET', `/images/${registryImage}/json`)).status !== 200) {
+    await docker('POST', '/images/create?fromImage=registry&tag=3')
+  }
+  const created = await docker<{ Id: string }>('POST', `/containers/create?name=${name}`, {
+    Image: registryImage,
+    Labels: testLabels,
+    Env: ['REGISTRY_AUTH=htpasswd', 'REGISTRY_AUTH_HTPASSWD_REALM=test', 'REGISTRY_AUTH_HTPASSWD_PATH=/tmp/users'],
+    ExposedPorts: { '5000/tcp': {} },
+    HostConfig: { PortBindings: { '5000/tcp': [{ HostIp: '127.0.0.1' }] } },
+  })
+  if (created.status !== 201) {
+    throw new Error(`Docker did not create the registry: ${created.status} ${JSON.stringify(created.body)}`)
+  }
+  const id = created.body.Id
+  await docker('POST', `/containers/${id}/start`)
+  type Ports = { NetworkSettings: { Ports: Record<string, { HostPort: string }[]> } }
+  const running = await docker<Ports>('GET', `/containers/${id}/json`)
+  const address = `localhost:${running.body.NetworkSettings.Ports['5000/tcp']?.[0]?.HostPort}`
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const logs = await docker<string>('GET', `/containers/${id}/logs?stdout=1&stderr=1`)
+    const [, password] = /password="?([\w-]+)/.exec(String(logs.body)) ?? []
+    if (password) {
+      const login = await docker('POST', '/auth', { username: 'docker', password, serveraddress: address })
+      if (login.status === 200) {
+        return { address, username: 'docker', password }
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw new Error('the private registry of the tests does not answer')
+}
+
+/** Puts the image of the tests in a private registry with another name, and only there. Returns the name without its tag. */
+export async function publishImage({ address, username, password }: PrivateRegistry, name: string, tag: string): Promise<string> {
+  const repository = `${address}/${name}`
+  await docker('POST', `/images/${image}/tag?repo=${repository}&tag=${tag}`)
+  // Docker wants the alphabet of URLs, and also the padding that "base64url" leaves out.
+  const auth = Buffer.from(JSON.stringify({ username, password, serveraddress: address })).toString('base64').replaceAll('+', '-').replaceAll('/', '_')
+  const pushed = await docker<string>('POST', `/images/${repository}/push?tag=${tag}`, undefined, { 'X-Registry-Auth': auth })
+  await docker('DELETE', `/images/${repository}:${tag}`)
+  if (pushed.status !== 200 || JSON.stringify(pushed.body).includes('errorDetail')) {
+    throw new Error(`the registry did not take the image: ${pushed.status} ${JSON.stringify(pushed.body)}`)
+  }
+  return repository
 }
