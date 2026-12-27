@@ -4,6 +4,7 @@
 - Date: 2026-12-26
 - Approval: The maintainer chose the stack and approved this list of dependencies directly on 2026-12-26, without a decision issue.
 - Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: the two modules that came with an update of OpenTelemetry.
+- Changed by [ADR 0009](0009-docker-compose.md) on 2026-12-27: the official parser of Compose files is a new dependency of the backend.
 
 ## Context
 
@@ -61,6 +62,7 @@ A dependency is accepted only when the standard library does not cover the need,
 | `github.com/mattn/go-sqlite3` | Go has no SQLite driver. This one is a single module without dependencies. |
 | `golang.org/x/crypto` | Argon2id for the passwords, which the standard library does not have. The Go team maintains it. |
 | `github.com/coder/websocket` | WebSocket for the terminal, which the standard library does not have. A single module without dependencies. |
+| `github.com/compose-spec/compose-go/v2` | The official parser of Compose files, from v0.2.0 on. It brings eight more modules ([ADR 0009](0009-docker-compose.md)). |
 
 Everything else uses the standard library: the HTTP server and its routes, JSON, TLS, the encryption of secrets, the logs, the migrations and the code that produces the API contract ([ADR 0005](0005-rest-api-contract.md)).
 

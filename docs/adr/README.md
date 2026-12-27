@@ -54,3 +54,4 @@ Link related ADRs when applicable.
 | [0006](0006-security-model.md) | Security model | Accepted |
 | [0007](0007-distribution-as-a-container.md) | Distribution as a Docker container | Accepted |
 | [0008](0008-testing-strategy-and-ci.md) | Testing strategy and CI/CD | Accepted |
+| [0009](0009-docker-compose.md) | Docker Compose | Accepted |

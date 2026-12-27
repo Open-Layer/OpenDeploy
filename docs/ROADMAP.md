@@ -43,11 +43,11 @@ Last update: 2026-12-27.
 - [x] Security model — [ADR 0006](adr/0006-security-model.md)
 - [x] Distribution as a Docker container — [ADR 0007](adr/0007-distribution-as-a-container.md)
 - [x] Testing strategy and CI/CD — [ADR 0008](adr/0008-testing-strategy-and-ci.md)
+- [x] How to run Docker Compose — [ADR 0009](adr/0009-docker-compose.md)
 
 **Pending.** Each one needs an ADR before its version starts.
 
 - [ ] Registry where the image is published (first release)
-- [ ] How to run Docker Compose (v0.2.0)
 - [ ] Format and source of the templates (v0.3.0)
 - [ ] Remote agent and its protocol (v0.4.0)
 - [ ] Access to Git providers, and builds without a Dockerfile (v0.5.0)
