@@ -459,7 +459,7 @@ export const en = {
         tools: { one: '{count} more label belongs to Docker Compose, and it stays as it is.', other: '{count} more labels belong to Docker Compose, and they stay as they are.' },
       },
       ports: {
-        help: 'Docker publishes the ports without asking the firewall of the server. Without an address, anybody who reaches the server can use them.',
+        help: 'Docker publishes the ports without asking the firewall of the server. Without an address, anybody who reaches the server can use them. Without a server port, Docker chooses a free one.',
         host: 'Server port',
         container: 'Container port',
         protocol: 'Protocol',

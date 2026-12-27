@@ -1,6 +1,6 @@
 import { useId, type ClipboardEvent, type ReactNode } from 'react'
 import { cx } from '../../lib/cx.ts'
-import { PlusIcon, TrashIcon } from '../icons.tsx'
+import { CloseIcon, PlusIcon } from '../icons.tsx'
 import { Button, IconButton } from './Button.tsx'
 
 const input =
@@ -18,7 +18,7 @@ interface CellProps {
   list?: string
   className?: string
   mono?: boolean
-  /** Shows the name inside the field while it is empty, and not above it. It is for lists of names and values. */
+  /** Leaves out the name above the field. An empty field shows its placeholder or, without one, its name. */
   bare?: boolean
   onPaste?: (event: ClipboardEvent<HTMLInputElement>) => void
 }
@@ -41,7 +41,7 @@ export function Cell({ label, value, onChange, error, placeholder, list, classNa
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onPaste={onPaste}
-        placeholder={bare ? label : placeholder}
+        placeholder={placeholder ?? (bare ? label : undefined)}
         list={list}
         spellCheck={false}
         autoCapitalize="none"
@@ -63,16 +63,26 @@ interface PickProps<Value extends string> {
   options: readonly { value: Value; label: string }[]
   onChange: (value: Value) => void
   className?: string
+  /** Leaves out the name above the field. */
+  bare?: boolean
 }
 
-export function Pick<Value extends string>({ label, value, options, onChange, className }: PickProps<Value>) {
+export function Pick<Value extends string>({ label, value, options, onChange, className, bare }: PickProps<Value>) {
   const id = useId()
   return (
     <div className={cx('min-w-0', className)}>
-      <label htmlFor={id} className="mb-1 block truncate text-xs text-muted">
-        {label}
-      </label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value as Value)} className={cx(input, 'cursor-pointer border-line-strong')}>
+      {!bare && (
+        <label htmlFor={id} className="mb-1 block truncate text-xs text-muted">
+          {label}
+        </label>
+      )}
+      <select
+        id={id}
+        aria-label={bare ? label : undefined}
+        value={value}
+        onChange={(event) => onChange(event.target.value as Value)}
+        className={cx(input, 'cursor-pointer border-line-strong')}
+      >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -91,8 +101,8 @@ interface RowsProps<Item extends { key: number }> {
   add: string
   empty: string
   remove: string
-  /** The fields have their names inside, and not above them. */
-  bare?: boolean
+  /** The fields do not have their names above them, or only the ones of the first line do. */
+  bare?: boolean | 'after-first'
   children: (row: Item, change: (part: Partial<Item>) => void, index: number) => ReactNode
 }
 
@@ -107,8 +117,8 @@ export function Rows<Item extends { key: number }>({ rows, onChange, create, add
             <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">
               {children(row, (part) => onChange(rows.map((other) => (other.key === row.key ? { ...other, ...part } : other))), index)}
             </div>
-            <IconButton label={remove} onClick={() => onChange(rows.filter((other) => other.key !== row.key))} className={bare ? undefined : 'mt-5'}>
-              <TrashIcon className="size-[18px]" />
+            <IconButton label={remove} onClick={() => onChange(rows.filter((other) => other.key !== row.key))} className={bare === true || (bare === 'after-first' && index > 0) ? undefined : 'mt-5'}>
+              <CloseIcon className="size-[18px]" />
             </IconButton>
           </li>
         ))}

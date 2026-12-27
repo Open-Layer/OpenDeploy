@@ -46,6 +46,10 @@ test('a container is created with an image that the server does not have', async
 
   await form.getByRole('button', { name: 'Ports' }).click()
   await form.getByRole('button', { name: 'Publish a port' }).click()
+  await form.getByRole('button', { name: 'Publish a port' }).click()
+  // Only the first line has the names above. The others have them too, for who does not see the page.
+  await expect(form.getByLabel('Container port')).toHaveCount(2)
+  await form.getByRole('button', { name: 'Remove' }).last().click()
   await form.getByLabel('Container port').fill('8080')
   await form.getByLabel('Server address').fill('127.0.0.1')
 

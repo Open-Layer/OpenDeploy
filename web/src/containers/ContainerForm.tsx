@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type R
 import { ApiError, call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerChange, ContainerConfig, FieldError } from '../api/schema.ts'
+import { ArrowRightIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { CheckField, FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { ModalFooter } from '../components/ui/Modal.tsx'
@@ -209,7 +210,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
   const parts: Record<SectionName, ReactNode> = {
     general: (
       <>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField
             label={t('containers.form.name')}
             name="name"
@@ -243,7 +244,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
             onChange={(event) => setFresh(event.target.checked)}
           />
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <SelectField<RestartPolicy>
             label={t('containers.form.restart')}
             value={draft.restartPolicy}
@@ -286,25 +287,45 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
           add={t('containers.form.ports.add')}
           empty={t('containers.form.ports.empty')}
           remove={t('common.remove')}
+          bare="after-first"
         >
+          {/* A phone has two lines: the address and the protocol, and then the ports. */}
           {(row, changeRow, index) => (
             <>
               <Cell
-                className="flex-1 basis-28"
+                className="flex-1 basis-32 max-sm:basis-[calc(100%-5.5rem)]"
+                mono
+                bare={index > 0}
+                label={t('containers.form.ports.address')}
+                placeholder="0.0.0.0"
+                value={row.hostIp}
+                onChange={(hostIp) => changeRow({ hostIp })}
+                error={errorOf(`ports[${index}].hostIp`)}
+              />
+              <Cell
+                className="flex-1 basis-24 max-sm:order-1"
+                mono
+                bare={index > 0}
                 label={t('containers.form.ports.host')}
+                placeholder="8080"
                 value={row.hostPort}
                 onChange={(hostPort) => changeRow({ hostPort })}
                 error={errorOf(`ports[${index}].hostPort`)}
               />
+              <ArrowRightIcon className={cx('my-2.5 size-4 shrink-0 text-faint max-sm:order-1', index === 0 && 'mt-7.5')} />
               <Cell
-                className="flex-1 basis-28"
+                className="flex-1 basis-24 max-sm:order-1"
+                mono
+                bare={index > 0}
                 label={t('containers.form.ports.container')}
+                placeholder="80"
                 value={row.containerPort}
                 onChange={(containerPort) => changeRow({ containerPort })}
                 error={errorOf(`ports[${index}].containerPort`)}
               />
               <Pick<Protocol>
-                className="max-w-24 basis-24"
+                className="w-20 sm:w-24"
+                bare={index > 0}
                 label={t('containers.form.ports.protocol')}
                 value={row.protocol}
                 onChange={(protocol) => changeRow({ protocol })}
@@ -313,13 +334,6 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
                   { value: 'udp', label: 'UDP' },
                   { value: 'sctp', label: 'SCTP' },
                 ]}
-              />
-              <Cell
-                className="flex-1 basis-40"
-                label={t('containers.form.ports.address')}
-                value={row.hostIp}
-                onChange={(hostIp) => changeRow({ hostIp })}
-                error={errorOf(`ports[${index}].hostIp`)}
               />
             </>
           )}
@@ -419,7 +433,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
     limits: (
       <>
         <p className="text-[13px] text-muted">{t('containers.form.limits.help')}</p>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField
             label={t('containers.form.limits.memory')}
             optional
@@ -444,7 +458,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
     ),
     advanced: (
       <>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <TextField
             label={t('containers.form.command')}
             optional
@@ -506,7 +520,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
             className="font-mono"
           />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <CheckField label={t('containers.form.readOnly')} help={t('containers.form.readOnlyHelp')} checked={draft.readOnlyRootfs} onChange={(event) => change({ readOnlyRootfs: event.target.checked })} />
           <CheckField label={t('containers.form.init')} help={t('containers.form.initHelp')} checked={draft.init} onChange={(event) => change({ init: event.target.checked })} />
           <CheckField label={t('containers.form.tty')} help={t('containers.form.ttyHelp')} checked={draft.tty} onChange={(event) => change({ tty: event.target.checked })} />
@@ -525,7 +539,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
           <fieldset className="border-t border-line pt-4">
             <legend className="float-left w-full text-sm font-medium text-ink">{t('containers.form.host.title')}</legend>
             <p className="clear-both mb-3 text-[13px] text-muted">{t('containers.form.host.help')}</p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <CheckField label={t('containers.form.host.privileged')} checked={draft.privileged} onChange={(event) => change({ privileged: event.target.checked })} />
               <CheckField label={t('containers.form.host.pid')} checked={draft.hostPid} onChange={(event) => change({ hostPid: event.target.checked })} />
               <CheckField label={t('containers.form.host.ipc')} checked={draft.hostIpc} onChange={(event) => change({ hostIpc: event.target.checked })} />

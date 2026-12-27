@@ -457,7 +457,7 @@ export const es: Messages = {
         tools: { one: '{count} etiqueta más es de Docker Compose, y se queda como está.', other: '{count} etiquetas más son de Docker Compose, y se quedan como están.' },
       },
       ports: {
-        help: 'Docker publica los puertos sin consultar el cortafuegos del servidor. Sin una dirección, cualquiera que llegue al servidor puede usarlos.',
+        help: 'Docker publica los puertos sin consultar el cortafuegos del servidor. Sin una dirección, cualquiera que llegue al servidor puede usarlos. Sin un puerto del servidor, Docker elige uno libre.',
         host: 'Puerto del servidor',
         container: 'Puerto del contenedor',
         protocol: 'Protocolo',
