@@ -1,0 +1,174 @@
+// The icons of the panel, drawn for it: 24 by 24, a line of 1.75, round ends.
+// They take the color of the text around them, and they are decoration: the
+// control that shows one always has a text or a label.
+
+import type { ReactNode, SVGProps } from 'react'
+
+type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'>
+
+function icon(shape: ReactNode) {
+  return function Icon({ className = 'size-5', ...props }: IconProps) {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+        className={className}
+        {...props}
+      >
+        {shape}
+      </svg>
+    )
+  }
+}
+
+export const DashboardIcon = icon(
+  <>
+    <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+    <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+    <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+  </>,
+)
+
+export const ContainersIcon = icon(
+  <>
+    <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" />
+    <path d="m4 7.5 8 4.5 8-4.5" />
+    <path d="M12 12v9" />
+  </>,
+)
+
+export const ImagesIcon = icon(
+  <>
+    <path d="m12 4 8 4-8 4-8-4 8-4Z" />
+    <path d="m4 12 8 4 8-4" />
+    <path d="m4 16 8 4 8-4" />
+  </>,
+)
+
+export const VolumesIcon = icon(
+  <>
+    <ellipse cx="12" cy="6" rx="7" ry="2.75" />
+    <path d="M5 6v12c0 1.5 3.1 2.75 7 2.75s7-1.25 7-2.75V6" />
+    <path d="M5 12c0 1.5 3.1 2.75 7 2.75s7-1.25 7-2.75" />
+  </>,
+)
+
+export const NetworksIcon = icon(
+  <>
+    <circle cx="12" cy="5" r="2.25" />
+    <circle cx="5.5" cy="18" r="2.25" />
+    <circle cx="18.5" cy="18" r="2.25" />
+    <path d="M12 7.25v4.25" />
+    <path d="M5.5 15.75V11.5h13v4.25" />
+  </>,
+)
+
+export const RegistriesIcon = icon(
+  <>
+    <rect x="3.5" y="4" width="17" height="5" rx="1.5" />
+    <path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9" />
+    <path d="M10 13h4" />
+  </>,
+)
+
+export const SystemIcon = icon(
+  <>
+    <rect x="6" y="6" width="12" height="12" rx="2" />
+    <rect x="9.5" y="9.5" width="5" height="5" rx="0.75" />
+    <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" />
+  </>,
+)
+
+export const UsersIcon = icon(
+  <>
+    <circle cx="9" cy="8" r="3.25" />
+    <path d="M3 19.5c0-3 2.7-5 6-5s6 2 6 5" />
+    <path d="M16 5.2a3.25 3.25 0 0 1 0 5.6" />
+    <path d="M17.5 14.8c2.1.6 3.5 2.3 3.5 4.7" />
+  </>,
+)
+
+export const SettingsIcon = icon(
+  <>
+    <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="12" r="2" />
+    <circle cx="17" cy="17" r="2" />
+  </>,
+)
+
+export const SunIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+  </>,
+)
+
+export const MoonIcon = icon(<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5Z" />)
+
+export const MonitorIcon = icon(
+  <>
+    <rect x="3" y="4.5" width="18" height="12" rx="2" />
+    <path d="M9 20h6M12 16.5V20" />
+  </>,
+)
+
+export const GlobeIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18" />
+    <path d="M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21c-2.5-2.6-3.75-5.6-3.75-9S9.5 5.6 12 3Z" />
+  </>,
+)
+
+export const MenuIcon = icon(<path d="M4 7h16M4 12h16M4 17h16" />)
+
+export const CloseIcon = icon(<path d="m6 6 12 12M18 6 6 18" />)
+
+export const CheckIcon = icon(<path d="m5 12.5 4.5 4.5L19 7.5" />)
+
+export const AlertIcon = icon(
+  <>
+    <path d="M12 4 21 19.5H3L12 4Z" />
+    <path d="M12 10v4.5M12 17.25v.01" />
+  </>,
+)
+
+export const RefreshIcon = icon(
+  <>
+    <path d="M20 11a8 8 0 0 0-14.2-4.5L4 8.5" />
+    <path d="M4 4v4.5h4.5" />
+    <path d="M4 13a8 8 0 0 0 14.2 4.5l1.8-2" />
+    <path d="M20 20v-4.5h-4.5" />
+  </>,
+)
+
+export const ToolsIcon = icon(
+  <>
+    <path d="M14.5 6.5a4 4 0 0 0-5.2 5.2L3.5 17.5l3 3 5.8-5.8a4 4 0 0 0 5.2-5.2l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z" />
+  </>,
+)
+
+/** The mark of OpenDeploy: something that goes up from a base. */
+export function Logo({ className = 'size-7' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={className}>
+      <rect width="32" height="32" rx="8" className="fill-accent" />
+      <path
+        d="M9 21.5h14M16 18V8.5M11.5 13 16 8.5l4.5 4.5"
+        fill="none"
+        className="stroke-on-accent"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}

@@ -1,0 +1,103 @@
+// The requests to the API of the panel. schema.ts, which the declarations of
+// the API produce, says what each operation receives and returns.
+
+import { operations, type Operations, type Problem } from './schema.ts'
+
+export type OperationName = keyof Operations
+
+type Empty = Record<string, never>
+
+/** What an operation needs. The parts that it does not use can be left out. */
+export type Input<Name extends OperationName> = (Operations[Name]['path'] extends Empty
+  ? { path?: undefined }
+  : { path: Operations[Name]['path'] }) &
+  (Operations[Name]['query'] extends Empty ? { query?: undefined } : { query?: Operations[Name]['query'] }) &
+  (undefined extends Operations[Name]['body'] ? { body?: Operations[Name]['body'] } : { body: Operations[Name]['body'] })
+
+type Arguments<Name extends OperationName> = object extends Input<Name> ? [input?: Input<Name>] : [input: Input<Name>]
+
+export const basePath = '/api/v1'
+
+/** An error that the API explained, or that kept the request from reaching it. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code: string
+  readonly problem: Problem | undefined
+
+  constructor(status: number, code: string, detail: string, problem?: Problem) {
+    super(detail)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+    this.problem = problem
+  }
+}
+
+type Values = Record<string, unknown> | undefined
+
+/** Builds the address of an operation from its parameters. */
+export function urlOf(name: OperationName, path: Values, query: Values): string {
+  const filled = operations[name].path.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const value = path?.[key]
+    if (value === undefined || value === null || value === '') {
+      throw new Error(`${name} needs the parameter ${key}`)
+    }
+    return encodeURIComponent(String(value))
+  })
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value === undefined || value === null || value === '') {
+      continue
+    }
+    for (const item of Array.isArray(value) ? value : [value]) {
+      search.append(key, String(item))
+    }
+  }
+  const text = search.toString()
+  return basePath + filled + (text === '' ? '' : `?${text}`)
+}
+
+async function problemOf(response: Response): Promise<ApiError> {
+  try {
+    const problem = (await response.json()) as Problem
+    if (typeof problem.code === 'string') {
+      return new ApiError(response.status, problem.code, problem.detail ?? problem.title, problem)
+    }
+  } catch {
+    // The answer is not a problem of the API, as the page of a proxy.
+  }
+  return new ApiError(response.status, 'unknown', response.statusText)
+}
+
+/** Calls an operation of the API and returns its result. */
+export async function call<Name extends OperationName>(
+  name: Name,
+  ...[input]: Arguments<Name>
+): Promise<Operations[Name]['result']> {
+  const operation = operations[name]
+  const parts = (input ?? {}) as { path?: Values; query?: Values; body?: unknown; signal?: AbortSignal }
+  const init: RequestInit = {
+    method: operation.method,
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  }
+  if (parts.body !== undefined) {
+    init.body = JSON.stringify(parts.body)
+    init.headers = { ...init.headers, 'Content-Type': 'application/json' }
+  }
+
+  let response: Response
+  try {
+    response = await fetch(urlOf(name, parts.path, parts.query), init)
+  } catch {
+    throw new ApiError(0, 'network', 'the panel does not answer')
+  }
+  if (!response.ok) {
+    throw await problemOf(response)
+  }
+  if (response.status === 204) {
+    // The result of an operation without content is void.
+    return undefined as unknown as Operations[Name]['result']
+  }
+  return (await response.json()) as Operations[Name]['result']
+}
