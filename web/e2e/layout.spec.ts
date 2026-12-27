@@ -1,0 +1,78 @@
+import { expect, test } from './support.ts'
+
+// The layout, on a computer and on a phone. This file runs once for each.
+
+const pages = ['/', '/users', '/settings', '/containers', '/no-such-page']
+
+test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {
+  await page.goto('/')
+  const menu = page.getByRole('navigation', { name: 'Sections' })
+
+  if (!isMobile) {
+    await expect(menu).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Open the menu' })).toBeHidden()
+    await menu.getByRole('link', { name: 'Users' }).click()
+    await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible()
+    await expect(menu.getByRole('link', { name: 'Users' })).toHaveAttribute('aria-current', 'page')
+    return
+  }
+
+  await expect(menu).toBeHidden()
+  await page.getByRole('button', { name: 'Open the menu' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Sections' })
+  await expect(drawer.getByRole('link', { name: 'Users' })).toBeVisible()
+
+  // Choosing a section closes the drawer.
+  await drawer.getByRole('link', { name: 'Users' }).click()
+  await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible()
+  await expect(drawer).toBeHidden()
+
+  // So does Escape.
+  await page.getByRole('button', { name: 'Open the menu' }).click()
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+})
+
+test('no page is wider than the screen', async ({ page }) => {
+  for (const path of pages) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
+})
+
+test('a dialog fits the screen', async ({ page }) => {
+  await page.goto('/users')
+  await page.getByRole('button', { name: 'New user' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New user' })
+  await expect(dialog).toBeVisible()
+  const box = await dialog.boundingBox()
+  const viewport = page.viewportSize()
+  expect(box).not.toBeNull()
+  expect(viewport).not.toBeNull()
+  expect(box!.x).toBeGreaterThanOrEqual(0)
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width)
+  await expect(dialog.getByRole('button', { name: 'Create the user' })).toBeInViewport()
+})
+
+test('the keyboard reaches the content and the menus', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone has no keyboard to move the focus')
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to the content' })).toBeFocused()
+
+  // A menu opens on the choice of the user. The arrows move inside it, from
+  // the last one back to the first one, and Escape closes it.
+  await page.getByRole('button', { name: 'Theme' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitemradio', { name: 'Same as the system' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitemradio', { name: 'Light' })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu', { name: 'Theme' })).toBeHidden()
+})

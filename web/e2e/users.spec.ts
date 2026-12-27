@@ -1,0 +1,140 @@
+import type { Page } from '@playwright/test'
+import { createUser, expect, newPassword, test } from './support.ts'
+
+// The administration of the users, as the first administrator.
+
+/** The card of a user, by its username. */
+function card(page: Page, username: string) {
+  return page.getByRole('listitem').filter({ hasText: username })
+}
+
+test('an administrator creates, edits and deletes a user', async ({ page }) => {
+  const password = newPassword()
+  await page.goto('/users')
+  await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible()
+
+  await test.step('create', async () => {
+    await page.getByRole('button', { name: 'New user' }).click()
+    const dialog = page.getByRole('dialog', { name: 'New user' })
+    await dialog.getByLabel('Username').fill('grace')
+    await dialog.getByLabel(/^Name/).fill('Grace Hopper')
+    await dialog.getByLabel('Role').selectOption('Operator')
+    await dialog.getByLabel('Password', { exact: true }).fill(password)
+    await dialog.getByRole('button', { name: 'Create the user' }).click()
+
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('status').filter({ hasText: 'The user Grace Hopper was created.' })).toBeVisible()
+    await expect(card(page, 'grace')).toContainText('Operator')
+    await expect(card(page, 'grace')).toContainText('Active')
+    await expect(card(page, 'grace')).toContainText('Never logged in')
+  })
+
+  await test.step('edit', async () => {
+    await page.getByRole('button', { name: 'Actions for Grace Hopper' }).click()
+    await page.getByRole('menuitem', { name: 'Edit' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Edit Grace Hopper' })
+    await dialog.getByLabel(/^Name/).fill('Rear Admiral Grace')
+    await dialog.getByLabel('Role').selectOption('Viewer')
+    await dialog.getByLabel('Can log in').uncheck()
+    await dialog.getByRole('button', { name: 'Save' }).click()
+
+    await expect(dialog).toBeHidden()
+    await expect(card(page, 'grace')).toContainText('Rear Admiral Grace')
+    await expect(card(page, 'grace')).toContainText('Viewer')
+    await expect(card(page, 'grace')).toContainText('Disabled')
+  })
+
+  await test.step('a disabled user cannot log in', async () => {
+    const refused = await page.request.post('/api/v1/auth/login', { data: { username: 'grace', password } })
+    expect(refused.status()).toBe(401)
+  })
+
+  await test.step('a new password', async () => {
+    await page.getByRole('button', { name: 'Actions for Rear Admiral Grace' }).click()
+    await page.getByRole('menuitem', { name: 'New password' }).click()
+    const dialog = page.getByRole('dialog', { name: 'New password for Rear Admiral Grace' })
+    await dialog.getByLabel('Password', { exact: true }).fill('short')
+    await dialog.getByRole('button', { name: 'Set the password' }).click()
+    await expect(dialog.getByText('Use at least 12 characters.')).toBeVisible()
+    await dialog.getByLabel('Password', { exact: true }).fill(newPassword())
+    await dialog.getByRole('button', { name: 'Set the password' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('status').filter({ hasText: 'has a new password' })).toBeVisible()
+  })
+
+  await test.step('delete, after asking', async () => {
+    await page.getByRole('button', { name: 'Actions for Rear Admiral Grace' }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Delete Rear Admiral Grace?' })
+    await expect(dialog).toContainText('This cannot be undone.')
+
+    // Cancel keeps the user.
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(card(page, 'grace')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Actions for Rear Admiral Grace' }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    await dialog.getByRole('button', { name: 'Delete the user' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(card(page, 'grace')).toHaveCount(0)
+  })
+})
+
+test('the form of a new user says what is wrong with each field', async ({ page, request }) => {
+  await createUser(request, 'taken', 'viewer')
+  await page.goto('/users')
+  await page.getByRole('button', { name: 'New user' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New user' })
+  const submit = dialog.getByRole('button', { name: 'Create the user' })
+
+  await dialog.getByLabel('Username').fill('No Spaces Please')
+  await dialog.getByLabel('Password', { exact: true }).fill('short')
+  await submit.click()
+  await expect(dialog.getByText('Use 3 to 32 characters: lower case letters, digits, dots, dashes and underscores.')).toBeVisible()
+  await expect(dialog.getByText('Use at least 12 characters.')).toBeVisible()
+
+  await dialog.getByLabel('Username').fill('TAKEN')
+  await dialog.getByLabel('Password', { exact: true }).fill(newPassword())
+  await submit.click()
+  await expect(dialog.getByRole('alert')).toHaveText('Another user has this username.')
+
+  // Escape closes the dialog without creating anything.
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})
+
+test('an administrator cannot lock itself out', async ({ page }) => {
+  await page.goto('/users')
+  await expect(card(page, 'admin')).toContainText('You')
+
+  await page.getByRole('button', { name: 'Actions for Ada Admin' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
+
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit Ada Admin' })
+  await expect(dialog.getByLabel('Role')).toBeDisabled()
+  await expect(dialog.getByLabel('Can log in')).toBeDisabled()
+
+  // The server refuses it too, whatever the page allows.
+  const session = (await (await page.request.get('/api/v1/auth/session')).json()) as { user: { id: number } }
+  const demote = await page.request.patch(`/api/v1/users/${session.user.id}`, { data: { role: 'viewer' } })
+  expect(demote.status()).toBe(409)
+  expect(await demote.json()).toMatchObject({ code: 'user.self_change' })
+  const remove = await page.request.delete(`/api/v1/users/${session.user.id}`)
+  expect(remove.status()).toBe(409)
+})
+
+test('the page shows what each role can do', async ({ page }) => {
+  await page.goto('/users')
+  const table = page.getByRole('table')
+  await expect(table.getByRole('columnheader')).toHaveText(['Permission', 'Administrator', 'Operator', 'Viewer'])
+  await expect(table.getByRole('row')).toHaveCount(11)
+
+  // Each cell has a mark for the eye and a word for a screen reader.
+  const terminal = table.getByRole('row', { name: /Use the interactive terminal/ })
+  await expect(terminal.getByRole('cell')).toHaveText([/Yes$/, /Yes$/, /No$/])
+  const users = table.getByRole('row', { name: /Manage users and roles/ })
+  await expect(users.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
+})

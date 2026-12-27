@@ -45,6 +45,10 @@ check: web/node_modules ## Run everything that CI runs without Docker
 	cd web && npm run build
 	go build ./...
 
+.PHONY: e2e
+e2e: build ## Run the end-to-end tests in a browser, against a panel started for them
+	cd web && npx playwright test
+
 .PHONY: audit
 audit: web/node_modules ## Look for known vulnerabilities in the dependencies
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

@@ -1,0 +1,102 @@
+import { admin, anonymous, expect, logIn, test } from './support.ts'
+
+// These tests start without a session, and log in with one of their own.
+// The session that the other tests share is never ended here.
+test.use({ storageState: anonymous })
+
+test('the panel asks to log in', async ({ page }) => {
+  await page.goto('/users')
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+
+  const refused = await page.request.get('/api/v1/users')
+  expect(refused.status()).toBe(401)
+  expect(await refused.json()).toMatchObject({ code: 'auth.required' })
+})
+
+test('a wrong password is refused without saying what was wrong', async ({ page }) => {
+  await page.goto('/')
+  const username = page.getByLabel('Username')
+  const password = page.getByLabel('Password', { exact: true })
+  const submit = page.getByRole('button', { name: 'Log in' })
+
+  for (const [name, secret] of [
+    [admin().username, 'this is not the password'],
+    ['nobody.here', 'this is not the password'],
+  ] as const) {
+    await username.fill(name)
+    await password.fill(secret)
+    await submit.click()
+    await expect(page.getByRole('alert')).toHaveText('The username or the password is wrong.')
+  }
+
+  await username.fill('')
+  await password.fill('')
+  await submit.click()
+  await expect(page.getByText('This field is required.')).toBeVisible()
+  await expect(page.getByText('Write a password.')).toBeVisible()
+})
+
+test('the password can be shown while typing it', async ({ page }) => {
+  await page.goto('/')
+  const password = page.getByLabel('Password', { exact: true })
+  await password.fill('something secret')
+  await expect(password).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Show the password' }).click()
+  await expect(password).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Hide the password' }).click()
+  await expect(password).toHaveAttribute('type', 'password')
+})
+
+test('a user logs in and out', async ({ page }) => {
+  await logIn(page, admin())
+  await expect(page).toHaveTitle('Dashboard · OpenDeploy')
+
+  await page.getByRole('button', { name: 'Account of Ada Admin' }).click()
+  await page.getByRole('menuitem', { name: 'Log out' }).click()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+
+  // The session is over on the server too, and not only in the page.
+  expect((await page.request.get('/api/v1/auth/session')).status()).toBe(401)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+})
+
+test('the session cookie cannot be read by scripts', async ({ page, context }) => {
+  await logIn(page, admin())
+  const cookies = await context.cookies()
+  const session = cookies.find((cookie) => cookie.name === '__Host-opendeploy_session')
+  expect(session).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict', path: '/' })
+  expect(await page.evaluate(() => document.cookie)).not.toContain('opendeploy_session')
+})
+
+test('a session that ended sends the user to the login', async ({ page, context }) => {
+  await logIn(page, admin())
+  // The session ends on its own: here, the browser loses its cookie.
+  await context.clearCookies()
+  await page.getByRole('link', { name: 'Users' }).click()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  await expect(page.getByText('Your session ended. Log in again.')).toBeVisible()
+})
+
+test('a request that another site starts is refused', async ({ page }) => {
+  await logIn(page, admin())
+  const response = await page.request.post('/api/v1/auth/logout', {
+    headers: { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://other.example' },
+  })
+  expect(response.status()).toBe(403)
+  expect(await response.json()).toMatchObject({ code: 'request.cross_origin' })
+  // The session is still open.
+  expect((await page.request.get('/api/v1/auth/session')).status()).toBe(200)
+})
+
+test('every page has the headers that protect the browser', async ({ page }) => {
+  const response = await page.goto('/')
+  const headers = response?.headers() ?? {}
+  expect(headers['content-security-policy']).toContain("default-src 'none'")
+  expect(headers['content-security-policy']).toContain("script-src 'self'")
+  expect(headers['content-security-policy']).not.toContain('unsafe')
+  expect(headers['x-content-type-options']).toBe('nosniff')
+  expect(headers['x-frame-options']).toBe('DENY')
+  expect(headers['referrer-policy']).toBe('no-referrer')
+})
