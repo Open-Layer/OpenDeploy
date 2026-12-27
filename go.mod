@@ -5,6 +5,7 @@ go 1.27
 ignore ./web/node_modules
 
 require (
+	github.com/coder/websocket v1.8.17
 	github.com/containerd/errdefs v1.0.0
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/moby/moby/api v1.57.1

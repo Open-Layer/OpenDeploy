@@ -337,11 +337,7 @@ func TestAUserWithTooManyStreamsIsRefused(t *testing.T) {
 }
 
 func TestAStreamEndsWithItsSession(t *testing.T) {
-	previous := sessionCheck
-	sessionCheck = 20 * time.Millisecond
-	defer func() { sessionCheck = previous }()
-
-	p := newPanel(t)
+	p := newPanel(t, func(deps *Dependencies) { deps.sessionCheck = 20 * time.Millisecond })
 	admin := p.setup()
 	viewer, cookie := p.member(admin, "viewer", rbac.Viewer)
 	events, closeStream := p.stream(t, "/system/events", cookie)

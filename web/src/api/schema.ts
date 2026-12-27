@@ -15,6 +15,169 @@ export interface AccountUpdate {
   theme?: "light" | "dark" | "system";
 }
 
+export interface ContainerChange {
+  id: string;
+  /** Whether the change needed a new container, with another identifier. */
+  recreated: boolean;
+  /** What Docker said about the change, in English. */
+  warnings: string[];
+}
+
+export interface ContainerConfig {
+  /** Capabilities of the kernel to add. It needs the permission host.access. */
+  capAdd?: string[];
+  /** Capabilities of the kernel to take away. */
+  capDrop?: string[];
+  command?: string[];
+  /** The limit of processors, as 1.5. Without it, there is none. */
+  cpus?: number;
+  /** It needs the permission host.access. */
+  devices?: Device[];
+  entrypoint?: string[];
+  env?: EnvVar[];
+  /** Shares the memory between processes of the server. It needs the permission host.access. */
+  hostIpc?: boolean;
+  /** Shares the processes of the server. It needs the permission host.access. */
+  hostPid?: boolean;
+  hostname?: string;
+  /** It has to be in the engine. Pull it first. */
+  image: string;
+  /** Runs a small process first, which ends the ones that others leave behind. */
+  init?: boolean;
+  /** Keeps the input of the main process open. */
+  interactive?: boolean;
+  labels?: Record<string, string>;
+  /** How many times on-failure tries. Without it, there is no limit. */
+  maxRetries?: number;
+  /** The limit of memory. Without it, there is none. */
+  memoryBytes?: number;
+  mounts?: Mount[];
+  name: string;
+  /** The names of the networks, the main one first. Without them, the default one of Docker. "host", which needs the permission host.access, "none" and "container:NAME" go alone. */
+  networks?: string[];
+  ports?: PortBinding[];
+  /** It needs the permission host.access. */
+  privileged?: boolean;
+  /** The container can only write to its mounts. */
+  readOnlyRootfs?: boolean;
+  /** Without it, no. */
+  restartPolicy?: "no" | "always" | "unless-stopped" | "on-failure";
+  /** Gives the main process a terminal. */
+  tty?: boolean;
+  /** A name or a number, with a group after a colon if it needs one. */
+  user?: string;
+  workingDir?: string;
+}
+
+export interface ContainerDetail {
+  /** Whether it deletes itself when it stops. */
+  autoRemove: boolean;
+  /** What a person decided about it. Changing the container starts from here. */
+  config: ContainerConfig;
+  created: string;
+  /** Why Docker could not start it, in English. */
+  error: string;
+  /** The code of the last time that it ended. */
+  exitCode: number;
+  /** Null when it never ended. */
+  finishedAt: string | null;
+  /** "starting", "healthy" or "unhealthy". Empty for a container without a health check. */
+  health: string;
+  /** The options that give it access to the server. With any of them, only a user with the permission host.access can change it or open a terminal in it. */
+  hostAccess: string[];
+  id: string;
+  /** The environment variables that come from the image. */
+  imageEnv: EnvVar[];
+  imageId: string;
+  logDriver: string;
+  mounts: ContainerMount[];
+  name: string;
+  networks: ContainerNetwork[];
+  /** Whether the system ended it because it used too much memory. */
+  outOfMemory: boolean;
+  platform: string;
+  /** The ports that are published now. */
+  ports: PublishedPort[];
+  /** The project of Docker Compose, if it created the container. */
+  project: string;
+  restartCount: number;
+  /** Whether it is the container of the panel. The panel does not change that one. */
+  self: boolean;
+  service: string;
+  /** Null when it never started. */
+  startedAt: string | null;
+  state: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead";
+}
+
+export interface ContainerMount {
+  driver: string;
+  /** The name of the volume. */
+  name: string;
+  readOnly: boolean;
+  /** The path of the server. */
+  source: string;
+  target: string;
+  /** volume, bind, tmpfs or another one of Docker. */
+  type: string;
+}
+
+export interface ContainerNetwork {
+  /** The names that other containers of the network can use for it. */
+  aliases: string[];
+  gateway: string;
+  id: string;
+  /** Empty while the container does not run. */
+  ipAddress: string;
+  ipv6Address: string;
+  macAddress: string;
+  name: string;
+}
+
+export interface ContainerSummary {
+  created: string;
+  /** "starting", "healthy" or "unhealthy". Empty for a container without a health check. */
+  health: string;
+  id: string;
+  image: string;
+  imageId: string;
+  name: string;
+  networks: string[];
+  ports: PublishedPort[];
+  /** The project of Docker Compose, if it created the container. */
+  project: string;
+  /** Whether it is the container of the panel. The panel does not change that one. */
+  self: boolean;
+  /** The service of that project. */
+  service: string;
+  state: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead";
+  /** What Docker says about the state, in English, as "Up 3 hours". */
+  status: string;
+}
+
+export interface ContainerUsage {
+  blockRead: number;
+  blockWritten: number;
+  /** 100 is one processor, so it can be more. */
+  cpuPercent: number;
+  /** The processors of the server. */
+  cpus: number;
+  memoryBytes: number;
+  /** The limit of the container, or the memory of the server. */
+  memoryLimit: number;
+  networkReceived: number;
+  networkSent: number;
+  processes: number;
+  time: string;
+}
+
+export interface Device {
+  /** Without it, the same path. */
+  containerPath?: string;
+  hostPath: string;
+  /** Some of r, w and m: read, write and create. Without it, all of them. */
+  permissions?: string;
+}
+
 export interface DiskUsage {
   buildCache: ResourceUsage;
   containers: ResourceUsage;
@@ -69,6 +232,12 @@ export interface EngineInfo {
   version: string;
   /** What Docker reports about its own configuration. */
   warnings: string[];
+}
+
+export interface EnvVar {
+  name: string;
+  /** Null when the role of the user does not let it see the values. It is required to create or change a container. */
+  value: string | null;
 }
 
 export interface FieldError {
@@ -126,9 +295,30 @@ export interface HostStorage {
   used: number;
 }
 
+export interface LogBatch {
+  lines: LogLine[];
+}
+
+export interface LogLine {
+  stream: "stdout" | "stderr";
+  /** It can have the codes that terminals use for colors. */
+  text: string;
+  time: string;
+}
+
 export interface LoginRequest {
   password: string;
   username: string;
+}
+
+export interface Mount {
+  readOnly?: boolean;
+  /** The name of the volume, or the path of the server. A tmpfs has none. */
+  source?: string;
+  /** The path inside the container. */
+  target: string;
+  /** "bind" is a path of the server, and it needs the permission host.access. */
+  type: "volume" | "bind" | "tmpfs";
 }
 
 export interface NewPassword {
@@ -156,6 +346,16 @@ export interface PasswordChange {
   currentPassword: string;
   /** 12 to 128 characters. */
   newPassword: string;
+}
+
+export interface PortBinding {
+  containerPort: number;
+  /** An address of the server. Without it, every address. */
+  hostIp?: string;
+  /** Without it, Docker chooses one. */
+  hostPort?: number;
+  /** Without it, tcp. */
+  protocol?: "tcp" | "udp" | "sctp";
 }
 
 export interface Problem {
@@ -196,6 +396,30 @@ export interface PruneRequest {
   networks?: boolean;
   /** The volumes that no container uses, with their data. */
   volumes?: boolean;
+}
+
+export interface PublishedPort {
+  containerPort: number;
+  /** Empty means every address of the server. */
+  hostIp: string;
+  /** Zero means that the port is not published on the server. */
+  hostPort: number;
+  /** tcp, udp or sctp. */
+  protocol: string;
+}
+
+export interface PullProgress {
+  /** The bytes that are done in this step. Zero when it does not say. */
+  current: number;
+  layer: string;
+  step: "waiting" | "downloading" | "verifying" | "extracting" | "done";
+  /** The bytes of this step. Zero when it does not say. */
+  total: number;
+}
+
+export interface PullRequest {
+  /** Without a tag, it is the tag latest. Without a registry, it is Docker Hub. */
+  image: string;
 }
 
 export interface ResourceCounts {
@@ -302,6 +526,176 @@ export interface Operations {
     query: Record<string, never>;
     body: undefined;
     result: Session;
+  };
+  /** Creates a container and starts it. */
+  containersCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: ContainerConfig;
+    result: ContainerChange;
+  };
+  /** Deletes a container. */
+  containersDelete: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: {
+      /** Deletes it also if it runs. */
+      force?: boolean;
+      /** Deletes also its volumes without a name. */
+      volumes?: boolean;
+    };
+    body: undefined;
+    result: void;
+  };
+  /** Describes a container. */
+  containersGet: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: ContainerDetail;
+  };
+  /** Returns the description of a container as Docker writes it. */
+  containersInspect: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: unknown;
+  };
+  /** Ends a container at once, without time to finish. */
+  containersKill: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the containers, also the stopped ones. */
+  containersList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: ContainerSummary[];
+  };
+  /** Follows the log of a container. */
+  containersLogs: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: {
+      /** Sends the lines after this moment. tail has no effect then. */
+      since?: string;
+      /** How many of the last lines to send first. Zero, or nothing, sends only the new ones. */
+      tail?: number;
+    };
+    body: undefined;
+    result: LogBatch;
+  };
+  /** Freezes the processes of a container. */
+  containersPause: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Stops a container and starts it again. */
+  containersRestart: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Starts a container. */
+  containersStart: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Follows the use of resources of a container. */
+  containersStats: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: ContainerUsage;
+  };
+  /** Stops a container, and gives it time to end. */
+  containersStop: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Opens a terminal inside a container. */
+  containersTerminal: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: {
+      /** The width of the terminal, in characters. */
+      cols?: number;
+      /** What to run, one word in each parameter. Without it, bash or sh. */
+      command?: string[];
+      /** The height of the terminal, in characters. */
+      rows?: number;
+      /** The user inside the container. Without it, the one of the container. */
+      user?: string;
+    };
+    body: undefined;
+    result: void;
+  };
+  /** Lets the processes of a paused container go on. */
+  containersUnpause: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Changes a container. */
+  containersUpdate: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: ContainerConfig;
+    result: ContainerChange;
+  };
+  /** Downloads an image and follows its progress. */
+  imagesPull: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: PullRequest;
+    result: PullProgress;
   };
   /** Says whether the panel works. */
   metaHealth: {
@@ -433,7 +827,7 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "public" | "resources.read" | "system.prune" | "users.manage";
+export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "resources.read" | "resources.write" | "secrets.read" | "system.prune" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
 export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "registries.manage", "users.manage", "settings.manage"] as const;
@@ -450,6 +844,22 @@ export const operations = {
   authLogin: { id: "auth.login", method: "POST", path: "/auth/login", permission: "public", kind: "json" },
   authLogout: { id: "auth.logout", method: "POST", path: "/auth/logout", permission: "authenticated", kind: "json" },
   authSession: { id: "auth.session", method: "GET", path: "/auth/session", permission: "authenticated", kind: "json" },
+  containersCreate: { id: "containers.create", method: "POST", path: "/containers", permission: "resources.write", kind: "json" },
+  containersDelete: { id: "containers.delete", method: "DELETE", path: "/containers/{id}", permission: "resources.write", kind: "json" },
+  containersGet: { id: "containers.get", method: "GET", path: "/containers/{id}", permission: "resources.read", kind: "json" },
+  containersInspect: { id: "containers.inspect", method: "GET", path: "/containers/{id}/inspect", permission: "secrets.read", kind: "json" },
+  containersKill: { id: "containers.kill", method: "POST", path: "/containers/{id}/kill", permission: "containers.run", kind: "json" },
+  containersList: { id: "containers.list", method: "GET", path: "/containers", permission: "resources.read", kind: "json" },
+  containersLogs: { id: "containers.logs", method: "GET", path: "/containers/{id}/logs", permission: "resources.read", kind: "stream" },
+  containersPause: { id: "containers.pause", method: "POST", path: "/containers/{id}/pause", permission: "containers.run", kind: "json" },
+  containersRestart: { id: "containers.restart", method: "POST", path: "/containers/{id}/restart", permission: "containers.run", kind: "json" },
+  containersStart: { id: "containers.start", method: "POST", path: "/containers/{id}/start", permission: "containers.run", kind: "json" },
+  containersStats: { id: "containers.stats", method: "GET", path: "/containers/{id}/stats", permission: "resources.read", kind: "stream" },
+  containersStop: { id: "containers.stop", method: "POST", path: "/containers/{id}/stop", permission: "containers.run", kind: "json" },
+  containersTerminal: { id: "containers.terminal", method: "GET", path: "/containers/{id}/terminal", permission: "containers.exec", kind: "raw" },
+  containersUnpause: { id: "containers.unpause", method: "POST", path: "/containers/{id}/unpause", permission: "containers.run", kind: "json" },
+  containersUpdate: { id: "containers.update", method: "PUT", path: "/containers/{id}", permission: "resources.write", kind: "json" },
+  imagesPull: { id: "images.pull", method: "POST", path: "/images/pull", permission: "resources.write", kind: "stream" },
   metaHealth: { id: "meta.health", method: "GET", path: "/health", permission: "public", kind: "json" },
   metaStatus: { id: "meta.status", method: "GET", path: "/status", permission: "public", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },

@@ -11,6 +11,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
@@ -39,6 +40,9 @@ const (
 	tagAccess = "Access"
 	tagUsers  = "Users"
 	tagSystem = "System"
+
+	tagContainers = "Containers"
+	tagImages     = "Images"
 )
 
 // Pinger says whether something answers.
@@ -63,11 +67,17 @@ type Dependencies struct {
 
 	// streams counts the streams that are open.
 	streams *streamLimits
+	// sessionCheck is how often a stream asks whether its session is still
+	// valid. The tests make it shorter than the constant of the same name.
+	sessionCheck time.Duration
 }
 
 // New declares the operations of the API.
 func New(deps Dependencies) *spec.Registry {
 	deps.streams = newStreamLimits(maxStreamsPerUser, maxStreams)
+	if deps.sessionCheck == 0 {
+		deps.sessionCheck = sessionCheck
+	}
 	reg := spec.NewRegistry(spec.Info{
 		Title:   "OpenDeploy API",
 		Version: ContractVersion,
@@ -85,6 +95,8 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagMeta, Description: "The panel itself."},
 		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},
 		{Name: tagUsers, Description: "The users and their roles, for administrators."},
+		{Name: tagContainers, Description: "The containers of Docker, with their logs, their statistics and a terminal."},
+		{Name: tagImages, Description: "The images that Docker has."},
 		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
 	roles := make([]string, len(rbac.Roles))
@@ -107,5 +119,8 @@ func New(deps Dependencies) *spec.Registry {
 	registerAuth(reg, deps)
 	registerUsers(reg, deps)
 	registerSystem(reg, deps)
+	registerContainers(reg, deps)
+	registerImages(reg, deps)
+	registerTerminal(reg, deps)
 	return reg
 }

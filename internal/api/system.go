@@ -13,27 +13,6 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 )
 
-// dockerError turns an error of the engine into one that the client sees.
-// What Docker said goes in the detail, because it explains the refusal
-// better than the panel can.
-func dockerError(err error, notFound string) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, docker.ErrUnavailable):
-		// The engine writes to the log when it stops answering, once. Every
-		// page asks again while it is down, and must not add a line each time.
-		return &spec.Error{Status: http.StatusServiceUnavailable, Code: "docker.unavailable", Detail: "Docker does not answer", Err: err, Quiet: true}
-	case errors.Is(err, docker.ErrNotFound):
-		return spec.NotFound(notFound, docker.Message(err))
-	case errors.Is(err, docker.ErrConflict):
-		return spec.Conflict("docker.conflict", docker.Message(err))
-	case errors.Is(err, docker.ErrInvalid):
-		return spec.BadRequest("docker.invalid", docker.Message(err))
-	}
-	return err
-}
-
 // HostCPU is the use of the processors of the server.
 type HostCPU struct {
 	Percent float64 `json:"percent" doc:"From 0 to 100, for all the processors together."`
@@ -350,13 +329,9 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 			"Docker remembers its last events, and `since` brings them back. A client that connects again sends the time of the last event that it has.",
 		Permission: read,
 	}, func(ctx context.Context, in *eventsInput) (func(context.Context, func(EngineEvent) error) error, error) {
-		var since time.Time
-		if in.Since != "" {
-			parsed, err := time.Parse(time.RFC3339Nano, in.Since)
-			if err != nil {
-				return nil, spec.Invalid("since", "invalid_format", "it must be a moment, as 2026-12-26T12:00:00Z")
-			}
-			since = parsed
+		since, err := sinceFrom(in.Since)
+		if err != nil {
+			return nil, err
 		}
 		// Fail with a normal answer when Docker does not answer at all.
 		if err := deps.Engine.Ping(ctx); err != nil {
@@ -406,6 +381,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 		Description: "It deletes what the request names: stopped containers, networks, volumes, images and build cache that nothing uses. " +
 			"It cannot be undone. Deleting volumes deletes their data.",
 		Permission: string(rbac.SystemPrune),
+		Timeout:    10 * time.Minute,
 	}, func(ctx context.Context, in *struct{ Body PruneRequest }) (PruneReport, error) {
 		options := docker.PruneOptions{
 			Containers: in.Body.Containers,

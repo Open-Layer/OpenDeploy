@@ -116,12 +116,16 @@ func (reg *Registry) WriteError(w http.ResponseWriter, r *http.Request, err erro
 	reg.writeError(w, r, nil, err)
 }
 
-func (reg *Registry) writeError(w http.ResponseWriter, r *http.Request, op *Operation, err error) {
-	// The client went away. There is nobody to answer and nothing to report.
-	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
-		return
-	}
+// ProblemOf returns the problem that a client can see of an error. A raw
+// operation uses it to answer in its own way, in the format of the others.
+func (reg *Registry) ProblemOf(r *http.Request, err error) Problem {
+	_, problem := reg.explain(r, nil, err)
+	return problem
+}
 
+// explain turns an error into what the client sees. It reports the errors
+// that only the log of the server can have.
+func (reg *Registry) explain(r *http.Request, op *Operation, err error) (*Error, Problem) {
 	var visible *Error
 	if !errors.As(err, &visible) {
 		if reg.Report != nil {
@@ -131,7 +135,6 @@ func (reg *Registry) writeError(w http.ResponseWriter, r *http.Request, op *Oper
 	} else if visible.Status >= http.StatusInternalServerError && !visible.Quiet && reg.Report != nil {
 		reg.Report(r, op, err)
 	}
-
 	problem := Problem{
 		Type:   "about:blank",
 		Title:  http.StatusText(visible.Status),
@@ -143,6 +146,16 @@ func (reg *Registry) writeError(w http.ResponseWriter, r *http.Request, op *Oper
 	if reg.RequestID != nil {
 		problem.RequestID = reg.RequestID(r.Context())
 	}
+	return visible, problem
+}
+
+func (reg *Registry) writeError(w http.ResponseWriter, r *http.Request, op *Operation, err error) {
+	// The client went away. There is nobody to answer and nothing to report.
+	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
+		return
+	}
+
+	visible, problem := reg.explain(r, op, err)
 	body, marshalErr := json.Marshal(problem)
 	if marshalErr != nil {
 		body = []byte(`{"type":"about:blank","title":"Internal Server Error","status":500,"code":"internal"}`)

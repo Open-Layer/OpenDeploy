@@ -542,8 +542,16 @@ func TestWrongDeclarationsPanic(t *testing.T) {
 	mustPanic(t, "field without a source", "path or a query tag", func() {
 		Handle(NewRegistry(Info{}, "/api"), base, func(context.Context, *struct{ Loose string }) (None, error) { return None{}, nil })
 	})
-	mustPanic(t, "stream on POST", "must use GET", func() {
-		Stream(NewRegistry(Info{}, "/api"), base, func(context.Context, *struct{}) (Run[WidgetEvent], error) { return nil, nil })
+	mustPanic(t, "stream on DELETE", "must use GET or POST", func() {
+		Stream(NewRegistry(Info{}, "/api"), with(func(op *Operation) { op.Method = "DELETE" }),
+			func(context.Context, *struct{}) (Run[WidgetEvent], error) { return nil, nil })
+	})
+	mustPanic(t, "raw operation on POST", "must use GET", func() {
+		Raw(NewRegistry(Info{}, "/api"), base, func(http.ResponseWriter, *http.Request, *struct{}) {})
+	})
+	mustPanic(t, "timeout of a stream", "can have a timeout", func() {
+		Stream(NewRegistry(Info{}, "/api"), with(func(op *Operation) { op.Timeout = time.Minute }),
+			func(context.Context, *struct{}) (Run[WidgetEvent], error) { return nil, nil })
 	})
 	mustPanic(t, "bad rule", "pattern", func() {
 		type bad struct {
@@ -553,6 +561,45 @@ func TestWrongDeclarationsPanic(t *testing.T) {
 		}
 		Handle(NewRegistry(Info{}, "/api"), base, func(context.Context, *bad) (None, error) { return None{}, nil })
 	})
+}
+
+func TestAStreamCanReceiveABody(t *testing.T) {
+	reg := NewRegistry(Info{}, "/api")
+	Stream(reg, Operation{ID: "widgets.build", Method: "POST", Path: "/widgets/build", Tag: "Widgets", Summary: "Builds a widget.", Permission: Public},
+		func(_ context.Context, in *createInput) (Run[WidgetEvent], error) {
+			return func(send func(WidgetEvent) error) error { return send(WidgetEvent{Seq: len(in.Body.Name)}) }, nil
+		})
+	w := do(t, reg, request{method: "POST", path: "/api/widgets/build", body: `{"name":"wheel"}`, content: "application/json"})
+	if want := "data: {\"seq\":5}\n\nevent: end\ndata: {}\n\n"; w.Body.String() != want {
+		t.Errorf("stream = %q, want %q", w.Body, want)
+	}
+	w = do(t, reg, request{method: "POST", path: "/api/widgets/build", body: `{}`, content: "application/json"})
+	if problem := problemOf(t, w); w.Code != http.StatusUnprocessableEntity || problem.Code != "request.invalid" {
+		t.Errorf("a body that is not valid: %d %+v", w.Code, problem)
+	}
+}
+
+func TestAnOperationWithMoreTime(t *testing.T) {
+	reg := NewRegistry(Info{}, "/api")
+	op := Operation{ID: "slow.wait", Method: "POST", Path: "/slow", Tag: "Slow", Summary: "Waits.", Permission: Public, Timeout: 30 * time.Millisecond}
+	Handle(reg, op, func(ctx context.Context, _ *struct{}) (None, error) {
+		<-ctx.Done()
+		return None{}, NewError(http.StatusGatewayTimeout, "slow.timeout", ctx.Err().Error())
+	})
+	server := httptest.NewUnstartedServer(reg.Handler())
+	// Less than the operation needs.
+	server.Config.WriteTimeout, server.Config.ReadTimeout = 10*time.Millisecond, 10*time.Millisecond
+	server.Start()
+	defer server.Close()
+	response, err := http.Post(server.URL+"/api/slow", "", nil)
+	if err != nil {
+		t.Fatalf("the server closed the connection before the operation ended: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	var problem Problem
+	if err := json.NewDecoder(response.Body).Decode(&problem); err != nil || problem.Code != "slow.timeout" || !strings.Contains(problem.Detail, "deadline exceeded") {
+		t.Errorf("unexpected answer: %d %+v %v", response.StatusCode, problem, err)
+	}
 }
 
 func TestEveryOperationHasAPermission(t *testing.T) {

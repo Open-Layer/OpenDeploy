@@ -47,32 +47,10 @@ func Stream[In, Event any](reg *Registry, op Operation, open func(ctx context.Co
 		case err == nil:
 			_ = stream.send("end", struct{}{})
 		default:
-			_ = stream.send("problem", reg.problemOf(r, stored, err))
+			_, problem := reg.explain(r, stored, err)
+			_ = stream.send("problem", problem)
 		}
 	}
-}
-
-// problemOf turns an error into the problem that a client can see.
-func (reg *Registry) problemOf(r *http.Request, op *Operation, err error) Problem {
-	var visible *Error
-	if !errors.As(err, &visible) {
-		if reg.Report != nil {
-			reg.Report(r, op, err)
-		}
-		visible = NewError(http.StatusInternalServerError, "internal", "the server could not complete the request")
-	}
-	problem := Problem{
-		Type:   "about:blank",
-		Title:  http.StatusText(visible.Status),
-		Status: visible.Status,
-		Code:   visible.Code,
-		Detail: visible.Detail,
-		Errors: visible.Fields,
-	}
-	if reg.RequestID != nil {
-		problem.RequestID = reg.RequestID(r.Context())
-	}
-	return problem
 }
 
 var errStreamClosed = errors.New("spec: the stream is closed")

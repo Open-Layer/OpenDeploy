@@ -19,8 +19,8 @@ const (
 )
 
 // sessionCheck is how often a stream asks whether its session is still
-// valid. The tests make it shorter.
-var sessionCheck = 30 * time.Second
+// valid.
+const sessionCheck = 30 * time.Second
 
 var errSessionEnded = errors.New("api: the session of the stream ended")
 
@@ -104,7 +104,7 @@ func (deps Dependencies) whileSessionLives(ctx context.Context, permission strin
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	go func() {
-		ticker := time.NewTicker(sessionCheck)
+		ticker := time.NewTicker(deps.sessionCheck)
 		defer ticker.Stop()
 		for {
 			select {

@@ -36,11 +36,11 @@ type panel struct {
 	store   *store.Store
 	engine  *dockertest.Fake
 	host    *hostinfo.Sampler
-	logs    *bytes.Buffer
+	logs    *logBuffer
 	dataDir string
 }
 
-func newPanel(t *testing.T) *panel {
+func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	t.Helper()
 	dataDir := t.TempDir()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -68,22 +68,35 @@ func newPanel(t *testing.T) *panel {
 	t.Cleanup(stop)
 	go host.Run(ctx)
 
-	logs := &bytes.Buffer{}
-	audit := slog.New(slog.NewTextHandler(&lockedWriter{w: logs}, nil))
-	reg := New(Dependencies{Store: db, Auth: access, Engine: engine, Host: host, Log: audit})
+	logs := &logBuffer{}
+	audit := slog.New(slog.NewTextHandler(logs, nil))
+	deps := Dependencies{Store: db, Auth: access, Engine: engine, Host: host, Log: audit}
+	for _, apply := range change {
+		apply(&deps)
+	}
+	reg := New(deps)
 	return &panel{t: t, handler: reg.Handler(), reg: reg, access: access, store: db, engine: engine, host: host, logs: logs, dataDir: dataDir}
 }
 
-// lockedWriter lets several goroutines write the log of a test.
-type lockedWriter struct {
-	mu sync.Mutex
-	w  io.Writer
+// fakeEngine is the engine of the tests.
+type fakeEngine = dockertest.Fake
+
+// logBuffer is the log of a test. Several goroutines write and read it.
+type logBuffer struct {
+	mu      sync.Mutex
+	content bytes.Buffer
 }
 
-func (l *lockedWriter) Write(p []byte) (int, error) {
+func (l *logBuffer) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.w.Write(p)
+	return l.content.Write(p)
+}
+
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.content.String()
 }
 
 type answer struct {

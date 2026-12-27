@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Permissions that every API understands. The caller defines the other
@@ -59,6 +60,10 @@ type Operation struct {
 	// Status is the status of a successful answer. Zero means 200, or 204
 	// when the output is None.
 	Status int
+	// Timeout is how long the operation can take when it needs more time
+	// than the server gives to every request, as stopping a container. Zero
+	// leaves the limits of the server.
+	Timeout time.Duration
 
 	kind   Kind
 	input  *inputSpec
@@ -202,8 +207,16 @@ func (reg *Registry) add(op Operation, kind Kind, in, out reflect.Type) *Operati
 	if op.Tag == "" || op.Summary == "" {
 		fail("it needs a tag and a summary")
 	}
-	if kind != KindJSON && op.Method != http.MethodGet {
-		fail("a stream or a raw operation must use GET")
+	// A stream that changes something, as the download of an image, uses
+	// POST: a browser can be made to send a GET from another site.
+	if kind == KindStream && op.Method != http.MethodGet && op.Method != http.MethodPost {
+		fail("a stream must use GET or POST")
+	}
+	if kind == KindRaw && op.Method != http.MethodGet {
+		fail("a raw operation must use GET")
+	}
+	if op.Timeout != 0 && kind != KindJSON {
+		fail("only an operation that answers once can have a timeout")
 	}
 
 	input, err := buildInput(in)
@@ -257,7 +270,20 @@ func Handle[In, Out any](reg *Registry, op Operation, fn func(ctx context.Contex
 			reg.writeError(w, r, stored, err)
 			return
 		}
-		out, err := fn(r.Context(), &in)
+		ctx := r.Context()
+		if stored.Timeout > 0 {
+			limited, cancel := context.WithTimeout(ctx, stored.Timeout)
+			defer cancel()
+			ctx = limited
+			// The connection stays open a little longer, for the answer. The
+			// time to read matters too: when it ends, the server takes the
+			// client for gone.
+			control := http.NewResponseController(w)
+			deadline := time.Now().Add(stored.Timeout + 10*time.Second)
+			_ = control.SetWriteDeadline(deadline)
+			_ = control.SetReadDeadline(deadline)
+		}
+		out, err := fn(ctx, &in)
 		if err != nil {
 			reg.writeError(w, r, stored, err)
 			return
