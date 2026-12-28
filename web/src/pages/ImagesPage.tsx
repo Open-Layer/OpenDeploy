@@ -349,7 +349,14 @@ export function ImagesPage() {
                         image.tags.length === 0 ? (
                           <Badge tone="warn">{t('images.dangling')}</Badge>
                         ) : (
-                          image.tags.length > 1 && image.tags.slice(1, 4).map((tag) => <Badge key={tag}>{tag}</Badge>)
+                          image.tags.length > 1 && image.tags.slice(1, 4).map((tag) => (
+                            // With its digest, a name is longer than a card.
+                            <Badge key={tag}>
+                              <span title={tag} className="min-w-0 truncate">
+                                {tag}
+                              </span>
+                            </Badge>
+                          ))
                         )
                       }
                     >

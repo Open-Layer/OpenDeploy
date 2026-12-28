@@ -21,8 +21,8 @@ interface BadgeProps {
 /** A short state. The text says it: the color only helps to find it. */
 export function Badge({ tone = 'neutral', dot = false, children }: BadgeProps) {
   return (
-    <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium', tones[tone])}>
-      {dot && <span className={cx('size-1.5 rounded-full bg-current', dot === 'pulse' && 'animate-pulse')} />}
+    <span className={cx('inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium wrap-anywhere', tones[tone])}>
+      {dot && <span className={cx('size-1.5 shrink-0 rounded-full bg-current', dot === 'pulse' && 'animate-pulse')} />}
       {children}
     </span>
   )
