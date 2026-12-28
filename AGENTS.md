@@ -40,9 +40,12 @@ docs/adr/0010-application-catalog.md.
 v0.4.0 adds several servers, which the panel enters with
 SSH. See docs/adr/0011-several-servers.md.
 
-Later versions add deployments from Git, a reverse proxy
-with domains and certificates, backups, monitoring and
-Podman.
+v0.5.0 adds deployments from Git: the panel builds the
+repositories of GitHub, GitLab and Gitea, and runs them
+as stacks. See docs/adr/0012-deployments-from-git.md.
+
+Later versions add a reverse proxy with domains and
+certificates, backups, monitoring and Podman.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -74,6 +77,10 @@ completes a feature.
   docs/adr/0011-several-servers.md.
 - The private SSH key of the panel is never returned by
   the API nor written to the log.
+- A token of Git is encrypted, and it only goes to its
+  own provider. An automatic deployment never has access
+  to the server. See
+  docs/adr/0012-deployments-from-git.md.
 - An operation about a server has it in its path, and
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
@@ -151,7 +158,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v0.4.0 is
+Everything in the scope of v0.1.0 to v0.5.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.

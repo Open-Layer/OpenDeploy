@@ -14,7 +14,7 @@ Last update: 2026-12-28.
 | v0.2.0 | Docker Compose | Implemented, without a release |
 | v0.3.0 | Application catalog | Implemented |
 | v0.4.0 | Multi-server administration | Implemented |
-| v0.5.0 | Deployments from Git | Not started |
+| v0.5.0 | Deployments from Git | Implemented |
 | v0.6.0 | Reverse proxy, domains and SSL | Not started |
 | v0.7.0 | Backups and restoration | Not started |
 | v0.8.0 | Monitoring and advanced security | Not started |
@@ -46,11 +46,11 @@ Last update: 2026-12-28.
 - [x] How to run Docker Compose — [ADR 0009](adr/0009-docker-compose.md)
 - [x] Application catalog — [ADR 0010](adr/0010-application-catalog.md)
 - [x] Several servers, over SSH — [ADR 0011](adr/0011-several-servers.md)
+- [x] Access to Git providers with a token — [ADR 0012](adr/0012-deployments-from-git.md). The rest of that document waits for a review
 
 **Pending.** Each one needs an ADR before its version starts.
 
 - [ ] Registry where the image is published (first release)
-- [ ] Access to Git providers, and builds without a Dockerfile (v0.5.0)
 - [ ] Reverse proxy (v0.6.0)
 - [ ] Format and storage of the backups (v0.7.0)
 - [ ] Notification channels (v0.8.0)
@@ -189,19 +189,21 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Git**
 
-- [ ] Integration with GitHub, GitLab and Gitea
-- [ ] Deployment from Git repositories
+- [x] Integration with GitHub, GitLab and Gitea
+- [x] Deployment from Git repositories
 
 **Build**
 
-- [ ] Build with a Dockerfile
-- [ ] Build without a Dockerfile, with Buildpacks
+- [x] Build with a Dockerfile
+- [x] Build without a Dockerfile, with Buildpacks
 
 **Deployment**
 
-- [ ] Automatic deployment with webhooks
-- [ ] Deployment history
-- [ ] Rollback of deployments
+- [x] Automatic deployment with webhooks
+- [x] Deployment history
+- [x] Rollback of deployments
+- [x] Guide of the deployments from Git, in [docs/git.md](git.md)
+- [ ] An account of GitHub and one of GitLab with a real token (the client was verified with a real Gitea, and with public repositories of the other two)
 
 ## v0.6.0 — Reverse proxy, domains and SSL
 

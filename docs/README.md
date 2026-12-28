@@ -11,6 +11,7 @@ This directory contains project-specific documentation.
 - [Stacks and Compose files](stacks.md)
 - [Application catalog and its templates](catalog.md)
 - [Several servers](servers.md)
+- [Deployments from Git](git.md)
 - [Releases](releases.md)
 - [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
 - [Agent instructions](../AGENTS.md)
@@ -24,4 +25,4 @@ This directory contains project-specific documentation.
 - Do not document unapproved features as implemented or supported.
 - Never include production credentials, customer data or secrets.
 
-The scope, architecture and technology stack of v0.1.0 to v0.4.0 are approved and recorded in the [ADRs](adr/README.md).
+The scope, architecture and technology stack of v0.1.0 to v0.5.0 are recorded in the [ADRs](adr/README.md). Each one says what the maintainer approved, and what waits for a review.
