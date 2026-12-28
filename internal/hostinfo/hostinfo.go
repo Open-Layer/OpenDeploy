@@ -4,10 +4,12 @@
 // It reads /proc, where a container sees the values of the whole host, and
 // asks the file system of the data directory for its space. It mounts
 // nothing of the host. See docs/adr/0007-distribution-as-a-container.md.
+//
+// The other servers send the same as text, through SSH. See
+// docs/adr/0011-several-servers.md.
 package hostinfo
 
 import (
-	"bufio"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -65,8 +67,25 @@ type Load struct {
 type Reader struct {
 	procRoot string
 	dataDir  string
+	counters
+}
+
+// counters remember the last reading of the processors.
+type counters struct {
 	previous cpuTimes
 	primed   bool
+}
+
+// use returns what the processors did since the last reading.
+func (c *counters) use(times cpuTimes) *CPU {
+	var use *CPU
+	if c.primed && times.total > c.previous.total && times.idle >= c.previous.idle {
+		total := float64(times.total - c.previous.total)
+		idle := float64(times.idle - c.previous.idle)
+		use = &CPU{Percent: min(max(100*(1-idle/total), 0), 100), Cores: times.cores}
+	}
+	c.previous, c.primed = times, true
+	return use
 }
 
 // NewReader returns a reader of the system. The data directory says which
@@ -86,40 +105,36 @@ type cpuTimes struct {
 func (r *Reader) Read(now time.Time) Sample {
 	sample := Sample{Time: now.UTC()}
 
-	if times, ok := r.cpuTimes(); ok {
-		if r.primed && times.total > r.previous.total {
-			total := float64(times.total - r.previous.total)
-			idle := float64(times.idle - r.previous.idle)
-			percent := 100 * (1 - idle/total)
-			sample.CPU = &CPU{Percent: min(max(percent, 0), 100), Cores: times.cores}
-		}
-		r.previous, r.primed = times, true
+	if times, ok := cpuTimesOf(r.read("stat")); ok {
+		sample.CPU = r.use(times)
 	}
-	sample.Memory = r.memory()
+	sample.Memory = memoryOf(r.read("meminfo"))
 	sample.Storage = storageOf(r.dataDir)
-	sample.Load = r.load()
-	sample.Uptime = r.uptime()
+	sample.Load = loadOf(r.read("loadavg"))
+	sample.Uptime = uptimeOf(r.read("uptime"))
 	return sample
 }
 
-// cpuTimes reads the counters of the processors. The first line of
+// read returns a file of /proc, or nothing when it is not there.
+func (r *Reader) read(name string) string {
+	content, err := os.ReadFile(filepath.Join(r.procRoot, name))
+	if err != nil {
+		return ""
+	}
+	return string(content)
+}
+
+// cpuTimesOf reads the counters of the processors. The first line of
 // /proc/stat adds all of them:
 //
 //	cpu  user nice system idle iowait irq softirq steal guest guest_nice
 //
 // The guest times are already part of user and nice.
-func (r *Reader) cpuTimes() (cpuTimes, bool) {
-	file, err := os.Open(filepath.Join(r.procRoot, "stat"))
-	if err != nil {
-		return cpuTimes{}, false
-	}
-	defer func() { _ = file.Close() }()
-
+func cpuTimesOf(text string) (cpuTimes, bool) {
 	var times cpuTimes
 	found := false
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
+	for line := range strings.Lines(text) {
+		fields := strings.Fields(line)
 		if len(fields) < 5 || !strings.HasPrefix(fields[0], "cpu") {
 			continue
 		}
@@ -143,18 +158,11 @@ func (r *Reader) cpuTimes() (cpuTimes, bool) {
 	return times, found && times.cores > 0
 }
 
-func (r *Reader) memory() *Memory {
-	file, err := os.Open(filepath.Join(r.procRoot, "meminfo"))
-	if err != nil {
-		return nil
-	}
-	defer func() { _ = file.Close() }()
-
+func memoryOf(text string) *Memory {
 	// The values are in kB, as "MemTotal:       16337052 kB".
 	values := map[string]uint64{}
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		name, rest, ok := strings.Cut(scanner.Text(), ":")
+	for line := range strings.Lines(text) {
+		name, rest, ok := strings.Cut(line, ":")
 		fields := strings.Fields(rest)
 		if !ok || len(fields) == 0 {
 			continue
@@ -176,39 +184,35 @@ func (r *Reader) memory() *Memory {
 	return memory
 }
 
-func (r *Reader) load() *Load {
-	content, err := os.ReadFile(filepath.Join(r.procRoot, "loadavg"))
-	if err != nil {
-		return nil
-	}
-	fields := strings.Fields(string(content))
+func loadOf(text string) *Load {
+	fields := strings.Fields(text)
 	if len(fields) < 3 {
 		return nil
 	}
 	var values [3]float64
 	for i := range values {
-		if values[i], err = strconv.ParseFloat(fields[i], 64); err != nil {
+		var err error
+		if values[i], err = strconv.ParseFloat(fields[i], 64); err != nil || !(values[i] >= 0 && values[i] < 1e9) {
 			return nil
 		}
 	}
 	return &Load{One: values[0], Five: values[1], Fifteen: values[2]}
 }
 
-func (r *Reader) uptime() time.Duration {
-	content, err := os.ReadFile(filepath.Join(r.procRoot, "uptime"))
-	if err != nil {
-		return 0
-	}
-	fields := strings.Fields(string(content))
+func uptimeOf(text string) time.Duration {
+	fields := strings.Fields(text)
 	if len(fields) == 0 {
 		return 0
 	}
 	seconds, err := strconv.ParseFloat(fields[0], 64)
-	if err != nil || seconds < 0 {
+	if err != nil || !(seconds >= 0 && seconds < maxUptime) {
 		return 0
 	}
 	return time.Duration(seconds * float64(time.Second))
 }
+
+// maxUptime is a century: what is longer is not true.
+const maxUptime = 100 * 365 * 24 * 3600
 
 // storageOf asks the file system of a directory for its space.
 func storageOf(dir string) *Storage {
