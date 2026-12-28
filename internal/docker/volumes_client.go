@@ -45,6 +45,7 @@ func (c *Client) volumeOf(ctx context.Context, v volume.Volume, usedBy []string)
 	if own, err := c.panelVolumes(ctx); err == nil {
 		out.Panel = slices.Contains(own, v.Name)
 	}
+	out.Internal = out.Panel || ofThePanel(v.Name)
 	return out
 }
 

@@ -44,6 +44,7 @@ type Engine interface {
 	Stacks
 	Builds
 	Proxy
+	Copies
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error

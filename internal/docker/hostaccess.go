@@ -244,7 +244,9 @@ func (n *neighbours) shareVolume(ctx context.Context, volumes []string) (bool, e
 		return false, translate(err)
 	}
 	for _, item := range list.Items {
-		if !slices.ContainsFunc(item.Mounts, func(m container.MountPoint) bool {
+		// A copy only moves the files of the volume. They do not decide what it
+		// does, and the volume is as free as before while it runs.
+		if isCopier(item) || !slices.ContainsFunc(item.Mounts, func(m container.MountPoint) bool {
 			return m.Type == mount.TypeVolume && slices.Contains(volumes, m.Name)
 		}) {
 			continue

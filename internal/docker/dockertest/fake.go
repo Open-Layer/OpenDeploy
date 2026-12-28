@@ -68,6 +68,12 @@ type Fake struct {
 	ReservedPorts []uint16
 	ProxyErr      error
 	ProxyFiles    map[string][]byte
+	// Copiers are the containers of the copies that somebody opened. CopierRun
+	// says what one of their programs writes, and how it ends. CopierOwner is
+	// the owner of the files that they archive.
+	Copiers     []*Copier
+	CopierRun   func(ctx context.Context, c *Copier, command []string) (lines []string, code int, problems string)
+	CopierOwner int
 	// Terminals are the terminals that somebody opened.
 	Terminals []*Terminal
 

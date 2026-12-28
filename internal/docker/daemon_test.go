@@ -353,8 +353,8 @@ func hasLabels(r *http.Request, labels map[string]string) bool {
 	var filters map[string]map[string]bool
 	_ = json.Unmarshal([]byte(r.URL.Query().Get("filters")), &filters)
 	for wanted := range filters["label"] {
-		name, value, _ := strings.Cut(wanted, "=")
-		if labels[name] != value {
+		name, value, exact := strings.Cut(wanted, "=")
+		if got, found := labels[name]; !found || exact && got != value {
 			return false
 		}
 	}

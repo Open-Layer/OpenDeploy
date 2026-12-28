@@ -38,6 +38,9 @@ type Volume struct {
 	OnHost bool
 	// Panel says that it holds the data of the panel.
 	Panel bool
+	// Internal says that it is of the panel, of its proxy or of its builds. No
+	// copy has it.
+	Internal bool
 }
 
 // VolumeSpec is what a person decides about a volume.
