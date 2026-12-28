@@ -15,6 +15,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
 // PublishedPort is a port of a container, and where the server publishes it.
@@ -45,8 +46,8 @@ type ContainerSummary struct {
 	Created  time.Time       `json:"createdAt"`
 	Ports    []PublishedPort `json:"ports"`
 	Networks []string        `json:"networks"`
-	Project  string          `json:"project" doc:"The project of Docker Compose, if it created the container."`
-	Service  string          `json:"service" doc:"The service of that project."`
+	Stack    string          `json:"stack" doc:"The name of the stack that has the container, or nothing."`
+	Service  string          `json:"service" doc:"The service of that stack."`
 	Pod      string          `json:"pod" doc:"The name of its pod. Only Podman has them."`
 	Self     bool            `json:"self" doc:"Whether it is the container of the panel. The panel does not change that one."`
 }
@@ -55,7 +56,7 @@ func containerSummaryOf(c docker.ContainerSummary) ContainerSummary {
 	return ContainerSummary{
 		ID: c.ID, Name: c.Name, Image: c.Image, ImageID: c.ImageID, State: c.State, Status: c.Status, Health: c.Health,
 		Created: c.Created, Ports: publishedPorts(c.Ports), Networks: append([]string{}, c.Networks...),
-		Project: c.Project, Service: c.Service, Pod: c.Pod, Self: c.Self,
+		Stack: c.Project, Service: c.Service, Pod: c.Pod, Self: c.Self,
 	}
 }
 
@@ -169,7 +170,7 @@ type ContainerDetail struct {
 	Mounts   []ContainerMount   `json:"mounts"`
 
 	HostAccess []string `json:"hostAccess" doc:"The options that give it access to the server. With any of them, only a user with the permission host.access can change it, delete it or open a terminal in it."`
-	Project    string   `json:"project" doc:"The project of Docker Compose, if it created the container."`
+	Stack      string   `json:"stack" doc:"The name of the stack that has the container, or nothing."`
 	Service    string   `json:"service"`
 	InStack    bool     `json:"inStack" doc:"Whether a stack of the panel has it. Then its configuration changes with the stack, and not by itself."`
 	Pod        string   `json:"pod" doc:"The name of its pod. Only Podman has them. Then the panel only changes what does not need a new container."`
@@ -283,7 +284,7 @@ func detailOf(c docker.Container, secrets bool) ContainerDetail {
 		ImageID: c.ImageID, Platform: c.Platform, LogDriver: c.LogDriver, AutoRemove: c.AutoRemove,
 		Config: config, ImageEnv: envVars(c.ImageEnv, secrets), Ports: publishedPorts(c.Ports),
 		Networks: []ContainerNetwork{}, Mounts: []ContainerMount{},
-		HostAccess: append([]string{}, c.HostAccess...), Project: c.Project, Service: c.Service, Pod: c.Pod, Self: c.Self,
+		HostAccess: append([]string{}, c.HostAccess...), Stack: c.Project, Service: c.Service, Pod: c.Pod, Self: c.Self,
 	}
 	if secrets {
 		// Docker repeats here the command that it could not run.
@@ -506,7 +507,10 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return ContainerChange{}, dockerError(err, kindContainer)
 		}
-		return changeOf(change), nil
+		if wanted.Name != "" && wanted.Name != current.Name {
+			err = deps.Projects.RenameInProjects(context.WithoutCancel(ctx), on(ctx).ID, store.ProjectContainer, current.Name, wanted.Name)
+		}
+		return changeOf(change), err
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -522,7 +526,10 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		name := noteContainer(ctx, in.ID)
 		err := on(ctx).Engine.RemoveContainer(ctx, in.ID, docker.RemoveOptions{Force: in.Force, Volumes: in.Volumes, AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "container.delete", "container", name, "failed", err != nil)
-		return spec.None{}, dockerError(err, kindContainer)
+		if err != nil {
+			return spec.None{}, dockerError(err, kindContainer)
+		}
+		return spec.None{}, deps.Projects.ForgetInProjects(context.WithoutCancel(ctx), on(ctx).ID, store.ProjectContainer, name)
 	})
 
 	spec.Handle(reg, spec.Operation{

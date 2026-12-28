@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -617,6 +618,6 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		if domains > 0 {
 			deps.audit(ctx, "domain.delete", "stack", in.Name, "domains", domains)
 		}
-		return spec.None{}, err
+		return spec.None{}, errors.Join(err, deps.Projects.ForgetInProjects(context.WithoutCancel(ctx), on(ctx).ID, store.ProjectStack, in.Name))
 	})
 }

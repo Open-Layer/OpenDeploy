@@ -12,6 +12,7 @@ import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
+import { containerPath } from '../containers/ContainerCard.tsx'
 import { portText, StateBadges } from '../containers/controls.tsx'
 import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
@@ -32,7 +33,6 @@ import { controlIcons, DeleteStack, StackBadges, stackPath, StopDeployment, useS
 import { DeploymentCard, useDeployment } from '../stacks/Deployment.tsx'
 import { StackForm } from '../stacks/StackForm.tsx'
 import { stackControls } from '../stacks/status.ts'
-import { containerPath } from './ContainersPage.tsx'
 import { NoAccessPage } from './StatusPages.tsx'
 
 function Back() {

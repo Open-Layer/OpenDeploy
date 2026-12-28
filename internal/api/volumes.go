@@ -20,7 +20,7 @@ type Volume struct {
 	Created    *time.Time        `json:"createdAt" doc:"Null when its driver does not say."`
 	Labels     map[string]string `json:"labels" doc:"Their values are empty for a user without the permission secrets.read."`
 	Options    map[string]string `json:"options" doc:"The options of its driver. For a user without the permission secrets.read, only type, device and size have their values."`
-	Project    string            `json:"project" doc:"The project of Docker Compose, if it created the volume."`
+	Stack      string            `json:"stack" doc:"The name of the stack that has the volume, or nothing."`
 	UsedBy     []string          `json:"usedBy" doc:"The names of the containers that use it."`
 	OnHost     bool              `json:"onHost" doc:"Whether it is a path or a device of the server, or could be one. A container that uses it needs the permission host.access."`
 	Panel      bool              `json:"panel" doc:"Whether it holds the data of the panel."`
@@ -43,7 +43,7 @@ type VolumeSizes struct {
 func volumeFrom(v docker.Volume, secrets bool) Volume {
 	out := Volume{
 		Name: v.Name, Anonymous: v.Anonymous, Driver: v.Driver, Mountpoint: v.Mountpoint, Scope: v.Scope, Created: moment(v.Created),
-		Labels: labels(v.Labels, secrets), Project: v.Project, UsedBy: list(v.UsedBy), OnHost: v.OnHost, Panel: v.Panel, Internal: v.Internal,
+		Labels: labels(v.Labels, secrets), Stack: v.Project, UsedBy: list(v.UsedBy), OnHost: v.OnHost, Panel: v.Panel, Internal: v.Internal,
 	}
 	out.Options = pairs(v.Options, func(name string) bool {
 		return secrets || name == "type" || name == "device" || name == "size"

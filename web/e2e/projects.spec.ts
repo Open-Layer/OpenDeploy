@@ -1,0 +1,109 @@
+import { createProject, docker, needImage, removeContainers, removeStacks, runContainer, testName } from './docker.ts'
+import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test } from './support.ts'
+
+// The projects group what a server has. They change nothing in Docker, so
+// these tests look at Docker only for what comes and goes.
+
+test.skip(!dockerHost, 'needs a Docker: ODTEST_DOCKER_HOST, on a disposable machine')
+
+const run = testName()
+const stack = `${run}-shop`
+const cache = `${run}-cache`
+
+test.beforeAll(async () => {
+  if (dockerHost) {
+    await needImage()
+    await createProject(stack, ['web', 'db'])
+    await runContainer(cache)
+  }
+})
+
+test.afterAll(async () => {
+  if (dockerHost) {
+    await removeContainers(run)
+    await removeStacks(run)
+  }
+})
+
+test('a project groups a stack and a container', async ({ page }) => {
+  const main = page.getByRole('main')
+  await page.goto('/projects')
+  await main.getByRole('button', { name: 'New project' }).click()
+  let dialog = page.getByRole('dialog', { name: 'New project' })
+  await dialog.getByRole('button', { name: 'Create the project' }).click()
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+  await dialog.getByLabel('Name', { exact: true }).fill('Shop')
+  await dialog.getByLabel('Description').fill('What we sell')
+  await dialog.getByRole('button', { name: 'Create the project' }).click()
+  await expect(main.getByRole('heading', { name: 'Shop', level: 1 })).toBeVisible()
+  await expect(main.getByText('This project is empty')).toBeVisible()
+
+  await main.getByRole('button', { name: 'Add', exact: true }).click()
+  dialog = page.getByRole('dialog', { name: 'Add to Shop' })
+  await dialog.getByLabel(stack, { exact: true }).check()
+  await dialog.getByLabel(cache, { exact: true }).check()
+  // The containers of a stack go with it.
+  await expect(dialog.getByLabel(`${stack}-web-1`)).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(main.getByRole('group', { name: stack, exact: true })).toBeVisible()
+  await expect(main.getByRole('group', { name: cache, exact: true })).toBeVisible()
+  await expect(main.getByText('3 of 3 running')).toBeVisible()
+
+  // The lists say it, and can show only what is in the project.
+  await page.goto('/containers')
+  await expect(main.getByRole('group', { name: cache, exact: true }).getByRole('link', { name: 'Shop', exact: true })).toBeVisible()
+  await expect(main.getByRole('group', { name: `${stack}-web-1`, exact: true }).getByRole('link', { name: 'Shop', exact: true })).toBeVisible()
+  await main.getByLabel('Project', { exact: true }).selectOption('Shop')
+  await expect(main.getByRole('listitem').filter({ has: page.getByRole('group') })).toHaveCount(3)
+
+  // Another project takes it from the first one.
+  await main.getByRole('button', { name: `Actions for ${cache}` }).click()
+  await page.getByRole('menuitem', { name: 'Project' }).click()
+  dialog = page.getByRole('dialog', { name: `Project of ${cache}` })
+  await dialog.getByLabel('Project', { exact: true }).selectOption('New project')
+  await dialog.getByLabel('Name', { exact: true }).fill('Tools')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(main.getByRole('group', { name: cache, exact: true })).toBeHidden()
+
+  await page.goto('/projects')
+  await expect(main.getByRole('group', { name: 'Shop' })).toContainText('2 of 2 running')
+  const tools = main.getByRole('group', { name: 'Tools' })
+  await expect(tools).toContainText('1 container')
+  await tools.getByRole('link', { name: 'Tools' }).click()
+
+  // Somebody deletes the container without the panel.
+  await expect(main.getByRole('group', { name: cache, exact: true })).toContainText('Running')
+  await docker('DELETE', `/containers/${cache}?force=1`)
+  await expect(main.getByRole('heading', { name: 'Not on the server anymore' })).toBeVisible()
+  await main.getByRole('group', { name: cache, exact: true }).getByRole('button', { name: 'Take out of the project' }).click()
+  await expect(main.getByText('This project is empty')).toBeVisible()
+
+  await main.getByRole('button', { name: 'Actions for Tools' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  dialog = page.getByRole('dialog', { name: 'Delete the project Tools?' })
+  await dialog.getByRole('button', { name: 'Delete the project' }).click()
+  await expect(main.getByRole('group', { name: 'Shop' })).toBeVisible()
+  await expect(tools).toBeHidden()
+})
+
+test.describe('a viewer', () => {
+  test.use({ storageState: anonymous })
+
+  test('sees the projects and changes nothing', async ({ page, browser }) => {
+    const viewer = await asAdmin(browser, async (request) => {
+      await request.post('/api/v1/servers/1/projects', { data: { name: 'Seen' } })
+      return createUser(request, 'viewer.projects', 'viewer')
+    })
+    await logIn(page, viewer)
+    await page.goto('/projects')
+    const main = page.getByRole('main')
+    await expect(main.getByRole('group', { name: 'Seen' })).toContainText('It has nothing yet')
+    await expect(main.getByRole('button', { name: /New project|Actions for/ })).toHaveCount(0)
+    await main.getByRole('link', { name: 'Seen' }).click()
+    await expect(main.getByText('This project is empty')).toBeVisible()
+    await expect(main.getByRole('button')).toHaveCount(0)
+    expect((await api(page).post('/api/v1/servers/1/projects', { name: 'Mine' })).status()).toBe(403)
+  })
+})

@@ -30,7 +30,7 @@ type NetworkSummary struct {
 	IPv6       bool      `json:"ipv6"`
 	Created    time.Time `json:"createdAt"`
 	Subnets    []Subnet  `json:"subnets"`
-	Project    string    `json:"project" doc:"The project of Docker Compose, if it created the network."`
+	Stack      string    `json:"stack" doc:"The name of the stack that has the network, or nothing."`
 	Predefined bool      `json:"predefined" doc:"Whether Docker created it by itself. Nobody can delete it."`
 	UsedBy     []string  `json:"usedBy" doc:"The names of the containers that are in it."`
 }
@@ -76,7 +76,7 @@ type NetworkConnection struct {
 func networkFrom(n docker.Network) NetworkSummary {
 	out := NetworkSummary{
 		ID: n.ID, Name: n.Name, Driver: n.Driver, Scope: n.Scope, Internal: n.Internal, IPv6: n.IPv6, Created: n.Created,
-		Subnets: []Subnet{}, Project: n.Project, Predefined: n.Predefined, UsedBy: list(n.UsedBy),
+		Subnets: []Subnet{}, Stack: n.Project, Predefined: n.Predefined, UsedBy: list(n.UsedBy),
 	}
 	for _, s := range n.Subnets {
 		out.Subnets = append(out.Subnets, Subnet{Range: s.Range, Gateway: s.Gateway, IPRange: s.IPRange})

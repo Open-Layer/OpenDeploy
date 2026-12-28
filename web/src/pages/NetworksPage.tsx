@@ -347,7 +347,7 @@ function NetworkList({ tabs }: { tabs: ReactNode }) {
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   const write = can('resources.write')
-  const shown = (list.data ?? []).filter((network) => matches(search, network.name, network.project, network.driver, ...network.usedBy))
+  const shown = (list.data ?? []).filter((network) => matches(search, network.name, network.stack, network.driver, ...network.usedBy))
 
   return (
     <>
@@ -397,11 +397,11 @@ function NetworkList({ tabs }: { tabs: ReactNode }) {
                       actions={actions}
                       onOpen={() => setDialog({ kind: 'inspect', network })}
                       badges={
-                        (network.predefined || network.internal || network.project !== '') && (
+                        (network.predefined || network.internal || network.stack !== '') && (
                           <>
                             {network.predefined && <Badge>{t('networks.predefined')}</Badge>}
                             {network.internal && <Badge tone="info">{t('networks.internalShort')}</Badge>}
-                            {network.project !== '' && <Badge>{network.project}</Badge>}
+                            {network.stack !== '' && <Badge>{network.stack}</Badge>}
                           </>
                         )
                       }

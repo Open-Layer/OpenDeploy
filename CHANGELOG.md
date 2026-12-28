@@ -33,6 +33,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The options that give a container access to the server are only for administrators, and the panel does not change its own container.
 - Images: download them with their progress, inspect them, give them more names and delete them.
 - Volumes and networks: create, inspect and delete them, and connect containers to networks.
+- Projects: groups of stacks and containers of a server, with how they are. The lists of stacks and containers can show only the ones of a project.
 - Ports in use: which ports of each server the containers publish or ask for, and which containers cannot run at the same time because of one.
 - Registries: public and private ones, with credentials that are stored encrypted and a test of the connection.
 - Documentation of the API in a page of the panel, which also serves its contract at `/api/v1/openapi.json`.

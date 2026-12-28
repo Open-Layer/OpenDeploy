@@ -12,6 +12,7 @@ import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
+import { containerPath } from '../containers/ContainerCard.tsx'
 import { portText, StateBadges, type ContainerState } from '../containers/controls.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -22,7 +23,6 @@ import { podControls, podRuns, type PodControl } from '../pods/state.ts'
 import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
-import { containerPath } from './ContainersPage.tsx'
 
 const tones: Record<Pod['state'], Tone> = {
   created: 'neutral',

@@ -3,7 +3,7 @@ import { expect, test } from './support.ts'
 // The layout, on a computer and on a phone. This file runs once for each.
 
 const pages = [
-  ...['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/volumes', '/networks', '/networks/ports', '/backups', '/checks', '/system'],
+  ...['/', '/projects', '/projects/99', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/volumes', '/networks', '/networks/ports', '/backups', '/checks', '/system'],
   ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/api-docs', '/no-such-page'],
 ]
 
@@ -70,7 +70,7 @@ test('a long name does not make the page wider', async ({ page }) => {
       json: [
         {
           id: 'a1', name: name.replaceAll('/', '-'), image: name, imageId: 'sha256:1', state: 'running', status: 'Up 2 hours', health: '',
-          created, project: '', service: '', self: false, ports: [], networks: [],
+          created, stack: '', service: '', self: false, ports: [], networks: [],
         },
       ],
     }),
@@ -91,7 +91,7 @@ test('a stack with long names and long lines stays inside the screen', async ({ 
   const service = `the-service-${'of-the-team-'.repeat(5)}`
   const member = {
     id: 'a1', name: `${name}-${service}-1`, image: `registry.example.com/team/${'a-long-name-'.repeat(12)}`, imageId: 'sha256:1', state: 'running', status: 'Up 2 hours',
-    health: 'unhealthy', createdAt: at, project: name, service, self: false, ports: [], networks: [],
+    health: 'unhealthy', createdAt: at, stack: name, service, self: false, ports: [], networks: [],
   }
   const problem = { code: 'stack.start_failed', detail: `exit code 1\n${'without-spaces-'.repeat(20)}`, field: `services.${service}`, restored: true }
   const deployment = { state: 'failed', startedAt: at, finishedAt: at, services: [{ service, step: 'failed', current: 0, total: 0 }], problem }
@@ -238,6 +238,27 @@ test('the ports of several servers say which containers ask for the same one', a
   await expect(main.getByRole('group', { name: 'paris' })).toBeHidden()
   await main.getByRole('link', { name: 'dns' }).click()
   await expect(page).toHaveURL(/\/servers\/2\/containers\/dns$/)
+})
+
+test('a project with long names stays inside the screen', async ({ page }) => {
+  const name = `shop-${'of-the-team-'.repeat(8)}x`
+  const at = '2026-12-28T10:00:00Z'
+  const project = { id: 7, name: name.slice(0, 64), description: name.repeat(4), stacks: [name], containers: [`gone-${name}`], createdAt: at, updatedAt: at }
+  const summary = { name, managed: true, self: false, state: 'deployed', containers: 1, running: 1, unhealthy: 0, updatedAt: at, deployedAt: at, about: null }
+  await page.route('**/api/v1/servers/1/projects', (route) => route.fulfill({ json: [project] }))
+  await page.route('**/api/v1/servers/1/stacks', (route) => route.fulfill({ json: [summary] }))
+  await page.route('**/api/v1/servers/1/containers', (route) => route.fulfill({ json: [] }))
+  const main = page.getByRole('main')
+  for (const [path, shown] of [
+    ['/projects', main.getByRole('group', { name: project.name })],
+    ['/projects/7', main.getByRole('group', { name, exact: true })],
+    ['/stacks', main.getByRole('group', { name, exact: true })],
+  ] as const) {
+    await page.goto(path)
+    await expect(shown).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
 })
 
 test('a dialog fits the screen', async ({ page }) => {

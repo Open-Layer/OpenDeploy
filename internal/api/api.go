@@ -66,6 +66,7 @@ const (
 
 	tagAlerts        = "Alerts"
 	tagNotifications = "Notifications"
+	tagProjects      = "Projects"
 )
 
 // Pinger says whether something answers.
@@ -94,6 +95,8 @@ type Dependencies struct {
 	Notify  *notify.Service
 	// Catalog has the templates of applications.
 	Catalog *catalog.Service
+	// Projects has the projects of the servers.
+	Projects Projects
 	// Log receives the security events of the operations.
 	Log *slog.Logger
 	// Audit keeps what people do.
@@ -149,6 +152,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagImages, Description: "The images that Docker has."},
 		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
 		{Name: tagPods, Description: "The pods of Podman: containers that share their network, and start and stop together."},
+		{Name: tagProjects, Description: "Groups of the stacks and the containers of a server."},
 		{Name: tagNetworks, Description: "The networks, the containers that are in them, and the ports of the server that they use."},
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
@@ -190,6 +194,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerPods(reg, deps)
 	registerNetworks(reg, deps)
 	registerPorts(reg)
+	registerProjects(reg, deps)
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)
 	registerDomains(reg, deps)

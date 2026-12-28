@@ -4,7 +4,7 @@ import type { ContainerSummary, PublishedPort } from '../api/schema.ts'
 import { addressOfDomain, covers, hostFrom, isPublic, keyOf, portsOf, targetsOf } from './names.ts'
 
 function container(name: string, more: Partial<ContainerSummary> = {}): ContainerSummary {
-  return { createdAt: '', health: '', id: name, image: 'nginx', imageId: '', name, networks: [], ports: [], pod: '', project: '', self: false, service: '', state: 'running', status: '', ...more }
+  return { createdAt: '', health: '', id: name, image: 'nginx', imageId: '', name, networks: [], ports: [], pod: '', stack: '', self: false, service: '', state: 'running', status: '', ...more }
 }
 
 const port = (containerPort: number, hostPort = 0, protocol = 'tcp'): PublishedPort => ({ containerPort, hostPort, hostIp: '', protocol })
@@ -42,9 +42,9 @@ test('a certificate with * is good for one more level', () => {
 
 test('the applications of a server are its services and the containers without a stack', () => {
   const found = targetsOf([
-    container('shop-web-2', { project: 'shop', service: 'web' }),
-    container('shop-web-1', { project: 'shop', service: 'web' }),
-    container('shop-db-1', { project: 'shop', service: 'db' }),
+    container('shop-web-2', { stack: 'shop', service: 'web' }),
+    container('shop-web-1', { stack: 'shop', service: 'web' }),
+    container('shop-db-1', { stack: 'shop', service: 'db' }),
     container('site10'),
     container('site2'),
     container('opendeploy-proxy'),
@@ -58,8 +58,8 @@ test('the port that is on the server goes first, and then the usual ones', () =>
   const all = [
     container('a', { ports: [port(9000), port(443), port(80), port(53, 53, 'udp')] }),
     container('b', { ports: [port(80), port(8443, 18443)] }),
-    container('shop-web-1', { project: 'shop', service: 'web', ports: [port(3000)] }),
-    container('shop-web-2', { project: 'shop', service: 'web', ports: [port(3000)] }),
+    container('shop-web-1', { stack: 'shop', service: 'web', ports: [port(3000)] }),
+    container('shop-web-2', { stack: 'shop', service: 'web', ports: [port(3000)] }),
   ]
   assert.deepEqual(portsOf(all, { kind: 'container', container: 'a' }), [80, 443, 9000])
   assert.deepEqual(portsOf(all, { kind: 'container', container: 'b' }), [8443, 80])

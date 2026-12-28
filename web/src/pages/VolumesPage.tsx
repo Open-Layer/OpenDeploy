@@ -122,7 +122,7 @@ export function VolumesPage() {
   const write = can('resources.write')
 
   const all = list.data ?? []
-  const found = all.filter((volume) => matches(search, volume.name, volume.project, ...volume.usedBy))
+  const found = all.filter((volume) => matches(search, volume.name, volume.stack, ...volume.usedBy))
   const shown = found.filter((volume) => filter === 'all' || volume.usedBy.length > 0 === (filter === 'used'))
   const nameOf = (volume: Volume) => (volume.anonymous ? t('volumes.unnamed', { id: volume.name.slice(0, 12) }) : volume.name)
   const sizeOf = (volume: Volume) => {
@@ -130,11 +130,11 @@ export function VolumesPage() {
     return size === undefined ? (sizes.loading ? t('volumes.measuring') : '—') : formatBytes(locale, size)
   }
   const badges = (volume: Volume) =>
-    (volume.panel || volume.onHost || volume.project !== '') && (
+    (volume.panel || volume.onHost || volume.stack !== '') && (
       <>
         {volume.panel && <Badge tone="info">{t('volumes.panel')}</Badge>}
         {volume.onHost && <Badge tone="warn">{t('containers.mounts.bind')}</Badge>}
-        {volume.project !== '' && <Badge>{volume.project}</Badge>}
+        {volume.stack !== '' && <Badge>{volume.stack}</Badge>}
       </>
     )
 

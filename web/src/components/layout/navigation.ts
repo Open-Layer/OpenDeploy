@@ -15,6 +15,7 @@ import {
   ImagesIcon,
   NetworksIcon,
   PodsIcon,
+  ProjectsIcon,
   PulseIcon,
   RegistriesIcon,
   ServerIcon,
@@ -55,6 +56,7 @@ const pods: Section = { path: '/pods', label: 'nav.pods', icon: PodsIcon, permis
 
 /** The sections that need the engine of a server. */
 const docker: readonly Section[] = [
+  { path: '/projects', label: 'nav.projects', icon: ProjectsIcon, permission: 'resources.read' },
   { path: '/catalog', label: 'nav.catalog', icon: CatalogIcon, permission: 'resources.read' },
   { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
   { path: '/domains', label: 'nav.domains', icon: GlobeIcon, permission: 'resources.read' },

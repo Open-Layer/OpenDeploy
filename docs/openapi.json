@@ -1748,10 +1748,6 @@
             },
             "type": "array"
           },
-          "project": {
-            "description": "The project of Docker Compose, if it created the container.",
-            "type": "string"
-          },
           "restartCount": {
             "type": "integer"
           },
@@ -1760,6 +1756,10 @@
             "type": "boolean"
           },
           "service": {
+            "type": "string"
+          },
+          "stack": {
+            "description": "The name of the stack that has the container, or nothing.",
             "type": "string"
           },
           "startedAt": {
@@ -1804,10 +1804,10 @@
           "platform",
           "pod",
           "ports",
-          "project",
           "restartCount",
           "self",
           "service",
+          "stack",
           "startedAt",
           "state"
         ],
@@ -1946,16 +1946,16 @@
             },
             "type": "array"
           },
-          "project": {
-            "description": "The project of Docker Compose, if it created the container.",
-            "type": "string"
-          },
           "self": {
             "description": "Whether it is the container of the panel. The panel does not change that one.",
             "type": "boolean"
           },
           "service": {
-            "description": "The service of that project.",
+            "description": "The service of that stack.",
+            "type": "string"
+          },
+          "stack": {
+            "description": "The name of the stack that has the container, or nothing.",
             "type": "string"
           },
           "state": {
@@ -1985,9 +1985,9 @@
           "networks",
           "pod",
           "ports",
-          "project",
           "self",
           "service",
+          "stack",
           "state",
           "status"
         ],
@@ -3687,11 +3687,11 @@
             "description": "Whether Docker created it by itself. Nobody can delete it.",
             "type": "boolean"
           },
-          "project": {
-            "description": "The project of Docker Compose, if it created the network.",
+          "scope": {
             "type": "string"
           },
-          "scope": {
+          "stack": {
+            "description": "The name of the stack that has the network, or nothing.",
             "type": "string"
           },
           "subnets": {
@@ -3720,8 +3720,8 @@
           "name",
           "options",
           "predefined",
-          "project",
           "scope",
+          "stack",
           "subnets",
           "usedBy"
         ],
@@ -3785,11 +3785,11 @@
             "description": "Whether Docker created it by itself. Nobody can delete it.",
             "type": "boolean"
           },
-          "project": {
-            "description": "The project of Docker Compose, if it created the network.",
+          "scope": {
             "type": "string"
           },
-          "scope": {
+          "stack": {
+            "description": "The name of the stack that has the network, or nothing.",
             "type": "string"
           },
           "subnets": {
@@ -3814,8 +3814,8 @@
           "ipv6",
           "name",
           "predefined",
-          "project",
           "scope",
+          "stack",
           "subnets",
           "usedBy"
         ],
@@ -4837,6 +4837,76 @@
           "status",
           "title",
           "type"
+        ],
+        "type": "object"
+      },
+      "Project": {
+        "properties": {
+          "containers": {
+            "description": "The names of its containers that are of no stack. One that somebody deleted outside of the panel stays here.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "examples": [
+              "Shop"
+            ],
+            "type": "string"
+          },
+          "stacks": {
+            "description": "The names of its stacks. Their containers are in the project with them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "containers",
+          "createdAt",
+          "description",
+          "id",
+          "name",
+          "stacks",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ProjectFields": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Shop"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -7537,11 +7607,11 @@
             "description": "Whether it holds the data of the panel.",
             "type": "boolean"
           },
-          "project": {
-            "description": "The project of Docker Compose, if it created the volume.",
+          "scope": {
             "type": "string"
           },
-          "scope": {
+          "stack": {
+            "description": "The name of the stack that has the volume, or nothing.",
             "type": "string"
           },
           "usedBy": {
@@ -7563,8 +7633,8 @@
           "onHost",
           "options",
           "panel",
-          "project",
           "scope",
+          "stack",
           "usedBy"
         ],
         "type": "object"
@@ -12429,6 +12499,364 @@
         "x-permission": "resources.read"
       }
     },
+    "/servers/{server}/projects": {
+      "get": {
+        "operationId": "projectsList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Project"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the projects of the server, with the names of what each one has.",
+        "tags": [
+          "Projects"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "operationId": "projectsCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a project without anything in it.",
+        "tags": [
+          "Projects"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/projects/{project}": {
+      "delete": {
+        "description": "Its stacks and its containers go on as they are, without a project.",
+        "operationId": "projectsDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a project, and nothing of what it has.",
+        "tags": [
+          "Projects"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "projectsGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a project.",
+        "tags": [
+          "Projects"
+        ],
+        "x-permission": "resources.read"
+      },
+      "put": {
+        "operationId": "projectsUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes the name and the description of a project.",
+        "tags": [
+          "Projects"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/projects/{project}/{kind}/{name}": {
+      "delete": {
+        "operationId": "projectsRemove",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "stack",
+                "container"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the stack or of the container.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Takes a stack or a container out of a project. It goes on as it is.",
+        "tags": [
+          "Projects"
+        ],
+        "x-permission": "resources.write"
+      },
+      "put": {
+        "description": "It leaves the project where it was, because each one is in one project at most. A container of a stack goes with its stack.",
+        "operationId": "projectsAdd",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "stack",
+                "container"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the stack or of the container.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Puts a stack or a container in a project.",
+        "tags": [
+          "Projects"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
     "/servers/{server}/proxy": {
       "delete": {
         "description": "No domain of the server works until it is on again. The domains and their certificates stay.",
@@ -14839,6 +15267,10 @@
     {
       "description": "The pods of Podman: containers that share their network, and start and stop together.",
       "name": "Pods"
+    },
+    {
+      "description": "Groups of the stacks and the containers of a server.",
+      "name": "Projects"
     },
     {
       "description": "The networks, the containers that are in them, and the ports of the server that they use.",

@@ -83,8 +83,8 @@ export function targetsOf(containers: readonly ContainerSummary[]): { services: 
     if (container.self || container.name === proxyContainer) {
       continue
     }
-    if (container.project !== '' && container.service !== '') {
-      const target: Target = { kind: 'service', stack: container.project, service: container.service }
+    if (container.stack !== '' && container.service !== '') {
+      const target: Target = { kind: 'service', stack: container.stack, service: container.service }
       services.set(keyOf(target), target)
     } else {
       alone.push(container.name)
@@ -107,7 +107,7 @@ const usual = [80, 8080, 3000, 8000, 5000]
 export function portsOf(containers: readonly ContainerSummary[], target: Target): number[] {
   const members = containers.filter((container) =>
     target.kind === 'service'
-      ? container.project === target.stack && container.service === target.service
+      ? container.stack === target.stack && container.service === target.service
       : target.kind === 'container' && container.name === target.container,
   )
   const published = new Map<number, boolean>()

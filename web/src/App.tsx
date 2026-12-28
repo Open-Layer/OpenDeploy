@@ -37,6 +37,8 @@ const ImagesPage = page(() => import('./pages/ImagesPage.tsx').then((file) => fi
 const NetworksPage = page(() => import('./pages/NetworksPage.tsx').then((file) => file.NetworksPage))
 const NotificationsPage = page(() => import('./pages/NotificationsPage.tsx').then((file) => file.NotificationsPage))
 const PodsPage = page(() => import('./pages/PodsPage.tsx').then((file) => file.PodsPage))
+const ProjectPage = page(() => import('./pages/ProjectPage.tsx').then((file) => file.ProjectPage))
+const ProjectsPage = page(() => import('./pages/ProjectsPage.tsx').then((file) => file.ProjectsPage))
 const RegistriesPage = page(() => import('./pages/RegistriesPage.tsx').then((file) => file.RegistriesPage))
 const SettingsPage = page(() => import('./pages/SettingsPage.tsx').then((file) => file.SettingsPage))
 const ServersPage = page(() => import('./pages/ServersPage.tsx').then((file) => file.ServersPage))
@@ -55,6 +57,7 @@ const VolumesPage = page(() => import('./pages/VolumesPage.tsx').then((file) => 
 const serverPages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
   '/checks': () => <ChecksPage />,
+  '/projects': () => <ProjectsPage />,
   '/catalog': () => <CatalogPage />,
   '/stacks': () => <StacksPage />,
   '/domains': () => <DomainsPage />,
@@ -90,6 +93,7 @@ const innerRoutes: readonly Route[] = [
   { path: newFromGitPath, render: () => <NewFromGitPage /> },
   { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
   { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
+  { path: '/projects/:id', render: ({ id = '' }) => <ProjectPage key={id} id={Number(id)} /> },
   { path: '/networks/ports', render: () => <NetworksPage tab="ports" /> },
   { path: '/domains/certificates', render: () => <DomainsPage tab="certificates" /> },
   { path: '/backups/history', render: () => <BackupsPage tab="history" /> },

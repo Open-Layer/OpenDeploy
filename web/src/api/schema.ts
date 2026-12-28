@@ -488,12 +488,12 @@ export interface ContainerDetail {
   pod: string;
   /** The ports that are published now. */
   ports: PublishedPort[];
-  /** The project of Docker Compose, if it created the container. */
-  project: string;
   restartCount: number;
   /** Whether it is the container of the panel. The panel does not change that one. */
   self: boolean;
   service: string;
+  /** The name of the stack that has the container, or nothing. */
+  stack: string;
   /** Null when it never started. */
   startedAt: string | null;
   state: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead";
@@ -542,12 +542,12 @@ export interface ContainerSummary {
   /** The name of its pod. Only Podman has them. */
   pod: string;
   ports: PublishedPort[];
-  /** The project of Docker Compose, if it created the container. */
-  project: string;
   /** Whether it is the container of the panel. The panel does not change that one. */
   self: boolean;
-  /** The service of that project. */
+  /** The service of that stack. */
   service: string;
+  /** The name of the stack that has the container, or nothing. */
+  stack: string;
   state: "created" | "running" | "paused" | "restarting" | "removing" | "exited" | "dead";
   /** What Docker says about the state, in English, as "Up 3 hours". */
   status: string;
@@ -1022,9 +1022,9 @@ export interface NetworkDetail {
   options: Record<string, string>;
   /** Whether Docker created it by itself. Nobody can delete it. */
   predefined: boolean;
-  /** The project of Docker Compose, if it created the network. */
-  project: string;
   scope: string;
+  /** The name of the stack that has the network, or nothing. */
+  stack: string;
   subnets: Subnet[];
   /** The names of the containers that are in it. */
   usedBy: string[];
@@ -1050,9 +1050,9 @@ export interface NetworkSummary {
   name: string;
   /** Whether Docker created it by itself. Nobody can delete it. */
   predefined: boolean;
-  /** The project of Docker Compose, if it created the network. */
-  project: string;
   scope: string;
+  /** The name of the stack that has the network, or nothing. */
+  stack: string;
   subnets: Subnet[];
   /** The names of the containers that are in it. */
   usedBy: string[];
@@ -1330,6 +1330,23 @@ export interface Problem {
   title: string;
   /** Always "about:blank". The code identifies the error. */
   type: string;
+}
+
+export interface Project {
+  /** The names of its containers that are of no stack. One that somebody deleted outside of the panel stays here. */
+  containers: string[];
+  createdAt: string;
+  description: string;
+  id: number;
+  name: string;
+  /** The names of its stacks. Their containers are in the project with them. */
+  stacks: string[];
+  updatedAt: string;
+}
+
+export interface ProjectFields {
+  description?: string;
+  name: string;
 }
 
 export interface Proxy {
@@ -2146,9 +2163,9 @@ export interface Volume {
   options: Record<string, string>;
   /** Whether it holds the data of the panel. */
   panel: boolean;
-  /** The project of Docker Compose, if it created the volume. */
-  project: string;
   scope: string;
+  /** The name of the stack that has the volume, or nothing. */
+  stack: string;
   /** The names of the containers that use it. */
   usedBy: string[];
 }
@@ -3165,6 +3182,87 @@ export interface Operations {
     body: undefined;
     result: Port[];
   };
+  /** Puts a stack or a container in a project. */
+  projectsAdd: {
+    path: {
+      kind: "stack" | "container";
+      /** The name of the stack or of the container. */
+      name: string;
+      project: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Project;
+  };
+  /** Creates a project without anything in it. */
+  projectsCreate: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: ProjectFields;
+    result: Project;
+  };
+  /** Deletes a project, and nothing of what it has. */
+  projectsDelete: {
+    path: {
+      project: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Describes a project. */
+  projectsGet: {
+    path: {
+      project: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Project;
+  };
+  /** Lists the projects of the server, with the names of what each one has. */
+  projectsList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Project[];
+  };
+  /** Takes a stack or a container out of a project. It goes on as it is. */
+  projectsRemove: {
+    path: {
+      kind: "stack" | "container";
+      /** The name of the stack or of the container. */
+      name: string;
+      project: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Changes the name and the description of a project. */
+  projectsUpdate: {
+    path: {
+      project: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: ProjectFields;
+    result: Project;
+  };
   /** Turns the proxy of the server off. */
   proxyDelete: {
     path: {
@@ -3944,15 +4042,15 @@ export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
-export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
+export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
@@ -4059,6 +4157,13 @@ export const operations = {
   podsStart: { id: "pods.start", method: "POST", path: "/servers/{server}/pods/{name}/start", permission: "containers.run", kind: "json" },
   podsStop: { id: "pods.stop", method: "POST", path: "/servers/{server}/pods/{name}/stop", permission: "containers.run", kind: "json" },
   portsList: { id: "ports.list", method: "GET", path: "/servers/{server}/ports", permission: "resources.read", kind: "json" },
+  projectsAdd: { id: "projects.add", method: "PUT", path: "/servers/{server}/projects/{project}/{kind}/{name}", permission: "resources.write", kind: "json" },
+  projectsCreate: { id: "projects.create", method: "POST", path: "/servers/{server}/projects", permission: "resources.write", kind: "json" },
+  projectsDelete: { id: "projects.delete", method: "DELETE", path: "/servers/{server}/projects/{project}", permission: "resources.write", kind: "json" },
+  projectsGet: { id: "projects.get", method: "GET", path: "/servers/{server}/projects/{project}", permission: "resources.read", kind: "json" },
+  projectsList: { id: "projects.list", method: "GET", path: "/servers/{server}/projects", permission: "resources.read", kind: "json" },
+  projectsRemove: { id: "projects.remove", method: "DELETE", path: "/servers/{server}/projects/{project}/{kind}/{name}", permission: "resources.write", kind: "json" },
+  projectsUpdate: { id: "projects.update", method: "PUT", path: "/servers/{server}/projects/{project}", permission: "resources.write", kind: "json" },
   proxyDelete: { id: "proxy.delete", method: "DELETE", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },
   proxyGet: { id: "proxy.get", method: "GET", path: "/servers/{server}/proxy", permission: "resources.read", kind: "json" },
   proxySet: { id: "proxy.set", method: "PUT", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },

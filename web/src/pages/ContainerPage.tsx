@@ -26,6 +26,7 @@ import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { hiddenValue, Pairs } from '../components/ui/Resource.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
+import { containerPath } from '../containers/ContainerCard.tsx'
 import { ContainerForm } from '../containers/ContainerForm.tsx'
 import { controlsFor, DeleteContainer, portText, StateBadges, useControls, type Control } from '../containers/controls.tsx'
 import { LogView } from '../containers/LogView.tsx'
@@ -42,7 +43,6 @@ import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { stackPath } from '../stacks/controls.tsx'
-import { containerPath } from './ContainersPage.tsx'
 
 const icons: Partial<Record<Control, ReactNode>> = {
   start: <PlayIcon className="size-4" />,
@@ -144,7 +144,7 @@ function Overview({ container }: { container: ContainerDetail }) {
         </div>
       )}
       {/* The domain of a container of a stack is the one of its service. */}
-      {container.project === '' && !container.self && <AppDomains app={{ container: container.name }} />}
+      {container.stack === '' && !container.self && <AppDomains app={{ container: container.name }} />}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <Section title={t('containers.detail.state')}>
@@ -167,10 +167,10 @@ function Overview({ container }: { container: ContainerDetail }) {
                   <CopyButton text={container.id} label={t('containers.detail.copyId')} />
                 </span>
               </Fact>
-              {container.project !== '' && (
+              {container.stack !== '' && (
                 <Fact label="Docker Compose">
-                  <Link to={to(stackPath(container.project))} className="rounded font-medium text-ink hover:text-accent">
-                    {container.project}
+                  <Link to={to(stackPath(container.stack))} className="rounded font-medium text-ink hover:text-accent">
+                    {container.stack}
                   </Link>{' '}
                   / {container.service}
                 </Fact>
@@ -373,7 +373,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
             </Button>
           ))}
           {container.inStack && can('resources.write') && can('secrets.read') && (
-            <Button onClick={() => go(stackPath(container.project, 'file'))}>
+            <Button onClick={() => go(stackPath(container.stack, 'file'))}>
               <PencilIcon className="size-4" />
               {t('stacks.editInStack')}
             </Button>
@@ -394,7 +394,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
 
       {own && <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('containers.selfHelp')}</p>}
       {container.inStack && !own && can('resources.write') && (
-        <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('stacks.inStack', { name: container.project })}</p>
+        <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('stacks.inStack', { name: container.stack })}</p>
       )}
 
       {container.pod !== '' && !own && <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('pods.inPod', { name: container.pod })}</p>}
