@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -29,6 +30,9 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
+	"github.com/Open-Layer/OpenDeploy/internal/monitor"
+	"github.com/Open-Layer/OpenDeploy/internal/notify"
+	"github.com/Open-Layer/OpenDeploy/internal/outside"
 	"github.com/Open-Layer/OpenDeploy/internal/proxy"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
@@ -151,8 +155,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 			logger.Error("could not read the places of the backups", "error", err)
 			return 1
 		}
-		if lost > 0 || tokens > 0 || keys > 0 || places > 0 {
-			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys, "backup_places", places)
+		channels, err := db.CountChannelSecrets(ctx)
+		if err != nil {
+			logger.Error("could not read the ways to notify", "error", err)
+			return 1
+		}
+		if lost > 0 || tokens > 0 || keys > 0 || places > 0 || channels > 0 {
+			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys, "backup_places", places, "notification_channels", channels)
 		}
 		factors, err := db.CountSecondFactors(ctx)
 		if err != nil {
@@ -228,6 +237,19 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	// running needs less to go back.
 	defer machines.Wait(8 * time.Second)
 
+	// What the panel visits is never the panel.
+	network := &outside.Network{Port: portOf(cfg.Listen)}
+	notices := notify.New(notify.Options{Store: db, Box: box, Log: logger, Network: network, UserAgent: userAgent})
+	watch := monitor.New(monitor.Options{Store: db, Log: logger, Machines: monitor.Machines(machines), Network: network, Notify: notices.Notify, UserAgent: userAgent})
+	background, stopBackground := context.WithCancel(ctx)
+	var working sync.WaitGroup
+	working.Go(func() { notices.Run(background) })
+	working.Go(func() { watch.Run(background) })
+	defer func() {
+		stopBackground()
+		working.Wait()
+	}()
+
 	ui := webui.New()
 	if !ui.Built() {
 		logger.Warn("this build has no interface: only the API answers")
@@ -236,7 +258,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: logger, Audit: recorder}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Log: logger, Audit: recorder}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 
@@ -313,6 +335,13 @@ func panelAccess(cfg config.Config, box *secrets.Box) (*proxy.PanelAccess, error
 		return nil, err
 	}
 	return &proxy.PanelAccess{Port: port, Secret: hex.EncodeToString(secret), Certificate: certificate, Name: name}, nil
+}
+
+// portOf is the port where the panel listens, or zero.
+func portOf(listen string) uint16 {
+	_, text, _ := net.SplitHostPort(listen)
+	port, _ := strconv.ParseUint(text, 10, 16)
+	return uint16(port)
 }
 
 func secretOf(access *proxy.PanelAccess) string {

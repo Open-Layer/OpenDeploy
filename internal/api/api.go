@@ -18,6 +18,8 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
+	"github.com/Open-Layer/OpenDeploy/internal/monitor"
+	"github.com/Open-Layer/OpenDeploy/internal/notify"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
@@ -57,6 +59,9 @@ const (
 	tagDomains    = "Domains"
 	tagBackups    = "Backups"
 	tagAudit      = "Audit"
+
+	tagAlerts        = "Alerts"
+	tagNotifications = "Notifications"
 )
 
 // Pinger says whether something answers.
@@ -80,6 +85,9 @@ type Dependencies struct {
 	Repositories *repositories.Service
 	// Places are where the backups go. The backups are of each server.
 	Places *backups.Places
+	// Monitor looks at the servers, and Notify tells people what it finds.
+	Monitor *monitor.Service
+	Notify  *notify.Service
 	// Catalog has the templates of applications.
 	Catalog *catalog.Service
 	// Log receives the security events of the operations.
@@ -140,6 +148,8 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
 		{Name: tagDomains, Description: "The proxy of a server, the domains of its applications, and their certificates."},
 		{Name: tagBackups, Description: "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted."},
+		{Name: tagAlerts, Description: "The problems that the panel finds, and the health checks: the pages and the ports that it visits again and again."},
+		{Name: tagNotifications, Description: "Who receives the alerts, by email, through Telegram, or with a webhook."},
 		{Name: tagAudit, Description: "What people did in the panel, for administrators."},
 		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
@@ -176,6 +186,8 @@ func New(deps Dependencies) *spec.Registry {
 	registerGit(reg, deps)
 	registerDomains(reg, deps)
 	registerBackups(reg, deps)
+	registerMonitoring(reg, deps)
+	registerNotifications(reg, deps)
 	registerTerminal(reg, deps)
 	registerAudit(reg, deps)
 

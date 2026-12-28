@@ -199,6 +199,39 @@ func TestUsageOfAllTheContainers(t *testing.T) {
 	}
 }
 
+func TestMeasureOfTheContainers(t *testing.T) {
+	d := newDaemon(t)
+	d.add("web", "nginx:1", nil)
+	d.add("again", "nginx:1", nil)
+	d.add("late", "nginx:1", nil)
+	sample := func(used, system int) string {
+		return fmt.Sprintf(`{"read":"2026-12-27T10:00:01Z","cpu_stats":{"cpu_usage":{"total_usage":%d},"system_cpu_usage":%d,"online_cpus":4},"memory_stats":{"usage":3000}}`, used, system)
+	}
+	d.samples = map[string][]string{
+		"web": {sample(1000, 100_000), sample(2000, 104_000)},
+		// This one started again, so its counters are the ones of another one.
+		"again": {sample(5000, 100_000), sample(100, 104_000)},
+		"late":  {`{"read":"0001-01-01T00:00:00Z"}`, sample(9, 104_000)},
+	}
+	c := d.client("")
+	first, err := c.MeasureContainers(t.Context(), nil)
+	if err != nil || len(first.Containers) != 2 || first.Containers[1].Name != "web" || first.Containers[1].CPUPercent != nil {
+		t.Fatalf("the first measure is %+v, %v", first, err)
+	}
+	second, err := c.MeasureContainers(t.Context(), first)
+	if err != nil || len(second.Containers) != 3 {
+		t.Fatalf("the second measure is %+v, %v", second, err)
+	}
+	for _, one := range second.Containers {
+		if (one.CPUPercent != nil) != (one.Name == "web") || one.MemoryBytes != 3000 {
+			t.Errorf("%s = %+v", one.Name, one)
+		}
+	}
+	if used := *second.Containers[2].CPUPercent; used != 100 {
+		t.Errorf("the processor of the minute is %v", used)
+	}
+}
+
 func TestCPUPercent(t *testing.T) {
 	stats := func(used, system uint64, cpus uint32) container.CPUStats {
 		return container.CPUStats{CPUUsage: container.CPUUsage{TotalUsage: used}, SystemUsage: system, OnlineCPUs: cpus}

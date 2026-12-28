@@ -86,7 +86,7 @@ func (f *Fake) Containers(ctx context.Context) ([]docker.ContainerSummary, error
 	var out []docker.ContainerSummary
 	for _, c := range f.stored {
 		out = append(out, docker.ContainerSummary{
-			ID: c.ID, Name: c.Name, Image: c.Spec.Image, ImageID: c.ImageID, State: c.State, Health: c.Health,
+			ID: c.ID, Name: c.Name, Image: c.Spec.Image, ImageID: c.ImageID, State: c.State, Health: c.Health, ExitCode: c.ExitCode,
 			Created: c.Created, Ports: c.Ports, Networks: c.Spec.Networks, Project: c.Project, Service: c.Service, Self: c.Self,
 		})
 	}
@@ -330,6 +330,27 @@ func (f *Fake) ContainersUsage(ctx context.Context, send func(docker.ContainersU
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
+}
+
+// MeasureContainers says that each container that runs used StatsValue.
+func (f *Fake) MeasureContainers(ctx context.Context, since *docker.Measure) (*docker.Measure, error) {
+	if err := f.call(ctx, "MeasureContainers"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := &docker.Measure{Containers: []docker.ContainerMeasure{}}
+	for _, c := range f.stored {
+		if c.State != docker.StateRunning && c.State != docker.StatePaused {
+			continue
+		}
+		one := docker.ContainerMeasure{ID: c.ID, Name: c.Name, MemoryBytes: f.StatsValue.MemoryBytes}
+		if since != nil {
+			one.CPUPercent = &f.StatsValue.CPUPercent
+		}
+		out.Containers = append(out.Containers, one)
+	}
+	return out, nil
 }
 
 // OpenTerminal opens a terminal that answers what somebody writes in it, and

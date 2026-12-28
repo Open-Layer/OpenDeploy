@@ -15,6 +15,51 @@ export interface AccountUpdate {
   theme?: "light" | "dark" | "system";
 }
 
+export interface Alert {
+  /** Null while the problem is there. */
+  endedAt: string | null;
+  /** What it says, as the percentage of a disk. The kind decides its names. */
+  facts: Record<string, string>;
+  id: number;
+  /** One of the kinds of alerts/rules. */
+  kind: string;
+  server: number;
+  /** Empty for the server of the panel without a name. */
+  serverName: string;
+  /** Who does not want to hear more about it, or empty. */
+  silencedBy: string;
+  startedAt: string;
+  /** What it is about, as the name of a container. */
+  subject: string;
+}
+
+export interface AlertPage {
+  /** What before needs for the part that follows, or zero when there is no more. */
+  next: number;
+  /** The ones of now, from the newest. Only the first part has them. */
+  open: Alert[];
+  /** The ones that ended in the last 90 days, from the newest. */
+  past: Alert[];
+}
+
+export interface AlertRule {
+  enabled: boolean;
+  kind: "server_cpu" | "server_memory" | "server_disk" | "server_offline" | "container_stopped" | "container_unhealthy" | "check_failed" | "certificate_ending" | "backup_failed" | "deploy_failed";
+  /** A percentage, or a number of days for a certificate. Zero for a kind that has none. */
+  limit: number;
+  /** How long it lasts before there is an alert. Zero for a kind that has none. */
+  minutes: number;
+}
+
+export interface AlertRules {
+  rules: AlertRule[];
+}
+
+export interface AlertSilence {
+  /** With true, nobody receives more messages about it, also when it ends. */
+  silent: boolean;
+}
+
 export interface AuditDetail {
   name: string;
   value: string;
@@ -693,6 +738,118 @@ export interface Health {
   status: "ok";
 }
 
+export interface HealthCheck {
+  /** The status of the last answer, or zero. */
+  answered: number;
+  /** Accepts a certificate that nobody signed. */
+  anyCertificate?: boolean;
+  /** When the certificate of the page ends. */
+  certificateAt: string | null;
+  /** Since when it is in this state. */
+  changedAt: string | null;
+  checkedAt: string | null;
+  /** The percentage of the visits of the last day that went well. */
+  day: number | null;
+  enabled: boolean;
+  /** The minutes between two visits. */
+  every: number;
+  id: number;
+  /** A page, or a port that accepts connections. */
+  kind: "http" | "tcp";
+  /** The same for the last 30 days. */
+  month: number | null;
+  name: string;
+  /** Its address is of a private network, and an administrator let the panel visit it. */
+  private: boolean;
+  /** Why the last visit failed, or empty: name, timeout, certificate, connection, status, text, redirect, forbidden_address or private_address. */
+  problem: string;
+  /** Empty before the first visits. */
+  state: "" | "up" | "down";
+  /** The status that the page has to have. Without it, any one from 200 to 299. */
+  status?: number;
+  /** The address of a page, or a name and a port as db.example.com:5432. One of a private network needs the permission host.access. */
+  target: string;
+  /** A text that the page has to have, in its first MiB. */
+  text?: string;
+  /** The seconds that it has to answer. */
+  timeout: number;
+  /** The milliseconds of the last visit. */
+  took: number;
+  /** How many times in a row it fails before there is an alert. */
+  tries: number;
+}
+
+export interface HealthCheckDraft {
+  /** Accepts a certificate that nobody signed. */
+  anyCertificate?: boolean;
+  enabled: boolean;
+  /** The minutes between two visits. */
+  every: number;
+  /** The health check that somebody changes, or zero for a new one. */
+  id?: number;
+  /** A page, or a port that accepts connections. */
+  kind: "http" | "tcp";
+  name: string;
+  /** The status that the page has to have. Without it, any one from 200 to 299. */
+  status?: number;
+  /** The address of a page, or a name and a port as db.example.com:5432. One of a private network needs the permission host.access. */
+  target: string;
+  /** A text that the page has to have, in its first MiB. */
+  text?: string;
+  /** The seconds that it has to answer. */
+  timeout: number;
+  /** How many times in a row it fails before there is an alert. */
+  tries: number;
+}
+
+export interface HealthCheckFields {
+  /** Accepts a certificate that nobody signed. */
+  anyCertificate?: boolean;
+  enabled: boolean;
+  /** The minutes between two visits. */
+  every: number;
+  /** A page, or a port that accepts connections. */
+  kind: "http" | "tcp";
+  name: string;
+  /** The status that the page has to have. Without it, any one from 200 to 299. */
+  status?: number;
+  /** The address of a page, or a name and a port as db.example.com:5432. One of a private network needs the permission host.access. */
+  target: string;
+  /** A text that the page has to have, in its first MiB. */
+  text?: string;
+  /** The seconds that it has to answer. */
+  timeout: number;
+  /** How many times in a row it fails before there is an alert. */
+  tries: number;
+}
+
+export interface HealthHistory {
+  from: string;
+  /** From the oldest. There were no visits in what is missing. */
+  points: HealthHistoryPoint[];
+  /** The seconds of each point. */
+  step: number;
+  to: string;
+}
+
+export interface HealthHistoryPoint {
+  at: string;
+  good: number;
+  /** The average milliseconds of the good ones. */
+  took: number;
+  total: number;
+}
+
+export interface HealthVisit {
+  certificateAt: string | null;
+  /** Empty when it went well. */
+  problem: string;
+  /** The status of the answer, or zero. */
+  status: number;
+  /** Milliseconds. */
+  took: number;
+}
+
 export interface HostCPU {
   cores: number;
   /** From 0 to 100, for all the processors together. */
@@ -994,6 +1151,87 @@ export interface NewVolume {
   name: string;
   /** The options of the driver. They need the permission host.access, except the ones that are known to be of memory or of a folder of another server. */
   options?: Record<string, string>;
+}
+
+export interface NotificationChannel {
+  allServers: boolean;
+  /** What the other side said. */
+  detail: string;
+  enabled: boolean;
+  failedAt: string | null;
+  hasSecret: boolean;
+  id: number;
+  /** It cannot change later. */
+  kind: "email" | "telegram" | "webhook";
+  /** The alerts that it receives, as in alerts/rules. Empty is all of them. */
+  kinds: string[];
+  /** The one of the messages. */
+  language: "en" | "es";
+  name: string;
+  /** Why the last message did not go out, or empty. */
+  problem: string;
+  /** When the last message went out. */
+  sentAt: string | null;
+  /** The servers that it is about, when they are not all. */
+  servers: number[];
+  settings: NotificationSettings;
+  /** How many messages wait. The panel tries them for one day. */
+  waiting: number;
+}
+
+export interface NotificationChannelDraft {
+  allServers: boolean;
+  enabled: boolean;
+  /** It cannot change later. */
+  kind: "email" | "telegram" | "webhook";
+  /** The alerts that it receives, as in alerts/rules. Empty is all of them. */
+  kinds: string[];
+  /** The one of the messages. */
+  language: "en" | "es";
+  name: string;
+  /** The password of the email, the token of the bot, or the key of the signature. Without it, the way to notify keeps the one that it has, if it still goes to the same place. The API never returns it. */
+  secret?: string;
+  /** The servers that it is about, when they are not all. */
+  servers: number[];
+  settings: NotificationSettings;
+}
+
+export interface NotificationSettings {
+  /** The number of a chat of Telegram, or the name of a channel as @alerts. */
+  chat?: string;
+  /** How people know the chat. */
+  chatTitle?: string;
+  from?: string;
+  /** The server of email. */
+  host?: string;
+  port?: number;
+  /** tls is encrypted from the start, and starttls after saying hello. A user and a password need one of them. */
+  security?: "" | "tls" | "starttls" | "none";
+  /** The webhook has a signature with the secret. */
+  signed?: boolean;
+  to?: string[];
+  /** Where the webhook goes. */
+  url?: string;
+  username?: string;
+}
+
+export interface NotificationTest {
+  allServers: boolean;
+  enabled: boolean;
+  /** The one that somebody changes, or zero for a new one. */
+  id?: number;
+  /** It cannot change later. */
+  kind: "email" | "telegram" | "webhook";
+  /** The alerts that it receives, as in alerts/rules. Empty is all of them. */
+  kinds: string[];
+  /** The one of the messages. */
+  language: "en" | "es";
+  name: string;
+  /** The password of the email, the token of the bot, or the key of the signature. Without it, the way to notify keeps the one that it has, if it still goes to the same place. The API never returns it. */
+  secret?: string;
+  /** The servers that it is about, when they are not all. */
+  servers: number[];
+  settings: NotificationSettings;
 }
 
 export interface Overview {
@@ -1653,6 +1891,26 @@ export interface Subnet {
   range: string;
 }
 
+export interface TelegramChat {
+  id: string;
+  /** private, group, supergroup or channel. */
+  kind: string;
+  title: string;
+}
+
+export interface TelegramChats {
+  /** The name of the bot. */
+  bot: string;
+  chats: TelegramChat[];
+}
+
+export interface TelegramSearch {
+  /** The way to notify whose token to use, when there is no secret. */
+  id?: number;
+  /** The token of the bot. */
+  secret?: string;
+}
+
 export interface TemplateDetail {
   /** What to do once it is installed. Its texts can be empty. */
   after: TemplateText;
@@ -1741,6 +1999,31 @@ export interface Token {
   start: string;
 }
 
+export interface UsageHistory {
+  /** The bytes of the disk where Docker keeps its data, or zero for a container. */
+  diskTotal: number;
+  from: string;
+  /** The bytes of the server, or zero for a container. */
+  memoryTotal: number;
+  /** From the oldest. The panel did not measure what is missing. */
+  points: UsageHistoryPoint[];
+  /** The seconds of each point. */
+  step: number;
+  to: string;
+}
+
+export interface UsageHistoryPoint {
+  at: string;
+  /** The average, as a percentage: of all the processors for a server, and of one of them for a container. */
+  cpu: number | null;
+  cpuMax: number | null;
+  /** The bytes in use. A container has none. */
+  disk: number | null;
+  /** The average, in bytes. */
+  memory: number | null;
+  memoryMax: number | null;
+}
+
 export interface User {
   /** Whether it can do everything, on every server. */
   admin: boolean;
@@ -1816,6 +2099,44 @@ export interface Operations {
     query: Record<string, never>;
     body: AccountUpdate;
     result: Session;
+  };
+  /** Lists the problems of the servers that the user has a role on. */
+  alertsList: {
+    path: Record<string, never>;
+    query: {
+      /** Only the ones that ended and are older than this one, as next says. */
+      before?: number;
+      /** Only the ones of now. */
+      open?: boolean;
+    };
+    body: undefined;
+    result: AlertPage;
+  };
+  /** Returns when there is an alert of each kind. */
+  alertsRules: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: AlertRule[];
+  };
+  /** Changes when there is an alert, on every server. */
+  alertsSetRules: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: AlertRules;
+    result: AlertRule[];
+  };
+  /** Stops the messages about an open alert, or lets them again. */
+  alertsSilence: {
+    path: {
+      /** The identifier of the alert. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: AlertSilence;
+    result: void;
   };
   /** Returns what people did in the panel, and what the panel refused. */
   auditList: {
@@ -2116,6 +2437,75 @@ export interface Operations {
     query: Record<string, never>;
     body: CertificateFiles;
     result: Certificate;
+  };
+  /** Adds a health check. The panel visits it from its own server. */
+  checksCreate: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: HealthCheckFields;
+    result: HealthCheck;
+  };
+  /** Deletes a health check and its history. */
+  checksDelete: {
+    path: {
+      /** The identifier of the health check. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Returns how the visits of a health check went in the last day or month. */
+  checksHistory: {
+    path: {
+      /** The identifier of the health check. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** Without it, the last day. */
+      last?: "day" | "month";
+    };
+    body: undefined;
+    result: HealthHistory;
+  };
+  /** Lists the health checks of the server. */
+  checksList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: HealthCheck[];
+  };
+  /** Visits what a health check says, without storing it. */
+  checksTest: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: HealthCheckDraft;
+    result: HealthVisit;
+  };
+  /** Changes a health check. */
+  checksUpdate: {
+    path: {
+      /** The identifier of the health check. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: HealthCheckFields;
+    result: HealthCheck;
   };
   /** Creates a container and starts it. */
   containersCreate: {
@@ -2553,6 +2943,64 @@ export interface Operations {
     body: undefined;
     result: NetworkSummary[];
   };
+  /** Adds a way to notify: email, Telegram or a webhook. */
+  notificationsCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NotificationChannelDraft;
+    result: NotificationChannel;
+  };
+  /** Deletes a way to notify, and the messages that it did not send. */
+  notificationsDelete: {
+    path: {
+      /** The identifier of the way to notify. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the ways to notify. */
+  notificationsList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: NotificationChannel[];
+  };
+  /** Lists who wrote to a bot of Telegram in the last day. */
+  notificationsTelegramChats: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: TelegramSearch;
+    result: TelegramChats;
+  };
+  /** Sends a test with a way to notify, also when it is off. */
+  notificationsTest: {
+    path: {
+      /** The identifier of the way to notify. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Sends a test with a way to notify, without storing it. */
+  notificationsTry: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NotificationTest;
+    result: void;
+  };
+  /** Changes a way to notify. */
+  notificationsUpdate: {
+    path: {
+      /** The identifier of the way to notify. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: NotificationChannelDraft;
+    result: NotificationChannel;
+  };
   /** Turns the proxy of the server off. */
   proxyDelete: {
     path: {
@@ -2801,6 +3249,21 @@ export interface Operations {
     query: Record<string, never>;
     body: ServerUpdate;
     result: Server;
+  };
+  /** Returns how much the server used in the last hour, day or month. */
+  serversUsage: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** The name of a container, for its history in the place of the one of the server. */
+      container?: string;
+      /** Without it, the last day. */
+      last?: "hour" | "day" | "month";
+    };
+    body: undefined;
+    result: UsageHistory;
   };
   /** Creates the first administrator. */
   setupCreate: {
@@ -3310,22 +3773,26 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+
+/** The values of alertKinds that the API uses, in its order. */
+export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server_offline", "container_stopped", "container_unhealthy", "check_failed", "certificate_ending", "backup_failed", "deploy_failed"] as const;
+export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changePassword", "account.update", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
-export const auditAreas = ["access", "account", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "containers", "domains", "gitAccounts", "images", "networks", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
+export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "backups.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "templates.manage", "users.manage", "audit.read", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "backups.manage", "checks.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "notifications.manage", "templates.manage", "users.manage", "audit.read", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -3336,6 +3803,10 @@ export type Role = (typeof roles)[number];
 export const operations = {
   accountChangePassword: { id: "account.changePassword", method: "POST", path: "/account/password", permission: "authenticated", kind: "json" },
   accountUpdate: { id: "account.update", method: "PATCH", path: "/account", permission: "authenticated", kind: "json" },
+  alertsList: { id: "alerts.list", method: "GET", path: "/alerts", permission: "authenticated", kind: "json" },
+  alertsRules: { id: "alerts.rules", method: "GET", path: "/alerts/rules", permission: "notifications.manage", kind: "json" },
+  alertsSetRules: { id: "alerts.setRules", method: "PUT", path: "/alerts/rules", permission: "notifications.manage", kind: "json" },
+  alertsSilence: { id: "alerts.silence", method: "POST", path: "/servers/{server}/alerts/{id}/silence", permission: "resources.write", kind: "json" },
   auditList: { id: "audit.list", method: "GET", path: "/audit", permission: "audit.read", kind: "json" },
   auditPeople: { id: "audit.people", method: "GET", path: "/audit/people", permission: "audit.read", kind: "json" },
   authLogin: { id: "auth.login", method: "POST", path: "/auth/login", permission: "public", kind: "json" },
@@ -3365,6 +3836,12 @@ export const operations = {
   certificatesDelete: { id: "certificates.delete", method: "DELETE", path: "/servers/{server}/certificates/{id}", permission: "domains.manage", kind: "json" },
   certificatesList: { id: "certificates.list", method: "GET", path: "/servers/{server}/certificates", permission: "resources.read", kind: "json" },
   certificatesUpdate: { id: "certificates.update", method: "PUT", path: "/servers/{server}/certificates/{id}", permission: "domains.manage", kind: "json" },
+  checksCreate: { id: "checks.create", method: "POST", path: "/servers/{server}/checks", permission: "checks.manage", kind: "json" },
+  checksDelete: { id: "checks.delete", method: "DELETE", path: "/servers/{server}/checks/{id}", permission: "checks.manage", kind: "json" },
+  checksHistory: { id: "checks.history", method: "GET", path: "/servers/{server}/checks/{id}/history", permission: "resources.read", kind: "json" },
+  checksList: { id: "checks.list", method: "GET", path: "/servers/{server}/checks", permission: "resources.read", kind: "json" },
+  checksTest: { id: "checks.test", method: "POST", path: "/servers/{server}/checks/test", permission: "checks.manage", kind: "json" },
+  checksUpdate: { id: "checks.update", method: "PUT", path: "/servers/{server}/checks/{id}", permission: "checks.manage", kind: "json" },
   containersCreate: { id: "containers.create", method: "POST", path: "/servers/{server}/containers", permission: "resources.write", kind: "json" },
   containersDelete: { id: "containers.delete", method: "DELETE", path: "/servers/{server}/containers/{id}", permission: "resources.write", kind: "json" },
   containersGet: { id: "containers.get", method: "GET", path: "/servers/{server}/containers/{id}", permission: "resources.read", kind: "json" },
@@ -3403,6 +3880,13 @@ export const operations = {
   networksDisconnect: { id: "networks.disconnect", method: "DELETE", path: "/servers/{server}/networks/{id}/containers/{container}", permission: "resources.write", kind: "json" },
   networksGet: { id: "networks.get", method: "GET", path: "/servers/{server}/networks/{id}", permission: "resources.read", kind: "json" },
   networksList: { id: "networks.list", method: "GET", path: "/servers/{server}/networks", permission: "resources.read", kind: "json" },
+  notificationsCreate: { id: "notifications.create", method: "POST", path: "/notifications/channels", permission: "notifications.manage", kind: "json" },
+  notificationsDelete: { id: "notifications.delete", method: "DELETE", path: "/notifications/channels/{id}", permission: "notifications.manage", kind: "json" },
+  notificationsList: { id: "notifications.list", method: "GET", path: "/notifications/channels", permission: "notifications.manage", kind: "json" },
+  notificationsTelegramChats: { id: "notifications.telegramChats", method: "POST", path: "/notifications/telegram/chats", permission: "notifications.manage", kind: "json" },
+  notificationsTest: { id: "notifications.test", method: "POST", path: "/notifications/channels/{id}/test", permission: "notifications.manage", kind: "json" },
+  notificationsTry: { id: "notifications.try", method: "POST", path: "/notifications/channels/test", permission: "notifications.manage", kind: "json" },
+  notificationsUpdate: { id: "notifications.update", method: "PUT", path: "/notifications/channels/{id}", permission: "notifications.manage", kind: "json" },
   proxyDelete: { id: "proxy.delete", method: "DELETE", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },
   proxyGet: { id: "proxy.get", method: "GET", path: "/servers/{server}/proxy", permission: "resources.read", kind: "json" },
   proxySet: { id: "proxy.set", method: "PUT", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },
@@ -3431,6 +3915,7 @@ export const operations = {
   serversOverview: { id: "servers.overview", method: "GET", path: "/servers/overview", permission: "authenticated", kind: "json" },
   serversRenewKey: { id: "servers.renewKey", method: "POST", path: "/servers/key", permission: "servers.manage", kind: "json" },
   serversUpdate: { id: "servers.update", method: "PATCH", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
+  serversUsage: { id: "servers.usage", method: "GET", path: "/servers/{server}/usage", permission: "resources.read", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },
   stacksCancel: { id: "stacks.cancel", method: "POST", path: "/servers/{server}/stacks/{name}/cancel", permission: "resources.write", kind: "json" },
   stacksCheck: { id: "stacks.check", method: "POST", path: "/servers/{server}/stacks/check", permission: "resources.write", kind: "json" },

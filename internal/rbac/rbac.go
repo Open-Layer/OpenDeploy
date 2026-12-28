@@ -51,6 +51,9 @@ const (
 	// BackupsManage makes copies of the data of the applications, and brings
 	// them back.
 	BackupsManage Permission = "backups.manage"
+	// ChecksManage chooses what the panel visits to know whether it works. A
+	// private network needs HostAccess too.
+	ChecksManage Permission = "checks.manage"
 	// SystemPrune deletes every unused resource at once.
 	SystemPrune Permission = "system.prune"
 	// ServersManage adds, edits and deletes the servers that the panel
@@ -63,6 +66,9 @@ const (
 	// DestinationsManage manages the places where the backups go, with their
 	// passwords, and looks for copies in them.
 	DestinationsManage Permission = "destinations.manage"
+	// NotificationsManage chooses when there is an alert, and who receives it.
+	// Its passwords and tokens are there.
+	NotificationsManage Permission = "notifications.manage"
 	// TemplatesManage creates, edits and deletes the custom templates of the
 	// catalog. Whoever can change a template chooses what an administrator
 	// installs with it.
@@ -85,16 +91,36 @@ var Permissions = []Permission{
 	HostAccess,
 	DomainsManage,
 	BackupsManage,
+	ChecksManage,
 	SystemPrune,
 	ServersManage,
 	RegistriesManage,
 	GitManage,
 	DestinationsManage,
+	NotificationsManage,
 	TemplatesManage,
 	UsersManage,
 	AuditRead,
 	SettingsManage,
 }
+
+// ofPanel are the permissions about what every server shares, as the servers
+// themselves or the passwords of the places of the backups.
+var ofPanel = []Permission{
+	ServersManage,
+	RegistriesManage,
+	GitManage,
+	DestinationsManage,
+	NotificationsManage,
+	TemplatesManage,
+	UsersManage,
+	AuditRead,
+	SettingsManage,
+}
+
+// OfPanel says whether a permission is about the whole panel, and not about one
+// server.
+func (p Permission) OfPanel() bool { return slices.Contains(ofPanel, p) }
 
 // Valid says whether a text is the name of a permission.
 func (p Permission) Valid() bool { return slices.Contains(Permissions, p) }
@@ -111,6 +137,7 @@ var granted = map[Role][]Permission{
 		ContainersExec,
 		DomainsManage,
 		BackupsManage,
+		ChecksManage,
 	},
 	Viewer: {
 		ResourcesRead,

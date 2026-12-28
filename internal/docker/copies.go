@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 )
 
 // ErrNoFolder says that the server does not have a folder that a copy needs.
 var ErrNoFolder = errors.New("docker: the server does not have the folder")
+
+// IsCopier says whether a name is the one of a container that the panel opens to
+// copy. Only who has access to the server can give it to another one.
+func IsCopier(name string) bool { return strings.HasPrefix(name, copierName) }
 
 // Copies is what the panel needs to copy the data of the volumes. rsync does
 // it, in a container that exists while a copy runs. See

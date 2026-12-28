@@ -21,11 +21,13 @@ var table = []struct {
 	{HostAccess, true, false, false},
 	{DomainsManage, true, true, false},
 	{BackupsManage, true, true, false},
+	{ChecksManage, true, true, false},
 	{SystemPrune, true, false, false},
 	{ServersManage, true, false, false},
 	{RegistriesManage, true, false, false},
 	{GitManage, true, false, false},
 	{DestinationsManage, true, false, false},
+	{NotificationsManage, true, false, false},
 	{TemplatesManage, true, false, false},
 	{UsersManage, true, false, false},
 	{AuditRead, true, false, false},
@@ -82,6 +84,18 @@ func TestUnknownRolesAndPermissionsAreRefused(t *testing.T) {
 	}
 	if Of("root") != nil {
 		t.Error("an unknown role has permissions")
+	}
+}
+
+// A role on one server never has what is about the whole panel.
+func TestOfPanel(t *testing.T) {
+	for _, permission := range Permissions {
+		if permission.OfPanel() && (Allows(Operator, permission) || Allows(Viewer, permission)) {
+			t.Errorf("a role on one server has %s", permission)
+		}
+	}
+	if HostAccess.OfPanel() || SystemPrune.OfPanel() || !ServersManage.OfPanel() || !DestinationsManage.OfPanel() {
+		t.Error("the permissions about the panel are not the ones of ADR 0006")
 	}
 }
 

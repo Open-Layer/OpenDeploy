@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -29,6 +30,9 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
+	"github.com/Open-Layer/OpenDeploy/internal/monitor"
+	"github.com/Open-Layer/OpenDeploy/internal/notify"
+	"github.com/Open-Layer/OpenDeploy/internal/outside"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
@@ -107,9 +111,12 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	if err != nil {
 		t.Fatal(err)
 	}
+	network := &outside.Network{Allow: func(netip.AddrPort) bool { return true }}
+	notices := notify.New(notify.Options{Store: db, Box: box, Log: events, Network: network})
+	watch := monitor.New(monitor.Options{Store: db, Log: events, Machines: monitor.Machines(machines), Network: network, Notify: notices.Notify})
 	recorder := audit.New(db, events, func(r *http.Request) string { return auth.ClientOf(r).Remote })
 	t.Cleanup(func() { checkFacts(t, recorder) })
-	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: events, Audit: recorder}
+	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Log: events, Audit: recorder}
 	for _, apply := range change {
 		apply(&deps)
 	}

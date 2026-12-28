@@ -31,6 +31,14 @@ const (
 	// equal ones are one: otherwise somebody with many addresses would fill the
 	// disk.
 	maxUnknown = 100
+	// maxProblems is how many entries of an hour can be of what the panel did not
+	// do for one user. After them, an entry does not say about what either: a
+	// request about each name that somebody invents would be one more.
+	maxProblems = 100
+	// answerTime is how long somebody has to give what is missing, and maxWaiting
+	// how many entries wait for it at most.
+	answerTime = 5 * time.Minute
+	maxWaiting = 1000
 	// maxFacts and maxValue limit what an entry says.
 	maxFacts = 12
 	maxValue = 200
@@ -61,6 +69,7 @@ var Facts = []string{
 	"containers", "images", "volumes", "networks", "build_cache",
 	"domain", "domains", "kind", "names", "http", "https", "authority",
 	"backup", "copy", "place", "found",
+	"check", "channel", "silent",
 }
 
 // Recorder writes the audit log.
@@ -69,11 +78,16 @@ type Recorder struct {
 	log    *slog.Logger
 	remote func(*http.Request) string
 	now    func() time.Time
+
+	// waiting has the entries that nobody writes if the rest arrives in time.
+	mu       sync.Mutex
+	waiting  map[string]*time.Timer
+	patience time.Duration
 }
 
 // New returns the audit log of a panel. remote says where a request comes from.
 func New(db *store.Store, log *slog.Logger, remote func(*http.Request) string) *Recorder {
-	return &Recorder{store: db, log: log, remote: remote, now: time.Now}
+	return &Recorder{store: db, log: log, remote: remote, now: time.Now, waiting: map[string]*time.Timer{}, patience: answerTime}
 }
 
 // Act is what a request does. The parts of the panel that work for it say here
@@ -83,6 +97,8 @@ type Act struct {
 	entry store.AuditEntry
 	skip  bool
 	over  bool
+	// unless and answers are the keys of Unless and Answers.
+	unless, answers string
 }
 
 type actKey struct{}
@@ -122,6 +138,13 @@ func (a *Act) On(server int64, name string) {
 
 // Skip says that nothing happened that somebody would look for.
 func (a *Act) Skip() { a.change(func(*store.AuditEntry) { a.skip = true }) }
+
+// Unless says that this is half of something, as a password without its code. It
+// goes to the log only when nobody does the rest with the same key in a while.
+func (a *Act) Unless(key string) { a.change(func(*store.AuditEntry) { a.unless = key }) }
+
+// Answers says that this is the rest of what waits with a key, when it ends well.
+func (a *Act) Answers(key string) { a.change(func(*store.AuditEntry) { a.answers = key }) }
 
 // Note says what it is about, as pairs of a name and a value. They go to
 // whoever reads the log, so none can be a secret. A second value with the same
@@ -177,9 +200,12 @@ func (r *Recorder) Watch(request *http.Request, op *spec.Operation) (context.Con
 	return context.WithValue(request.Context(), actKey{}, act), func(err error) {
 		act.mu.Lock()
 		act.over = true
-		entry, skip := act.entry, act.skip
+		entry, skip, unless, answers := act.entry, act.skip, act.unless, act.answers
 		act.mu.Unlock()
 		entry.Outcome, entry.Code = outcomeOf(err)
+		if answers != "" && err == nil {
+			r.answered(answers)
+		}
 		if len(entry.Facts) == 0 {
 			// It ended before the operation could say anything.
 			entry.Facts = addFacts(nil, pathFacts(request, op))
@@ -187,8 +213,39 @@ func (r *Recorder) Watch(request *http.Request, op *spec.Operation) (context.Con
 		if skip || !worth(op, &entry) {
 			return
 		}
+		if unless != "" && r.wait(unless, entry) {
+			return
+		}
 		// The client can be gone by now.
 		r.Write(context.WithoutCancel(request.Context()), entry)
+	}
+}
+
+// wait writes an entry later, unless somebody answers with its key before. It
+// says whether it does: with too many of them, the entry does not wait.
+func (r *Recorder) wait(key string, entry store.AuditEntry) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.waiting[key] != nil {
+		return true
+	}
+	if len(r.waiting) >= maxWaiting {
+		return false
+	}
+	entry.At = r.now()
+	r.waiting[key] = time.AfterFunc(r.patience, func() {
+		r.answered(key)
+		r.Write(context.Background(), entry)
+	})
+	return true
+}
+
+func (r *Recorder) answered(key string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if timer := r.waiting[key]; timer != nil {
+		timer.Stop()
+		delete(r.waiting, key)
 	}
 }
 
@@ -254,14 +311,21 @@ func (r *Recorder) Now(ctx context.Context, action string, err error, pairs ...a
 	r.Write(context.WithoutCancel(ctx), entry)
 }
 
-// Write writes an entry. What it cannot write goes to the log of the panel, and does not stop what the
-// person does.
+// Write writes an entry. What it cannot write goes to the log of the panel, and
+// does not stop what the person does.
 func (r *Recorder) Write(ctx context.Context, entry store.AuditEntry) {
-	entry.At = r.now()
+	if entry.At.IsZero() {
+		entry.At = r.now()
+	}
 	since := entry.At.Add(-together)
-	if !entry.Known {
+	switch {
+	case !entry.Known:
 		if count, err := r.store.CountUnknownAudit(ctx, since); err == nil && count >= maxUnknown {
 			entry.Remote, entry.Facts, entry.Server, entry.ServerName = "", nil, 0, ""
+		}
+	case entry.Outcome != store.AuditDone:
+		if count, err := r.store.CountAuditProblems(ctx, entry.Username, since); err == nil && count >= maxProblems {
+			entry.Remote, entry.Facts = "", slices.DeleteFunc(slices.Clone(entry.Facts), func(f store.AuditFact) bool { return f.Name != FactOperation })
 		}
 	}
 	if err := r.store.AddAudit(ctx, entry, since); err != nil {

@@ -64,6 +64,173 @@
         },
         "type": "object"
       },
+      "Alert": {
+        "additionalProperties": false,
+        "properties": {
+          "endedAt": {
+            "description": "Null while the problem is there.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "facts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What it says, as the percentage of a disk. The kind decides its names.",
+            "type": "object"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "One of the kinds of alerts/rules.",
+            "examples": [
+              "server_disk"
+            ],
+            "type": "string"
+          },
+          "server": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serverName": {
+            "description": "Empty for the server of the panel without a name.",
+            "type": "string"
+          },
+          "silencedBy": {
+            "description": "Who does not want to hear more about it, or empty.",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "subject": {
+            "description": "What it is about, as the name of a container.",
+            "examples": [
+              "shop-web-1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "endedAt",
+          "facts",
+          "id",
+          "kind",
+          "server",
+          "serverName",
+          "silencedBy",
+          "startedAt",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "AlertPage": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "description": "What before needs for the part that follows, or zero when there is no more.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "The ones of now, from the newest. Only the first part has them.",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array"
+          },
+          "past": {
+            "description": "The ones that ended in the last 90 days, from the newest.",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "next",
+          "open",
+          "past"
+        ],
+        "type": "object"
+      },
+      "AlertRule": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "server_cpu",
+              "server_memory",
+              "server_disk",
+              "server_offline",
+              "container_stopped",
+              "container_unhealthy",
+              "check_failed",
+              "certificate_ending",
+              "backup_failed",
+              "deploy_failed"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "A percentage, or a number of days for a certificate. Zero for a kind that has none.",
+            "maximum": 99,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minutes": {
+            "description": "How long it lasts before there is an alert. Zero for a kind that has none.",
+            "maximum": 60,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "kind",
+          "limit",
+          "minutes"
+        ],
+        "type": "object"
+      },
+      "AlertRules": {
+        "additionalProperties": false,
+        "properties": {
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRule"
+            },
+            "maxItems": 20,
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules"
+        ],
+        "type": "object"
+      },
+      "AlertSilence": {
+        "additionalProperties": false,
+        "properties": {
+          "silent": {
+            "description": "With true, nobody receives more messages about it, also when it ends.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "silent"
+        ],
+        "type": "object"
+      },
       "AuditDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2551,6 +2718,404 @@
         ],
         "type": "object"
       },
+      "HealthCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "answered": {
+            "description": "The status of the last answer, or zero.",
+            "type": "integer"
+          },
+          "anyCertificate": {
+            "description": "Accepts a certificate that nobody signed.",
+            "type": "boolean"
+          },
+          "certificateAt": {
+            "description": "When the certificate of the page ends.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changedAt": {
+            "description": "Since when it is in this state.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "day": {
+            "description": "The percentage of the visits of the last day that went well.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "every": {
+            "description": "The minutes between two visits.",
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "A page, or a port that accepts connections.",
+            "enum": [
+              "http",
+              "tcp"
+            ],
+            "type": "string"
+          },
+          "month": {
+            "description": "The same for the last 30 days.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "examples": [
+              "Shop"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "private": {
+            "description": "Its address is of a private network, and an administrator let the panel visit it.",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why the last visit failed, or empty: name, timeout, certificate, connection, status, text, redirect, forbidden_address or private_address.",
+            "type": "string"
+          },
+          "state": {
+            "description": "Empty before the first visits.",
+            "enum": [
+              "",
+              "up",
+              "down"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "The status that the page has to have. Without it, any one from 200 to 299.",
+            "maximum": 599,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "description": "The address of a page, or a name and a port as db.example.com:5432. One of a private network needs the permission host.access.",
+            "examples": [
+              "https://shop.example.com/health"
+            ],
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "text": {
+            "description": "A text that the page has to have, in its first MiB.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "timeout": {
+            "description": "The seconds that it has to answer.",
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "took": {
+            "description": "The milliseconds of the last visit.",
+            "type": "integer"
+          },
+          "tries": {
+            "description": "How many times in a row it fails before there is an alert.",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answered",
+          "certificateAt",
+          "changedAt",
+          "checkedAt",
+          "day",
+          "enabled",
+          "every",
+          "id",
+          "kind",
+          "month",
+          "name",
+          "private",
+          "problem",
+          "state",
+          "target",
+          "timeout",
+          "took",
+          "tries"
+        ],
+        "type": "object"
+      },
+      "HealthCheckDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "anyCertificate": {
+            "description": "Accepts a certificate that nobody signed.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "every": {
+            "description": "The minutes between two visits.",
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "description": "The health check that somebody changes, or zero for a new one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "A page, or a port that accepts connections.",
+            "enum": [
+              "http",
+              "tcp"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Shop"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "description": "The status that the page has to have. Without it, any one from 200 to 299.",
+            "maximum": 599,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "description": "The address of a page, or a name and a port as db.example.com:5432. One of a private network needs the permission host.access.",
+            "examples": [
+              "https://shop.example.com/health"
+            ],
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "text": {
+            "description": "A text that the page has to have, in its first MiB.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "timeout": {
+            "description": "The seconds that it has to answer.",
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tries": {
+            "description": "How many times in a row it fails before there is an alert.",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "every",
+          "kind",
+          "name",
+          "target",
+          "timeout",
+          "tries"
+        ],
+        "type": "object"
+      },
+      "HealthCheckFields": {
+        "additionalProperties": false,
+        "properties": {
+          "anyCertificate": {
+            "description": "Accepts a certificate that nobody signed.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "every": {
+            "description": "The minutes between two visits.",
+            "maximum": 1440,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "A page, or a port that accepts connections.",
+            "enum": [
+              "http",
+              "tcp"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Shop"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "description": "The status that the page has to have. Without it, any one from 200 to 299.",
+            "maximum": 599,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "target": {
+            "description": "The address of a page, or a name and a port as db.example.com:5432. One of a private network needs the permission host.access.",
+            "examples": [
+              "https://shop.example.com/health"
+            ],
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "text": {
+            "description": "A text that the page has to have, in its first MiB.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "timeout": {
+            "description": "The seconds that it has to answer.",
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tries": {
+            "description": "How many times in a row it fails before there is an alert.",
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "every",
+          "kind",
+          "name",
+          "target",
+          "timeout",
+          "tries"
+        ],
+        "type": "object"
+      },
+      "HealthHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "points": {
+            "description": "From the oldest. There were no visits in what is missing.",
+            "items": {
+              "$ref": "#/components/schemas/HealthHistoryPoint"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "The seconds of each point.",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "points",
+          "step",
+          "to"
+        ],
+        "type": "object"
+      },
+      "HealthHistoryPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "good": {
+            "type": "integer"
+          },
+          "took": {
+            "description": "The average milliseconds of the good ones.",
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "good",
+          "took",
+          "total"
+        ],
+        "type": "object"
+      },
+      "HealthVisit": {
+        "additionalProperties": false,
+        "properties": {
+          "certificateAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problem": {
+            "description": "Empty when it went well.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The status of the answer, or zero.",
+            "type": "integer"
+          },
+          "took": {
+            "description": "Milliseconds.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "certificateAt",
+          "problem",
+          "status",
+          "took"
+        ],
+        "type": "object"
+      },
       "HostCPU": {
         "additionalProperties": false,
         "properties": {
@@ -3652,6 +4217,340 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "NotificationChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "allServers": {
+            "type": "boolean"
+          },
+          "detail": {
+            "description": "What the other side said.",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "failedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasSecret": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "It cannot change later.",
+            "enum": [
+              "email",
+              "telegram",
+              "webhook"
+            ],
+            "type": "string"
+          },
+          "kinds": {
+            "description": "The alerts that it receives, as in alerts/rules. Empty is all of them.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "language": {
+            "description": "The one of the messages.",
+            "enum": [
+              "en",
+              "es"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Team"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why the last message did not go out, or empty.",
+            "type": "string"
+          },
+          "sentAt": {
+            "description": "When the last message went out.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "servers": {
+            "description": "The servers that it is about, when they are not all.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/NotificationSettings"
+          },
+          "waiting": {
+            "description": "How many messages wait. The panel tries them for one day.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allServers",
+          "detail",
+          "enabled",
+          "failedAt",
+          "hasSecret",
+          "id",
+          "kind",
+          "kinds",
+          "language",
+          "name",
+          "problem",
+          "sentAt",
+          "servers",
+          "settings",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "NotificationChannelDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "allServers": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "It cannot change later.",
+            "enum": [
+              "email",
+              "telegram",
+              "webhook"
+            ],
+            "type": "string"
+          },
+          "kinds": {
+            "description": "The alerts that it receives, as in alerts/rules. Empty is all of them.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "language": {
+            "description": "The one of the messages.",
+            "enum": [
+              "en",
+              "es"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Team"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The password of the email, the token of the bot, or the key of the signature. Without it, the way to notify keeps the one that it has, if it still goes to the same place. The API never returns it.",
+            "format": "password",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "servers": {
+            "description": "The servers that it is about, when they are not all.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/NotificationSettings"
+          }
+        },
+        "required": [
+          "allServers",
+          "enabled",
+          "kind",
+          "kinds",
+          "language",
+          "name",
+          "servers",
+          "settings"
+        ],
+        "type": "object"
+      },
+      "NotificationSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "description": "The number of a chat of Telegram, or the name of a channel as @alerts.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "chatTitle": {
+            "description": "How people know the chat.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "from": {
+            "examples": [
+              "panel@example.com"
+            ],
+            "maxLength": 254,
+            "type": "string"
+          },
+          "host": {
+            "description": "The server of email.",
+            "examples": [
+              "smtp.example.com"
+            ],
+            "maxLength": 253,
+            "type": "string"
+          },
+          "port": {
+            "examples": [
+              "587"
+            ],
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "security": {
+            "description": "tls is encrypted from the start, and starttls after saying hello. A user and a password need one of them.",
+            "enum": [
+              "",
+              "tls",
+              "starttls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "signed": {
+            "description": "The webhook has a signature with the secret.",
+            "type": "boolean"
+          },
+          "to": {
+            "examples": [
+              "ana@example.com"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "url": {
+            "description": "Where the webhook goes.",
+            "examples": [
+              "https://example.com/alerts"
+            ],
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationTest": {
+        "additionalProperties": false,
+        "properties": {
+          "allServers": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The one that somebody changes, or zero for a new one.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "It cannot change later.",
+            "enum": [
+              "email",
+              "telegram",
+              "webhook"
+            ],
+            "type": "string"
+          },
+          "kinds": {
+            "description": "The alerts that it receives, as in alerts/rules. Empty is all of them.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "language": {
+            "description": "The one of the messages.",
+            "enum": [
+              "en",
+              "es"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Team"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The password of the email, the token of the bot, or the key of the signature. Without it, the way to notify keeps the one that it has, if it still goes to the same place. The API never returns it.",
+            "format": "password",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "servers": {
+            "description": "The servers that it is about, when they are not all.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/NotificationSettings"
+          }
+        },
+        "required": [
+          "allServers",
+          "enabled",
+          "kind",
+          "kinds",
+          "language",
+          "name",
+          "servers",
+          "settings"
         ],
         "type": "object"
       },
@@ -5872,6 +6771,64 @@
         ],
         "type": "object"
       },
+      "TelegramChat": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "private, group, supergroup or channel.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ],
+        "type": "object"
+      },
+      "TelegramChats": {
+        "additionalProperties": false,
+        "properties": {
+          "bot": {
+            "description": "The name of the bot.",
+            "type": "string"
+          },
+          "chats": {
+            "items": {
+              "$ref": "#/components/schemas/TelegramChat"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bot",
+          "chats"
+        ],
+        "type": "object"
+      },
+      "TelegramSearch": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The way to notify whose token to use, when there is no secret.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "secret": {
+            "description": "The token of the bot.",
+            "format": "password",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TemplateDetail": {
         "additionalProperties": false,
         "properties": {
@@ -6165,6 +7122,103 @@
           "scope",
           "server",
           "start"
+        ],
+        "type": "object"
+      },
+      "UsageHistory": {
+        "additionalProperties": false,
+        "properties": {
+          "diskTotal": {
+            "description": "The bytes of the disk where Docker keeps its data, or zero for a container.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "memoryTotal": {
+            "description": "The bytes of the server, or zero for a container.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "points": {
+            "description": "From the oldest. The panel did not measure what is missing.",
+            "items": {
+              "$ref": "#/components/schemas/UsageHistoryPoint"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "The seconds of each point.",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "diskTotal",
+          "from",
+          "memoryTotal",
+          "points",
+          "step",
+          "to"
+        ],
+        "type": "object"
+      },
+      "UsageHistoryPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cpu": {
+            "description": "The average, as a percentage: of all the processors for a server, and of one of them for a container.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpuMax": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disk": {
+            "description": "The bytes in use. A container has none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "memory": {
+            "description": "The average, in bytes.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "memoryMax": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "cpu",
+          "cpuMax",
+          "disk",
+          "memory",
+          "memoryMax"
         ],
         "type": "object"
       },
@@ -6763,6 +7817,118 @@
           "Access"
         ],
         "x-permission": "authenticated"
+      }
+    },
+    "/alerts": {
+      "get": {
+        "operationId": "alertsList",
+        "parameters": [
+          {
+            "description": "Only the ones that ended and are older than this one, as next says.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the ones of now.",
+            "in": "query",
+            "name": "open",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPage"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the problems of the servers that the user has a role on.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/alerts/rules": {
+      "get": {
+        "operationId": "alertsRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRule"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns when there is an alert of each kind.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "notifications.manage"
+      },
+      "put": {
+        "description": "The kinds that are not in the request stay as they are. Turning one off ends its alerts without a message.",
+        "operationId": "alertsSetRules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertRules"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRule"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes when there is an alert, on every server.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "notifications.manage"
       }
     },
     "/audit": {
@@ -7383,6 +8549,237 @@
         "x-permission": "public"
       }
     },
+    "/notifications/channels": {
+      "get": {
+        "operationId": "notificationsList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationChannel"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the ways to notify.",
+        "tags": [
+          "Notifications"
+        ],
+        "x-permission": "notifications.manage"
+      },
+      "post": {
+        "description": "A webhook receives a JSON with `event`, `sentAt`, `text` and `alerts`. With a secret, the header `X-OpenDeploy-Signature` is `sha256=` and the HMAC-SHA256 of the header `X-OpenDeploy-Timestamp`, a dot and the body, in hexadecimal.",
+        "operationId": "notificationsCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds a way to notify: email, Telegram or a webhook.",
+        "tags": [
+          "Notifications"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/notifications/channels/test": {
+      "post": {
+        "operationId": "notificationsTry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Sends a test with a way to notify, without storing it.",
+        "tags": [
+          "Notifications"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/notifications/channels/{id}": {
+      "delete": {
+        "operationId": "notificationsDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the way to notify.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a way to notify, and the messages that it did not send.",
+        "tags": [
+          "Notifications"
+        ],
+        "x-permission": "notifications.manage"
+      },
+      "put": {
+        "description": "Another server or user of email, and another address of a webhook, need the secret again.",
+        "operationId": "notificationsUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the way to notify.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChannelDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationChannel"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a way to notify.",
+        "tags": [
+          "Notifications"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/notifications/channels/{id}/test": {
+      "post": {
+        "operationId": "notificationsTest",
+        "parameters": [
+          {
+            "description": "The identifier of the way to notify.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Sends a test with a way to notify, also when it is off.",
+        "tags": [
+          "Notifications"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
+    "/notifications/telegram/chats": {
+      "post": {
+        "operationId": "notificationsTelegramChats",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TelegramSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TelegramChats"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists who wrote to a bot of Telegram in the last day.",
+        "tags": [
+          "Notifications"
+        ],
+        "x-permission": "notifications.manage"
+      }
+    },
     "/openapi.json": {
       "get": {
         "description": "An OpenAPI 3.1 document. The panel shows it in its section API, and other tools can create a client from it.",
@@ -7908,6 +9305,56 @@
           "Servers"
         ],
         "x-permission": "servers.manage"
+      }
+    },
+    "/servers/{server}/alerts/{id}/silence": {
+      "post": {
+        "operationId": "alertsSilence",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the alert.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertSilence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops the messages about an open alert, or lets them again.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "resources.write"
       }
     },
     "/servers/{server}/backup-places": {
@@ -8701,6 +10148,295 @@
           "Domains"
         ],
         "x-permission": "domains.manage"
+      }
+    },
+    "/servers/{server}/checks": {
+      "get": {
+        "description": "Without the permission `secrets.read`, the addresses have nothing after their path, and the texts to look for are empty.",
+        "operationId": "checksList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HealthCheck"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the health checks of the server.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "description": "The panel never says what the page has, only whether it works.",
+        "operationId": "checksCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthCheckFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthCheck"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds a health check. The panel visits it from its own server.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "checks.manage"
+      }
+    },
+    "/servers/{server}/checks/test": {
+      "post": {
+        "operationId": "checksTest",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthCheckDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthVisit"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Visits what a health check says, without storing it.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "checks.manage"
+      }
+    },
+    "/servers/{server}/checks/{id}": {
+      "delete": {
+        "operationId": "checksDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the health check.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a health check and its history.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "checks.manage"
+      },
+      "put": {
+        "operationId": "checksUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the health check.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthCheckFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthCheck"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a health check.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "checks.manage"
+      }
+    },
+    "/servers/{server}/checks/{id}/history": {
+      "get": {
+        "operationId": "checksHistory",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the health check.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Without it, the last day.",
+            "in": "query",
+            "name": "last",
+            "required": false,
+            "schema": {
+              "enum": [
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthHistory"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns how the visits of a health check went in the last day or month.",
+        "tags": [
+          "Alerts"
+        ],
+        "x-permission": "resources.read"
       }
     },
     "/servers/{server}/connect": {
@@ -11704,6 +13440,68 @@
         "x-permission": "resources.read"
       }
     },
+    "/servers/{server}/usage": {
+      "get": {
+        "description": "The panel measures each minute, and keeps one day of it. After that it keeps 30 days with a point for each quarter of an hour.",
+        "operationId": "serversUsage",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Without it, the last day.",
+            "in": "query",
+            "name": "last",
+            "required": false,
+            "schema": {
+              "enum": [
+                "hour",
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of a container, for its history in the place of the one of the server.",
+            "in": "query",
+            "name": "container",
+            "required": false,
+            "schema": {
+              "maxLength": 256,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageHistory"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns how much the server used in the last hour, day or month.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
     "/servers/{server}/volumes": {
       "get": {
         "operationId": "volumesList",
@@ -12546,6 +14344,14 @@
     {
       "description": "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted.",
       "name": "Backups"
+    },
+    {
+      "description": "The problems that the panel finds, and the health checks: the pages and the ports that it visits again and again.",
+      "name": "Alerts"
+    },
+    {
+      "description": "Who receives the alerts, by email, through Telegram, or with a webhook.",
+      "name": "Notifications"
     },
     {
       "description": "What people did in the panel, for administrators.",

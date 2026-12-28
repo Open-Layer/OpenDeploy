@@ -192,6 +192,72 @@ func TestAStrangerDoesNotFillTheLog(t *testing.T) {
 	}
 }
 
+// Who has a session does not do it either.
+func TestAUserDoesNotFillTheLog(t *testing.T) {
+	f := newFixture(t)
+	remove := &spec.Operation{ID: "volumes.delete", Method: http.MethodDelete, Path: "/volumes/{name}", Permission: "resources.write"}
+	refused := func(who string, times int) {
+		for i := range times {
+			r := httptest.NewRequest(remove.Method, "/", nil)
+			r.RemoteAddr = fmt.Sprintf("192.0.2.%d", i%200)
+			r.SetPathValue("name", fmt.Sprintf("invented-%d", i))
+			ctx, ended := f.Watch(r, remove)
+			From(ctx).By(who, "")
+			ended(spec.Forbidden("auth.forbidden", "no"))
+		}
+	}
+	refused("ana", 3*maxProblems)
+	got := f.all(t)
+	if len(got) != maxProblems+1 || got[0].Times != 2*maxProblems || got[0].Username != "ana" || got[0].Remote != "" || len(got[0].Facts) != 0 {
+		t.Fatalf("%d entries, and the last one is %+v", len(got), got[0])
+	}
+	// The ones of the others are whole, and so is what works.
+	refused("luis", 1)
+	f.request(stop, "192.0.2.1", func(ctx context.Context) error { From(ctx).By("ana", ""); return nil })
+	if got = f.all(t); got[0].Outcome != store.AuditDone || len(got[0].Facts) != 1 || got[1].Username != "luis" || len(got[1].Facts) != 1 {
+		t.Errorf("the next entries are %+v", got[:2])
+	}
+	// The next hour starts again.
+	f.at = f.at.Add(together + time.Minute)
+	refused("ana", 1)
+	if got = f.all(t); len(got[0].Facts) != 1 {
+		t.Errorf("after one hour it is %+v", got[0])
+	}
+}
+
+func TestHalfOfALogin(t *testing.T) {
+	f := newFixture(t)
+	f.patience = 500 * time.Millisecond
+	half := func(who string) {
+		f.request(login, "192.0.2.1", func(ctx context.Context) error {
+			From(ctx).About(who)
+			From(ctx).Unless(who)
+			return spec.Unauthorized("auth.code_required", "write the code")
+		})
+	}
+	rest := func(who string, err error) {
+		f.request(login, "192.0.2.1", func(ctx context.Context) error {
+			From(ctx).Answers(who)
+			return err
+		})
+	}
+	half("ana")
+	half("luis")
+	half("luis")
+	rest("ana", nil)
+	rest("luis", spec.Unauthorized("auth.code_wrong", "no"))
+	if got := f.all(t); len(got) != 2 {
+		t.Fatalf("before the time ends there are %+v", got)
+	}
+	for deadline := time.Now().Add(5 * time.Second); len(f.all(t)) < 3 && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+	}
+	time.Sleep(f.patience / 4)
+	got := f.all(t)
+	if len(got) != 3 || got[0].Code != "auth.code_required" || got[0].Username != "luis" || got[0].Known || got[0].Times != 1 {
+		t.Errorf("the entries are %+v", got)
+	}
+}
+
 func TestATerminalIsWrittenWhenItOpens(t *testing.T) {
 	f := newFixture(t)
 	terminal := &spec.Operation{ID: ActionTerminal, Method: http.MethodGet, Path: "/containers/{id}/terminal", Permission: "containers.exec"}

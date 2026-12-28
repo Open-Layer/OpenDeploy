@@ -76,8 +76,8 @@ func (s *Store) AddAudit(ctx context.Context, e AuditEntry, since time.Time) err
 	if e.Outcome != AuditDone {
 		result, err := s.db.ExecContext(ctx, `
 			UPDATE audit SET times = times + 1, last_at = ? WHERE id = (
-				SELECT id FROM audit
-				WHERE action = ? AND at >= ? AND outcome = ? AND code = ? AND username = ? AND known = ? AND token = ? AND remote = ? AND server_id = ? AND facts = ?
+				SELECT id FROM audit INDEXED BY audit_problems
+				WHERE outcome <> 'done' AND action = ? AND at >= ? AND outcome = ? AND code = ? AND username = ? AND known = ? AND token = ? AND remote = ? AND server_id = ? AND facts = ?
 				ORDER BY id DESC LIMIT 1)`,
 			at, e.Action, formatTime(since), e.Outcome, e.Code, e.Username, bit(e.Known), e.Token, e.Remote, e.Server, string(facts))
 		if err != nil {
@@ -102,6 +102,17 @@ func (s *Store) AddAudit(ctx context.Context, e AuditEntry, since time.Time) err
 func (s *Store) CountUnknownAudit(ctx context.Context, since time.Time) (int, error) {
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit WHERE at >= ? AND known = 0`, formatTime(since)).Scan(&count); err != nil {
+		return 0, fmt.Errorf("store: count the audit log: %w", err)
+	}
+	return count, nil
+}
+
+// CountAuditProblems returns how many entries of a user since a moment are of
+// something that the panel did not do.
+func (s *Store) CountAuditProblems(ctx context.Context, username string, since time.Time) (int, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit INDEXED BY audit_problems WHERE outcome <> 'done' AND username = ? AND at >= ? AND known = 1`,
+		username, formatTime(since)).Scan(&count); err != nil {
 		return 0, fmt.Errorf("store: count the audit log: %w", err)
 	}
 	return count, nil

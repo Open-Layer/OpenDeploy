@@ -158,6 +158,10 @@ type Containers interface {
 	// ContainersUsage sends every few seconds how much each container that
 	// runs uses, until the context ends.
 	ContainersUsage(ctx context.Context, send func(ContainersUsage) error) error
+	// MeasureContainers says how much each container that runs used since a
+	// measure of before, or nothing about the processor without one. It is
+	// for whoever asks from time to time, and does not need every moment.
+	MeasureContainers(ctx context.Context, since *Measure) (*Measure, error)
 	// OpenTerminal runs an interactive command inside a container.
 	OpenTerminal(ctx context.Context, id string, options TerminalOptions) (Terminal, error)
 }
@@ -198,7 +202,9 @@ type ContainerSummary struct {
 	Status string
 	// Health is "starting", "healthy" or "unhealthy", or empty for a
 	// container without a health check.
-	Health   string
+	Health string
+	// ExitCode is how it ended, when its state is exited.
+	ExitCode int
 	Created  time.Time
 	Ports    []PublishedPort
 	Networks []string
@@ -433,6 +439,24 @@ type ContainerLoad struct {
 	ID string
 	// CPUPercent is 100 for each processor that it uses completely.
 	CPUPercent  float64
+	MemoryBytes uint64
+}
+
+// Measure is how much the containers used until one moment.
+type Measure struct {
+	Containers []ContainerMeasure
+
+	// samples are what the next measure compares with.
+	samples map[string]sampled
+}
+
+// ContainerMeasure is how much one container used.
+type ContainerMeasure struct {
+	ID   string
+	Name string
+	// CPUPercent is the average since the measure of before, as in
+	// ContainerLoad, or nil when the container was not there.
+	CPUPercent  *float64
 	MemoryBytes uint64
 }
 

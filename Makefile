@@ -64,7 +64,7 @@ check: web/node_modules ## Run everything that CI runs without Docker
 
 .PHONY: integration
 integration: ## Run the tests that need a real Docker, on a disposable machine
-	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/remote/ ./internal/repositories/
+	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/remote/ ./internal/repositories/ ./internal/monitor/
 	# There is one proxy on each server, and the tests of the first line use it.
 	go test -race -count=1 -tags integration -run Integration ./internal/proxy/
 	# Its server of S3 uses the port of the server of Git.

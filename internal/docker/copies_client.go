@@ -261,7 +261,7 @@ func isCopier(item container.Summary) bool {
 
 func isCopierNamed(name string, labels map[string]string) bool {
 	_, marked := labels[copierLabel]
-	return marked && strings.HasPrefix(strings.TrimPrefix(name, "/"), copierName)
+	return marked && IsCopier(strings.TrimPrefix(name, "/"))
 }
 
 // CleanCopiers deletes the containers that the copies of an owner left.

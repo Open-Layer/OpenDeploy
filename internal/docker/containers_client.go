@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,14 +55,10 @@ func (c *Client) summaryOf(item container.Summary) ContainerSummary {
 		Project: item.Labels[composeProject],
 		Service: item.Labels[composeService],
 		Self:    c.isSelf(item.ID),
+		Name:    ownName(item.Names),
 	}
-	for _, name := range item.Names {
-		// A container that others link to has more names, as "/web/db". The
-		// one without another slash is its own.
-		if own := strings.TrimPrefix(name, "/"); !strings.Contains(own, "/") {
-			summary.Name = own
-			break
-		}
+	if code := exitCode.FindStringSubmatch(item.Status); code != nil {
+		summary.ExitCode, _ = strconv.Atoi(code[1])
 	}
 	if item.Health != nil {
 		summary.Health = healthOf(item.Health.Status)
@@ -75,6 +73,21 @@ func (c *Client) summaryOf(item container.Summary) ContainerSummary {
 		summary.Networks = slices.Sorted(maps.Keys(item.NetworkSettings.Networks))
 	}
 	return summary
+}
+
+// exitCode is the one in the text about a container that ended, as "Exited (137)
+// 3 minutes ago". The list has it nowhere else.
+var exitCode = regexp.MustCompile(`^Exited \((-?\d{1,9})\)`)
+
+// ownName is the name of a container. One that others link to has more, as
+// "/web/db": the one without another slash is its own.
+func ownName(names []string) string {
+	for _, name := range names {
+		if own := strings.TrimPrefix(name, "/"); !strings.Contains(own, "/") {
+			return own
+		}
+	}
+	return ""
 }
 
 func healthOf(status container.HealthStatus) string {
