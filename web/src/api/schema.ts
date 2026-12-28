@@ -78,7 +78,7 @@ export interface ContainerDetail {
   /** What a person decided about it. Changing the container starts from here. */
   config: ContainerConfig;
   created: string;
-  /** Why Docker could not start it, in English. */
+  /** Why Docker could not start it, in English. It can have the command, so it is empty for a user without the permission secrets.read. */
   error: string;
   /** The code of the last time that it ended. */
   exitCode: number;

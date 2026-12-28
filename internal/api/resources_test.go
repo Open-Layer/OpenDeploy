@@ -323,7 +323,7 @@ func TestAViewerSeesNoSecrets(t *testing.T) {
 	_, viewer := p.member(admin, "viewer", rbac.Viewer)
 	const secret = "hunter2"
 	secrets := map[string]string{"proxy.users": "ana:" + secret}
-	p.engine.Add(docker.Container{Name: "cache", Spec: docker.ContainerSpec{
+	p.engine.Add(docker.Container{Name: "cache", Error: `exec: "--password=` + secret + `": executable file not found in $PATH`, Spec: docker.ContainerSpec{
 		Image: "cache:1", Command: []string{"cache-server", "--password", secret}, Entrypoint: []string{"start", "--key=" + secret}, Labels: secrets,
 	}})
 	p.engine.StoredImages = []docker.Image{{ID: "sha256:aaa", Tags: []string{"cache:1"}, Command: []string{"run", secret}, Entrypoint: []string{"start", secret}, Labels: secrets}}
@@ -348,6 +348,10 @@ func TestAViewerSeesNoSecrets(t *testing.T) {
 		if got := p.do("GET", path, nil, operator); strings.Count(got.Body.String(), secret) < 2 {
 			t.Errorf("an operator does not see the values in %s: %s", path, got.Body)
 		}
+	}
+	var cache ContainerDetail
+	if p.do("GET", "/containers/cache", nil, operator).decode(t, &cache); !strings.Contains(cache.Error, secret) {
+		t.Errorf("an operator does not see why it did not start: %q", cache.Error)
 	}
 	var volume Volume
 	p.do("GET", "/volumes/share", nil, viewer).decode(t, &volume)

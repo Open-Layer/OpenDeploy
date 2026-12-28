@@ -142,7 +142,7 @@ type ContainerDetail struct {
 	State        string     `json:"state" enum:"created,running,paused,restarting,removing,exited,dead"`
 	Health       string     `json:"health" doc:"\"starting\", \"healthy\" or \"unhealthy\". Empty for a container without a health check."`
 	ExitCode     int        `json:"exitCode" doc:"The code of the last time that it ended."`
-	Error        string     `json:"error" doc:"Why Docker could not start it, in English."`
+	Error        string     `json:"error" doc:"Why Docker could not start it, in English. It can have the command, so it is empty for a user without the permission secrets.read."`
 	OutOfMemory  bool       `json:"outOfMemory" doc:"Whether the system ended it because it used too much memory."`
 	RestartCount int        `json:"restartCount"`
 	Created      time.Time  `json:"created"`
@@ -267,12 +267,16 @@ func detailOf(c docker.Container, secrets bool) ContainerDetail {
 	}
 
 	out := ContainerDetail{
-		ID: c.ID, Name: c.Name, State: c.State, Health: c.Health, ExitCode: c.ExitCode, Error: c.Error, OutOfMemory: c.OutOfMemory,
+		ID: c.ID, Name: c.Name, State: c.State, Health: c.Health, ExitCode: c.ExitCode, OutOfMemory: c.OutOfMemory,
 		RestartCount: c.RestartCount, Created: c.Created, StartedAt: moment(c.StartedAt), FinishedAt: moment(c.FinishedAt),
 		ImageID: c.ImageID, Platform: c.Platform, LogDriver: c.LogDriver, AutoRemove: c.AutoRemove,
 		Config: config, ImageEnv: envVars(c.ImageEnv, secrets), Ports: publishedPorts(c.Ports),
 		Networks: []ContainerNetwork{}, Mounts: []ContainerMount{},
 		HostAccess: append([]string{}, c.HostAccess...), Project: c.Project, Service: c.Service, Self: c.Self,
+	}
+	if secrets {
+		// Docker repeats here the command that it could not run.
+		out.Error = c.Error
 	}
 	for _, n := range c.Networks {
 		out.Networks = append(out.Networks, ContainerNetwork{
