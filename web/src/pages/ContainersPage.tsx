@@ -39,6 +39,7 @@ import { usePageTitle } from '../lib/usePageTitle.ts'
 import { buildPath } from '../router/match.ts'
 import { Link, navigate } from '../router/router.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
+import { stackPath } from '../stacks/controls.tsx'
 
 /** The address of a container, or of one of its parts. */
 export function containerPath(name: string, tab?: string): string {
@@ -121,7 +122,11 @@ function ContainerCard({ container, load, scale, busy, onControl, onDelete }: Co
         <div className="flex flex-wrap items-center gap-1.5">
           <StateBadges state={state} health={container.health} exitCode={exitCodeOf(container.status)} />
           {container.self && <Badge tone="info">{t('containers.self')}</Badge>}
-          {container.project !== '' && <Badge>{container.project}</Badge>}
+          {container.project !== '' && (
+            <Link to={stackPath(container.project)} className="flex rounded-full hover:opacity-80">
+              <Badge>{container.project}</Badge>
+            </Link>
+          )}
         </div>
         {container.ports.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">

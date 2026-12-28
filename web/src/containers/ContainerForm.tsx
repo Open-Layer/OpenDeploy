@@ -10,7 +10,7 @@ import { Cell, Pick, Rows } from '../components/ui/Rows.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/messages.ts'
 import { cx } from '../lib/cx.ts'
-import { dockerWords } from '../lib/dockerWords.ts'
+import { dockerWords, withExitCode } from '../lib/dockerWords.ts'
 import { parseEnvText } from '../lib/envText.ts'
 import { useSession } from '../session/SessionProvider.tsx'
 import {
@@ -154,7 +154,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
       } else if (error instanceof ApiError && error.code === 'container.name_taken') {
         showProblems([{ field: 'name', code: 'taken' }])
       } else {
-        setFailure({ message: problem(error instanceof ApiError ? error.code : 'unknown'), detail: dockerWords(error) })
+        setFailure({ message: problem(error instanceof ApiError ? error.code : 'unknown'), detail: withExitCode(dockerWords(error) ?? '', t) || undefined })
       }
     }
   }

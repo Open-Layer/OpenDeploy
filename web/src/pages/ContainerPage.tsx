@@ -39,6 +39,7 @@ import { formatBytes, formatDateTime, formatDecimal } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { Link, navigate } from '../router/router.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
+import { stackPath } from '../stacks/controls.tsx'
 import { containerPath } from './ContainersPage.tsx'
 
 const icons: Partial<Record<Control, ReactNode>> = {
@@ -163,7 +164,10 @@ function Overview({ container }: { container: ContainerDetail }) {
               </Fact>
               {container.project !== '' && (
                 <Fact label="Docker Compose">
-                  {container.project} / {container.service}
+                  <Link to={stackPath(container.project)} className="rounded font-medium text-ink hover:text-accent">
+                    {container.project}
+                  </Link>{' '}
+                  / {container.service}
                 </Fact>
               )}
             </Facts>
@@ -359,7 +363,13 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
               {t(`containers.controls.${control}`)}
             </Button>
           ))}
-          {can('resources.write') && !own && (
+          {container.inStack && can('resources.write') && can('secrets.read') && (
+            <Button onClick={() => navigate(stackPath(container.project, 'file'))}>
+              <PencilIcon className="size-4" />
+              {t('stacks.editInStack')}
+            </Button>
+          )}
+          {can('resources.write') && !own && !container.inStack && (
             <Button onClick={() => setDialog('edit')} disabled={hostOnly} title={hostOnly ? t('containers.hostOnly') : undefined}>
               <PencilIcon className="size-4" />
               {t('containers.edit')}
@@ -374,6 +384,9 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
       </div>
 
       {own && <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('containers.selfHelp')}</p>}
+      {container.inStack && !own && can('resources.write') && (
+        <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('stacks.inStack', { name: container.project })}</p>
+      )}
 
       <Tabs
         label={t('containers.tabs.label', { name: container.name })}

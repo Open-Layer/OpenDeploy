@@ -9,6 +9,7 @@ import {
   NetworksIcon,
   RegistriesIcon,
   SettingsIcon,
+  StacksIcon,
   SystemIcon,
   UsersIcon,
   VolumesIcon,
@@ -36,6 +37,7 @@ export const navigation: readonly SectionGroup[] = [
   {
     label: 'nav.groups.docker',
     sections: [
+      { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
       { path: '/containers', label: 'nav.containers', icon: ContainersIcon, permission: 'resources.read' },
       { path: '/images', label: 'nav.images', icon: ImagesIcon, permission: 'resources.read' },
       { path: '/volumes', label: 'nav.volumes', icon: VolumesIcon, permission: 'resources.read' },

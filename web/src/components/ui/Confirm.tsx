@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../../lib/formErrors.ts'
 import { Button } from './Button.tsx'
@@ -23,6 +23,11 @@ export function Confirm({ body, submit, submitting, onClose, onConfirm, children
   const i18n = useI18n()
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
+  const cancel = useRef<HTMLButtonElement>(null)
+
+  // A dialog that waits for something before it asks opened without this
+  // button, so it could not put the focus here.
+  useEffect(() => cancel.current?.focus(), [])
 
   const confirm = async () => {
     setBusy(true)
@@ -44,7 +49,7 @@ export function Confirm({ body, submit, submitting, onClose, onConfirm, children
         {children}
       </ModalBody>
       <ModalFooter>
-        <Button onClick={onClose} data-autofocus>
+        <Button ref={cancel} onClick={onClose} data-autofocus>
           {i18n.t('common.cancel')}
         </Button>
         <Button variant="danger" onClick={confirm} disabled={busy}>

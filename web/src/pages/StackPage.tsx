@@ -1,0 +1,269 @@
+import { useCallback, useState, type ReactNode } from 'react'
+import { call } from '../api/client.ts'
+import { useQuery } from '../api/query.ts'
+import type { ContainerSummary, StackDetail } from '../api/schema.ts'
+import { AlertIcon, ArrowLeftIcon, FileIcon, LogsIcon, MoreIcon, TrashIcon } from '../components/icons.tsx'
+import { PageHeader } from '../components/layout/AppShell.tsx'
+import { Button, IconButton } from '../components/ui/Button.tsx'
+import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
+import { Code } from '../components/ui/Facts.tsx'
+import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
+import { Modal } from '../components/ui/Modal.tsx'
+import { CardSkeleton, DockerUnavailable, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { Tabs } from '../components/ui/Tabs.tsx'
+import { portText, StateBadges } from '../containers/controls.tsx'
+import { exitCodeOf } from '../containers/status.ts'
+import { useRefreshOn } from '../docker/EngineEvents.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import { usePageTitle } from '../lib/usePageTitle.ts'
+import { Link, navigate } from '../router/router.tsx'
+import { useSession } from '../session/SessionProvider.tsx'
+import { controlIcons, DeleteStack, StackBadges, stackPath, useStackControls } from '../stacks/controls.tsx'
+import { DeploymentCard, useDeployment } from '../stacks/Deployment.tsx'
+import { StackForm } from '../stacks/StackForm.tsx'
+import { stackControls } from '../stacks/status.ts'
+import { containerPath } from './ContainersPage.tsx'
+import { NoAccessPage } from './StatusPages.tsx'
+
+function Back() {
+  const { t } = useI18n()
+  return (
+    <Link to="/stacks" className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+      <ArrowLeftIcon className="size-4" />
+      {t('stacks.title')}
+    </Link>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card role="group" aria-label={title}>
+      <CardHeader title={title} />
+      <CardBody>{children}</CardBody>
+    </Card>
+  )
+}
+
+function Member({ container }: { container: ContainerSummary }) {
+  const { t } = useI18n()
+  const { can } = useSession()
+  const { name } = container
+  const published = container.ports.filter((port) => port.hostPort !== 0)
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0 flex-1 basis-56">
+        <Link to={containerPath(name)} className="block truncate rounded text-sm font-medium text-ink hover:text-accent">
+          {name}
+        </Link>
+        <p className="truncate font-mono text-xs text-muted" title={container.image}>
+          {container.image}
+        </p>
+        {published.length > 0 && <p className="mt-0.5 truncate font-mono text-xs text-muted">{published.map(portText).join(', ')}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <StateBadges state={container.state} health={container.health} exitCode={exitCodeOf(container.status)} />
+      </div>
+      {(!container.self || can('users.manage')) && (
+        <IconButton label={t('containers.openLogs', { name })} onClick={() => navigate(containerPath(name, 'logs'))}>
+          <LogsIcon className="size-[18px]" />
+        </IconButton>
+      )}
+    </li>
+  )
+}
+
+function NameList({ names, empty }: { names: readonly string[]; empty: string }) {
+  if (names.length === 0) {
+    return <p className="text-sm text-muted">{empty}</p>
+  }
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {names.map((name) => (
+        <li key={name}>
+          <Code>{name}</Code>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Overview({ stack, deployment }: { stack: StackDetail; deployment: ReactNode }) {
+  const { t } = useI18n()
+  const members = [...stack.members].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+  return (
+    <div className="flex flex-col gap-4">
+      {deployment}
+      <Section title={t('stacks.members')}>
+        {members.length === 0 ? (
+          <p className="text-sm text-muted">{t('stacks.noMembers')}</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {members.map((container) => (
+              <Member key={container.id} container={container} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+        <Section title={t('stacks.networks')}>
+          <NameList names={stack.networks} empty={t('stacks.noNetworks')} />
+        </Section>
+        <Section title={t('stacks.volumes')}>
+          <NameList names={stack.volumes} empty={t('stacks.noVolumes')} />
+        </Section>
+      </div>
+    </div>
+  )
+}
+
+/** The file of a stack, to change it. */
+function File({ stack }: { stack: StackDetail }) {
+  const source = useQuery(useCallback(() => call('stacksSource', { path: { name: stack.name } }), [stack.name]))
+  if (!source.data) {
+    return source.error ? <LoadError error={source.error} onRetry={source.reload} /> : <CardSkeleton />
+  }
+  return <StackForm mode="edit" name={stack.name} source={source.data} state={stack.state} />
+}
+
+/** A stack, with its containers and its file. */
+export function StackPage({ name, tab }: { name: string; tab?: string }) {
+  const { t } = useI18n()
+  const { can } = useSession()
+  usePageTitle(name)
+  const query = useQuery(
+    useCallback(() => call('stacksGet', { path: { name } }), [name]),
+    { refreshMs: 10_000 },
+  )
+  useRefreshOn('container network volume', query.reload)
+  const { busy, run } = useStackControls(query.reload)
+  const [deleting, setDeleting] = useState(false)
+  const stack = query.data
+  const { deployment } = useDeployment(stack, query.reload)
+
+  if (!stack || query.error?.code === 'stack.not_found') {
+    return (
+      <>
+        <Back />
+        {query.loading ? (
+          <CardSkeleton />
+        ) : query.error?.code === 'stack.not_found' ? (
+          <Notice icon={<AlertIcon />} title={t('stacks.gone.title')} body={t('stacks.gone.body', { name })} />
+        ) : (
+          <DockerUnavailable code={query.error?.code ?? 'unknown'} />
+        )}
+      </>
+    )
+  }
+
+  // The stream knows the state before the page asks for it again.
+  const shown = { ...stack, state: deployment?.state ?? stack.state }
+  const editable = can('resources.write') && can('secrets.read') && !stack.self
+  const deploying = shown.state === 'deploying'
+  const controls = can('containers.run') && !stack.self ? stackControls(stack) : []
+  const waiting = busy.has(name) || deploying
+  const actions: Action[] =
+    editable && stack.managed ? [{ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDeleting(true) }] : []
+  const current = tab === 'file' && editable && stack.managed ? 'file' : 'overview'
+
+  if (tab === 'import' && editable && !stack.managed) {
+    return (
+      <>
+        <Link to={stackPath(name)} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+          <ArrowLeftIcon className="size-4" />
+          {name}
+        </Link>
+        <PageHeader title={t('stacks.importTitle', { name })} subtitle={t('stacks.importSubtitle')} />
+        <StackForm mode="import" name={name} />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <Back />
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+        <h1 className="flex min-w-0 flex-wrap items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+          <span className="min-w-0 break-all">{name}</span>
+          <span className="flex flex-wrap items-center gap-1.5 font-normal tracking-normal">
+            <StackBadges stack={shown} />
+          </span>
+        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          {controls.map((control) => (
+            <Button key={control} disabled={waiting} onClick={() => void run(name, control)}>
+              {controlIcons[control]}
+              {t(`stacks.controls.${control}`)}
+            </Button>
+          ))}
+          {editable && !stack.managed && (
+            <Button variant="primary" onClick={() => navigate(stackPath(name, 'import'))}>
+              <FileIcon className="size-4" />
+              {t('stacks.import')}
+            </Button>
+          )}
+          {actions.length > 0 && (
+            <ActionMenu label={t('common.actionsFor', { name })} actions={actions}>
+              <MoreIcon />
+            </ActionMenu>
+          )}
+        </div>
+      </div>
+      {(stack.self || !stack.managed) && (
+        <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t(stack.self ? 'stacks.selfHelp' : 'stacks.outsideHelp')}</p>
+      )}
+      {editable && stack.managed && (
+        <Tabs
+          label={t('stacks.tabs.label', { name })}
+          tabs={[
+            { to: stackPath(name), label: t('stacks.tabs.overview'), current: current === 'overview' },
+            { to: stackPath(name, 'file'), label: t('stacks.tabs.file'), current: current === 'file' },
+          ]}
+        />
+      )}
+      {current === 'file' ? (
+        <File stack={shown} />
+      ) : (
+        <Overview
+          stack={stack}
+          deployment={
+            deployment && (
+              <DeploymentCard
+                deployment={deployment}
+                action={
+                  editable && (
+                    <div>
+                      <Button onClick={() => navigate(stackPath(name, 'file'))}>
+                        <FileIcon className="size-4" />
+                        {t('stacks.deployment.fix')}
+                      </Button>
+                    </div>
+                  )
+                }
+              />
+            )
+          }
+        />
+      )}
+      <Modal open={deleting} onClose={() => setDeleting(false)} title={t('stacks.delete.title', { name })}>
+        <DeleteStack name={name} onClose={() => setDeleting(false)} onDone={() => navigate('/stacks')} />
+      </Modal>
+    </>
+  )
+}
+
+/** The form for a stack that does not exist yet. */
+export function NewStackPage() {
+  const { t } = useI18n()
+  const { can } = useSession()
+  usePageTitle(t('stacks.createTitle'))
+  if (!can('resources.write') || !can('secrets.read')) {
+    return <NoAccessPage title="nav.stacks" />
+  }
+  return (
+    <>
+      <Back />
+      <PageHeader title={t('stacks.createTitle')} subtitle={t('stacks.createSubtitle')} />
+      <StackForm mode="new" />
+    </>
+  )
+}
