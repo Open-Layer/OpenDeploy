@@ -52,14 +52,17 @@ The backend is split in packages by responsibility, in `internal/`:
 | `compose` | Reads Compose files. The only package that uses their parser |
 | `config` | Configuration |
 | `docker` | The only package that talks to Docker |
+| `git` | Talks to GitHub, GitLab and Gitea ([ADR 0012](0012-deployments-from-git.md)) |
 | `hostinfo` | Processor, memory and storage of each server |
 | `rbac` | Roles and permissions |
 | `registries` | The registries of images and their credentials |
 | `remote` | The connection to the other servers. The only package that uses SSH ([ADR 0011](0011-several-servers.md)) |
+| `repositories` | The accounts of Git, and what each repository has |
 | `secrets` | The key of the panel, and the encryption of the stored credentials |
 | `server` | HTTPS, the protective middleware, the streams and the embedded interface |
 | `servers` | The servers, the key that enters them, and what each one needs to work |
-| `stacks` | Keeps the stacks of each server and deploys them |
+| `source` | Reads the code of a commit, and gives each build only what it needs |
+| `stacks` | Keeps the stacks of each server, and builds and deploys them |
 | `store` | The database and its migrations |
 
 - The rest of the code reaches Docker through an interface that `docker` implements. The tests replace it. Each server has its own ([ADR 0011](0011-several-servers.md)), and Podman (v0.9.0) can implement it later. A check fails if another package talks to Docker.

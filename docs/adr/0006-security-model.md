@@ -9,6 +9,7 @@
 - Changed on 2026-12-27 by the maintainer directly, without a decision issue: only an administrator deletes a container that has access to the host.
 - Added on 2026-12-27 with the catalog of [ADR 0010](0010-application-catalog.md), whose permissions the maintainer approved directly on the same day: only an administrator changes the templates, and a viewer does not see their files.
 - Added on 2026-12-28 with the several servers of [ADR 0011](0011-several-servers.md), which the maintainer approved directly on the same day: a role for each server, the SSH key of the panel, the two commands that only read on the other servers, and the permission to manage servers.
+- Added on 2026-12-28 with the deployments from Git of [ADR 0012](0012-deployments-from-git.md): the accounts of Git, the builds, and the webhooks, which are the only requests without a session that change something. **This part waits for the review of the maintainer.**
 
 ## Context
 
@@ -88,6 +89,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | Create, edit and delete templates of the catalog | Yes | No | No |
 | Users and roles | Yes | No | No |
 | Add, edit and delete servers | Yes | No | No |
+| Accounts of Git and their tokens | Yes | No | No |
 | Settings of the system | Yes | No | No |
 
 - The permission of an operation about a server is the one that the user has on that server. To whoever has no role there, the panel answers that the server does not exist, before it looks at anything else. A test calls every one of those operations with a user of another server.
@@ -125,6 +127,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - A stored password belongs to the address of its registry. The encryption includes the address, and another address needs the password again. Otherwise who can edit a registry could send its password to a server of their own.
 - Every download of an image uses the credentials of its registry, whoever starts it. An operator can use the images of a private registry, and only an administrator sees or changes the registries.
 - The SSH key of the panel for the other servers has the same protection as the credentials of the registries. The API returns only its public half, and the log has none.
+- The tokens of Git have the same protection. Each one belongs to its provider and its address, and it only goes there, also when the provider sends the panel to another host. The secrets of the webhooks are encrypted too. Whoever can deploy a stack sees the one of that stack, to write it in the provider.
 - A registry is used on every server, or only on one, and Docker receives its password only there. One whose address is the server itself, as `localhost`, is always of one server. Otherwise an operator of another one could listen at that address and receive the password.
 - The log never contains passwords, tokens, cookies, the SSH key or the values of environment variables.
 - The events of Docker reach the panel without the commands that run inside the containers, because a command can hold a secret.

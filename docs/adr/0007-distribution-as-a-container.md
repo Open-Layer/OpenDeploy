@@ -20,7 +20,7 @@ OpenDeploy is distributed as a Docker image.
 
 **Image**
 
-- A multi-stage `Dockerfile` in the root builds the interface, then the binary, and copies only the binary to an empty image (`scratch`). There is no base system to keep updated.
+- A multi-stage `Dockerfile` in the root builds the interface, then the binary, and copies only the binary to an empty image (`scratch`). Since v0.5.0 the image also has the list of authorities that check the certificates of other servers ([ADR 0012](0012-deployments-from-git.md)). There is no base system to keep updated.
 - The binary is static and includes the interface ([ADR 0004](0004-architecture-and-repository-layout.md)).
 - Platforms: `linux/amd64` and `linux/arm64`.
 
