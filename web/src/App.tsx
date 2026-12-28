@@ -11,6 +11,7 @@ import { CatalogPage } from './pages/CatalogPage.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
 import { ContainersPage } from './pages/ContainersPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
+import { DomainsPage } from './pages/DomainsPage.tsx'
 import { GitPage } from './pages/GitPage.tsx'
 import { ImagesPage } from './pages/ImagesPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
@@ -40,6 +41,7 @@ const serverPages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
   '/catalog': () => <CatalogPage />,
   '/stacks': () => <StacksPage />,
+  '/domains': () => <DomainsPage />,
   '/containers': () => <ContainersPage />,
   '/images': () => <ImagesPage />,
   '/volumes': () => <VolumesPage />,
@@ -67,6 +69,7 @@ const innerRoutes: readonly Route[] = [
   { path: newFromGitPath, render: () => <NewFromGitPage /> },
   { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
   { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
+  { path: '/domains/certificates', render: () => <DomainsPage tab="certificates" /> },
   { path: '/containers/:name', render: ({ name = '' }) => <ContainerPage key={name} name={name} /> },
   { path: '/containers/:name/:tab', render: ({ name = '', tab }) => <ContainerPage key={name} name={name} tab={tab} /> },
 ]

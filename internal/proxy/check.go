@@ -154,11 +154,11 @@ func (s *Service) check(ctx context.Context, settings store.Proxy, domains []sto
 		i := slices.IndexFunc(certificates, func(c store.Certificate) bool { return c.ID == draft.Certificate })
 		switch {
 		case draft.Certificate == 0:
-			wrong("certificate", "required", "it needs a certificate")
+			wrong("certificateId", "required", "it needs a certificate")
 		case i < 0:
-			wrong("certificate", "not_found", "there is no such certificate")
+			wrong("certificateId", "not_found", "there is no such certificate")
 		case problem == "" && !coversAny(certificates[i].Names, host):
-			wrong("certificate", "other_name", "the certificate is not for this domain")
+			wrong("certificateId", "other_name", "the certificate is not for this domain")
 		}
 		out.Certificate = draft.Certificate
 	case TLSInternal:

@@ -32,6 +32,7 @@ import { LogView } from '../containers/LogView.tsx'
 import { StatsView } from '../containers/StatsView.tsx'
 import { TerminalView } from '../containers/TerminalView.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
+import { AppDomains } from '../domains/AppDomains.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { joinCommand } from '../lib/command.ts'
 import { formatBytes, formatDateTime, formatDecimal } from '../lib/format.ts'
@@ -141,6 +142,8 @@ function Overview({ container }: { container: ContainerDetail }) {
           </p>
         </div>
       )}
+      {/* The domain of a container of a stack is the one of its service. */}
+      {container.project === '' && !container.self && <AppDomains app={{ container: container.name }} />}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <Section title={t('containers.detail.state')}>

@@ -15,6 +15,7 @@ import { Tabs } from '../components/ui/Tabs.tsx'
 import { portText, StateBadges } from '../containers/controls.tsx'
 import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
+import { AppDomains } from '../domains/AppDomains.tsx'
 import { useTaken } from '../git/controls.tsx'
 import { DeployForm } from '../git/DeployForm.tsx'
 import { acceptance, Approval, needsApproval } from '../git/Approval.tsx'
@@ -157,6 +158,7 @@ function Overview({ stack, deployment }: { stack: StackDetail; deployment: React
     <div className="flex flex-col gap-4">
       {deployment}
       <About stack={stack} />
+      {!stack.self && <AppDomains app={{ stack: stack.name }} />}
       <Section title={t('stacks.members')}>
         {members.length === 0 ? (
           <p className="text-sm text-muted">{t('stacks.noMembers')}</p>

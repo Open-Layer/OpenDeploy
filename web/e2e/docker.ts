@@ -102,6 +102,12 @@ export async function runContainer(name: string, options: { command?: string[]; 
   return created.body.Id
 }
 
+/** Runs a command in a container, and returns what it wrote. The answer of Docker has some bytes between the lines. */
+export async function runIn(name: string, command: string[]): Promise<string> {
+  const created = await docker<{ Id: string }>('POST', `/containers/${name}/exec`, { Cmd: command, AttachStdout: true, AttachStderr: true })
+  return String((await docker('POST', `/exec/${created.body.Id}/start`, { Detach: false, Tty: false })).body)
+}
+
 /** The labels that Docker Compose writes in what it creates for a project. */
 const composeProject = 'com.docker.compose.project'
 

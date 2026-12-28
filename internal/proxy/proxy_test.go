@@ -229,8 +229,8 @@ func TestWhatIsNotADomain(t *testing.T) {
 		"itself":                    {Draft{Host: "a.example.com", Kind: KindRedirect, Redirect: "a.example.com", TLS: TLSNone}, "redirect same"},
 		"in circles":                {Draft{Host: "*.example.com", Kind: KindRedirect, Redirect: "a.example.com", TLS: TLSNone}, "redirect same"},
 		"the panel without HTTPS":   {Draft{Host: "a.example.com", Kind: KindPanel, TLS: TLSNone}, "tls not_allowed"},
-		"no certificate":            {with(func(d *Draft) { d.TLS = TLSOwn }), "certificate required"},
-		"another certificate":       {with(func(d *Draft) { d.Host, d.TLS, d.Certificate = "a.b.example.com", TLSOwn, c.ID }), "certificate other_name"},
+		"no certificate":            {with(func(d *Draft) { d.TLS = TLSOwn }), "certificateId required"},
+		"another certificate":       {with(func(d *Draft) { d.Host, d.TLS, d.Certificate = "a.b.example.com", TLSOwn, c.ID }), "certificateId other_name"},
 	} {
 		_, err := f.SetDomain(ctx, 0, test.draft, true)
 		if code, fields := problemOf(err); code != "request.invalid" || strings.Join(fields, ", ") != test.want {

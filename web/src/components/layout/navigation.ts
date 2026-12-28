@@ -7,6 +7,7 @@ import {
   ContainersIcon,
   DashboardIcon,
   GitIcon,
+  GlobeIcon,
   ImagesIcon,
   NetworksIcon,
   RegistriesIcon,
@@ -44,6 +45,7 @@ const system: Section = { path: '/system', label: 'nav.system', icon: SystemIcon
 const docker: readonly Section[] = [
   { path: '/catalog', label: 'nav.catalog', icon: CatalogIcon, permission: 'resources.read' },
   { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
+  { path: '/domains', label: 'nav.domains', icon: GlobeIcon, permission: 'resources.read' },
   { path: '/containers', label: 'nav.containers', icon: ContainersIcon, permission: 'resources.read' },
   { path: '/images', label: 'nav.images', icon: ImagesIcon, permission: 'resources.read' },
   { path: '/volumes', label: 'nav.volumes', icon: VolumesIcon, permission: 'resources.read' },

@@ -8,7 +8,7 @@ import { isWithin } from '../router/match.ts'
 export const serversPath = '/servers'
 
 /** The sections of a server. The others are of the whole panel. */
-const sections = ['/', '/catalog', '/stacks', '/containers', '/images', '/volumes', '/networks', '/system'] as const
+const sections = ['/', '/catalog', '/stacks', '/domains', '/containers', '/images', '/volumes', '/networks', '/system'] as const
 
 export interface Place {
   /** The server of the address, if it says one. */

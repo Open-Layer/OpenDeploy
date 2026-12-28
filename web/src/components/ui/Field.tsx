@@ -74,6 +74,34 @@ export function TextField({ label, help, error, optional, className, ...props }:
   )
 }
 
+interface TextAreaFieldProps extends Omit<ComponentProps<'textarea'>, 'id'> {
+  label: string
+  help?: ReactNode
+  error?: string
+  optional?: boolean
+}
+
+/** A field for the text of a file, as a certificate. */
+export function TextAreaField({ label, help, error, optional, className, ...props }: TextAreaFieldProps) {
+  const id = useId()
+  return (
+    <Frame id={id} label={label} help={help} error={error} optional={optional}>
+      <textarea
+        id={id}
+        rows={5}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, help, error)}
+        autoCapitalize="none"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        className={cx(control, border(Boolean(error)), 'h-auto resize-y py-2 font-mono text-xs leading-5', className)}
+        {...props}
+      />
+    </Frame>
+  )
+}
+
 /** A field for a password, with a button to see what was typed. */
 export function PasswordField({ label, help, error, optional, className, ...props }: Omit<TextFieldProps, 'type'>) {
   const { t } = useI18n()

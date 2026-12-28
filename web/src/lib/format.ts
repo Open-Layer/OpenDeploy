@@ -33,6 +33,12 @@ export function formatDateTime(locale: string, value: string): string {
   return dateTimeFormat(locale, 'dateTime', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
+/** Writes a moment of the API as a date, as "26 Dec 2026", for what does not need its time. */
+export function formatDate(locale: string, value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : dateTimeFormat(locale, 'date', { dateStyle: 'medium' }).format(date)
+}
+
 /**
  * Writes the moment of something that just happened: its time with seconds,
  * as "20:15:07", and its date too when it was not today.
