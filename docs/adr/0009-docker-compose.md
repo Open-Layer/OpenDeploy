@@ -4,7 +4,7 @@
 - Date: 2026-12-27
 - Approval: The maintainer approved this decision, with its nine new modules, directly on 2026-12-27, without a decision issue.
 - Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: what building it settled. These are the limits of a file, `extends` refused in every form, `.env` as the only `env_file`, the options of the logs and of the kernel, the labels that only the panel writes, the fingerprint of a configuration, and the networks and volumes with other options.
-- Added on 2026-12-28 after an independent review of the security, and waiting for the review of the maintainer: the limits for the names of the fields and for the default values, two files read at the same time, and `!!binary` refused.
+- Added on 2026-12-28 after an independent review of the security, and approved by the maintainer directly on the same day, without a decision issue: the limits for the names of the fields and for the default values, two files read at the same time, and `!!binary` refused.
 
 ## Context
 
