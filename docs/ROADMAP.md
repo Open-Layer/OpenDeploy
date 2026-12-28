@@ -15,7 +15,7 @@ Last update: 2026-12-28.
 | v0.3.0 | Application catalog | Implemented |
 | v0.4.0 | Multi-server administration | Implemented |
 | v0.5.0 | Deployments from Git | Implemented |
-| v0.6.0 | Reverse proxy, domains and SSL | Not started |
+| v0.6.0 | Reverse proxy, domains and SSL | Implemented |
 | v0.7.0 | Backups and restoration | Not started |
 | v0.8.0 | Monitoring and advanced security | Not started |
 | v0.9.0 | Podman compatibility | Not started |
@@ -47,11 +47,11 @@ Last update: 2026-12-28.
 - [x] Application catalog — [ADR 0010](adr/0010-application-catalog.md)
 - [x] Several servers, over SSH — [ADR 0011](adr/0011-several-servers.md)
 - [x] Access to Git providers with a token — [ADR 0012](adr/0012-deployments-from-git.md). The rest of that document waits for a review
+- [x] Caddy as the reverse proxy — [ADR 0013](adr/0013-domains-and-certificates.md). The rest of that document waits for a review
 
 **Pending.** Each one needs an ADR before its version starts.
 
 - [ ] Registry where the image is published (first release)
-- [ ] Reverse proxy (v0.6.0)
 - [ ] Format and storage of the backups (v0.7.0)
 - [ ] Notification channels (v0.8.0)
 - [ ] Podman support (v0.9.0)
@@ -207,10 +207,13 @@ Each box says whether everything that is built so far meets the requirement.
 
 ## v0.6.0 — Reverse proxy, domains and SSL
 
-- [ ] Integrated reverse proxy
-- [ ] Administration of domains and subdomains
-- [ ] Automatic Let's Encrypt certificates
-- [ ] Custom certificates
+- [x] Integrated reverse proxy
+- [x] Administration of domains and subdomains
+- [x] Automatic Let's Encrypt certificates
+- [x] Custom certificates
+- [x] A domain for the panel itself
+- [x] Guide of the domains, in [docs/domains.md](domains.md)
+- [ ] A certificate from the real Let's Encrypt, for a domain on the Internet (it was verified with Pebble, the test server of Let's Encrypt)
 
 ## v0.7.0 — Backups and restoration
 

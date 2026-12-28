@@ -64,4 +64,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The panel asks an administrator before it deploys a file of a repository that gives access to the server, and builds that image without anything that the server already had.
 - A deployment that is building can be stopped.
 - Guide of the deployments from Git, in `docs/git.md`.
+- Domains: a stack or a container answers with a name and HTTPS, without opening its port on the server. An administrator turns on the proxy of each server with one button, and the panel installs and configures Caddy.
+- Certificates from Let's Encrypt, or from another authority that speaks ACME, which renew themselves. When one does not come, the panel says why and what to do. People can also bring their own, whose keys are stored encrypted.
+- A domain can send to another one, as `www.example.com` to `example.com`, and the panel can have its own.
+- Guide of the domains, in `docs/domains.md`.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

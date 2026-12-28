@@ -10,6 +10,7 @@
 - Added on 2026-12-27 with the catalog of [ADR 0010](0010-application-catalog.md), whose permissions the maintainer approved directly on the same day: only an administrator changes the templates, and a viewer does not see their files.
 - Added on 2026-12-28 with the several servers of [ADR 0011](0011-several-servers.md), which the maintainer approved directly on the same day: a role for each server, the SSH key of the panel, the two commands that only read on the other servers, and the permission to manage servers.
 - Added on 2026-12-28 with the deployments from Git of [ADR 0012](0012-deployments-from-git.md): the accounts of Git, the builds, and the webhooks, which are the only requests without a session that change something. **This part waits for the review of the maintainer.**
+- Added on 2026-12-28 with the domains of [ADR 0013](0013-domains-and-certificates.md): the proxy, the permission to manage domains, and the names of the panel. **This part waits for the review of the maintainer.**
 
 ## Context
 
@@ -82,6 +83,8 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | Create, edit and delete containers, images, volumes and networks | Yes | Yes | No |
 | Start, stop, restart and pause containers | Yes | Yes | No |
 | Interactive terminal | Yes | Yes | No |
+| Domains and certificates of the applications | Yes | Yes | No |
+| The proxy of a server, and a domain for the panel or for an application with access to the host | Yes | No | No |
 | Options that give access to the host | Yes | No | No |
 | Edit, delete or open a terminal in a container with access to the host | Yes | No | No |
 | Prune | Yes | No | No |
@@ -106,6 +109,8 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
   - A range of addresses that somebody chooses for a new network. The host sends to that network what it had for those addresses, as the questions to its DNS server. Without a range, Docker chooses one that the host does not use.
 - Only an administrator changes the networks of a container with access to the host, or gives an image the name that such a container uses, with a tag or with a download. The container would run that image the next time that something creates it again, as an upgrade of the panel does.
 - An image that the panel builds for a container with access to the host starts from nothing that the server already has. When the file that asks for that access comes from a repository, an administrator has to accept it for that commit ([ADR 0012](0012-deployments-from-git.md)).
+- The proxy of a server counts as a container with access to the host, with its volume and its network namespace. It has the private keys of all the domains ([ADR 0013](0013-domains-and-certificates.md)).
+- A name that the panel has, or had, is only for administrators on every server. The browsers keep the session of the panel for that name, and send it to whoever has it.
 - What the panel does not know counts as access to the host. An unknown option, driver or container is never a reason to allow something.
 - The panel looks at the final configuration of the container, and not only at the request. So an operator cannot edit a container that already has access to the host, and cannot open a terminal in it.
 - Only an administrator deletes a container with access to the host. While it exists, it protects its volumes and the name of its image. Without it, an operator could change them, and wait for an administrator to create the container again: it would run with what the operator left. So the same rule covers every way in which such a container goes:
@@ -129,6 +134,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - Every download of an image uses the credentials of its registry, whoever starts it. An operator can use the images of a private registry, and only an administrator sees or changes the registries.
 - The SSH key of the panel for the other servers has the same protection as the credentials of the registries. The API returns only its public half, and the log has none.
 - The tokens of Git have the same protection. Each one belongs to its provider and its address, and it only goes there, also when the provider sends the panel to another host. The secrets of the webhooks are encrypted too. Whoever can deploy a stack sees the one of that stack, to write it in the provider.
+- The private keys of the certificates that people bring are encrypted in the same way, and the API never returns them. The proxy of the server has them without encryption, in its memory.
 - A registry is used on every server, or only on one, and Docker receives its password only there. One whose address is the server itself, as `localhost`, is always of one server. Otherwise an operator of another one could listen at that address and receive the password.
 - The log never contains passwords, tokens, cookies, the SSH key or the values of environment variables.
 - The events of Docker reach the panel without the commands that run inside the containers, because a command can hold a secret.

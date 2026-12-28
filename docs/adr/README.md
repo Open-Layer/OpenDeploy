@@ -58,3 +58,4 @@ Link related ADRs when applicable.
 | [0010](0010-application-catalog.md) | Application catalog | Accepted |
 | [0011](0011-several-servers.md) | Several servers | Accepted |
 | [0012](0012-deployments-from-git.md) | Deployments from Git | Accepted, with details that wait for a review |
+| [0013](0013-domains-and-certificates.md) | Domains and certificates | Accepted, with details that wait for a review |

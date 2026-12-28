@@ -44,8 +44,11 @@ v0.5.0 adds deployments from Git: the panel builds the
 repositories of GitHub, GitLab and Gitea, and runs them
 as stacks. See docs/adr/0012-deployments-from-git.md.
 
-Later versions add a reverse proxy with domains and
-certificates, backups, monitoring and Podman.
+v0.6.0 adds domains and certificates: the panel installs
+Caddy on each server, and gives names to the
+applications. See docs/adr/0013-domains-and-certificates.md.
+
+Later versions add backups, monitoring and Podman.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -81,6 +84,10 @@ completes a feature.
   own provider. An automatic deployment never has access
   to the server. See
   docs/adr/0012-deployments-from-git.md.
+- The proxy of a server has the private keys of its
+  domains, so it is a container with access to the host.
+  A name that the panel had is only for administrators.
+  See docs/adr/0013-domains-and-certificates.md.
 - An operation about a server has it in its path, and
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
@@ -158,7 +165,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v0.5.0 is
+Everything in the scope of v0.1.0 to v0.6.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.

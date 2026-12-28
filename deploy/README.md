@@ -27,7 +27,7 @@ Run the commands from the root of the source code.
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.5.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.6.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -218,6 +218,7 @@ A reverse proxy in front of the panel is not verified yet. The panel needs that 
 
 The panel always serves HTTPS. On its first start it creates a certificate and keeps it in its volume, so it is the same after an upgrade.
 
+- With [a domain for the panel](../docs/domains.md#a-domain-for-the-panel), the browsers see a certificate that they trust.
 - It is valid for `localhost`, the local addresses and what `OPENDEPLOY_TLS_HOSTS` lists. The panel replaces it by itself 30 days before it ends, or when that list changes.
 - Browsers warn about it, because no authority signed it. To check that you are talking to your panel, compare the fingerprint that the browser shows with the one of the server:
 
@@ -284,6 +285,8 @@ Remove its data too. This cannot be undone:
 ```bash
 docker compose -f deploy/compose.yaml down --volumes
 ```
+
+The proxy of the [domains](../docs/domains.md) is another container, `opendeploy-proxy`, and it goes on without the panel. To remove it too, turn it off in **Domains** before. If the panel has a domain, the proxy is in its network, and `down` cannot delete that network while it is there.
 
 ## When something does not work
 
