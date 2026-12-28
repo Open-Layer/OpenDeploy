@@ -57,12 +57,12 @@ func New(host, userAgent, self string) (*Client, error) {
 	return newClient(api, self), nil
 }
 
-// NewRemote returns the Engine of the Docker of another server. The link says
-// how to reach it.
-func NewRemote(link *remote.Link, userAgent, self string) (*Client, error) {
+// NewRemote returns the Engine of the Docker of another server. dial opens a
+// connection to its socket.
+func NewRemote(dial func(ctx context.Context) (net.Conn, error), userAgent, self string) (*Client, error) {
 	api, err := client.New(
 		client.WithHost("unix://"+remote.Socket),
-		client.WithDialContext(func(ctx context.Context, _, _ string) (net.Conn, error) { return link.DialDocker(ctx) }),
+		client.WithDialContext(func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) }),
 		client.WithUserAgent(userAgent),
 	)
 	if err != nil {

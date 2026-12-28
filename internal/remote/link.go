@@ -28,7 +28,8 @@ type Status struct {
 	State State
 	// Problem is why it is not connected.
 	Problem Problem
-	// Since is when it got to this state.
+	// Since is when it got to this state. For one that is not connected, it is
+	// when it was lost, whatever it tried after that.
 	Since time.Time
 }
 
@@ -62,6 +63,10 @@ type Link struct {
 	mu     sync.Mutex
 	conn   *Conn
 	status Status
+	// lost is when the server stopped being connected.
+	lost time.Time
+	// drop ends what the link does now: a connection, or trying to open one.
+	drop context.CancelFunc
 	// changed closes each time that the status changes.
 	changed chan struct{}
 }
@@ -77,6 +82,7 @@ func NewLink(options LinkOptions) *Link {
 	return &Link{
 		options: options,
 		again:   make(chan struct{}, 1),
+		drop:    func() {},
 		status:  Status{State: Connecting, Since: time.Now()},
 		changed: make(chan struct{}),
 	}
@@ -89,33 +95,81 @@ func (l *Link) Status() Status {
 	return l.status
 }
 
+// Look says how the link is, and returns a channel that closes when that
+// changes.
+func (l *Link) Look() (Status, <-chan struct{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.status, l.changed
+}
+
 // Retry tries again now, also after a problem that the link does not try again
 // by itself.
 func (l *Link) Retry() {
+	l.mu.Lock()
+	if l.status.State == Disconnected {
+		l.become(Status{State: Connecting, Since: time.Now()})
+	}
+	l.mu.Unlock()
+	l.ask()
+}
+
+func (l *Link) ask() {
 	select {
 	case l.again <- struct{}{}:
 	default:
 	}
 }
 
-// set changes the status, and writes it to the log when it is another one. The
-// moment of a link that stays disconnected is the first one.
+// Change gives the link another server, or another key to enter it, and
+// connects again. What was open ends.
+func (l *Link) Change(target Target, key *Key, hostKey string) {
+	l.mu.Lock()
+	l.options.Target, l.options.Key, l.options.HostKey = target, key, hostKey
+	l.mu.Unlock()
+	l.Reconnect()
+}
+
+// Reconnect ends the connection and opens another one.
+func (l *Link) Reconnect() {
+	l.mu.Lock()
+	l.conn = nil
+	l.become(Status{State: Connecting, Since: time.Now()})
+	l.drop()
+	l.mu.Unlock()
+	l.ask()
+}
+
+// become changes the status. The caller has the lock.
+func (l *Link) become(status Status) {
+	l.status = status
+	close(l.changed)
+	l.changed = make(chan struct{})
+}
+
+// set says how a connection went, and writes to the log what is new.
 func (l *Link) set(conn *Conn, state State, problem Problem, err error) {
 	l.mu.Lock()
 	before := l.status
-	l.conn = conn
-	l.status = Status{State: state, Problem: problem, Since: time.Now()}
-	if state == Disconnected && before.State == Disconnected {
-		l.status.Since = before.Since
+	now := time.Now()
+	switch {
+	case state == Connected:
+		l.lost = time.Time{}
+	case l.lost.IsZero():
+		l.lost = now
 	}
-	close(l.changed)
-	l.changed = make(chan struct{})
+	status := Status{State: state, Problem: problem, Since: now}
+	if state == Disconnected {
+		status.Since = l.lost
+	}
+	l.conn = conn
+	l.become(status)
+	address := l.options.Target.Address()
 	l.mu.Unlock()
 
 	if l.options.Log == nil || (before.State == state && before.Problem == problem) {
 		return
 	}
-	address := l.options.Target.Address()
 	if state == Connected {
 		l.options.Log.Info("a server is connected", "address", address)
 	} else {
@@ -123,30 +177,38 @@ func (l *Link) set(conn *Conn, state State, problem Problem, err error) {
 	}
 }
 
+// begin returns what to connect to now, and a context that ends when that
+// changes.
+func (l *Link) begin(ctx context.Context) (context.Context, LinkOptions) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ctx, l.drop = context.WithCancel(ctx)
+	return ctx, l.options
+}
+
 // Run keeps the connection until the context ends.
 func (l *Link) Run(ctx context.Context) {
 	wait := l.options.Timing.FirstWait
 	for ctx.Err() == nil {
-		conn, err := Open(ctx, l.options.Target, l.options.Key, l.options.HostKey)
-		if ctx.Err() != nil {
-			if err == nil {
-				_ = conn.Close()
-			}
-			return
-		}
+		current, options := l.begin(ctx)
+		conn, err := Open(current, options.Target, options.Key, options.HostKey)
 		problem := ProblemOf(err)
-		if err == nil {
+		if err == nil && current.Err() == nil {
 			l.set(conn, Connected, "", nil)
 			started := time.Now()
-			err = l.watch(ctx, conn)
-			_ = conn.Close()
-			if ctx.Err() != nil {
-				return
-			}
+			err = l.watch(current, conn)
 			problem = Lost
-			if time.Since(started) > l.options.Timing.LastWait {
-				wait = l.options.Timing.FirstWait
+			if time.Since(started) > options.Timing.LastWait {
+				wait = options.Timing.FirstWait
 			}
+		}
+		if conn != nil {
+			_ = conn.Close()
+		}
+		if current.Err() != nil {
+			// The panel stops, or the link has another server now.
+			wait = options.Timing.FirstWait
+			continue
 		}
 		if problem == "" {
 			problem = Unreachable
@@ -159,14 +221,14 @@ func (l *Link) Run(ctx context.Context) {
 			// and nobody but a person can say that another key is fine. For
 			// those two, somebody has to ask.
 			timer = time.After(wait)
-			wait = min(2*wait, l.options.Timing.LastWait)
+			wait = min(2*wait, options.Timing.LastWait)
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-timer:
 		case <-l.again:
-			wait = l.options.Timing.FirstWait
+			wait = options.Timing.FirstWait
 		}
 	}
 }

@@ -42,7 +42,7 @@ func (d *daemon) elsewhere(self string) (*Client, *remotetest.Server, *remote.Li
 		cancel()
 		running.Wait()
 	})
-	c, err := NewRemote(link, "opendeploy/test", self)
+	c, err := NewRemote(link.DialDocker, "opendeploy/test", self)
 	if err != nil {
 		d.t.Fatal(err)
 	}
