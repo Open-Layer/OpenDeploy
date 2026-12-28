@@ -103,7 +103,27 @@ func TestIntegrationContainers(t *testing.T) {
 	})
 	create("broken", "exit 3", "no", 0)
 	create("done", "exit 0", "no", 0)
-	create("greedy", "tail /dev/zero", "no", 16<<20)
+	// The engine does not always see that the memory was the reason. Without that
+	// there is nothing to say, so this asks for one where it saw it.
+	for try := 1; ; try++ {
+		create("greedy", "tail /dev/zero", "no", 16<<20)
+		var ended docker.Container
+		for ended.State != docker.StateExited {
+			time.Sleep(200 * time.Millisecond)
+			if ended, err = engine.Container(ctx, prefix+"greedy"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if ended.OutOfMemory {
+			break
+		}
+		if try == 6 {
+			t.Fatalf("the engine never says that a container ran out of memory: it ended with %d", ended.ExitCode)
+		}
+		if err := remove(ctx, "greedy"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	create("looping", "exit 5", "always", 0)
 	create("stopped", "sleep 600", "no", 0)
 	create("works", "while :; do :; done", "no", 0)

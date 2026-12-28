@@ -31,7 +31,7 @@ They work from the start. **Alerts** shows the problems of now, and the ones of 
 | Busy processor, little memory left | It stays over 90 % for 10 minutes |
 | Little space left | The disk of Docker is over 85 % |
 | Server that does not answer | The panel cannot enter it, or its Docker does not answer, for 3 minutes |
-| Container that stops | It ends with an error or without memory, or starts again and again |
+| Container that stops | It ends with an error or without memory, or starts again and again. Docker does not always see that the memory was the reason: then the alert only has the code, 137 |
 | Container that does not work | Its own health check in Docker fails |
 | Health check that fails | As many times in a row as the health check says |
 | Certificate that is about to end | A page with a health check has a certificate with less than 14 days left |

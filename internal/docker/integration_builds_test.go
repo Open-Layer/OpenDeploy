@@ -6,7 +6,6 @@ import (
 	"archive/tar"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"slices"
@@ -239,23 +238,17 @@ func TestIntegrationTheCacheOfAnotherStack(t *testing.T) {
 		}
 		return id, text
 	}
+	// The engine finds a step that it already did by its text, whatever its mount is
+	// called. So the steps of each run have their own text.
 	mount := "RUN --mount=type=cache,id=" + run + ",target=/cache "
 	poison := func(step string) string {
-		return "FROM busybox:stable\n" + mount + "echo poison > /cache/x; echo " + step + "\n"
+		return "FROM busybox:stable\n" + mount + "echo poison > /cache/x; echo " + run + step + "\n"
 	}
 	read := func(step string) string {
-		return "FROM busybox:stable\n" + mount + "cat /cache/x > /found 2>&1 || true; echo " + step + "\nCMD [\"cat\", \"/found\"]\n"
+		return "FROM busybox:stable\n" + mount + "cat /cache/x > /found 2>&1 || true; echo " + run + step + "\nCMD [\"cat\", \"/found\"]\n"
 	}
-	// BuildKit gives an empty folder to a build when the one that it kept is busy
-	// at that moment, so the stack that wrote it can need more than one try.
-	found, last := false, ""
-	for try := 0; try < 5 && !found; try++ {
-		last = fmt.Sprintf("bad%d", try)
-		build("bad", run+"-bad", poison(last), false)
-		id, _ := build("bad", run+"-bad", read(last), false)
-		found = strings.Contains(outputOf(ctx, t, c, id), "poison")
-	}
-	if !found {
+	build("bad", run+"-bad", poison("bad"), false)
+	if id, _ := build("bad", run+"-bad", read("bad"), false); !strings.Contains(outputOf(ctx, t, c, id), "poison") {
 		t.Fatal("the stack does not find what it kept, so this test says nothing about the others")
 	}
 	for _, test := range []struct {
@@ -271,10 +264,10 @@ func TestIntegrationTheCacheOfAnotherStack(t *testing.T) {
 		}
 	}
 	// A step that is in the cache can be of anybody.
-	if _, text := build("bad", run+"-bad", read(last), false); !fromCache(text) {
+	if _, text := build("bad", run+"-bad", read("bad"), false); !fromCache(text) {
 		t.Errorf("the same build again:\n%s", text)
 	}
-	if _, text := build("bad", run+"-bad", read(last), true); strings.Contains(text, "echo "+last+" (cached)") {
+	if _, text := build("bad", run+"-bad", read("bad"), true); strings.Contains(text, "echo "+run+"bad (cached)") {
 		t.Errorf("a build with access used a step of the cache:\n%s", text)
 	}
 }
