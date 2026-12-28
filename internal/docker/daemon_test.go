@@ -289,6 +289,8 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		d.answer(w, http.StatusOK, list)
 	case parts[0] == "networks" && r.Method == http.MethodGet && d.networks[parts[1]] != nil:
 		d.answer(w, http.StatusOK, network.Inspect{Network: *d.networks[parts[1]], Containers: d.inside(parts[1])})
+	case parts[0] == "networks" && r.Method == http.MethodGet && len(parts) == 2:
+		d.refuse(w, http.StatusNotFound, "network "+parts[1]+" not found")
 	case parts[0] == "networks" && r.Method == http.MethodDelete && d.networks[parts[1]] != nil:
 		if len(d.inside(parts[1])) > 0 {
 			d.refuse(w, http.StatusForbidden, "network "+parts[1]+" has active endpoints")

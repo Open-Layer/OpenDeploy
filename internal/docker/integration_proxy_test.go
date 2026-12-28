@@ -134,8 +134,37 @@ func TestIntegrationProxy(t *testing.T) {
 	if text, err := c.ProxyFile(ctx, "opendeploy/config.json"); err != nil || string(text) != string(spec.Config) {
 		t.Errorf("the configuration is %s, %v", text, err)
 	}
-	if places, err := c.ProxyPlaces(ctx, []ProxyTarget{{Container: name + "-b"}}); err != nil || places[0].Problem != "" || !slices.Equal(places[0].Hosts, []string{name + "-b"}) {
-		t.Errorf("the application is at %+v, %v", places, err)
+	// Docker finds a container also by the start of its identifier.
+	places, err := c.ProxyPlaces(ctx, []ProxyTarget{{Container: name + "-b"}})
+	if err != nil || places[0].Problem != "" || len(places[0].Hosts) != 1 || !strings.HasPrefix(places[0].Containers[0], places[0].Hosts[0]) {
+		t.Fatalf("the application is at %+v, %v", places, err)
+	}
+	spec.Config = caddyConfig(places[0].Hosts[0] + ":3000")
+	if err := c.SetProxy(ctx, spec); err != nil || ask() != "this is -b" {
+		t.Errorf("an application by its identifier: %v", err)
+	}
+
+	// Nothing reaches the proxy without its network, and it comes back.
+	if err := c.RemoveNetwork(ctx, ProxyName); !errors.Is(err, ErrConflict) {
+		t.Errorf("somebody deleted its network: %v", err)
+	}
+	if err := c.leave(ctx, ProxyName, ProxyName); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetProxy(ctx, spec); err != nil || ask() != "this is -b" {
+		t.Errorf("a proxy that somebody took out of its network: %v", err)
+	}
+	if _, err := c.api.ContainerStop(ctx, ProxyName, client.ContainerStopOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RemoveNetwork(ctx, ProxyName); !errors.Is(err, ErrConflict) {
+		t.Errorf("somebody deleted its network while it is stopped: %v", err)
+	}
+	if _, err := c.api.NetworkRemove(ctx, ProxyName, client.NetworkRemoveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetProxy(ctx, spec); err != nil || ask() != "this is -b" {
+		t.Errorf("a proxy whose network is gone: %v", err)
 	}
 	// Its network can go away, although the proxy is there.
 	if err := c.RemoveContainer(ctx, name+"-b", RemoveOptions{Force: true}); err != nil {

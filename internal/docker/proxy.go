@@ -44,6 +44,10 @@ type Proxy interface {
 	// ProxyPlaces finds where the proxy has to send the requests for some
 	// applications. The answer has one place for each target, in their order.
 	ProxyPlaces(ctx context.Context, targets []ProxyTarget) ([]ProxyPlace, error)
+	// ReservePorts keeps some ports of the server for the proxy, also while it
+	// does not run: without AllowHostAccess, a container that publishes one of
+	// them fails with a HostAccessError.
+	ReservePorts(ports []uint16)
 }
 
 // ProxySpec is how the proxy of a server has to be.
@@ -105,4 +109,6 @@ type ProxyPlace struct {
 	// that it is the panel.
 	Access []string
 	Self   bool
+	// Containers are the identifiers of its containers.
+	Containers []string
 }

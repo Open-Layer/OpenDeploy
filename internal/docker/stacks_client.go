@@ -385,6 +385,9 @@ func (d *deployment) checkService(ctx context.Context, service StackService) err
 			if err := d.grant(KindService, service.Name, reasons); err != nil {
 				return err
 			}
+			if err := d.c.awayFromProxy(ctx, plan, d.options); err != nil {
+				return err
+			}
 		}
 		// Whoever cannot give a container access to the server cannot replace
 		// one that has it.
@@ -731,6 +734,9 @@ func (d *deployment) container(ctx context.Context, service StackService, number
 	if err := d.c.allowed(ctx, "", plan.host, d.options); err != nil {
 		return "", "", err
 	}
+	if err := d.c.awayFromProxy(ctx, plan, d.options); err != nil {
+		return "", "", err
+	}
 	prepare := func(ctx context.Context, id string) error { return d.c.putFiles(ctx, id, service.Files) }
 
 	if old == nil {
@@ -1027,6 +1033,11 @@ func (c *Client) ControlStack(ctx context.Context, project string, action Action
 			}
 		}
 		if err := c.deletable(ctx, options, ending...); err != nil {
+			return err
+		}
+	}
+	if action != ActionStop {
+		if err := c.startable(options, list...); err != nil {
 			return err
 		}
 	}

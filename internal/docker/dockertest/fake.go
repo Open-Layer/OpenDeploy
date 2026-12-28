@@ -64,8 +64,10 @@ type Fake struct {
 	// ProxyWanted is how somebody asked the proxy to be, or nil without one.
 	// ProxyErr makes the next ones fail, and ProxyFiles is what its volume has.
 	ProxyWanted *docker.ProxySpec
-	ProxyErr    error
-	ProxyFiles  map[string][]byte
+	// ReservedPorts are the ones of the last ReservePorts.
+	ReservedPorts []uint16
+	ProxyErr      error
+	ProxyFiles    map[string][]byte
 	// Terminals are the terminals that somebody opened.
 	Terminals []*Terminal
 

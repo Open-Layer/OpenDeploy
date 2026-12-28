@@ -36,6 +36,8 @@ type Client struct {
 	changing   map[string]bool
 	// reserved counts who needs that the name of an image stays as it is.
 	reserved map[string]int
+	// ports are the ones of ReservePorts.
+	ports []uint16
 }
 
 var _ Engine = (*Client)(nil)

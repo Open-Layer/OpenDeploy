@@ -240,6 +240,15 @@ func (c *Client) ControlContainer(ctx context.Context, id string, action Action,
 			return err
 		}
 	}
+	switch {
+	case action == ActionStart || action == ActionRestart:
+		if err := c.startable(options, target); err != nil {
+			return err
+		}
+	case action != ActionUnpause && !options.AllowHostAccess && isProxy(target):
+		// Without the proxy, its ports are for whoever is first.
+		return &HostAccessError{Reasons: []string{HostPanel}}
+	}
 	// From here on use the identifier: the name can change hands.
 	id = target.ID
 	switch action {
@@ -302,6 +311,9 @@ func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec, option
 		return ContainerChange{}, err
 	}
 	if err := c.allowed(ctx, "", plan.host, options); err != nil {
+		return ContainerChange{}, err
+	}
+	if err := c.awayFromProxy(ctx, plan, options); err != nil {
 		return ContainerChange{}, err
 	}
 	if err := joinsStack(spec.Labels, nil, options); err != nil {
@@ -416,6 +428,9 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 		return ContainerChange{}, err
 	}
 	if err := c.allowed(ctx, "", plan.host, options); err != nil {
+		return ContainerChange{}, err
+	}
+	if err := c.awayFromProxy(ctx, plan, options); err != nil {
 		return ContainerChange{}, err
 	}
 	if err := joinsStack(spec.Labels, old.Config.Labels, options); err != nil {

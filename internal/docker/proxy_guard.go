@@ -1,0 +1,134 @@
+package docker
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
+)
+
+// The proxy receives what people send to the applications, and also to the
+// panel. Whoever takes its place receives the session of an administrator. So
+// its ports and its network are only for it. The rules for its volume and its
+// namespaces are the ones of any container of the panel: see hostAccess.
+
+// ReservePorts says which ports of the server only somebody with access to it
+// can give to a container.
+func (c *Client) ReservePorts(ports []uint16) {
+	c.changingMu.Lock()
+	defer c.changingMu.Unlock()
+	c.ports = slices.Clone(ports)
+}
+
+// takesPort says whether a container publishes a port that is reserved, in any
+// address.
+func (c *Client) takesPort(host *container.HostConfig) bool {
+	c.changingMu.Lock()
+	defer c.changingMu.Unlock()
+	if host == nil || len(c.ports) == 0 {
+		return false
+	}
+	for _, bindings := range host.PortBindings {
+		for _, binding := range bindings {
+			if binding.HostPort == "" || binding.HostPort == "0" {
+				// Docker chooses one that nobody uses, over the ones of the proxy.
+				continue
+			}
+			// It can be a range, and then Docker takes one of it.
+			first, last, ranged := strings.Cut(binding.HostPort, "-")
+			if !ranged {
+				last = first
+			}
+			from, wrong := strconv.Atoi(first)
+			to, wrongToo := strconv.Atoi(last)
+			if wrong != nil || wrongToo != nil || slices.ContainsFunc(c.ports, func(port uint16) bool { return from <= int(port) && int(port) <= to }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// startable fails when a container has a port that is reserved, and whoever
+// starts it cannot give it one.
+func (c *Client) startable(options ChangeOptions, containers ...container.InspectResponse) error {
+	if !options.AllowHostAccess && slices.ContainsFunc(containers, func(item container.InspectResponse) bool { return c.takesPort(item.HostConfig) }) {
+		return &HostAccessError{Reasons: []string{HostProxyPort}}
+	}
+	return nil
+}
+
+// nearProxy says why a new container would be in the way of the proxy, or
+// nothing.
+func (c *Client) nearProxy(ctx context.Context, plan blueprint) ([]string, error) {
+	var reasons []string
+	if c.takesPort(plan.host) {
+		reasons = append(reasons, HostProxyPort)
+	}
+	names := []string{string(plan.host.NetworkMode)}
+	if plan.main != nil {
+		for name := range plan.main.EndpointsConfig {
+			names = append(names, name)
+		}
+	}
+	for name := range plan.others {
+		names = append(names, name)
+	}
+	inside, err := c.isProxyNetwork(ctx, names...)
+	if err != nil {
+		return nil, err
+	}
+	if inside {
+		reasons = append(reasons, HostPanel)
+	}
+	return reasons, nil
+}
+
+// awayFromProxy fails for whoever cannot have access to the server.
+func (c *Client) awayFromProxy(ctx context.Context, plan blueprint, options ChangeOptions) error {
+	if options.AllowHostAccess {
+		return nil
+	}
+	reasons, err := c.nearProxy(ctx, plan)
+	if err == nil && len(reasons) > 0 {
+		err = &HostAccessError{Reasons: reasons}
+	}
+	return err
+}
+
+// isProxyNetwork says whether one of these is the network of the proxy. Docker
+// also takes an identifier, or the start of it, as the name of a network.
+func (c *Client) isProxyNetwork(ctx context.Context, names ...string) (bool, error) {
+	if slices.Contains(names, ProxyName) {
+		return true, nil
+	}
+	found, err := c.api.NetworkInspect(ctx, ProxyName, client.NetworkInspectOptions{})
+	if err = translate(err); errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(names, func(name string) bool { return name != "" && strings.HasPrefix(found.Network.ID, name) }), nil
+}
+
+// atHome says whether the proxy is in its own network. Without it, nothing from
+// outside reaches the proxy, and it does not start again.
+func (c *Client) atHome(ctx context.Context, proxy container.InspectResponse) (bool, error) {
+	if proxy.NetworkSettings == nil || proxy.NetworkSettings.Networks[ProxyName] == nil {
+		return false, nil
+	}
+	found, err := c.api.NetworkInspect(ctx, ProxyName, client.NetworkInspectOptions{})
+	if err = translate(err); errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	id := proxy.NetworkSettings.Networks[ProxyName].NetworkID
+	return id == "" || id == found.Network.ID, nil
+}

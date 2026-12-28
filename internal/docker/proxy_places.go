@@ -71,6 +71,7 @@ func (c *Client) placeOf(ctx context.Context, around *neighbours, found []contai
 	}
 	var place ProxyPlace
 	for _, item := range found {
+		place.Containers = append(place.Containers, item.ID)
 		result, err := c.api.ContainerInspect(ctx, item.ID, client.ContainerInspectOptions{})
 		if err = translate(err); errors.Is(err, ErrNotFound) {
 			continue
@@ -104,12 +105,20 @@ func (c *Client) placeOf(ctx context.Context, around *neighbours, found []contai
 		if item.State != container.StateRunning && item.State != container.StateRestarting {
 			continue
 		}
-		// Its name is still good when it starts again. Somebody can call another
-		// container like that in one of the networks, and nobody can take the
-		// address of one that runs: so the ones with access to the server go by
-		// their address.
+		// Docker looks for a name in all the networks of the proxy, where
+		// another container can answer to it: a service of a stack also has a
+		// short name. The one of a container of a service is still good when it
+		// is created again, and nobody else has one like that. The others go by
+		// their identifier, which is good until then.
+		//
+		// Somebody can still choose any of them for another container, and
+		// nobody can take the address of one that runs: so the ones with access
+		// to the server go by their address.
 		own := c.summaryOf(item).Name
-		if len(place.Access) > 0 || c.isSelf(item.ID) || name == "bridge" || strings.Contains(own, ".") || own == "localhost" {
+		if stack := item.Labels[composeProject]; stack == "" || !strings.HasPrefix(own, stack+"-"+item.Labels[composeService]+"-") || strings.Contains(own, ".") {
+			own = item.ID[:min(12, len(item.ID))]
+		}
+		if len(place.Access) > 0 || c.isSelf(item.ID) || name == "bridge" {
 			own = address
 		}
 		if own != "" {

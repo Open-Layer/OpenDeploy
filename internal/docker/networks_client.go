@@ -3,6 +3,7 @@ package docker
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
@@ -142,6 +143,9 @@ func (c *Client) createNetwork(ctx context.Context, spec NetworkSpec, driver map
 	if reasons := networkAccess(spec, driver); len(reasons) > 0 && !options.AllowHostAccess {
 		return "", &HostAccessError{Reasons: reasons}
 	}
+	if ofThePanel(spec.Name) && !options.AllowHostAccess {
+		return "", &HostAccessError{Reasons: []string{HostPanel}}
+	}
 	request := client.NetworkCreateOptions{
 		Driver: cmp.Or(spec.Driver, "bridge"), Internal: spec.Internal, Attachable: spec.Attachable, Labels: spec.Labels,
 	}
@@ -197,6 +201,14 @@ func ipamOf(subnet Subnet) (network.IPAMConfig, error) {
 
 // RemoveNetwork deletes a network.
 func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
+	// Docker lets it go while the proxy is stopped, and then it does not start.
+	if home, err := c.isProxyNetwork(ctx, id); err != nil {
+		return err
+	} else if home {
+		if _, err := c.theProxy(ctx); !errors.Is(err, ErrNotFound) {
+			return fmt.Errorf("%w: the proxy of the server uses it", ErrConflict)
+		}
+	}
 	err := c.removeNetwork(ctx, id)
 	if errdefs.IsPermissionDenied(err) {
 		// Docker answers this for its own networks, and for the ones that
@@ -217,6 +229,14 @@ func (c *Client) ConnectNetwork(ctx context.Context, id string, connection Netwo
 	}
 	if err := c.allowed(ctx, target.ID, target.HostConfig, options); err != nil {
 		return err
+	}
+	if !options.AllowHostAccess {
+		// Whoever shares a network with the proxy can take what comes to it.
+		if home, err := c.isProxyNetwork(ctx, id); err != nil {
+			return err
+		} else if home {
+			return &HostAccessError{Reasons: []string{HostPanel}}
+		}
 	}
 	endpoint := &network.EndpointSettings{Aliases: connection.Aliases}
 	if connection.IPv4 != "" || connection.IPv6 != "" {

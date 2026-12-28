@@ -48,6 +48,13 @@ func (f *Fake) RemoveProxy(context.Context) error {
 	return nil
 }
 
+// ReservePorts writes them down.
+func (f *Fake) ReservePorts(ports []uint16) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ReservedPorts = slices.Clone(ports)
+}
+
 // ProxyFile returns one of ProxyFiles.
 func (f *Fake) ProxyFile(_ context.Context, path string) ([]byte, error) {
 	f.mu.Lock()
@@ -82,6 +89,7 @@ func (f *Fake) ProxyPlaces(_ context.Context, targets []docker.ProxyTarget) ([]d
 			}
 			place.Access = append(place.Access, c.HostAccess...)
 			place.Self = place.Self || c.Self
+			place.Containers = append(place.Containers, c.ID)
 			if len(c.Networks) == 0 || c.Networks[0].Name == "host" {
 				place.Problem = docker.PlaceNoNetwork
 				continue

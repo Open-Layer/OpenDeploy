@@ -168,7 +168,13 @@ func (c *Client) SetProxy(ctx context.Context, spec ProxySpec) error {
 	if spec.Networks, err = c.networksThatExist(ctx, spec.Networks); err != nil {
 		return err
 	}
-	if missing || old.Config.Labels[proxyLabel] != plan.config.Labels[proxyLabel] {
+	home := false
+	if !missing {
+		if home, err = c.atHome(ctx, old); err != nil {
+			return err
+		}
+	}
+	if !home || old.Config.Labels[proxyLabel] != plan.config.Labels[proxyLabel] {
 		return c.createProxy(ctx, spec, plan, old, missing)
 	}
 
@@ -210,12 +216,15 @@ func (c *Client) createProxy(ctx context.Context, spec ProxySpec, plan blueprint
 	}
 	ctx, cancel := detached(ctx, proxyTime)
 	defer cancel()
-	if _, err := c.api.NetworkInspect(ctx, ProxyName, client.NetworkInspectOptions{}); errors.Is(translate(err), ErrNotFound) {
-		if _, err := c.createNetwork(ctx, NetworkSpec{Name: ProxyName}, nil, ChangeOptions{AllowHostAccess: true}); err != nil {
+	if found, err := c.api.NetworkInspect(ctx, ProxyName, client.NetworkInspectOptions{}); errors.Is(translate(err), ErrNotFound) {
+		if _, err := c.createNetwork(ctx, NetworkSpec{Name: ProxyName, Labels: map[string]string{proxyLabel: "network"}}, nil, ChangeOptions{AllowHostAccess: true}); err != nil {
 			return err
 		}
 	} else if err != nil {
 		return translate(err)
+	} else if found.Network.Labels[proxyLabel] == "" {
+		// It could be one where nobody from outside reaches it.
+		return fmt.Errorf("%w: the network %s is not of the panel", ErrNameTaken, ProxyName)
 	}
 
 	created, err := c.api.VolumeCreate(ctx, client.VolumeCreateOptions{Name: ProxyName, Labels: map[string]string{proxyLabel: "data"}})
@@ -418,7 +427,7 @@ func (c *Client) removeNetwork(ctx context.Context, id string) error {
 		return err
 	}
 	found, failed := c.api.NetworkInspect(ctx, id, client.NetworkInspectOptions{})
-	if failed != nil || len(found.Network.Containers) != 1 {
+	if failed != nil || len(found.Network.Containers) != 1 || found.Network.Name == ProxyName {
 		return err
 	}
 	proxy, failed := c.theProxy(ctx)

@@ -108,6 +108,9 @@ const (
 	// HostUnknown is a namespace of a container that the panel cannot tell:
 	// it is gone, or only its name is known, which can change hands.
 	HostUnknown = "unknown_container"
+	// HostProxyPort is a port of the proxy. Whoever takes it receives what
+	// people send to the applications, and to the panel.
+	HostProxyPort = "proxy_port"
 )
 
 // The states of a container.
