@@ -41,6 +41,7 @@ type Engine interface {
 	Volumes
 	Networks
 	Ports
+	Updates
 	Registries
 	Stacks
 	Builds

@@ -61,7 +61,7 @@ type AlertSilence struct {
 
 // AlertRule says when there is an alert of a kind.
 type AlertRule struct {
-	Kind    string `json:"kind" enum:"server_cpu,server_memory,server_disk,server_offline,container_stopped,container_unhealthy,check_failed,certificate_ending,backup_failed,deploy_failed"`
+	Kind    string `json:"kind" enum:"server_cpu,server_memory,server_disk,server_offline,container_stopped,container_unhealthy,check_failed,certificate_ending,backup_failed,deploy_failed,image_outdated"`
 	Enabled bool   `json:"enabled"`
 	Limit   int    `json:"limit" minimum:"0" maximum:"99" doc:"A percentage, or a number of days for a certificate. Zero for a kind that has none."`
 	Minutes int    `json:"minutes" minimum:"0" maximum:"60" doc:"How long it lasts before there is an alert. Zero for a kind that has none."`

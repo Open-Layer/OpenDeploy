@@ -62,6 +62,9 @@ type daemon struct {
 	// request takes one, and stats is the answer after the last.
 	samples map[string][]string
 	pulls   string
+	// newest are the digests of the images in their registries, by their whole
+	// name.
+	newest map[string][]string
 	// auth is the header with the credentials of the last download, and login
 	// the last credentials that somebody checked.
 	auth  string
@@ -252,6 +255,31 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		d.answer(w, http.StatusOK, d.libpodContainers())
 	case len(parts) == 5 && parts[1] == "libpod" && parts[2] == "containers":
 		d.answer(w, http.StatusOK, map[string]any{"State": map[string]any{"StoppedByUser": d.stoppedByUser[parts[3]]}})
+	case parts[0] == "distribution":
+		name := strings.Join(parts[1:len(parts)-1], "/")
+		d.auth = r.Header.Get("X-Registry-Auth")
+		if d.component != "" {
+			d.refuse(w, http.StatusNotFound, "Not Found")
+		} else if d.newest[name] == nil {
+			d.refuse(w, http.StatusUnauthorized, "errors:\ndenied: requested access to the resource is denied\nunauthorized: authentication required")
+		} else {
+			d.answer(w, http.StatusOK, map[string]any{"Descriptor": map[string]any{"digest": d.newest[name][0]}, "Platforms": []any{}})
+		}
+	case len(parts) > 4 && parts[1] == "libpod" && parts[2] == "manifests":
+		name := strings.Join(parts[3:len(parts)-1], "/")
+		d.auth = r.Header.Get("X-Registry-Auth")
+		if name == "docker.io/library/single:1" {
+			d.refuse(w, http.StatusNotFound, `parsing manifest blob "{}" as a "application/vnd.oci.image.manifest.v1+json"`)
+			return
+		} else if d.newest[name] == nil {
+			d.refuse(w, http.StatusNotFound, "reading manifest 1 in "+name+": manifest unknown")
+			return
+		}
+		list := []map[string]any{}
+		for _, one := range d.newest[name] {
+			list = append(list, map[string]any{"digest": one, "platform": map[string]string{"os": "linux"}})
+		}
+		d.answer(w, http.StatusOK, map[string]any{"schemaVersion": 2, "manifests": list})
 	case path == "/auth":
 		_ = json.NewDecoder(r.Body).Decode(&d.login)
 		if d.step(w, "login "+d.login.ServerAddress) {

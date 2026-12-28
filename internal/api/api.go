@@ -24,6 +24,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
+	"github.com/Open-Layer/OpenDeploy/internal/updates"
 )
 
 const (
@@ -67,6 +68,7 @@ const (
 	tagAlerts        = "Alerts"
 	tagNotifications = "Notifications"
 	tagProjects      = "Projects"
+	tagUpdates       = "Updates"
 )
 
 // Pinger says whether something answers.
@@ -97,6 +99,8 @@ type Dependencies struct {
 	Catalog *catalog.Service
 	// Projects has the projects of the servers.
 	Projects Projects
+	// Updates says which images are old.
+	Updates *updates.Service
 	// Log receives the security events of the operations.
 	Log *slog.Logger
 	// Audit keeps what people do.
@@ -153,6 +157,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
 		{Name: tagPods, Description: "The pods of Podman: containers that share their network, and start and stop together."},
 		{Name: tagProjects, Description: "Groups of the stacks and the containers of a server."},
+		{Name: tagUpdates, Description: "The images that have a newer one in their registry."},
 		{Name: tagNetworks, Description: "The networks, the containers that are in them, and the ports of the server that they use."},
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
@@ -195,6 +200,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerNetworks(reg, deps)
 	registerPorts(reg)
 	registerProjects(reg, deps)
+	registerUpdates(reg, deps)
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)
 	registerDomains(reg, deps)

@@ -52,6 +52,10 @@ type Fake struct {
 	LogLines     []docker.LogLine
 	StatsValue   docker.ContainerStats
 	PullProgress []docker.PullProgress
+	// Newest are the digests of the images that the registries have, by their
+	// name with a tag. NewestErr makes a question about one fail.
+	Newest    map[string][]string
+	NewestErr map[string]error
 
 	// ChangeErr, when it is set, is the answer of every change that the
 	// engine would accept.

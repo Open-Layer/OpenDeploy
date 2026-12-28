@@ -16,6 +16,7 @@ import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { DeleteStack, newStackPath, useStackControls } from '../stacks/controls.tsx'
 import { StackCard } from '../stacks/StackCard.tsx'
+import { useUpdating } from '../updates/state.tsx'
 
 /** The stacks of the panel, and the projects that Docker Compose created outside of it. */
 export function StacksPage() {
@@ -32,6 +33,7 @@ export function StacksPage() {
   const [deleting, setDeleting] = useState<string>()
   const [moving, setMoving] = useState<string>()
   const projects = useProjects()
+  const updating = useUpdating(list.reload)
   const [project, setProject] = useState('')
   const all = list.data ?? []
   const shown = all.filter((stack) => matches(search, stack.name) && projects.isIn(project, projects.ofStack(stack.name)))
@@ -91,7 +93,8 @@ export function StacksPage() {
                     onControl={(control) => void run(stack.name, control)}
                     onDelete={() => setDeleting(stack.name)}
                     project={projects.ofStack(stack.name)}
-                    more={can('resources.write') ? [moveAction(t, () => setMoving(stack.name))] : []}
+                    outdated={updating.isOldStack(stack.name)}
+                    more={[...updating.ofStack(stack.name), ...(can('resources.write') ? [moveAction(t, () => setMoving(stack.name))] : [])]}
                   />
                 </li>
               ))}
@@ -99,6 +102,7 @@ export function StacksPage() {
           )}
         </>
       )}
+      {updating.dialog}
       <Modal open={moving !== undefined} onClose={() => setMoving(undefined)} title={t('projects.move.title', { name: moving ?? '' })}>
         {moving !== undefined && <MoveToProject kind="stack" name={moving} projects={projects} onClose={() => setMoving(undefined)} />}
       </Modal>

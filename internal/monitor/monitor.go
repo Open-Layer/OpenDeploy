@@ -109,7 +109,9 @@ type Options struct {
 	Machines func() []Machine
 	Network  *outside.Network
 	// Notify tells people about what changed.
-	Notify    func(ctx context.Context, notices []notify.Notice) error
+	Notify func(ctx context.Context, notices []notify.Notice) error
+	// Old returns the images of a server that have a newer one. It can be nil.
+	Old       func(ctx context.Context, m Machine) ([]string, error)
 	UserAgent string
 
 	// The others are only for the tests.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -122,5 +123,66 @@ func TestIntegrationPrivateRegistry(t *testing.T) {
 	cleanup(t, func(ctx context.Context) { _, _ = c.RemoveImage(ctx, reference, true) })
 	if found, err := c.Image(ctx, reference); err != nil || found.Labels[testLabel] != "1" {
 		t.Errorf("the image is %+v, %v", found, err)
+	}
+}
+
+// The registry says which image has a name now, and the one that the engine
+// downloaded is that one until somebody publishes another.
+func TestIntegrationNewestDigests(t *testing.T) {
+	c, ctx := engine(t)
+	ignore := func(PullProgress) error { return nil }
+	newest := func(reference string, credentials *Credentials) bool {
+		t.Helper()
+		found, err := c.NewestDigests(ctx, reference, credentials)
+		if err != nil {
+			t.Fatalf("%s: %v", reference, err)
+		}
+		image, err := c.Image(ctx, reference)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(DigestsOf(image.Digests), func(one string) bool { return slices.Contains(found, one) })
+	}
+	// This one is for several platforms.
+	if err := c.PullImage(ctx, shellImage, nil, everything, ignore); err != nil {
+		t.Fatal(err)
+	}
+	if !newest(shellImage, nil) {
+		t.Errorf("the image that was just downloaded is not the newest %s", shellImage)
+	}
+	if _, err := c.NewestDigests(ctx, "opendeploy.invalid/nothing:1", nil); err == nil {
+		t.Error("a registry that does not exist answered")
+	}
+
+	credentials := testRegistry(ctx, t, c)
+	reference := credentials.Address + "/" + testName(t) + ":one"
+	auth, err := encodeAuth(&credentials)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish := func() {
+		t.Helper()
+		testImage(ctx, t, c, reference)
+		pushed, err := c.api.ImagePush(ctx, reference, client.ImagePushOptions{RegistryAuth: auth})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := pushed.Wait(ctx); err != nil && !errors.Is(err, io.EOF) {
+			t.Fatalf("push: %v", err)
+		}
+	}
+	publish()
+	if _, err := c.NewestDigests(ctx, reference, &credentials); errors.Is(err, ErrNoDigest) {
+		t.Skip("this Podman only knows the images for several platforms")
+	}
+	if err := c.PullImage(ctx, reference, &credentials, everything, ignore); err != nil {
+		t.Fatal(err)
+	}
+	cleanup(t, func(ctx context.Context) { _, _ = c.RemoveImage(ctx, reference, true) })
+	if !newest(reference, &credentials) {
+		t.Error("the image that was just published is not the newest")
+	}
+	if _, err := c.NewestDigests(ctx, reference, nil); !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrDenied) {
+		t.Errorf("without the credentials: %v", err)
 	}
 }

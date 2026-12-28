@@ -83,6 +83,10 @@ func podmanAPIOf(version client.ServerVersionResult) string {
 // after "/libpod", and the caller checked the names that it has. It writes the
 // answer in out, if there is one.
 func (a adapted) libpod(ctx context.Context, method, path string, query url.Values, in, out any) error {
+	return a.libpodWith(ctx, method, path, query, http.Header{}, in, out)
+}
+
+func (a adapted) libpodWith(ctx context.Context, method, path string, query url.Values, header http.Header, in, out any) error {
 	if engine, err := a.engineNow(ctx); err != nil {
 		return err
 	} else if engine != remote.EnginePodman {
@@ -109,6 +113,7 @@ func (a adapted) libpod(ctx context.Context, method, path string, query url.Valu
 	if err != nil {
 		return err
 	}
+	request.Header = header
 	if in != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}

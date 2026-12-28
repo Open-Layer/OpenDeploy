@@ -673,3 +673,27 @@ func TestAServerWithTooManyAlerts(t *testing.T) {
 		t.Errorf("the name that is too long has a history: %+v, %v", points, err)
 	}
 }
+
+func TestOldImages(t *testing.T) {
+	b := newBench(t)
+	var old []string
+	b.Old = func(context.Context, Machine) ([]string, error) { return old, nil }
+	b.uses(50, 500, 50)
+	old = []string{"a:1", "b:1", "c:1", "d:1", "e:1", "f:1"}
+	b.heard("nobody asked to know it", 2)
+	if _, err := b.SetRules(t.Context(), []Rule{{Kind: notify.ImageOutdated, Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	b.heard("old images", 2, "started image_outdated main")
+	open, _, err := b.Alerts(t.Context(), []int64{1}, 0, 10)
+	if err != nil || len(open) != 1 || open[0].Facts["count"] != "6" || open[0].Facts["images"] != "a:1, b:1, c:1, d:1, e:1…" {
+		t.Errorf("%+v, %v", open, err)
+	}
+	old = old[:1]
+	b.heard("some are new now", 2)
+	b.engine.Fail(docker.ErrUnavailable)
+	old = nil
+	b.heard("nobody knows", 2)
+	b.engine.Fail(nil)
+	b.heard("all of them are new", 5, "ended image_outdated main")
+}

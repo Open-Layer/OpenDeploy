@@ -44,7 +44,7 @@ export interface AlertPage {
 
 export interface AlertRule {
   enabled: boolean;
-  kind: "server_cpu" | "server_memory" | "server_disk" | "server_offline" | "container_stopped" | "container_unhealthy" | "check_failed" | "certificate_ending" | "backup_failed" | "deploy_failed";
+  kind: "server_cpu" | "server_memory" | "server_disk" | "server_offline" | "container_stopped" | "container_unhealthy" | "check_failed" | "certificate_ending" | "backup_failed" | "deploy_failed" | "image_outdated";
   /** A percentage, or a number of days for a certificate. Zero for a kind that has none. */
   limit: number;
   /** How long it lasts before there is an alert. Zero for a kind that has none. */
@@ -965,6 +965,35 @@ export interface ImageSummary {
 export interface ImageTag {
   /** With a tag after a colon. Without one, it is latest. */
   name: string;
+}
+
+export interface ImageUpdate {
+  /** Null until the first check. */
+  checkedAt: string | null;
+  /** The ones that use the name. */
+  containers: ImageUser[];
+  /** Whether the server has the newest one. Then its containers only have to be created again. */
+  downloaded: boolean;
+  /** The name with its tag, as nginx:latest. */
+  image: string;
+  /** The image of the server that has the name now. Empty when none has it. */
+  imageId: string;
+  /** Why the last check failed, or empty. The state is the one of the last check that worked. "unsupported" is for what the engine cannot ask. */
+  problem: "" | "not_found" | "denied" | "unsupported" | "failed";
+  /** "outdated" when the registry has another image with the name, and the server or one of its containers uses the one of before. "waiting" until the first check. */
+  state: "current" | "outdated" | "unknown" | "waiting";
+}
+
+export interface ImageUser {
+  id: string;
+  name: string;
+  /** Whether the registry has a newer image than the one of the container. */
+  outdated: boolean;
+  /** Whether it is the container of the panel. The panel does not change that one. */
+  self: boolean;
+  service: string;
+  /** The name of the stack that has the container, or nothing. */
+  stack: string;
 }
 
 export interface LogBatch {
@@ -2707,6 +2736,18 @@ export interface Operations {
     body: undefined;
     result: void;
   };
+  /** Creates a container again with the image that has its name now. */
+  containersRenew: {
+    path: {
+      /** The identifier or the name of the container. */
+      id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: ContainerChange;
+  };
   /** Stops a container and starts it again. */
   containersRestart: {
     path: {
@@ -3653,6 +3694,18 @@ export interface Operations {
     body: undefined;
     result: StackRelease[];
   };
+  /** Deploys again what a stack has, with the newest images. */
+  stacksRenew: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackDetail;
+  };
   /** Restarts the containers of a stack. */
   stacksRestart: {
     path: {
@@ -3882,6 +3935,26 @@ export interface Operations {
     body: undefined;
     result: Token[];
   };
+  /** Asks the registries now which images are old. */
+  updatesCheck: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: ImageUpdate[];
+  };
+  /** Says which images of a server are old. */
+  updatesList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: ImageUpdate[];
+  };
   /** Creates a user. */
   usersCreate: {
     path: Record<string, never>;
@@ -4038,15 +4111,15 @@ export interface Operations {
 export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of alertKinds that the API uses, in its order. */
-export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server_offline", "container_stopped", "container_unhealthy", "check_failed", "certificate_ending", "backup_failed", "deploy_failed"] as const;
+export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server_offline", "container_stopped", "container_unhealthy", "check_failed", "certificate_ending", "backup_failed", "deploy_failed", "image_outdated"] as const;
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
-export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
+export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "updates", "users", "volumes", "webhooks"] as const;
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
@@ -4113,6 +4186,7 @@ export const operations = {
   containersList: { id: "containers.list", method: "GET", path: "/servers/{server}/containers", permission: "resources.read", kind: "json" },
   containersLogs: { id: "containers.logs", method: "GET", path: "/servers/{server}/containers/{id}/logs", permission: "resources.read", kind: "stream" },
   containersPause: { id: "containers.pause", method: "POST", path: "/servers/{server}/containers/{id}/pause", permission: "containers.run", kind: "json" },
+  containersRenew: { id: "containers.renew", method: "POST", path: "/servers/{server}/containers/{id}/renew", permission: "resources.write", kind: "json" },
   containersRestart: { id: "containers.restart", method: "POST", path: "/servers/{server}/containers/{id}/restart", permission: "containers.run", kind: "json" },
   containersStart: { id: "containers.start", method: "POST", path: "/servers/{server}/containers/{id}/start", permission: "containers.run", kind: "json" },
   containersStats: { id: "containers.stats", method: "GET", path: "/servers/{server}/containers/{id}/stats", permission: "resources.read", kind: "stream" },
@@ -4204,6 +4278,7 @@ export const operations = {
   stacksLog: { id: "stacks.log", method: "GET", path: "/servers/{server}/stacks/{name}/releases/{number}/log", permission: "secrets.read", kind: "stream" },
   stacksProgress: { id: "stacks.progress", method: "GET", path: "/servers/{server}/stacks/{name}/progress", permission: "resources.read", kind: "stream" },
   stacksReleases: { id: "stacks.releases", method: "GET", path: "/servers/{server}/stacks/{name}/releases", permission: "resources.read", kind: "json" },
+  stacksRenew: { id: "stacks.renew", method: "POST", path: "/servers/{server}/stacks/{name}/renew", permission: "resources.write", kind: "json" },
   stacksRestart: { id: "stacks.restart", method: "POST", path: "/servers/{server}/stacks/{name}/restart", permission: "containers.run", kind: "json" },
   stacksRollback: { id: "stacks.rollback", method: "POST", path: "/servers/{server}/stacks/{name}/releases/{number}/rollback", permission: "resources.write", kind: "json" },
   stacksSetWebhook: { id: "stacks.setWebhook", method: "PUT", path: "/servers/{server}/stacks/{name}/webhook", permission: "resources.write", kind: "json" },
@@ -4226,6 +4301,8 @@ export const operations = {
   tokensCreate: { id: "tokens.create", method: "POST", path: "/account/tokens", permission: "authenticated", kind: "json" },
   tokensDelete: { id: "tokens.delete", method: "DELETE", path: "/account/tokens/{id}", permission: "authenticated", kind: "json" },
   tokensList: { id: "tokens.list", method: "GET", path: "/account/tokens", permission: "authenticated", kind: "json" },
+  updatesCheck: { id: "updates.check", method: "POST", path: "/servers/{server}/updates/check", permission: "resources.write", kind: "json" },
+  updatesList: { id: "updates.list", method: "GET", path: "/servers/{server}/updates", permission: "resources.read", kind: "json" },
   usersCreate: { id: "users.create", method: "POST", path: "/users", permission: "users.manage", kind: "json" },
   usersDelete: { id: "users.delete", method: "DELETE", path: "/users/{id}", permission: "users.manage", kind: "json" },
   usersDeleteToken: { id: "users.deleteToken", method: "DELETE", path: "/users/{id}/tokens/{token}", permission: "users.manage", kind: "json" },

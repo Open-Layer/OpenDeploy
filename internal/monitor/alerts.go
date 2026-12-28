@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
@@ -26,6 +27,8 @@ const (
 	tellAgain = 24 * time.Hour
 	// margin is how much a disk has to go under its limit for its alert to end.
 	margin = 2
+	// maxNamed is how many old images an alert names.
+	maxNamed = 5
 
 	problemDocker = "docker"
 	reasonMoved   = "moved"
@@ -60,6 +63,8 @@ var usual = []Rule{
 	{Kind: notify.CertificateEnding, Enabled: true, Limit: 14},
 	{Kind: notify.BackupFailed, Enabled: true},
 	{Kind: notify.DeployFailed, Enabled: true},
+	// It is not a problem yet, and most people look at it when they can.
+	{Kind: notify.ImageOutdated},
 }
 
 // Rules returns when there is an alert, in the order of the kinds.
@@ -258,6 +263,20 @@ func (s *Service) problems(ctx context.Context, m Machine, w *watched, v view, r
 	}
 	for _, f := range releases {
 		j.add(notify.DeployFailed, f.Stack, f.Stack, map[string]string{"problem": f.Problem, "release": strconv.FormatInt(f.Number, 10)})
+	}
+	if s.Old != nil && rule[notify.ImageOutdated].Enabled {
+		if v.stopped == nil {
+			j.unknown[notify.ImageOutdated] = true
+		} else if old, err := s.Old(ctx, m); err != nil {
+			j.unknown[notify.ImageOutdated] = true
+		} else if len(old) > 0 {
+			// One alert for all of them: some are new each week.
+			names := strings.Join(old[:min(len(old), maxNamed)], ", ")
+			if len(old) > maxNamed {
+				names += "…"
+			}
+			j.add(notify.ImageOutdated, "", m.Name, map[string]string{"count": strconv.Itoa(len(old)), "images": names})
+		}
 	}
 	return j, nil
 }

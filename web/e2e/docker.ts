@@ -239,13 +239,19 @@ export async function startRegistry(name: string): Promise<PrivateRegistry> {
 }
 
 /** Puts the image of the tests in a private registry with another name, and only there. Returns the name without its tag. */
-export async function publishImage({ address, username, password }: PrivateRegistry, name: string, tag: string): Promise<string> {
+export async function publishImage(registry: PrivateRegistry, name: string, tag: string): Promise<string> {
+  const repository = await pushImage(registry, name, tag)
+  await docker('DELETE', `/images/${repository}:${tag}`)
+  return repository
+}
+
+/** Gives a name to an image, and puts it in a private registry. Returns the name without its tag. */
+export async function pushImage({ address, username, password }: PrivateRegistry, name: string, tag: string, from = image): Promise<string> {
   const repository = `${address}/${name}`
-  await docker('POST', `/images/${image}/tag?repo=${repository}&tag=${tag}`)
+  await docker('POST', `/images/${from}/tag?repo=${repository}&tag=${tag}`)
   // Docker wants the alphabet of URLs, and also the padding that "base64url" leaves out.
   const auth = Buffer.from(JSON.stringify({ username, password, serveraddress: address })).toString('base64').replaceAll('+', '-').replaceAll('/', '_')
   const pushed = await docker<string>('POST', `/images/${repository}/push?tag=${tag}`, undefined, { 'X-Registry-Auth': auth })
-  await docker('DELETE', `/images/${repository}:${tag}`)
   if (pushed.status !== 200 || JSON.stringify(pushed.body).includes('errorDetail')) {
     throw new Error(`the registry did not take the image: ${pushed.status} ${JSON.stringify(pushed.body)}`)
   }

@@ -621,6 +621,20 @@ func (s *Service) Update(ctx context.Context, request Request, options docker.Ch
 	return s.Deploy(ctx, request, options)
 }
 
+// Renew deploys again what works now, with the newest images. A stack that never
+// worked uses its last text.
+func (s *Service) Renew(ctx context.Context, name, by string, options docker.ChangeOptions) error {
+	texts, err := s.Texts(ctx, name)
+	if err != nil {
+		return err
+	}
+	text := texts.Last
+	if texts.Deployed != nil {
+		text = *texts.Deployed
+	}
+	return s.Deploy(ctx, Request{Source: Source{Name: name, File: text.File, Variables: text.Variables}, By: by, Pull: true}, options)
+}
+
 // Return deploys again what a release deployed. accept is the one of a Request.
 func (s *Service) Return(ctx context.Context, name string, number int64, by string, accept bool, options docker.ChangeOptions) error {
 	old, err := s.release(ctx, name, number)

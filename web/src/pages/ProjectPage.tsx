@@ -26,6 +26,7 @@ import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { DeleteStack, useStackControls } from '../stacks/controls.tsx'
 import { StackCard } from '../stacks/StackCard.tsx'
+import { useUpdating } from '../updates/state.tsx'
 
 type Dialog = { kind: 'add' } | { kind: 'edit' } | { kind: 'delete' } | { kind: 'delete-stack'; name: string } | { kind: 'delete-container'; container: ContainerSummary }
 
@@ -56,6 +57,7 @@ export function ProjectPage({ id }: { id: number }) {
   useRefreshOn('container', things.reload)
   const stackRuns = useStackControls(things.reload)
   const containerRuns = useControls(things.reload)
+  const updating = useUpdating(things.reload)
   const [dialog, setDialog] = useState<Dialog>()
   const [usage, setUsage] = useState<ContainersUsage>()
   const close = () => setDialog(undefined)
@@ -165,7 +167,8 @@ export function ProjectPage({ id }: { id: number }) {
                     busy={stackRuns.busy.has(stack.name)}
                     onControl={(control) => void stackRuns.run(stack.name, control)}
                     onDelete={() => setDialog({ kind: 'delete-stack', name: stack.name })}
-                    more={more({ kind: 'stack', name: stack.name })}
+                    outdated={updating.isOldStack(stack.name)}
+                    more={[...updating.ofStack(stack.name), ...more({ kind: 'stack', name: stack.name })]}
                   />
                 </li>
               ))}
@@ -182,7 +185,8 @@ export function ProjectPage({ id }: { id: number }) {
                     busy={containerRuns.busy.has(container.id)}
                     onControl={(control) => void containerRuns.run(container, control)}
                     onDelete={() => setDialog({ kind: 'delete-container', container })}
-                    more={more({ kind: 'container', name: container.name })}
+                    outdated={updating.isOld(container.id)}
+                    more={[...updating.ofContainer(container.id), ...more({ kind: 'container', name: container.name })]}
                   />
                 </li>
               ))}
@@ -213,6 +217,7 @@ export function ProjectPage({ id }: { id: number }) {
         </>
       )}
 
+      {updating.dialog}
       <Modal
         open={dialog !== undefined}
         onClose={close}

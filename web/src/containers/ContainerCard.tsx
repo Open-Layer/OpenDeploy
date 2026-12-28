@@ -14,6 +14,7 @@ import { buildPath } from '../router/match.ts'
 import { Link } from '../router/router.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { stackPath } from '../stacks/controls.tsx'
+import { UpdateBadge } from '../updates/state.tsx'
 import { controlsFor, portText, StateBadges, type Control } from './controls.tsx'
 import { exitCodeOf, uptimeOf } from './status.ts'
 
@@ -59,12 +60,14 @@ interface ContainerCardProps {
   onDelete: () => void
   /** The project that has it, by itself or with its stack. */
   project?: Project | undefined
+  /** Whether its image has a newer one. */
+  outdated?: boolean
   /** More actions, before the one that deletes it. */
   more?: readonly Action[]
 }
 
 /** A container in a list, with how much it uses and what somebody can do with it. */
-export function ContainerCard({ container, load, scale, busy, onControl, onDelete, project, more = [] }: ContainerCardProps) {
+export function ContainerCard({ container, load, scale, busy, onControl, onDelete, project, outdated = false, more = [] }: ContainerCardProps) {
   const { t, locale } = useI18n()
   const { can, to, go } = useServer()
   const { name, state } = container
@@ -115,6 +118,7 @@ export function ContainerCard({ container, load, scale, busy, onControl, onDelet
             </Link>
           )}
           {project && <ProjectBadge project={project} />}
+          {outdated && <UpdateBadge />}
         </div>
         {container.ports.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">

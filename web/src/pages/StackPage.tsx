@@ -34,6 +34,7 @@ import { DeploymentCard, useDeployment } from '../stacks/Deployment.tsx'
 import { StackForm } from '../stacks/StackForm.tsx'
 import { stackControls } from '../stacks/status.ts'
 import { NoAccessPage } from './StatusPages.tsx'
+import { UpdateBadge, useUpdating } from '../updates/state.tsx'
 
 function Back() {
   const { t } = useI18n()
@@ -210,6 +211,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   const toast = useToast()
   const stack = query.data
   const { deployment } = useDeployment(stack, query.reload)
+  const updating = useUpdating(query.reload)
 
   if (!stack || query.error?.code === 'stack.not_found') {
     return (
@@ -294,6 +296,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
           <span className="min-w-0 break-all">{name}</span>
           <span className="flex flex-wrap items-center gap-1.5 font-normal tracking-normal">
             <StackBadges stack={shown} />
+            {updating.isOldStack(name) && <UpdateBadge />}
           </span>
         </h1>
         {repository && (
@@ -317,6 +320,13 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
               {t(`stacks.controls.${control}`)}
             </Button>
           ))}
+          {!waiting &&
+            updating.ofStack(name).map((action) => (
+              <Button key={action.label} onClick={action.onSelect}>
+                {action.icon}
+                {action.label}
+              </Button>
+            ))}
           {editable && repository && (
             <Button variant="primary" disabled={waiting || asking} onClick={() => void deploy(false)}>
               <GitIcon className="size-4" />
@@ -385,6 +395,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
           }
         />
       )}
+      {updating.dialog}
       <Modal open={approval !== undefined} onClose={() => setApproval(undefined)} title={t('stacks.confirm.title', { name })}>
         {approval && <Approval check={approval.check} onClose={() => setApproval(undefined)} onAccept={() => start({ pull: approval.fresh, ...acceptance(approval.check) })} />}
       </Modal>

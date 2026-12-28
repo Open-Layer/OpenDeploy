@@ -41,6 +41,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
+	"github.com/Open-Layer/OpenDeploy/internal/updates"
 	"github.com/Open-Layer/OpenDeploy/internal/version"
 	"github.com/Open-Layer/OpenDeploy/internal/webui"
 )
@@ -238,11 +239,21 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	// What the panel visits is never the panel.
 	network := &outside.Network{Port: portOf(cfg.Listen)}
 	notices := notify.New(notify.Options{Store: db, Box: box, Log: logger, Network: network, UserAgent: userAgent})
-	watch := monitor.New(monitor.Options{Store: db, Log: logger, Machines: monitor.Machines(machines), Network: network, Notify: notices.Notify, UserAgent: userAgent})
+	newer := updates.New(updates.Options{Store: db, Registries: images, Log: logger, Machines: updates.Machines(machines)})
+	watch := monitor.New(monitor.Options{
+		Store: db, Log: logger, Machines: monitor.Machines(machines), Network: network, Notify: notices.Notify, UserAgent: userAgent,
+		Old: func(ctx context.Context, m monitor.Machine) ([]string, error) {
+			if engine, ok := m.Engine.(updates.Engine); ok {
+				return newer.Old(ctx, m.ID, engine)
+			}
+			return nil, nil
+		},
+	})
 	background, stopBackground := context.WithCancel(ctx)
 	var working sync.WaitGroup
 	working.Go(func() { notices.Run(background) })
 	working.Go(func() { watch.Run(background) })
+	working.Go(func() { newer.Run(background) })
 	defer func() {
 		stopBackground()
 		working.Wait()
@@ -256,7 +267,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Log: logger, Audit: recorder}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: newer, Log: logger, Audit: recorder}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath}, SecretPaths: []string{api.HooksPath},
 

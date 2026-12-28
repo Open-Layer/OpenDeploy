@@ -97,6 +97,22 @@ func (f *Fake) RemoveImage(_ context.Context, id string, force bool) (docker.Ima
 	return removal, nil
 }
 
+// NewestDigests returns the ones of Newest.
+func (f *Fake) NewestDigests(ctx context.Context, reference string, _ *docker.Credentials) ([]string, error) {
+	if err := f.call(ctx, "NewestDigests"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.NewestErr[reference]; err != nil {
+		return nil, err
+	}
+	if f.Newest[reference] == nil {
+		return nil, fmt.Errorf("%w: manifest unknown", docker.ErrNotFound)
+	}
+	return f.Newest[reference], nil
+}
+
 // CheckRegistry accepts any credentials, unless ChangeErr is set.
 func (f *Fake) CheckRegistry(_ context.Context, credentials docker.Credentials) error {
 	f.mu.Lock()

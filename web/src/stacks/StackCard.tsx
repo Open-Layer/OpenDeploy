@@ -9,6 +9,7 @@ import { formatDateTime } from '../lib/format.ts'
 import { ProjectBadge } from '../projects/state.tsx'
 import { Link } from '../router/router.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
+import { UpdateBadge } from '../updates/state.tsx'
 import { controlIcons, StackBadges, stackPath } from './controls.tsx'
 import { stackControls, type StackControl } from './status.ts'
 
@@ -18,12 +19,14 @@ interface StackCardProps {
   onControl: (control: StackControl) => void
   onDelete: () => void
   project?: Project | undefined
+  /** Whether one of its images has a newer one. */
+  outdated?: boolean
   /** More actions, before the one that deletes it. */
   more?: readonly Action[]
 }
 
 /** A stack in a list, with what somebody can do with it. */
-export function StackCard({ stack, busy, onControl, onDelete, project, more = [] }: StackCardProps) {
+export function StackCard({ stack, busy, onControl, onDelete, project, outdated = false, more = [] }: StackCardProps) {
   const { t, locale } = useI18n()
   const { can, to, go } = useServer()
   const { name } = stack
@@ -62,6 +65,7 @@ export function StackCard({ stack, busy, onControl, onDelete, project, more = []
         <div className="flex flex-wrap items-center gap-1.5">
           <StackBadges stack={stack} />
           {project && <ProjectBadge project={project} />}
+          {outdated && <UpdateBadge />}
         </div>
         {stack.managed && (
           <div className="mt-auto flex flex-col gap-1 text-xs text-muted">

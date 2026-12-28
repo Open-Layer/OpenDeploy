@@ -62,6 +62,8 @@ export function alertPage({ kind, subject, facts }: Alert): string {
       return facts.reason === 'moved' ? '/backups' : '/backups/history'
     case 'deploy_failed':
       return buildPath('/stacks/:name', { name: subject })
+    case 'image_outdated':
+      return '/images/updates'
     default:
       return '/'
   }

@@ -489,6 +489,18 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
+		ID: "stacks.renew", Method: http.MethodPost, Path: onServer + "/stacks/{name}/renew", Tag: tagStacks, Permission: write, Status: http.StatusAccepted,
+		Timeout: time.Minute,
+		Summary: "Deploys again what a stack has, with the newest images.",
+		Description: "It downloads the images again, and changes the services whose image is another one now. The file, the variables and the commit are the ones that work now. " +
+			"The images that the panel builds are built again, on the newest ones that they start from.",
+	}, func(ctx context.Context, in *stackInput) (StackDetail, error) {
+		return begun(ctx, "stack.renew", in.Name, func(by string, options docker.ChangeOptions) error {
+			return on(ctx).Stacks.Renew(ctx, in.Name, by, options)
+		})
+	})
+
+	spec.Handle(reg, spec.Operation{
 		ID: "stacks.cancel", Method: http.MethodPost, Path: onServer + "/stacks/{name}/cancel", Tag: tagStacks, Permission: write,
 		Summary:     "Stops the deployment that is running.",
 		Description: "What it was changing goes back to how it was. The answer comes before that: `stacks.progress` says when it ends.",

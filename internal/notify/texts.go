@@ -18,10 +18,11 @@ const (
 	CertificateEnding  = "certificate_ending"
 	BackupFailed       = "backup_failed"
 	DeployFailed       = "deploy_failed"
+	ImageOutdated      = "image_outdated"
 )
 
 // Kinds lists the kinds of the alerts, in the order in which people see them.
-var Kinds = []string{ServerCPU, ServerMemory, ServerDisk, ServerOffline, ContainerStopped, ContainerUnhealthy, CheckFailed, CertificateEnding, BackupFailed, DeployFailed}
+var Kinds = []string{ServerCPU, ServerMemory, ServerDisk, ServerOffline, ContainerStopped, ContainerUnhealthy, CheckFailed, CertificateEnding, BackupFailed, DeployFailed, ImageOutdated}
 
 // Languages are the ones of the messages.
 var Languages = []string{"en", "es"}
@@ -102,13 +103,16 @@ var texts = map[string]words{
 		"certificate_ending.body":        "It ends on {date}. Nobody renewed it yet.",
 		"certificate_ending.ended":       "The certificate of {subject} is new",
 
-		"backup_failed.title": "The backup {subject} failed",
-		"backup_failed.body":  "There is no new copy in {place}. The page of the backups says why.",
-		"backup_failed.moved": "The copies of this server wait: an administrator has to say that its data is there.",
-		"backup_failed.ended": "The backup {subject} works again",
-		"deploy_failed.title": "The deployment of {subject} failed",
-		"deploy_failed.body":  "The version of before is still running. The page of the stack says why.",
-		"deploy_failed.ended": "{subject} is deployed again",
+		"backup_failed.title":  "The backup {subject} failed",
+		"backup_failed.body":   "There is no new copy in {place}. The page of the backups says why.",
+		"backup_failed.moved":  "The copies of this server wait: an administrator has to say that its data is there.",
+		"backup_failed.ended":  "The backup {subject} works again",
+		"deploy_failed.title":  "The deployment of {subject} failed",
+		"deploy_failed.body":   "The version of before is still running. The page of the stack says why.",
+		"deploy_failed.ended":  "{subject} is deployed again",
+		"image_outdated.title": "There are newer images",
+		"image_outdated.body":  "{count} to update: {images}.",
+		"image_outdated.ended": "Every image is up to date",
 	},
 	"es": {
 		"test.title": "Esto es una prueba",
@@ -158,13 +162,16 @@ var texts = map[string]words{
 		"certificate_ending.body":        "Termina el {date}. Nadie lo ha renovado todavía.",
 		"certificate_ending.ended":       "El certificado de {subject} es nuevo",
 
-		"backup_failed.title": "La copia {subject} falló",
-		"backup_failed.body":  "No hay una copia nueva en {place}. La página de las copias dice por qué.",
-		"backup_failed.moved": "Las copias de este servidor están en espera: un administrador tiene que decir que sus datos están ahí.",
-		"backup_failed.ended": "La copia {subject} vuelve a funcionar",
-		"deploy_failed.title": "El despliegue de {subject} falló",
-		"deploy_failed.body":  "La versión anterior sigue en marcha. La página del stack dice por qué.",
-		"deploy_failed.ended": "{subject} se desplegó de nuevo",
+		"backup_failed.title":  "La copia {subject} falló",
+		"backup_failed.body":   "No hay una copia nueva en {place}. La página de las copias dice por qué.",
+		"backup_failed.moved":  "Las copias de este servidor están en espera: un administrador tiene que decir que sus datos están ahí.",
+		"backup_failed.ended":  "La copia {subject} vuelve a funcionar",
+		"deploy_failed.title":  "El despliegue de {subject} falló",
+		"deploy_failed.body":   "La versión anterior sigue en marcha. La página del stack dice por qué.",
+		"deploy_failed.ended":  "{subject} se desplegó de nuevo",
+		"image_outdated.title": "Hay imágenes más nuevas",
+		"image_outdated.body":  "{count} por actualizar: {images}.",
+		"image_outdated.ended": "Todas las imágenes están al día",
 	},
 }
 

@@ -35,6 +35,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Volumes and networks: create, inspect and delete them, and connect containers to networks.
 - Projects: groups of stacks and containers of a server, with how they are. The lists of stacks and containers can show only the ones of a project.
 - Ports in use: which ports of each server the containers publish or ask for, and which containers cannot run at the same time because of one.
+- Outdated images: once a day the panel asks the registries whether an image has a newer one with the same name, says which containers and stacks use the old one, and updates them when a person says so. An alert can say it too.
 - Registries: public and private ones, with credentials that are stored encrypted and a test of the connection.
 - Documentation of the API in a page of the panel, which also serves its contract at `/api/v1/openapi.json`.
 - Integration tests against a real Docker Engine.

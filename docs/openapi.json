@@ -174,7 +174,8 @@
               "check_failed",
               "certificate_ending",
               "backup_failed",
-              "deploy_failed"
+              "deploy_failed",
+              "image_outdated"
             ],
             "type": "string"
           },
@@ -3498,6 +3499,102 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "ImageUpdate": {
+        "properties": {
+          "checkedAt": {
+            "description": "Null until the first check.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "containers": {
+            "description": "The ones that use the name.",
+            "items": {
+              "$ref": "#/components/schemas/ImageUser"
+            },
+            "type": "array"
+          },
+          "downloaded": {
+            "description": "Whether the server has the newest one. Then its containers only have to be created again.",
+            "type": "boolean"
+          },
+          "image": {
+            "description": "The name with its tag, as nginx:latest.",
+            "type": "string"
+          },
+          "imageId": {
+            "description": "The image of the server that has the name now. Empty when none has it.",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why the last check failed, or empty. The state is the one of the last check that worked. \"unsupported\" is for what the engine cannot ask.",
+            "enum": [
+              "",
+              "not_found",
+              "denied",
+              "unsupported",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "\"outdated\" when the registry has another image with the name, and the server or one of its containers uses the one of before. \"waiting\" until the first check.",
+            "enum": [
+              "current",
+              "outdated",
+              "unknown",
+              "waiting"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkedAt",
+          "containers",
+          "downloaded",
+          "image",
+          "imageId",
+          "problem",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ImageUser": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outdated": {
+            "description": "Whether the registry has a newer image than the one of the container.",
+            "type": "boolean"
+          },
+          "self": {
+            "description": "Whether it is the container of the panel. The panel does not change that one.",
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string"
+          },
+          "stack": {
+            "description": "The name of the stack that has the container, or nothing.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "outdated",
+          "self",
+          "service",
+          "stack"
         ],
         "type": "object"
       },
@@ -11215,6 +11312,53 @@
         "x-permission": "containers.run"
       }
     },
+    "/servers/{server}/containers/{id}/renew": {
+      "post": {
+        "description": "Everything else stays: its configuration, its networks and its volumes. `images.pull` downloads the newest image before. If the new container does not start, or ends with an error in its first seconds, the old one comes back. The containers of a stack of the panel change with their stack: here the answer has the code `container.in_stack`, and `stacks.renew` does it.",
+        "operationId": "containersRenew",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerChange"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a container again with the image that has its name now.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
     "/servers/{server}/containers/{id}/restart": {
       "post": {
         "operationId": "containersRestart",
@@ -13776,6 +13920,53 @@
         "x-permission": "resources.write"
       }
     },
+    "/servers/{server}/stacks/{name}/renew": {
+      "post": {
+        "description": "It downloads the images again, and changes the services whose image is another one now. The file, the variables and the commit are the ones that work now. The images that the panel builds are built again, on the newest ones that they start from.",
+        "operationId": "stacksRenew",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deploys again what a stack has, with the newest images.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
     "/servers/{server}/stacks/{name}/restart": {
       "post": {
         "description": "It works also for a project that the panel does not have.",
@@ -14377,6 +14568,88 @@
           "Volumes"
         ],
         "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/updates": {
+      "get": {
+        "description": "The panel asks the registry of each image once a day which one has its name now, and downloads nothing. An image without a registry, one that a stack of the panel built and one that is named by its digest are not here.",
+        "operationId": "updatesList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImageUpdate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Says which images of a server are old.",
+        "tags": [
+          "Updates"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/updates/check": {
+      "post": {
+        "description": "The answer comes after the last registry. An image that was checked in the last minute is not checked again.",
+        "operationId": "updatesCheck",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImageUpdate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Asks the registries now which images are old.",
+        "tags": [
+          "Updates"
+        ],
+        "x-permission": "resources.write"
       }
     },
     "/servers/{server}/usage": {
@@ -15271,6 +15544,10 @@
     {
       "description": "Groups of the stacks and the containers of a server.",
       "name": "Projects"
+    },
+    {
+      "description": "The images that have a newer one in their registry.",
+      "name": "Updates"
     },
     {
       "description": "The networks, the containers that are in them, and the ports of the server that they use.",

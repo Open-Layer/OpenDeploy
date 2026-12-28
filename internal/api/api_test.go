@@ -38,6 +38,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
+	"github.com/Open-Layer/OpenDeploy/internal/updates"
 )
 
 const testPassword = "correct horse battery staple"
@@ -115,7 +116,7 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	watch := monitor.New(monitor.Options{Store: db, Log: events, Machines: monitor.Machines(machines), Network: network, Notify: notices.Notify})
 	recorder := audit.New(db, events, func(r *http.Request) string { return auth.ClientOf(r).Remote })
 	t.Cleanup(func() { checkFacts(t, recorder) })
-	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Log: events, Audit: recorder}
+	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: updates.New(updates.Options{Store: db, Registries: images, Log: events, Machines: updates.Machines(machines)}), Log: events, Audit: recorder}
 	for _, apply := range change {
 		apply(&deps)
 	}

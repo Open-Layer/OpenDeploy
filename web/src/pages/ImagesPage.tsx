@@ -15,6 +15,7 @@ import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { hiddenValue, Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
+import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { PullStatus } from '../containers/PullStatus.tsx'
 import { pullImage, type PullState } from '../containers/pull.ts'
@@ -27,17 +28,22 @@ import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
+import { UpdateBadge } from '../updates/state.tsx'
+import { UpdatesView } from '../updates/UpdatesView.tsx'
+
+export const imagesPath = '/images'
+export const updatesPath = '/images/updates'
 
 /** The start of an identifier, without the name of its algorithm. */
 function shortId(id: string): string {
   return id.replace(/^sha256:/, '').slice(0, 12)
 }
 
-function PullDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function PullDialog({ of = '', onClose, onDone }: { of?: string | undefined; onClose: () => void; onDone: () => void }) {
   const { t, problem } = useI18n()
   const { id } = useServer()
   const toast = useToast()
-  const [image, setImage] = useState('')
+  const [image, setImage] = useState(of)
   const [progress, setProgress] = useState<PullState>()
   const [failure, setFailure] = useState<{ message: string; detail: string | undefined }>()
   const work = useRef<AbortController | undefined>(undefined)
@@ -250,18 +256,23 @@ function InspectDialog({ id }: { id: string }) {
 }
 
 type Filter = 'all' | 'used' | 'unused'
-type Dialog = { kind: 'pull' } | { kind: 'inspect' | 'tag' | 'delete'; image: ImageSummary }
+type Dialog = { kind: 'pull'; of?: string } | { kind: 'inspect' | 'tag' | 'delete'; image: ImageSummary }
 
 /** The images that Docker has. */
-export function ImagesPage() {
+export function ImagesPage({ tab }: { tab?: 'updates' }) {
   const { t, locale } = useI18n()
-  const { can, call } = useServer()
-  usePageTitle(t('images.title'))
+  const { can, call, to } = useServer()
+  usePageTitle(t(tab ? 'updates.title' : 'images.title'))
   const list = useQuery(
     useCallback(() => call('imagesList'), [call]),
     { refreshMs: 30_000 },
   )
   useRefreshOn('image container', list.reload)
+  const updates = useQuery(
+    useCallback(() => call('updatesList'), [call]),
+    { refreshMs: 60_000 },
+  )
+  const old = new Set((updates.data ?? []).filter((image) => image.state === 'outdated' && !image.downloaded).map((image) => image.image))
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [dialog, setDialog] = useState<Dialog>()
@@ -295,7 +306,16 @@ export function ImagesPage() {
           )
         }
       />
-      {list.error && !list.data ? (
+      <Tabs
+        label={t('images.title')}
+        tabs={[
+          { to: to(imagesPath), label: t('images.title'), current: !tab },
+          { to: to(updatesPath), label: t('updates.title'), current: tab === 'updates' },
+        ]}
+      />
+      {tab ? (
+        <UpdatesView onPull={(of) => setDialog({ kind: 'pull', of })} />
+      ) : list.error && !list.data ? (
         <DockerUnavailable code={list.error.code} />
       ) : list.loading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -349,14 +369,19 @@ export function ImagesPage() {
                         image.tags.length === 0 ? (
                           <Badge tone="warn">{t('images.dangling')}</Badge>
                         ) : (
-                          image.tags.length > 1 && image.tags.slice(1, 4).map((tag) => (
-                            // With its digest, a name is longer than a card.
-                            <Badge key={tag}>
-                              <span title={tag} className="min-w-0 truncate">
-                                {tag}
-                              </span>
-                            </Badge>
-                          ))
+                          (image.tags.length > 1 || image.tags.some((tag) => old.has(tag))) && (
+                            <>
+                              {image.tags.slice(1, 4).map((tag) => (
+                                // With its digest, a name is longer than a card.
+                                <Badge key={tag}>
+                                  <span title={tag} className="min-w-0 truncate">
+                                    {tag}
+                                  </span>
+                                </Badge>
+                              ))}
+                              {image.tags.some((tag) => old.has(tag)) && <UpdateBadge />}
+                            </>
+                          )
                         )
                       }
                     >
@@ -373,7 +398,7 @@ export function ImagesPage() {
         </>
       )}
       <Modal open={dialog !== undefined} onClose={close} title={dialog ? titles[dialog.kind] : ''} size={dialog?.kind === 'inspect' ? 'lg' : 'md'}>
-        {dialog?.kind === 'pull' && <PullDialog onClose={close} onDone={list.reload} />}
+        {dialog?.kind === 'pull' && <PullDialog of={dialog.of} onClose={close} onDone={list.reload} />}
         {dialog?.kind === 'inspect' && <InspectDialog id={dialog.image.id} />}
         {dialog?.kind === 'tag' && <TagDialog image={dialog.image} onClose={close} onDone={list.reload} />}
         {dialog?.kind === 'delete' && <DeleteDialog image={dialog.image} onClose={close} onDone={list.reload} />}

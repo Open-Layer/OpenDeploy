@@ -42,7 +42,9 @@ func TestProjects(t *testing.T) {
 		}
 	}
 	p.do("POST", here+"/projects", ProjectFields{Name: "Blog"}, operator).decode(t, &blog)
-	of := func(project Project, rest string) string { return fmt.Sprintf("%s/projects/%d%s", here, project.ID, rest) }
+	of := func(project Project, rest string) string {
+		return fmt.Sprintf("%s/projects/%d%s", here, project.ID, rest)
+	}
 
 	// A container goes with its name, also when the request has its identifier.
 	container, _ := p.engine.Container(t.Context(), "cache")

@@ -43,6 +43,7 @@ import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { stackPath } from '../stacks/controls.tsx'
+import { UpdateBadge, useUpdating } from '../updates/state.tsx'
 
 const icons: Partial<Record<Control, ReactNode>> = {
   start: <PlayIcon className="size-4" />,
@@ -302,6 +303,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
   useRefreshOn('container network', query.reload)
   const { busy, run } = useControls(query.reload)
   const [dialog, setDialog] = useState<'edit' | 'delete'>()
+  const updating = useUpdating(query.reload)
   const container = query.data
 
   const back = (
@@ -361,6 +363,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
             <span className="flex flex-wrap items-center gap-1.5 font-normal tracking-normal">
               <StateBadges state={container.state} health={container.health} exitCode={container.exitCode} />
               {own && <Badge tone="info">{t('containers.self')}</Badge>}
+              {updating.isOld(container.id) && <UpdateBadge />}
             </span>
           </h1>
           <p className="mt-1 font-mono text-[13px] break-all text-muted">{container.config.image}</p>
@@ -372,6 +375,13 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
               {t(`containers.controls.${control}`)}
             </Button>
           ))}
+          {!hostOnly &&
+            updating.ofContainer(container.id).map((action) => (
+              <Button key={action.label} onClick={action.onSelect}>
+                {action.icon}
+                {action.label}
+              </Button>
+            ))}
           {container.inStack && can('resources.write') && can('secrets.read') && (
             <Button onClick={() => go(stackPath(container.stack, 'file'))}>
               <PencilIcon className="size-4" />
@@ -430,6 +440,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
         ))}
       {current === 'inspect' && <Inspect id={container.id} />}
 
+      {updating.dialog}
       <Modal open={dialog === 'edit'} onClose={() => setDialog(undefined)} title={t('containers.editTitle', { name: container.name })} size="xl">
         <ContainerForm
           target={{ id: container.id, name: container.name, config: container.config }}

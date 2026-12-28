@@ -94,6 +94,7 @@ const innerRoutes: readonly Route[] = [
   { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
   { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
   { path: '/projects/:id', render: ({ id = '' }) => <ProjectPage key={id} id={Number(id)} /> },
+  { path: '/images/updates', render: () => <ImagesPage tab="updates" /> },
   { path: '/networks/ports', render: () => <NetworksPage tab="ports" /> },
   { path: '/domains/certificates', render: () => <DomainsPage tab="certificates" /> },
   { path: '/backups/history', render: () => <BackupsPage tab="history" /> },

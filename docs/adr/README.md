@@ -66,3 +66,4 @@ Link related ADRs when applicable.
 | [0018](0018-first-stable-version.md) | First stable version | Accepted, with details that wait for a review |
 | [0019](0019-email-as-the-user.md) | The email as the user | Accepted, with details that wait for a review |
 | [0020](0020-projects.md) | Projects | Accepted, with details that wait for a review |
+| [0021](0021-image-updates.md) | Outdated images | Accepted, with details that wait for a review |

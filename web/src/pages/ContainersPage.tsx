@@ -21,6 +21,7 @@ import { MoveToProject } from '../projects/MoveToProject.tsx'
 import { moveAction, ProjectFilter, useProjects } from '../projects/state.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
+import { useUpdating } from '../updates/state.tsx'
 
 type Filter = 'all' | 'running' | 'stopped'
 
@@ -44,6 +45,7 @@ export function ContainersPage() {
   const [deleting, setDeleting] = useState<ContainerSummary>()
   const [moving, setMoving] = useState<string>()
   const projects = useProjects()
+  const updating = useUpdating(list.reload)
   const [project, setProject] = useState('')
 
   const all = list.data ?? []
@@ -140,7 +142,8 @@ export function ContainersPage() {
                     onControl={(control) => void run(container, control)}
                     onDelete={() => setDeleting(container)}
                     project={projects.ofContainer(container)}
-                    more={can('resources.write') && container.stack === '' ? [moveAction(t, () => setMoving(container.name))] : []}
+                    outdated={updating.isOld(container.id)}
+                    more={[...updating.ofContainer(container.id), ...(can('resources.write') && container.stack === '' ? [moveAction(t, () => setMoving(container.name))] : [])]}
                   />
                 </li>
               ))}
@@ -149,6 +152,7 @@ export function ContainersPage() {
         </>
       )}
 
+      {updating.dialog}
       <Modal open={creating} onClose={() => setCreating(false)} title={t('containers.createTitle')} size="xl">
         <ContainerForm
           onClose={() => setCreating(false)}
