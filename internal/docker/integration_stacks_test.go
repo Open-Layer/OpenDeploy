@@ -171,8 +171,10 @@ func TestIntegrationStack(t *testing.T) {
 
 	// The database changes. Its data without a name goes to the new one, and
 	// what shares its network is made again.
-	if _, code := run(ctx, t, c, db, TerminalOptions{Command: []string{"sh", "-c", "echo precious > /cache/file"}}); code != 0 {
-		t.Fatal("cannot write in the volume")
+	// A new volume belongs to root in Docker, and to the user of the container in
+	// Podman.
+	if said, code := run(ctx, t, c, db, TerminalOptions{User: "0", Command: []string{"sh", "-c", "echo precious > /cache/file"}}); code != 0 {
+		t.Fatalf("cannot write in the volume: %d, %q", code, said)
 	}
 	spec.Services[1].Files[1].Content = "size = 2\n"
 	if steps, err = deploy(t, c, spec, ChangeOptions{}); err != nil || steps["db"] != StepReplaced || steps["side"] != StepReplaced || steps["app"] != StepUnchanged {
