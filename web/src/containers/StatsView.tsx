@@ -7,6 +7,7 @@ import { Sparkline } from '../components/ui/Chart.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatCount, formatPercent } from '../lib/format.ts'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 /** How many samples the charts show: two minutes, one each second. */
 const slots = 120
@@ -66,8 +67,10 @@ interface StatsViewProps {
 /** The use of resources of a container while it runs. */
 export function StatsView({ id, run }: StatsViewProps) {
   const { t, locale } = useI18n()
+  const { id: server } = useServer()
   const [samples, setSamples] = useState<ContainerUsage[]>([])
   const stream = useStream('containersStats', {
+    server,
     restart: run,
     input: () => ({ path: { id } }),
     onEvent: (sample) => setSamples((current) => [...current.slice(-(slots - 1)), sample]),

@@ -1,14 +1,14 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
-import { roles, type AccessModel, type Role, type User } from '../api/schema.ts'
+import type { AccessModel, User } from '../api/schema.ts'
 import { CheckIcon, KeyIcon, MoreIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Avatar } from '../components/ui/Avatar.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
-import { CheckField, FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
+import { CheckField, FormError, PasswordField, TextField } from '../components/ui/Field.tsx'
 import { ActionMenu } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
@@ -17,6 +17,9 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatDateTime } from '../lib/format.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { AccessFields, RoleBadges } from '../servers/Access.tsx'
+import { accessOf, bodyOf, sameAccess, type Access } from '../servers/roles.ts'
+import { useServers } from '../servers/ServersProvider.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 
 /** The name that the panel shows for a user. */
@@ -32,19 +35,15 @@ interface DialogProps {
   onDone: () => void
 }
 
-function useRoleOptions(): { value: Role; label: string }[] {
-  const { t } = useI18n()
-  return roles.map((value) => ({ value, label: t(`roles.${value}`) }))
-}
-
 function CreateDialog({ onClose, onDone }: DialogProps) {
   const i18n = useI18n()
   const { t } = i18n
   const toast = useToast()
-  const roleOptions = useRoleOptions()
+  const { list, several } = useServers()
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
-  const [role, setRole] = useState<Role>('viewer')
+  // Somebody new only looks. With several servers, the person chooses where.
+  const [access, setAccess] = useState<Access>(() => ({ admin: false, roles: several || !list[0] ? {} : { [list[0].id]: 'viewer' } }))
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
@@ -54,12 +53,12 @@ function CreateDialog({ onClose, onDone }: DialogProps) {
     setBusy(true)
     setErrors(noErrors)
     try {
-      const created = await call('usersCreate', { body: { username, displayName, role, password } })
+      const created = await call('usersCreate', { body: { username, displayName, password, ...bodyOf(access) } })
       toast.success(t('users.created', { name: nameOf(created) }))
       onDone()
       onClose()
     } catch (error) {
-      setErrors(formErrors(error, ['username', 'displayName', 'role', 'password'], i18n))
+      setErrors(formErrors(error, ['username', 'displayName', 'roles', 'password'], i18n))
       setBusy(false)
     }
   }
@@ -89,7 +88,7 @@ function CreateDialog({ onClose, onDone }: DialogProps) {
           autoComplete="off"
           optional
         />
-        <SelectField label={t('users.role')} name="role" value={role} onChange={setRole} options={roleOptions} error={errors.fields.role} />
+        <AccessFields value={access} onChange={setAccess} error={errors.fields.roles} help={undefined} disabled={false} />
         <PasswordField
           label={t('users.password')}
           name="password"
@@ -114,9 +113,8 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
   const i18n = useI18n()
   const { t } = i18n
   const toast = useToast()
-  const roleOptions = useRoleOptions()
   const [displayName, setDisplayName] = useState(user.displayName)
-  const [role, setRole] = useState<Role>(user.role)
+  const [access, setAccess] = useState(() => accessOf(user))
   const [enabled, setEnabled] = useState(!user.disabled)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
@@ -132,7 +130,7 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
         path: { id: user.id },
         body: {
           ...(displayName !== user.displayName && { displayName }),
-          ...(role !== user.role && { role }),
+          ...(!sameAccess(access, accessOf(user)) && bodyOf(access)),
           ...(enabled === user.disabled && { disabled: !enabled }),
         },
       })
@@ -140,7 +138,7 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
       onDone()
       onClose()
     } catch (error) {
-      setErrors(formErrors(error, ['displayName', 'role'], i18n))
+      setErrors(formErrors(error, ['displayName', 'roles'], i18n))
       setBusy(false)
     }
   }
@@ -159,13 +157,10 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
           optional
           data-autofocus
         />
-        <SelectField
-          label={t('users.role')}
-          name="role"
-          value={role}
-          onChange={setRole}
-          options={roleOptions}
-          error={errors.fields.role}
+        <AccessFields
+          value={access}
+          onChange={setAccess}
+          error={errors.fields.roles}
           disabled={self}
           help={self ? i18n.problem('user.self_change') : undefined}
         />
@@ -317,7 +312,7 @@ function UserCard({ user, self, onAction }: UserCardProps) {
         </ActionMenu>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge>{t(`roles.${user.role}`)}</Badge>
+        <RoleBadges user={user} />
         <Badge tone={user.disabled ? 'warn' : 'ok'} dot>
           {t(user.disabled ? 'users.disabled' : 'users.active')}
         </Badge>

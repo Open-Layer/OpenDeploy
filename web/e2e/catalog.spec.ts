@@ -22,11 +22,11 @@ async function clean(page: Page, prefix: string): Promise<void> {
 
 /** Gives the form what the server has, for the tests without Docker. The server also says that the files are right. */
 async function pretend(page: Page, stacks: string[], ports: Record<string, number>): Promise<void> {
-  await page.route('**/api/v1/stacks', (route) =>
+  await page.route('**/api/v1/servers/1/stacks', (route) =>
     route.request().method() === 'GET' ? route.fulfill({ json: stacks.map((name) => ({ name, managed: true })) }) : route.fallback(),
   )
-  await page.route('**/api/v1/stacks/check', (route) => route.fulfill({ json: { services: [], removed: [], missing: [], unset: [], disabled: [], access: [] } }))
-  await page.route('**/api/v1/containers', (route) =>
+  await page.route('**/api/v1/servers/1/stacks/check', (route) => route.fulfill({ json: { services: [], removed: [], missing: [], unset: [], disabled: [], access: [] } }))
+  await page.route('**/api/v1/servers/1/containers', (route) =>
     route.fulfill({ json: Object.entries(ports).map(([name, hostPort]) => ({ name, ports: [{ containerPort: 80, hostIp: '0.0.0.0', hostPort, protocol: 'tcp' }] })) }),
   )
 }
@@ -84,7 +84,7 @@ test('the form of an application is already filled', async ({ page }) => {
   await expect(page.getByText('Write a value.')).toBeVisible()
   await page.getByLabel('Address of the server').fill('192.0.2.10')
   let sent: { name: string; variables: string; file: string } | undefined
-  await page.route('**/api/v1/stacks', async (route) => {
+  await page.route('**/api/v1/servers/1/stacks', async (route) => {
     if (route.request().method() !== 'POST') {
       return route.fallback()
     }
@@ -125,10 +125,10 @@ test('a template with access to the server says it before it is installed', asyn
   const { id } = (await (await api(page).post('/api/v1/templates', { name, file })).json()) as { id: string }
   const sent: { pull?: boolean }[] = []
   await pretend(page, [], {})
-  await page.route('**/api/v1/stacks/check', (route) =>
+  await page.route('**/api/v1/servers/1/stacks/check', (route) =>
     route.fulfill({ json: { services: [], removed: [], missing: [], unset: [], disabled: [], access: [{ field: 'services.web', reasons: ['privileged', 'host_paths'] }] } }),
   )
-  await page.route('**/api/v1/stacks', (route) => {
+  await page.route('**/api/v1/servers/1/stacks', (route) => {
     if (route.request().method() !== 'POST') {
       return route.fallback()
     }

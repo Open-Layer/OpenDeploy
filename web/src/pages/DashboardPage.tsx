@@ -1,5 +1,4 @@
 import { useCallback, useState, type ComponentType, type ReactNode } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { HostSample, ResourceCounts } from '../api/schema.ts'
 import { useStream } from '../api/useStream.ts'
@@ -12,6 +11,7 @@ import {
   ImagesIcon,
   MemoryIcon,
   NetworksIcon,
+  ServerIcon,
   SystemIcon,
   VolumesIcon,
 } from '../components/icons.tsx'
@@ -20,13 +20,17 @@ import { Badge } from '../components/ui/Badge.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Meter, Sparkline, toneOf } from '../components/ui/Chart.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
-import { CardSkeleton, DockerUnavailable } from '../components/ui/Notice.tsx'
+import { CardSkeleton } from '../components/ui/Notice.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
-import { formatBytes, formatCount, formatDecimal, formatDuration, formatPercent } from '../lib/format.ts'
+import { formatBytes, formatCount, formatDateTime, formatDecimal, formatDuration, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { Link } from '../router/router.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
+import { StateBadge } from '../servers/State.tsx'
+import { troubleOf } from '../servers/Trouble.tsx'
 
 /** How many samples the charts show: five minutes, one every two seconds. */
 const slots = 150
@@ -138,6 +142,7 @@ function MemoryCard({ sample, samples }: HostCardProps) {
 
 function StorageCard({ sample }: HostCardProps) {
   const { t, locale } = useI18n()
+  const { server } = useServer()
   const storage = sample?.storage
   const percent = storage ? percentOf(storage.used, storage.total) : 0
   return (
@@ -159,7 +164,7 @@ function StorageCard({ sample }: HostCardProps) {
               label={t('dashboard.storage.meter')}
               valueText={`${formatBytes(locale, storage.used)} / ${formatBytes(locale, storage.total)}`}
             />
-            <p className="mt-3 text-[13px] text-faint">{t('dashboard.storage.help')}</p>
+            <p className="mt-3 text-[13px] text-faint">{t(server.local ? 'dashboard.storage.help' : 'dashboard.storage.helpOther')}</p>
           </>
         ) : (
           <Missing measuring={sample === undefined} />
@@ -203,8 +208,9 @@ function ActivityCard({ sample }: { sample: HostSample | undefined }) {
 /** Says whether the panel itself works. */
 function PanelCard() {
   const { t, problem } = useI18n()
+  const { call } = useServer()
   const health = useQuery(
-    useCallback(() => call('metaHealth'), []),
+    useCallback(() => call('metaHealth'), [call]),
     { refreshMs: 10_000 },
   )
 
@@ -225,6 +231,30 @@ function PanelCard() {
             {t(`dashboard.panel.${state}`)}
           </Badge>
           <p className="min-h-5 text-sm text-muted">{detail}</p>
+        </div>
+      </CardBody>
+    </Card>
+  )
+}
+
+/** How the panel is connected to another server. */
+function ConnectionCard() {
+  const { t, locale } = useI18n()
+  const { server } = useServer()
+  const trouble = troubleOf(server)
+  return (
+    <Card role="group" aria-label={t('servers.connection')} className={cx(half, 'sm:col-span-2')}>
+      <CardHeader level={3} title={t('servers.connection')} icon={<ServerIcon className="size-[18px]" />} />
+      <CardBody>
+        <div role="status" className="flex flex-col items-start gap-2">
+          <StateBadge server={server} />
+          <div className="min-h-5 text-sm text-muted">
+            {trouble && server.problem !== '' && <p className="font-medium text-ink">{t(`${trouble}.title`)}</p>}
+            {server.state !== 'connecting' && (
+              <p>{t(server.state === 'connected' ? 'servers.connectedSince' : 'servers.lostSince', { when: formatDateTime(locale, server.since) })}</p>
+            )}
+            <p>{[server.address, server.system].filter(Boolean).join(' · ')}</p>
+          </div>
         </div>
       </CardBody>
     </Card>
@@ -262,9 +292,10 @@ function ResourceCard({ to, title, icon: Icon, count, children }: ResourceCardPr
 
 function DockerCards({ counts }: { counts: ResourceCounts }) {
   const { t } = useI18n()
+  const { to } = useServer()
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <ResourceCard to="/containers" title={t('dashboard.resources.containers')} icon={ContainersIcon} count={counts.containers}>
+      <ResourceCard to={to('/containers')} title={t('dashboard.resources.containers')} icon={ContainersIcon} count={counts.containers}>
         {counts.containersRunning > 0 && (
           <Badge tone="ok" dot>
             {t('dashboard.resources.running', { count: counts.containersRunning })}
@@ -273,9 +304,9 @@ function DockerCards({ counts }: { counts: ResourceCounts }) {
         {counts.containersPaused > 0 && <Badge tone="warn">{t('dashboard.resources.paused', { count: counts.containersPaused })}</Badge>}
         {counts.containersStopped > 0 && <Badge>{t('dashboard.resources.stopped', { count: counts.containersStopped })}</Badge>}
       </ResourceCard>
-      <ResourceCard to="/images" title={t('dashboard.resources.images')} icon={ImagesIcon} count={counts.images} />
-      <ResourceCard to="/volumes" title={t('dashboard.resources.volumes')} icon={VolumesIcon} count={counts.volumes} />
-      <ResourceCard to="/networks" title={t('dashboard.resources.networks')} icon={NetworksIcon} count={counts.networks} />
+      <ResourceCard to={to('/images')} title={t('dashboard.resources.images')} icon={ImagesIcon} count={counts.images} />
+      <ResourceCard to={to('/volumes')} title={t('dashboard.resources.volumes')} icon={VolumesIcon} count={counts.volumes} />
+      <ResourceCard to={to('/networks')} title={t('dashboard.resources.networks')} icon={NetworksIcon} count={counts.networks} />
     </div>
   )
 }
@@ -294,10 +325,12 @@ function SectionTitle({ id, children, aside }: { id: string; children: ReactNode
 
 export function DashboardPage() {
   const { t } = useI18n()
+  const { call, id, server, name, several } = useServer()
   usePageTitle(t('dashboard.title'))
 
   const [samples, setSamples] = useState<HostSample[]>([])
   const stream = useStream('systemMetrics', {
+    server: id,
     onEvent: (sample) =>
       setSamples((current) => {
         // A stream that connects again sends samples that the page has.
@@ -311,7 +344,7 @@ export function DashboardPage() {
   // The counts of Docker, and the state of the server while the stream has
   // not sent it.
   const overview = useQuery(
-    useCallback(() => call('systemOverview'), []),
+    useCallback(() => call('systemOverview'), [call]),
     { refreshMs: 10_000 },
   )
   useRefreshOn('container image volume network', overview.reload)
@@ -319,7 +352,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={t('dashboard.title')} subtitle={t('dashboard.subtitle')} />
+      <PageHeader title={several ? name : t('dashboard.title')} subtitle={t('dashboard.subtitle')} />
 
       <section aria-labelledby="dashboard-server" className="mb-8">
         <SectionTitle id="dashboard-server" aside={<LiveBadge stream={stream} />}>
@@ -330,7 +363,7 @@ export function DashboardPage() {
           <MemoryCard sample={sample} samples={samples} />
           <StorageCard sample={sample} samples={samples} />
           <ActivityCard sample={sample} />
-          <PanelCard />
+          {server.local ? <PanelCard /> : <ConnectionCard />}
         </div>
       </section>
 

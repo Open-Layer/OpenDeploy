@@ -9,15 +9,17 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { isExplained, withExitCode } from '../lib/dockerWords.ts'
 import { formatBytes, formatDateTime } from '../lib/format.ts'
-import { useSession } from '../session/SessionProvider.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 import { subjectOf } from './problems.ts'
 import { isDone, newest } from './status.ts'
 
 /** Follows the last deployment of a stack while it runs. */
 export function useDeployment(stack: StackDetail | undefined, reload: () => void): { deployment: StackDeployment | undefined; stream: Stream } {
+  const { id } = useServer()
   const [live, setLive] = useState<StackDeployment>()
   const asked = stack?.deployment
   const stream = useStream('stacksProgress', {
+    server: id,
     input: () => ({ path: { name: stack?.name ?? '' } }),
     onEvent: setLive,
     enabled: asked?.state === 'deploying',
@@ -72,8 +74,8 @@ interface DeploymentCardProps {
 /** How the last deployment of a stack goes, or how it ended. */
 export function DeploymentCard({ deployment, action }: DeploymentCardProps) {
   const i18n = useI18n()
+  const { can } = useServer()
   const { t, locale, problem: messageOf } = i18n
-  const { can } = useSession()
   const { state, services, problem } = deployment
   const done = services.filter((step) => isDone(step.step)).length
   const subject = problem && subjectOf(problem, i18n)
@@ -99,7 +101,7 @@ export function DeploymentCard({ deployment, action }: DeploymentCardProps) {
               ? t('stacks.deployment.finished', { when: formatDateTime(locale, deployment.finishedAt) })
               : t('stacks.deployment.started', { when: formatDateTime(locale, deployment.startedAt) })}
         </p>
-        {problem && (
+        {problem && state !== 'interrupted' && (
           <div role="alert" className="rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">
             {subject && <p className="text-[13px]">{subject}</p>}
             <p className="font-medium">{messageOf(problem.code)}</p>
@@ -114,7 +116,7 @@ export function DeploymentCard({ deployment, action }: DeploymentCardProps) {
             {problem.restored && <p className="mt-2">{t('stacks.deployment.restored')}</p>}
           </div>
         )}
-        {state === 'interrupted' && <p className="rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">{t('stacks.deployment.interrupted')}</p>}
+        {state === 'interrupted' && <p className="rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">{t(problem ? 'stacks.deployment.lost' : 'stacks.deployment.interrupted')}</p>}
         {services.length > 0 && (
           <ul className="divide-y divide-line">
             {services.map((step) => (

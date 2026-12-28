@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError, call } from '../api/client.ts'
+import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerChange, ContainerConfig, FieldError } from '../api/schema.ts'
 import { ArrowRightIcon } from '../components/icons.tsx'
@@ -12,7 +12,7 @@ import type { MessageKey } from '../i18n/messages.ts'
 import { cx } from '../lib/cx.ts'
 import { dockerWords, withExitCode } from '../lib/dockerWords.ts'
 import { parseEnvText } from '../lib/envText.ts'
-import { useSession } from '../session/SessionProvider.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 import {
   asksForHostAccess,
   configOf,
@@ -65,7 +65,7 @@ interface ContainerFormProps {
 /** The form to create a container or to change one. */
 export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
   const { t, problem, fieldProblem } = useI18n()
-  const { can } = useSession()
+  const { id, can, call } = useServer()
   const [draft, setDraft] = useState<Draft>(() => draftOf(target?.config))
   const [section, setSection] = useState<SectionName>('general')
   const [fresh, setFresh] = useState(false)
@@ -81,9 +81,9 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
   useEffect(() => () => work.current?.abort(), [])
 
   // Suggestions. The form works without them.
-  const images = useQuery(useCallback(() => call('imagesList'), []))
-  const volumes = useQuery(useCallback(() => call('volumesList'), []))
-  const networks = useQuery(useCallback(() => call('networksList'), []))
+  const images = useQuery(useCallback(() => call('imagesList'), [call]))
+  const volumes = useQuery(useCallback(() => call('volumesList'), [call]))
+  const networks = useQuery(useCallback(() => call('networksList'), [call]))
 
   const change = (part: Partial<Draft>) => setDraft((current) => ({ ...current, ...part }))
   const errorOf = (field: string) => {
@@ -109,7 +109,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
   const download = async (image: string, signal: AbortSignal) => {
     setPull({ layers: 0, done: 0, percent: 0 })
     try {
-      await pullImage(image, signal, setPull)
+      await pullImage(id, image, signal, setPull)
     } finally {
       setPull(undefined)
     }

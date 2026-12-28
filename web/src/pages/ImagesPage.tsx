@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError, call } from '../api/client.ts'
+import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ImageSummary } from '../api/schema.ts'
 import { DownloadIcon, EyeIcon, ImagesIcon, TagIcon, TrashIcon } from '../components/icons.tsx'
@@ -13,7 +13,7 @@ import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { hiddenValue, Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { PullStatus } from '../containers/PullStatus.tsx'
@@ -25,7 +25,8 @@ import { dockerWords } from '../lib/dockerWords.ts'
 import { formatBytes, formatDateTime } from '../lib/format.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { useSession } from '../session/SessionProvider.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 /** The start of an identifier, without the name of its algorithm. */
 function shortId(id: string): string {
@@ -34,6 +35,7 @@ function shortId(id: string): string {
 
 function PullDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { t, problem } = useI18n()
+  const { id } = useServer()
   const toast = useToast()
   const [image, setImage] = useState('')
   const [progress, setProgress] = useState<PullState>()
@@ -53,7 +55,7 @@ function PullDialog({ onClose, onDone }: { onClose: () => void; onDone: () => vo
     setFailure(undefined)
     setProgress({ layers: 0, done: 0, percent: 0 })
     try {
-      await pullImage(name, controller.signal, setProgress)
+      await pullImage(id, name, controller.signal, setProgress)
       toast.success(t('images.pulled', { image: name }))
       onDone()
       onClose()
@@ -96,6 +98,7 @@ function PullDialog({ onClose, onDone }: { onClose: () => void; onDone: () => vo
 
 function TagDialog({ image, onClose, onDone }: { image: ImageSummary; onClose: () => void; onDone: () => void }) {
   const i18n = useI18n()
+  const { call } = useServer()
   const { t } = i18n
   const toast = useToast()
   const [name, setName] = useState('')
@@ -146,6 +149,7 @@ function TagDialog({ image, onClose, onDone }: { image: ImageSummary; onClose: (
 
 function DeleteDialog({ image, onClose, onDone }: { image: ImageSummary; onClose: () => void; onDone: () => void }) {
   const { t } = useI18n()
+  const { call } = useServer()
   const toast = useToast()
   // With several names, a person can take one away and keep the image.
   const [target, setTarget] = useState(image.tags.length > 1 ? (image.tags[0] ?? '') : '')
@@ -188,8 +192,8 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 function InspectDialog({ id }: { id: string }) {
   const { t, locale } = useI18n()
-  const { can } = useSession()
-  const query = useQuery(useCallback(() => call('imagesGet', { path: { id } }), [id]))
+  const { can, call } = useServer()
+  const query = useQuery(useCallback(() => call('imagesGet', { path: { id } }), [call, id]))
   const image = query.data
   if (!image) {
     return (
@@ -251,10 +255,10 @@ type Dialog = { kind: 'pull' } | { kind: 'inspect' | 'tag' | 'delete'; image: Im
 /** The images that Docker has. */
 export function ImagesPage() {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, call } = useServer()
   usePageTitle(t('images.title'))
   const list = useQuery(
-    useCallback(() => call('imagesList'), []),
+    useCallback(() => call('imagesList'), [call]),
     { refreshMs: 30_000 },
   )
   useRefreshOn('image container', list.reload)

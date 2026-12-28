@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { buildPath } from '../../router/match.ts'
 import { Link } from '../../router/router.tsx'
-import { useSession } from '../../session/SessionProvider.tsx'
+import { useServer } from '../../servers/ServersProvider.tsx'
 import { MoreIcon } from '../icons.tsx'
 import { Card } from './Card.tsx'
 import { ActionMenu, type Action } from './Menu.tsx'
@@ -49,6 +49,7 @@ export function ResourceCard({ name, detail, badges, actions, onOpen, children }
 /** The containers that use a resource, with a link to each one. */
 export function UsedBy({ names, limit = 3 }: { names: readonly string[]; limit?: number }) {
   const { t } = useI18n()
+  const { to } = useServer()
   if (names.length === 0) {
     return <p>{t('common.unused')}</p>
   }
@@ -58,7 +59,7 @@ export function UsedBy({ names, limit = 3 }: { names: readonly string[]; limit?:
       {names.slice(0, limit).map((name, index) => (
         <span key={name}>
           {index > 0 && ', '}
-          <Link to={buildPath('/containers/:name', { name })} className="font-medium text-ink hover:text-accent">
+          <Link to={to(buildPath('/containers/:name', { name }))} className="font-medium text-ink hover:text-accent">
             {name}
           </Link>
         </span>
@@ -76,7 +77,7 @@ export const hiddenValue = '••••••'
  * value in the place of one that the role of the person cannot see.
  */
 export function Pairs({ values, empty }: { values: Record<string, string>; empty: string }) {
-  const { can } = useSession()
+  const { can } = useServer()
   const entries = Object.entries(values)
   if (entries.length === 0) {
     return <p className="text-[13px] text-muted">{empty}</p>

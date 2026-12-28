@@ -12,6 +12,11 @@ export interface FormErrors {
 
 export const noErrors: FormErrors = { form: undefined, fields: {} }
 
+/** The name of a field without what it is in: "tags" for "server.tags[2]". */
+export function fieldName(field: string): string {
+  return (field.split('.').at(-1) ?? field).replace(/\[\d+\]$/, '')
+}
+
 interface Texts {
   problem: (code: string) => string
   fieldProblem: (field: string, code: string) => string
@@ -29,7 +34,7 @@ export function formErrors(error: unknown, known: readonly string[], texts: Text
   const fields: Record<string, string> = {}
   let unplaced = false
   for (const problem of error.problem?.errors ?? []) {
-    const name = problem.field.split('.').at(-1) ?? problem.field
+    const name = fieldName(problem.field)
     if (known.includes(name)) {
       fields[name] ??= texts.fieldProblem(problem.field, problem.code)
     } else {

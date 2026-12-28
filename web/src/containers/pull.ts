@@ -36,11 +36,11 @@ export function progressOf(layers: ReadonlyMap<string, PullProgress>, before = 0
   return { layers: layers.size, done, percent: Math.max(before, percent) }
 }
 
-/** Downloads an image. It fails with the error of the API, or when the signal ends it. */
-export async function pullImage(image: string, signal: AbortSignal, onProgress: (state: PullState) => void): Promise<void> {
+/** Downloads an image to a server. It fails with the error of the API, or when the signal ends it. */
+export async function pullImage(server: number, image: string, signal: AbortSignal, onProgress: (state: PullState) => void): Promise<void> {
   const layers = new Map<string, PullProgress>()
   let percent = 0
-  await follow('imagesPull', { body: { image } }, {
+  await follow('imagesPull', { path: { server }, body: { image } }, {
     signal,
     onEvent: (progress) => {
       layers.set(progress.layer, progress)

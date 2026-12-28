@@ -34,11 +34,10 @@ export interface Route {
   render: (params: RouteParams) => ReactNode
 }
 
-/** Shows the first route that matches the address, or the fallback. */
-export function Routes({ routes, fallback }: { routes: readonly Route[]; fallback: ReactNode }) {
-  const pathname = usePathname()
+/** Shows the first route that matches a path, or the fallback. */
+export function Routes({ path, routes, fallback }: { path: string; routes: readonly Route[]; fallback: ReactNode }) {
   for (const route of routes) {
-    const params = matchPath(route.path, pathname)
+    const params = matchPath(route.path, path)
     if (params) {
       return route.render(params)
     }

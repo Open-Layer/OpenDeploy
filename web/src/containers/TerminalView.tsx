@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button.tsx'
 import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { splitCommand } from '../lib/command.ts'
+import { useServer } from '../servers/ServersProvider.tsx'
 import type { Screen } from './terminalScreen.ts'
 
 /** What the server says about the terminal. The rest of the messages is what it shows. */
@@ -34,6 +35,7 @@ interface TerminalViewProps {
 /** An interactive terminal inside a container. */
 export function TerminalView({ id, name }: TerminalViewProps) {
   const { t, problem } = useI18n()
+  const { id: server } = useServer()
   const [choice, setChoice] = useState<Choice>({ shell: 'auto', command: '', user: '' })
   const [state, setState] = useState<State>({ name: 'closed' })
   const [badCommand, setBadCommand] = useState(false)
@@ -89,7 +91,7 @@ export function TerminalView({ id, name }: TerminalViewProps) {
     screen = shown
 
     const size = shown.fit()
-    const address = new URL(urlOf('containersTerminal', { id }, { ...size, command, user: choice.user.trim() }), location.href)
+    const address = new URL(urlOf('containersTerminal', { server, id }, { ...size, command, user: choice.user.trim() }), location.href)
     address.protocol = address.protocol === 'https:' ? 'wss:' : 'ws:'
     socket = new WebSocket(address, socketProtocols())
     socket.binaryType = 'arraybuffer'

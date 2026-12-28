@@ -15,6 +15,8 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors, type FormErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { isLocalAddress } from '../servers/address.ts'
+import { useServers } from '../servers/ServersProvider.tsx'
 
 /** The registries that most people use, to not have to know their address. */
 const providers = [
@@ -26,7 +28,7 @@ const providers = [
 
 const custom = 'custom'
 
-const fields = ['name', 'address', 'username', 'password'] as const
+const fields = ['name', 'address', 'server', 'username', 'password'] as const
 
 interface FormProps {
   /** The registry to change. Without it, the form adds one. */
@@ -39,20 +41,26 @@ function RegistryForm({ registry, onClose, onDone }: FormProps) {
   const i18n = useI18n()
   const { t } = i18n
   const toast = useToast()
+  const { list, several, nameOf } = useServers()
   const [provider, setProvider] = useState<string>(registry ? custom : providers[0].value)
   const [address, setAddress] = useState(registry?.address ?? '')
   // The name follows the provider until somebody writes one.
   const [name, setName] = useState<string | undefined>(registry?.name)
   const [username, setUsername] = useState(registry?.username ?? '')
   const [password, setPassword] = useState('')
+  /** The only server that uses it, or "0" for all of them. */
+  const [server, setServer] = useState(String(registry?.server ?? 0))
   const [busy, setBusy] = useState<'save' | 'check' | undefined>()
   const [checked, setChecked] = useState(false)
   const [errors, setErrors] = useState<FormErrors>(noErrors)
 
   const known = providers.find((item) => item.value === provider)
+  // An address as localhost is another registry on each server.
+  const ofOne = !known && isLocalAddress(address)
   const values = {
     name: (name ?? known?.label ?? address).trim(),
     address: known?.value ?? address.trim(),
+    server: ofOne && server === '0' && !several ? (list[0]?.id ?? 0) : Number(server),
     username: username.trim(),
     password,
   }
@@ -75,8 +83,8 @@ function RegistryForm({ registry, onClose, onDone }: FormProps) {
   }
   const check = () =>
     run('check', async () => {
-      const { address, username, password } = values
-      await call('registriesCheck', { body: { ...(registry && { id: registry.id }), address, username, password } })
+      const { address, server, username, password } = values
+      await call('registriesCheck', { body: { ...(registry && { id: registry.id }), address, server, username, password } })
       setChecked(true)
     })
   const save = (event: FormEvent) => {
@@ -127,6 +135,16 @@ function RegistryForm({ registry, onClose, onDone }: FormProps) {
           error={errors.fields.name}
           autoComplete="off"
         />
+        {several && (
+          <SelectField
+            label={t('registries.server')}
+            name="server"
+            value={server}
+            onChange={change(setServer)}
+            options={[{ value: '0', label: t('registries.everyServer') }, ...list.map((item) => ({ value: String(item.id), label: t('registries.onlyOn', { name: nameOf(item) }) }))]}
+            error={errors.fields.server}
+          />
+        )}
         <TextField
           label={t('registries.username')}
           name="username"
@@ -179,6 +197,7 @@ export function RegistriesPage() {
   const i18n = useI18n()
   const { t } = i18n
   const toast = useToast()
+  const { list: servers, several, nameOf } = useServers()
   usePageTitle(t('registries.title'))
   const list = useQuery(useCallback(() => call('registriesList'), []))
   const [dialog, setDialog] = useState<Dialog>()
@@ -186,11 +205,11 @@ export function RegistriesPage() {
   const close = () => setDialog(undefined)
   const all = list.data ?? []
 
-  const check = async ({ id, address, username }: Registry) => {
+  const check = async ({ id, address, server, username }: Registry) => {
     const set = (value: Check) => setChecks((current) => ({ ...current, [id]: value }))
     set('busy')
     try {
-      await call('registriesCheck', { body: { id, address, username } })
+      await call('registriesCheck', { body: { id, address, server, username } })
       set('ok')
     } catch (error) {
       set(formErrors(error, [], i18n))
@@ -230,6 +249,7 @@ export function RegistriesPage() {
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {all.map((registry) => {
             const state = checks[registry.id]
+            const only = several && servers.find(({ id }) => id === registry.server)
             return (
               <li key={registry.id}>
                 <ResourceCard
@@ -241,7 +261,14 @@ export function RegistriesPage() {
                     { label: t('common.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => setDialog({ kind: 'edit', registry }) },
                     { label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDialog({ kind: 'delete', registry }) },
                   ]}
-                  badges={registry.unreadable && <Badge tone="danger">{t('registries.unreadable')}</Badge>}
+                  badges={
+                    (registry.unreadable || only) && (
+                      <>
+                        {only && <Badge>{t('registries.onlyOn', { name: nameOf(only) })}</Badge>}
+                        {registry.unreadable && <Badge tone="danger">{t('registries.unreadable')}</Badge>}
+                      </>
+                    )
+                  }
                 >
                   <p>{registry.username === '' ? t('registries.anonymous') : t('registries.withUser', { name: registry.username })}</p>
                   {registry.unreadable && <p>{t('registries.unreadableBody')}</p>}

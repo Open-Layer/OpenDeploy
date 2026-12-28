@@ -36,18 +36,6 @@ export function LoadError({ error, onRetry }: { error: ApiError; onRetry: () => 
   )
 }
 
-/**
- * Takes the place of what needs Docker, when Docker did not give it. It
- * explains the most common reason: Docker does not answer.
- */
-export function DockerUnavailable({ code }: { code: string }) {
-  const { t, problem } = useI18n()
-  if (code !== 'docker.unavailable') {
-    return <Notice icon={<AlertIcon />} title={problem(code)} />
-  }
-  return <Notice icon={<AlertIcon />} title={t('docker.unavailable.title')} body={t('docker.unavailable.body')} />
-}
-
 /** A placeholder with the shape of a card, while its content loads. */
 export function CardSkeleton() {
   return (

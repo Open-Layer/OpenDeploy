@@ -104,7 +104,7 @@ export function problemMessage(locale: Locale, code: string): string {
  * password shares the messages of "password".
  */
 export function fieldProblemMessage(locale: Locale, field: string, code: string): string {
-  const name = field.split('.').at(-1) ?? field
+  const name = (field.split('.').at(-1) ?? field).replace(/\[\d+\]$/, '')
   const keys = [`${name}.${code}`, ...(/password$/i.test(name) ? [`password.${code}`] : []), code, 'unknown']
   for (const key of keys) {
     const found = fieldProblems[locale][key] ?? fieldProblems.en[key]

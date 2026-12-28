@@ -1,5 +1,4 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerSummary, StackDetail } from '../api/schema.ts'
 import { copyPath } from '../catalog/controls.tsx'
@@ -11,15 +10,17 @@ import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Code } from '../components/ui/Facts.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { portText, StateBadges } from '../containers/controls.tsx'
 import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { Link, navigate } from '../router/router.tsx'
-import { useSession } from '../session/SessionProvider.tsx'
+import { Link } from '../router/router.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { hostOf } from '../servers/address.ts'
+import { useServer } from '../servers/ServersProvider.tsx'
 import { controlIcons, DeleteStack, StackBadges, stackPath, useStackControls } from '../stacks/controls.tsx'
 import { DeploymentCard, useDeployment } from '../stacks/Deployment.tsx'
 import { StackForm } from '../stacks/StackForm.tsx'
@@ -29,8 +30,9 @@ import { NoAccessPage } from './StatusPages.tsx'
 
 function Back() {
   const { t } = useI18n()
+  const { to } = useServer()
   return (
-    <Link to="/stacks" className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+    <Link to={to('/stacks')} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
       <ArrowLeftIcon className="size-4" />
       {t('stacks.title')}
     </Link>
@@ -48,13 +50,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Member({ container }: { container: ContainerSummary }) {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can, to, go } = useServer()
   const { name } = container
   const published = container.ports.filter((port) => port.hostPort !== 0)
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0 flex-1 basis-56">
-        <Link to={containerPath(name)} className="block truncate rounded text-sm font-medium text-ink hover:text-accent">
+        <Link to={to(containerPath(name))} className="block truncate rounded text-sm font-medium text-ink hover:text-accent">
           {name}
         </Link>
         <p className="truncate font-mono text-xs text-muted" title={container.image}>
@@ -66,7 +68,7 @@ function Member({ container }: { container: ContainerSummary }) {
         <StateBadges state={container.state} health={container.health} exitCode={exitCodeOf(container.status)} />
       </div>
       {(!container.self || can('users.manage')) && (
-        <IconButton label={t('containers.openLogs', { name })} onClick={() => navigate(containerPath(name, 'logs'))}>
+        <IconButton label={t('containers.openLogs', { name })} onClick={() => go(containerPath(name, 'logs'))}>
           <LogsIcon className="size-[18px]" />
         </IconButton>
       )}
@@ -82,6 +84,7 @@ function isLocal(address: string): boolean {
 /** What the file of the stack says about its application, and how to open it. */
 function About({ stack }: { stack: StackDetail }) {
   const { t, locale } = useI18n()
+  const { server } = useServer()
   if (!stack.about || stack.deployedAt === null) {
     return null
   }
@@ -96,7 +99,10 @@ function About({ stack }: { stack: StackDetail }) {
   if (text === '' && shown.length === 0) {
     return null
   }
-  const here = isLocal(location.hostname.replace(/^\[|\]$/g, ''))
+  // The browser reaches the server of the panel, because it shows this page.
+  // The others have an address of their own.
+  const host = server.local ? location.hostname : hostOf(server.address)
+  const here = server.local && isLocal(host.replace(/^\[|\]$/g, ''))
   return (
     <Section title={title || t('stacks.about.title')}>
       <div className="flex flex-col gap-3">
@@ -108,7 +114,7 @@ function About({ stack }: { stack: StackDetail }) {
             </p>
           ) : (
             <div key={port}>
-              <LinkButton variant="primary" size="sm" href={`${scheme}://${local ? onlyServer : location.hostname}:${port}`}>
+              <LinkButton variant="primary" size="sm" href={`${scheme}://${local ? onlyServer : host}:${port}`}>
                 <LinkIcon className="size-4" />
                 {shown.length > 1 ? t('stacks.about.openPort', { port }) : t('stacks.about.open')}
               </LinkButton>
@@ -167,7 +173,8 @@ function Overview({ stack, deployment }: { stack: StackDetail; deployment: React
 
 /** The file of a stack, to change it. */
 function File({ stack }: { stack: StackDetail }) {
-  const source = useQuery(useCallback(() => call('stacksSource', { path: { name: stack.name } }), [stack.name]))
+  const { call } = useServer()
+  const source = useQuery(useCallback(() => call('stacksSource', { path: { name: stack.name } }), [call, stack.name]))
   if (!source.data) {
     return source.error ? <LoadError error={source.error} onRetry={source.reload} /> : <CardSkeleton />
   }
@@ -177,10 +184,10 @@ function File({ stack }: { stack: StackDetail }) {
 /** A stack, with its containers and its file. */
 export function StackPage({ name, tab }: { name: string; tab?: string }) {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can, call, to, go } = useServer()
   usePageTitle(name)
   const query = useQuery(
-    useCallback(() => call('stacksGet', { path: { name } }), [name]),
+    useCallback(() => call('stacksGet', { path: { name } }), [call, name]),
     { refreshMs: 10_000 },
   )
   useRefreshOn('container network volume', query.reload)
@@ -212,7 +219,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   const waiting = busy.has(name) || deploying
   const actions: Action[] = []
   if (stack.managed && !stack.self && can('templates.manage')) {
-    actions.push({ label: t('catalog.saveAs'), icon: <CopyIcon className="size-4" />, onSelect: () => navigate(copyPath('stack', name)) })
+    actions.push({ label: t('catalog.saveAs'), icon: <CopyIcon className="size-4" />, onSelect: () => go(copyPath('stack', name)) })
   }
   if (editable && stack.managed) {
     actions.push({ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDeleting(true) })
@@ -222,7 +229,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   if (tab === 'import' && editable && !stack.managed) {
     return (
       <>
-        <Link to={stackPath(name)} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+        <Link to={to(stackPath(name))} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
           <ArrowLeftIcon className="size-4" />
           {name}
         </Link>
@@ -250,7 +257,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
             </Button>
           ))}
           {editable && !stack.managed && (
-            <Button variant="primary" onClick={() => navigate(stackPath(name, 'import'))}>
+            <Button variant="primary" onClick={() => go(stackPath(name, 'import'))}>
               <FileIcon className="size-4" />
               {t('stacks.import')}
             </Button>
@@ -269,8 +276,8 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
         <Tabs
           label={t('stacks.tabs.label', { name })}
           tabs={[
-            { to: stackPath(name), label: t('stacks.tabs.overview'), current: current === 'overview' },
-            { to: stackPath(name, 'file'), label: t('stacks.tabs.file'), current: current === 'file' },
+            { to: to(stackPath(name)), label: t('stacks.tabs.overview'), current: current === 'overview' },
+            { to: to(stackPath(name, 'file')), label: t('stacks.tabs.file'), current: current === 'file' },
           ]}
         />
       )}
@@ -286,7 +293,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
                 action={
                   editable && (
                     <div>
-                      <Button onClick={() => navigate(stackPath(name, 'file'))}>
+                      <Button onClick={() => go(stackPath(name, 'file'))}>
                         <FileIcon className="size-4" />
                         {t('stacks.deployment.fix')}
                       </Button>
@@ -299,7 +306,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
         />
       )}
       <Modal open={deleting} onClose={() => setDeleting(false)} title={t('stacks.delete.title', { name })}>
-        <DeleteStack name={name} onClose={() => setDeleting(false)} onDone={() => navigate('/stacks')} />
+        <DeleteStack name={name} onClose={() => setDeleting(false)} onDone={() => go('/stacks')} />
       </Modal>
     </>
   )
@@ -308,7 +315,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
 /** The form for a stack that does not exist yet. */
 export function NewStackPage() {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can } = useServer()
   usePageTitle(t('stacks.createTitle'))
   if (!can('resources.write') || !can('secrets.read')) {
     return <NoAccessPage title="nav.stacks" />

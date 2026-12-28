@@ -3,7 +3,6 @@ import { call } from '../api/client.ts'
 import type { Session } from '../api/schema.ts'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { useRememberPreference } from '../components/layout/Preferences.tsx'
-import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
@@ -12,6 +11,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { localeNames, locales, type Locale } from '../i18n/messages.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { RoleBadges } from '../servers/Access.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 import { useTheme } from '../theme/ThemeProvider.tsx'
 import { themeChoices } from '../theme/theme.ts'
@@ -54,8 +54,8 @@ function Profile({ session }: { session: Session }) {
         <dt className="text-muted">{t('settings.username')}</dt>
         <dd className="font-mono text-[13px] text-ink">{session.user.username}</dd>
         <dt className="text-muted">{t('settings.role')}</dt>
-        <dd>
-          <Badge tone="info">{t(`roles.${session.user.role}`)}</Badge>
+        <dd className="flex flex-wrap gap-1.5">
+          <RoleBadges user={session.user} tone="info" />
         </dd>
       </dl>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">

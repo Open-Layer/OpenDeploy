@@ -1,5 +1,4 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { call } from '../api/client.ts'
 import type { ContainerSummary, StackAccess, StackSummary, TemplateDetail, TemplateQuestion } from '../api/schema.ts'
 import { AlertIcon } from '../components/icons.tsx'
 import { Button, LinkButton } from '../components/ui/Button.tsx'
@@ -8,11 +7,11 @@ import { CheckField, FormError, PasswordField, SelectField, TextField } from '..
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
-import { navigate } from '../router/router.tsx'
 import { Access } from '../stacks/Access.tsx'
 import { stackPath } from '../stacks/controls.tsx'
 import { noStackErrors, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
 import { answerProblems, everybody, firstAnswers, onlyServer, portsInUse, stackNameFrom, textIn, variablesOf, type AnswerProblem } from './install.ts'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 interface AnswerProps {
   question: TemplateQuestion
@@ -140,13 +139,14 @@ interface InstallFormProps {
 /** The questions of a template, already answered, and the button that installs it. */
 export function InstallForm({ template, stacks, containers }: InstallFormProps) {
   const i18n = useI18n()
+  const { server, call, go } = useServer()
   const { t, locale } = i18n
   const toast = useToast()
   const { questions } = template
   const [used] = useState(() => {
     const ports = new Map(portsInUse(containers))
-    // The panel can run without a container.
-    const own = Number(location.port)
+    // The panel can run without a container, and only on its own server.
+    const own = server.local ? Number(location.port) : 0
     if (own > 0 && !ports.has(own)) {
       ports.set(own, 'OpenDeploy')
     }
@@ -199,7 +199,7 @@ export function InstallForm({ template, stacks, containers }: InstallFormProps) 
       // another one, so the images come from their registry again.
       await call('stacksCreate', { body: { ...texts, name, pull: accepted } })
       toast.success(t('stacks.form.started', { name }))
-      navigate(stackPath(name))
+      go(stackPath(name))
     } catch (error) {
       setAccess([])
       setErrors(stackErrors(error, texts, i18n))

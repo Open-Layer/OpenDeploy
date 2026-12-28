@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ApiError, call } from '../api/client.ts'
+import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { DiskUsage, EngineEvent, EngineInfo, PruneReport, PruneRequest } from '../api/schema.ts'
 import { ActivityIcon, AlertIcon, BroomIcon, CheckIcon, DiskIcon, RefreshIcon, ServerIcon } from '../components/icons.tsx'
@@ -11,13 +11,14 @@ import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
 import { CheckField, FormError, SelectField } from '../components/ui/Field.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable } from '../components/ui/Notice.tsx'
+import { CardSkeleton } from '../components/ui/Notice.tsx'
 import { isCommand, useEngineEvents } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatBytes, formatCount, formatMoment } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { useSession } from '../session/SessionProvider.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 /**
  * Writes a security option of Docker, which comes as
@@ -262,6 +263,7 @@ interface PruneDialogProps {
 
 function PruneDialog({ usage, onClose, onDone }: PruneDialogProps) {
   const { t, locale, problem } = useI18n()
+  const { call } = useServer()
   const [containers, setContainers] = useState(false)
   const [networks, setNetworks] = useState(false)
   const [images, setImages] = useState<ImagePrune>('')
@@ -382,17 +384,17 @@ function PruneDialog({ usage, onClose, onDone }: PruneDialogProps) {
 
 export function SystemPage() {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can, call } = useServer()
   usePageTitle(t('system.title'))
   const [pruning, setPruning] = useState(false)
 
   // The information asks again from time to time, so the page comes back by
   // itself when Docker does.
   const info = useQuery(
-    useCallback(() => call('systemInfo'), []),
+    useCallback(() => call('systemInfo'), [call]),
     { refreshMs: 15_000 },
   )
-  const usage = useQuery(useCallback(() => call('systemDiskUsage'), []))
+  const usage = useQuery(useCallback(() => call('systemDiskUsage'), [call]))
 
   // Docker came back: measure the disk again, because that did not retry.
   const available = info.error === undefined && info.data !== undefined

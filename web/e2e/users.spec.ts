@@ -119,7 +119,7 @@ test('an administrator cannot lock itself out', async ({ page }) => {
 
   // The server refuses it too, whatever the page allows.
   const session = (await (await api(page).get('/api/v1/auth/session')).json()) as { user: { id: number } }
-  const demote = await api(page).patch(`/api/v1/users/${session.user.id}`, { role: 'viewer' })
+  const demote = await api(page).patch(`/api/v1/users/${session.user.id}`, { admin: false, roles: [{ server: 1, role: 'viewer' }] })
   expect(demote.status()).toBe(409)
   expect(await demote.json()).toMatchObject({ code: 'user.self_change' })
   const remove = await api(page).delete(`/api/v1/users/${session.user.id}`)
@@ -130,11 +130,13 @@ test('the page shows what each role can do', async ({ page }) => {
   await page.goto('/users')
   const table = page.getByRole('table')
   await expect(table.getByRole('columnheader')).toHaveText(['Permission', 'Administrator', 'Operator', 'Viewer'])
-  await expect(table.getByRole('row')).toHaveCount(12)
+  await expect(table.getByRole('row')).toHaveCount(13)
 
   // Each cell has a mark for the eye and a word for a screen reader.
   const terminal = table.getByRole('row', { name: /Use the interactive terminal/ })
   await expect(terminal.getByRole('cell')).toHaveText([/Yes$/, /Yes$/, /No$/])
+  const servers = table.getByRole('row', { name: /Add, edit and delete servers/ })
+  await expect(servers.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
   const templates = table.getByRole('row', { name: /templates of the catalog/ })
   await expect(templates.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
   const users = table.getByRole('row', { name: /Manage users and roles/ })

@@ -1,22 +1,23 @@
 import { useCallback, type ReactNode } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import { InstallForm } from '../catalog/InstallForm.tsx'
 import { TemplateForm } from '../catalog/TemplateForm.tsx'
 import { AlertIcon, ArrowLeftIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
-import { CardSkeleton, DockerUnavailable, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { Link } from '../router/router.tsx'
-import { useSession } from '../session/SessionProvider.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 import { useCanInstall } from './CatalogPage.tsx'
 import { NoAccessPage } from './StatusPages.tsx'
 
 function Back() {
   const { t } = useI18n()
+  const { to } = useServer()
   return (
-    <Link to="/catalog" className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+    <Link to={to('/catalog')} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
       <ArrowLeftIcon className="size-4" />
       {t('catalog.title')}
     </Link>
@@ -50,11 +51,12 @@ function Loaded<T>({ load, title, children }: { load: () => Promise<T>; title: (
 /** The questions of a template, to install it as a stack. */
 export function InstallPage({ id }: { id: string }) {
   const { t } = useI18n()
+  const { call } = useServer()
   const installs = useCanInstall()
   const load = useCallback(async () => {
     const [template, stacks, containers] = await Promise.all([call('templatesGet', { path: { id } }), call('stacksList'), call('containersList')])
     return { template, stacks, containers }
-  }, [id])
+  }, [call, id])
   if (!installs) {
     return <NoAccessPage title="nav.catalog" />
   }
@@ -73,8 +75,8 @@ export function InstallPage({ id }: { id: string }) {
 /** The form for a template that somebody wrote. */
 export function EditTemplatePage({ id }: { id: string }) {
   const { t } = useI18n()
-  const { can } = useSession()
-  const load = useCallback(() => call('templatesGet', { path: { id } }), [id])
+  const { can, call } = useServer()
+  const load = useCallback(() => call('templatesGet', { path: { id } }), [call, id])
   if (!can('templates.manage')) {
     return <NoAccessPage title="nav.catalog" />
   }
@@ -97,7 +99,7 @@ export function EditTemplatePage({ id }: { id: string }) {
 /** The form for a new template. It can start from another one, or from a stack. */
 export function NewTemplatePage({ from, id = '' }: { from?: string; id?: string }) {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { id: server, can, call } = useServer()
   const load = useCallback(async () => {
     if (from === 'template') {
       const { name, file } = await call('templatesGet', { path: { id } })
@@ -108,7 +110,7 @@ export function NewTemplatePage({ from, id = '' }: { from?: string; id?: string 
       return { name: id, file: (deployed ?? last).file }
     }
     return { name: '', file: '' }
-  }, [from, id, t])
+  }, [call, from, id, t])
   if (!can('templates.manage')) {
     return <NoAccessPage title="nav.catalog" />
   }
@@ -117,7 +119,7 @@ export function NewTemplatePage({ from, id = '' }: { from?: string; id?: string 
       {({ name, file }) => (
         <>
           <PageHeader title={t('catalog.createTitle')} subtitle={t('catalog.createSubtitle')} />
-          <TemplateForm name={name} file={file} draftKey={from ? `_new/${from}/${id}` : '_new'} note={from === 'stack' ? t('catalog.fromStack') : undefined} />
+          <TemplateForm name={name} file={file} draftKey={from === 'stack' ? `_new/stack/${server}/${id}` : from ? `_new/${from}/${id}` : '_new'} note={from === 'stack' ? t('catalog.fromStack') : undefined} />
         </>
       )}
     </Loaded>

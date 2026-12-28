@@ -10,6 +10,7 @@ import { parseAnsi, stripAnsi } from '../lib/ansi.ts'
 import { cx } from '../lib/cx.ts'
 import { download } from '../lib/download.ts'
 import { formatMoment } from '../lib/format.ts'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 interface Row extends LogLine {
   key: number
@@ -59,6 +60,7 @@ interface LogViewProps {
 /** What a container writes, as it writes it. */
 export function LogView({ id, name, run }: LogViewProps) {
   const { t, locale } = useI18n()
+  const { id: server } = useServer()
   const [rows, setRows] = useState<Row[]>([])
   const [tail, setTail] = useState<number>(500)
   const [search, setSearch] = useState('')
@@ -70,6 +72,7 @@ export function LogView({ id, name, run }: LogViewProps) {
   const box = useRef<HTMLDivElement>(null)
 
   const stream = useStream('containersLogs', {
+    server,
     restart: `${run}/${tail}`,
     input: () => ({ path: { id }, query: last.current ? { since: last.current } : { tail } }),
     onEvent: ({ lines }) => {

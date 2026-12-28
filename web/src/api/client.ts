@@ -25,6 +25,17 @@ export type Input<Name extends OperationName> = (Operations[Name]['path'] extend
   (Operations[Name]['query'] extends Empty ? { query?: undefined } : { query?: Operations[Name]['query'] }) &
   (undefined extends Operations[Name]['body'] ? { body?: Operations[Name]['body'] } : { body: Operations[Name]['body'] })
 
+/**
+ * What an operation about a server needs, without saying which one. For the
+ * other operations it is the same as Input.
+ */
+export type ServerInput<Name extends OperationName> = Operations[Name]['path'] extends { server: number }
+  ? Omit<Input<Name>, 'path'> &
+      (keyof Omit<Operations[Name]['path'], 'server'> extends never ? { path?: undefined } : { path: Omit<Operations[Name]['path'], 'server'> })
+  : Input<Name>
+
+export type ServerArguments<Name extends OperationName> = object extends ServerInput<Name> ? [input?: ServerInput<Name>] : [input: ServerInput<Name>]
+
 type Arguments<Name extends OperationName> = object extends Input<Name> ? [input?: Input<Name>] : [input: Input<Name>]
 
 export const basePath = '/api/v1'

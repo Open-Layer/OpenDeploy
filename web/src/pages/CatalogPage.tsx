@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { TemplateSummary } from '../api/schema.ts'
 import { categories, categoryIcons, categoryName, copyPath, DeleteTemplate, downloadTemplate, newTemplatePath, templatePath } from '../catalog/controls.tsx'
@@ -16,28 +15,28 @@ import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { Link, navigate } from '../router/router.tsx'
-import { useSession } from '../session/SessionProvider.tsx'
+import { Link } from '../router/router.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 /** Whether the person can see the file of a template and create a stack with it. */
 export function useCanInstall(): boolean {
-  const { can } = useSession()
+  const { can } = useServer()
   return can('resources.write') && can('secrets.read')
 }
 
 function TemplateCard({ template, onDelete }: { template: TemplateSummary; onDelete: () => void }) {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, to, go } = useServer()
   const toast = useToast()
   const installs = useCanInstall()
   const { id, name, website, custom } = template
   const Icon = categoryIcons[template.category]
   const actions: Action[] = []
   if (custom && can('templates.manage')) {
-    actions.push({ label: t('common.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => navigate(templatePath(id, 'edit')) })
+    actions.push({ label: t('common.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => go(templatePath(id, 'edit')) })
   }
   if (can('templates.manage')) {
-    actions.push({ label: t('catalog.copy'), icon: <CopyIcon className="size-4" />, onSelect: () => navigate(copyPath('template', id)) })
+    actions.push({ label: t('catalog.copy'), icon: <CopyIcon className="size-4" />, onSelect: () => go(copyPath('template', id)) })
   }
   if (can('secrets.read')) {
     actions.push({ label: t('catalog.download'), icon: <DownloadIcon className="size-4" />, onSelect: () => void downloadTemplate(template).catch(toast.failure) })
@@ -54,7 +53,7 @@ function TemplateCard({ template, onDelete }: { template: TemplateSummary; onDel
         <div className="flex min-h-10 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <h3 className="max-w-full truncate text-[15px] font-semibold tracking-tight text-ink" title={name}>
             {installs ? (
-              <Link to={templatePath(id)} className="rounded hover:text-accent">
+              <Link to={to(templatePath(id))} className="rounded hover:text-accent">
                 {name}
               </Link>
             ) : (
@@ -73,7 +72,7 @@ function TemplateCard({ template, onDelete }: { template: TemplateSummary; onDel
       {(installs || website !== '') && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2.5 pr-3 pl-5">
           {installs && (
-            <Button size="sm" onClick={() => navigate(templatePath(id))} aria-label={t('catalog.installName', { name })}>
+            <Button size="sm" onClick={() => go(templatePath(id))} aria-label={t('catalog.installName', { name })}>
               <DownloadIcon className="size-4" />
               {t('catalog.install')}
             </Button>
@@ -92,9 +91,9 @@ function TemplateCard({ template, onDelete }: { template: TemplateSummary; onDel
 /** The applications that the panel knows how to install, and the templates of the team. */
 export function CatalogPage() {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, call, go } = useServer()
   usePageTitle(t('catalog.title'))
-  const list = useQuery(useCallback(() => call('templatesList'), []))
+  const list = useQuery(useCallback(() => call('templatesList'), [call]))
   const [search, setSearch] = useState('')
   const [deleting, setDeleting] = useState<TemplateSummary>()
   const shown = (list.data ?? []).filter((template) => matches(search, template.name, textIn(locale, template.description), t(categoryName(template.category))))
@@ -105,7 +104,7 @@ export function CatalogPage() {
         subtitle={t('catalog.subtitle')}
         actions={
           can('templates.manage') && (
-            <Button variant="primary" onClick={() => navigate(newTemplatePath)}>
+            <Button variant="primary" onClick={() => go(newTemplatePath)}>
               <PlusIcon className="size-[18px]" />
               {t('catalog.create')}
             </Button>
@@ -149,7 +148,7 @@ export function CatalogPage() {
           </div>
         </>
       )}
-      <Modal open={deleting !== undefined} onClose={() => setDeleting(undefined)} title={t('catalog.delete.title', { name: deleting?.name ?? '' })}>
+      <Modal ofPanel open={deleting !== undefined} onClose={() => setDeleting(undefined)} title={t('catalog.delete.title', { name: deleting?.name ?? '' })}>
         {deleting && <DeleteTemplate template={deleting} onClose={() => setDeleting(undefined)} onDone={list.reload} />}
       </Modal>
     </>

@@ -1,0 +1,41 @@
+import type { Server } from '../api/schema.ts'
+import { Badge, type Tone } from '../components/ui/Badge.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import { cx } from '../lib/cx.ts'
+
+export type ServerState = 'connected' | 'connecting' | 'disconnected' | 'missing' | 'dockerProblem'
+
+/** How a server is, in one word. */
+export function stateOf({ state, docker }: Pick<Server, 'state' | 'docker'>): ServerState {
+  if (state !== 'connected' || docker === 'ready') {
+    return state
+  }
+  return docker === 'missing' ? 'missing' : 'dockerProblem'
+}
+
+const tones: Record<ServerState, Tone> = { connected: 'ok', connecting: 'info', disconnected: 'danger', missing: 'neutral', dockerProblem: 'warn' }
+const dots: Record<ServerState, string> = { connected: 'bg-ok', connecting: 'animate-pulse bg-info', disconnected: 'bg-danger', missing: 'bg-faint', dockerProblem: 'bg-warn' }
+
+/** The state of a server as a word. */
+export function StateBadge({ server }: { server: Server }) {
+  const { t } = useI18n()
+  const state = stateOf(server)
+  return (
+    <Badge tone={tones[state]} dot={state === 'connecting' ? 'pulse' : true}>
+      {t(`servers.states.${state}`)}
+    </Badge>
+  )
+}
+
+/** The state of a server as a dot, next to its name. */
+export function StateDot({ server }: { server: Server }) {
+  const { t } = useI18n()
+  const state = stateOf(server)
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      <span className={cx('size-2 rounded-full', dots[state])} />
+      {/* A server that works has nothing to say. */}
+      {state !== 'connected' && <span className="sr-only">{t(`servers.states.${state}`)}</span>}
+    </span>
+  )
+}

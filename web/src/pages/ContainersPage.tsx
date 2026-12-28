@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerLoad, ContainersUsage, ContainerSummary } from '../api/schema.ts'
 import { useStream } from '../api/useStream.ts'
@@ -24,7 +23,7 @@ import { Meter } from '../components/ui/Chart.tsx'
 import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { ContainerForm } from '../containers/ContainerForm.tsx'
 import { controlsFor, DeleteContainer, portText, StateBadges, useControls, type Control } from '../containers/controls.tsx'
@@ -37,8 +36,9 @@ import { cx } from '../lib/cx.ts'
 import { formatBytes, formatDateTime, formatDuration, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { buildPath } from '../router/match.ts'
-import { Link, navigate } from '../router/router.tsx'
-import { useSession } from '../session/SessionProvider.tsx'
+import { Link } from '../router/router.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 import { stackPath } from '../stacks/controls.tsx'
 
 /** The address of a container, or of one of its parts. */
@@ -85,7 +85,7 @@ interface ContainerCardProps {
 
 function ContainerCard({ container, load, scale, busy, onControl, onDelete }: ContainerCardProps) {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, to, go } = useServer()
   const { name, state } = container
   const uptime = uptimeOf(container.status)
   const controls = can('containers.run') && !container.self ? controlsFor(state) : []
@@ -104,7 +104,7 @@ function ContainerCard({ container, load, scale, busy, onControl, onDelete }: Co
       <div className="flex items-start gap-2 pt-4 pr-3 pl-5">
         <div className="min-w-0 flex-1 pt-1">
           <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink">
-            <Link to={containerPath(name)} className="rounded hover:text-accent">
+            <Link to={to(containerPath(name))} className="rounded hover:text-accent">
               {name}
             </Link>
           </h2>
@@ -123,7 +123,7 @@ function ContainerCard({ container, load, scale, busy, onControl, onDelete }: Co
           <StateBadges state={state} health={container.health} exitCode={exitCodeOf(container.status)} />
           {container.self && <Badge tone="info">{t('containers.self')}</Badge>}
           {container.project !== '' && (
-            <Link to={stackPath(container.project)} className="flex rounded-full hover:opacity-80">
+            <Link to={to(stackPath(container.project))} className="flex rounded-full hover:opacity-80">
               <Badge>{container.project}</Badge>
             </Link>
           )}
@@ -166,11 +166,11 @@ function ContainerCard({ container, load, scale, busy, onControl, onDelete }: Co
           </Button>
         ))}
         <div className="ml-auto flex">
-          <IconButton label={t('containers.openLogs', { name })} onClick={() => navigate(containerPath(name, 'logs'))}>
+          <IconButton label={t('containers.openLogs', { name })} onClick={() => go(containerPath(name, 'logs'))}>
             <LogsIcon className="size-[18px]" />
           </IconButton>
           {can('containers.exec') && running && !container.self && (
-            <IconButton label={t('containers.openTerminal', { name })} onClick={() => navigate(containerPath(name, 'terminal'))}>
+            <IconButton label={t('containers.openTerminal', { name })} onClick={() => go(containerPath(name, 'terminal'))}>
               <TerminalIcon className="size-[18px]" />
             </IconButton>
           )}
@@ -189,11 +189,11 @@ function isRunning(container: ContainerSummary): boolean {
 /** The containers of the server. */
 export function ContainersPage() {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can, call, id } = useServer()
   const toast = useToast()
   usePageTitle(t('containers.title'))
   const list = useQuery(
-    useCallback(() => call('containersList'), []),
+    useCallback(() => call('containersList'), [call]),
     { refreshMs: 15_000 },
   )
   useRefreshOn('container', list.reload)
@@ -209,7 +209,7 @@ export function ContainersPage() {
   const found = all.filter((item) => matches(search, item.name, item.image, item.project, item.service))
   const chosen = found.filter((item) => filter === 'all' || isRunning(item) === (filter === 'running'))
 
-  const stream = useStream('containersUsage', { onEvent: setUsage, enabled: all.some(isRunning) })
+  const stream = useStream('containersUsage', { server: id, onEvent: setUsage, enabled: all.some(isRunning) })
   // Old measurements are worse than none when the new ones do not come.
   const current = stream.error ? undefined : usage
   const loads = useMemo<Loads | undefined>(() => current && new Map(current.containers.map((load) => [load.id, load])), [current])

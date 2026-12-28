@@ -58,7 +58,7 @@ test('every request has the key of the session', async () => {
   await call('metaHealth')
   keepSessionKey('abc')
   await call('metaHealth')
-  await follow('systemEvents', undefined, { signal: new AbortController().signal, onEvent: () => undefined })
+  await follow('systemEvents', { path: { server: 1 } }, { signal: new AbortController().signal, onEvent: () => undefined })
   forgetSessionKey()
   await call('metaHealth')
   assert.deepEqual(

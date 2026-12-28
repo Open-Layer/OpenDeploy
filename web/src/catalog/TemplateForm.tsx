@@ -1,15 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ApiError, call } from '../api/client.ts'
+import { ApiError } from '../api/client.ts'
 import { Button } from '../components/ui/Button.tsx'
 import { FormError, TextField } from '../components/ui/Field.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
 import { OpenFile } from '../editor/OpenFile.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
-import { navigate } from '../router/router.tsx'
 import { useDraft, type StackDraft } from '../stacks/drafts.tsx'
 import { noStackErrors, stackErrors, type StackErrors } from '../stacks/problems.ts'
 import { linesOf, Spots } from '../stacks/Spots.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 const example = `services:
   web:
@@ -58,6 +58,7 @@ interface TemplateFormProps {
 /** The name and the file of a custom template. */
 export function TemplateForm({ id, name, file, draftKey, note }: TemplateFormProps) {
   const i18n = useI18n()
+  const { call, go } = useServer()
   const { t } = i18n
   const toast = useToast()
   const initial: StackDraft = { name, file, variables: '', base: '' }
@@ -109,7 +110,7 @@ export function TemplateForm({ id, name, file, draftKey, note }: TemplateFormPro
       const saved = id === undefined ? await call('templatesCreate', { body }) : await call('templatesUpdate', { path: { id }, body })
       reset()
       toast.success(t(id === undefined ? 'catalog.editor.created' : 'catalog.editor.updated', { name: saved.name }))
-      navigate('/catalog')
+      go('/catalog')
     } catch (error) {
       setBusy(false)
       if (error instanceof ApiError && error.code === 'template.name_taken') {
@@ -211,7 +212,7 @@ export function TemplateForm({ id, name, file, draftKey, note }: TemplateFormPro
         </section>
       </div>
       <div className="sticky bottom-0 z-10 -mx-1 mt-4 flex justify-end gap-2 border-t border-line bg-canvas px-1 py-3">
-        <Button onClick={() => navigate('/catalog')}>{t('common.cancel')}</Button>
+        <Button onClick={() => go('/catalog')}>{t('common.cancel')}</Button>
         <Button type="submit" variant="primary" disabled={busy}>
           {t(busy ? 'common.saving' : 'common.save')}
         </Button>

@@ -1,0 +1,210 @@
+import { useCallback, useState, type FormEvent } from 'react'
+import { call } from '../api/client.ts'
+import { useQuery } from '../api/query.ts'
+import type { Server, ServerCheck, ServerTarget } from '../api/schema.ts'
+import { CheckIcon } from '../components/icons.tsx'
+import { Button } from '../components/ui/Button.tsx'
+import { Code } from '../components/ui/Facts.tsx'
+import { FormError, TextField } from '../components/ui/Field.tsx'
+import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
+import { useToast } from '../components/ui/Toast.tsx'
+import { useI18n } from '../i18n/I18nProvider.tsx'
+import { formErrors, noErrors, type FormErrors } from '../lib/formErrors.ts'
+import { tagsOf } from './address.ts'
+import { useServers } from './ServersProvider.tsx'
+import { DockerHelp, Line } from './Trouble.tsx'
+
+const fields = ['name', 'address', 'username', 'port', 'tags'] as const
+
+/** The line that each server needs, to copy it. */
+export function KeyLine() {
+  const { t, problem } = useI18n()
+  const key = useQuery(useCallback(() => call('serversKey'), []))
+  return (
+    <div role="group" aria-label={t('servers.key.title')} className="flex flex-col gap-1.5">
+      <p className="text-[13px] font-medium text-ink">{t('servers.key.title')}</p>
+      {key.data ? (
+        <Line text={key.data.publicKey} label={t('servers.key.copy')} />
+      ) : key.error ? (
+        <p className="text-[13px] text-danger">{problem(key.error.code)}</p>
+      ) : (
+        <div aria-hidden="true" className="h-14 animate-pulse rounded-lg bg-raised" />
+      )}
+      <p className="text-[13px] text-muted">{t('servers.key.help')}</p>
+    </div>
+  )
+}
+
+/** What the panel found in a server that it can enter. */
+function Found({ check, username }: { check: ServerCheck; username: string }) {
+  const { t } = useI18n()
+  const { docker } = check
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-line px-3.5 py-3">
+      <p className="flex items-center gap-2 text-[13px] font-medium text-ok">
+        <CheckIcon className="size-4 shrink-0" />
+        {t('servers.testOk')}
+      </p>
+      <p className="text-[13px] text-ink">{[check.system, docker === 'ready' ? t('servers.dockerVersion', { version: check.dockerVersion }) : ''].filter(Boolean).join(' · ')}</p>
+      {docker !== 'ready' && (
+        <div className="flex flex-col items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5">
+          <div className="text-[13px] text-warn">
+            <p className="font-medium">{t(`servers.docker.${docker}.title`)}</p>
+            <p className="mt-0.5">{t(`servers.docker.${docker}.body`)}</p>
+          </div>
+          <DockerHelp docker={docker} username={username} />
+        </div>
+      )}
+      <p className="text-xs text-muted">
+        {t('servers.fingerprint')}: <Code>{check.fingerprint}</Code>
+      </p>
+    </div>
+  )
+}
+
+interface ServerFormProps {
+  /** The server to change. Without it, the form adds one. */
+  server?: Server
+  onClose: () => void
+  onDone: () => void
+}
+
+/** The form to add a server or to change one. */
+export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
+  const i18n = useI18n()
+  const { t } = i18n
+  const { nameOf } = useServers()
+  const toast = useToast()
+  const [name, setName] = useState(server?.name ?? '')
+  const [address, setAddress] = useState(server?.address ?? '')
+  const [username, setUsername] = useState(server?.connection?.username ?? 'root')
+  const [port, setPort] = useState(String(server?.connection?.port ?? 22))
+  const [tags, setTags] = useState(server?.tags.join(', ') ?? '')
+  const [busy, setBusy] = useState<'save' | 'test' | undefined>()
+  const [check, setCheck] = useState<ServerCheck>()
+  const [errors, setErrors] = useState<FormErrors>(noErrors)
+  const local = server?.local ?? false
+
+  const target: ServerTarget = { address: address.trim(), username: username.trim(), port: /^\d+$/.test(port.trim()) ? Number(port) : 0 }
+  // What was tried is not what the form has anymore.
+  const change = (set: (value: string) => void) => (value: string) => {
+    set(value)
+    setCheck(undefined)
+  }
+
+  const run = async (what: 'save' | 'test', action: () => Promise<void>) => {
+    setBusy(what)
+    setErrors(noErrors)
+    try {
+      await action()
+    } catch (error) {
+      setCheck(undefined)
+      setErrors(
+        formErrors(error, fields, {
+          problem: i18n.problem,
+          // The name and the address of a server are not the ones of other things.
+          fieldProblem: (field, code) => i18n.fieldProblem(field.startsWith('tags') ? 'tags' : `server${field.charAt(0).toUpperCase()}${field.slice(1)}`, code),
+        }),
+      )
+    }
+    setBusy(undefined)
+  }
+  const test = () =>
+    run('test', async () => {
+      const known = server?.connection?.fingerprint
+      setCheck(await call('serversCheck', { body: { ...target, ...(known && { fingerprint: known }) } }))
+    })
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    void run('save', async () => {
+      const about = { name: name.trim(), tags: tagsOf(tags) }
+      if (server) {
+        const saved = await call('serversUpdate', { path: { server: server.id }, body: local ? about : { ...about, ...target } })
+        toast.success(t('servers.updated', { name: nameOf(saved) }))
+      } else {
+        // The server that is added is the one that was tried.
+        const saved = await call('serversCreate', { body: { ...about, ...target, ...(check && { fingerprint: check.fingerprint }) } })
+        toast.success(t('servers.added', { name: saved.name }))
+      }
+      onDone()
+      onClose()
+    })
+  }
+
+  const plain = { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false } as const
+  return (
+    <form onSubmit={save} noValidate>
+      <ModalBody>
+        <FormError message={errors.form} detail={errors.detail} />
+        <TextField
+          label={t('servers.name')}
+          name="name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          error={errors.fields.name}
+          placeholder={local ? t('servers.local') : t('servers.namePlaceholder')}
+          autoComplete="off"
+          data-autofocus
+        />
+        {!local && (
+          <>
+            <TextField
+              label={t('servers.address')}
+              name="address"
+              value={address}
+              onChange={(event) => change(setAddress)(event.target.value)}
+              error={errors.fields.address}
+              help={t('servers.addressHelp')}
+              placeholder="shop.example.com"
+              {...plain}
+            />
+            <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-3">
+              <TextField
+                label={t('servers.username')}
+                name="username"
+                value={username}
+                onChange={(event) => change(setUsername)(event.target.value)}
+                error={errors.fields.username}
+                help={t('servers.usernameHelp')}
+                {...plain}
+              />
+              <TextField
+                label={t('servers.port')}
+                name="port"
+                value={port}
+                onChange={(event) => change(setPort)(event.target.value)}
+                error={errors.fields.port}
+                inputMode="numeric"
+                {...plain}
+              />
+            </div>
+          </>
+        )}
+        <TextField
+          label={t('servers.tags')}
+          name="tags"
+          value={tags}
+          onChange={(event) => setTags(event.target.value)}
+          error={errors.fields.tags}
+          help={t('servers.tagsHelp')}
+          placeholder={t('servers.tagsPlaceholder')}
+          autoComplete="off"
+          optional
+        />
+        {!local && <KeyLine />}
+        <div role="status">{check && <Found check={check} username={target.username} />}</div>
+      </ModalBody>
+      <ModalFooter>
+        {!local && (
+          <Button onClick={() => void test()} disabled={busy !== undefined} className="sm:mr-auto">
+            {t(busy === 'test' ? 'servers.testing' : 'servers.test')}
+          </Button>
+        )}
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button type="submit" variant="primary" disabled={busy !== undefined}>
+          {t(busy === 'save' ? (local ? 'common.saving' : 'servers.testing') : server ? 'common.save' : 'servers.addSubmit')}
+        </Button>
+      </ModalFooter>
+    </form>
+  )
+}

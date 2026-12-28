@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { call } from '../api/client.ts'
 import type { ContainerSummary, PublishedPort } from '../api/schema.ts'
 import { Badge, type Tone } from '../components/ui/Badge.tsx'
 import { CheckField } from '../components/ui/Field.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 export type ContainerState = ContainerSummary['state']
 
@@ -47,6 +47,7 @@ interface Named {
 /** Runs the controls, and says which containers are waiting for one. */
 export function useControls(reload: () => void) {
   const { t } = useI18n()
+  const { call } = useServer()
   const toast = useToast()
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
 
@@ -116,6 +117,7 @@ interface DeleteContainerProps {
 /** The content of the dialog that asks before deleting a container. */
 export function DeleteContainer({ container, onClose, onDone }: DeleteContainerProps) {
   const { t } = useI18n()
+  const { call } = useServer()
   const toast = useToast()
   const [volumes, setVolumes] = useState(false)
   const active = container.state === 'running' || container.state === 'paused' || container.state === 'restarting'

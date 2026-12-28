@@ -1,4 +1,4 @@
-import { AlertIcon, Logo, ShieldIcon } from '../components/icons.tsx'
+import { AlertIcon, Logo, ServerIcon, ShieldIcon } from '../components/icons.tsx'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Button } from '../components/ui/Button.tsx'
@@ -48,4 +48,12 @@ export function NoAccessPage({ title }: { title: MessageKey }) {
       <Notice icon={<ShieldIcon />} title={t('noAccess.title')} body={t('noAccess.body')} />
     </>
   )
+}
+
+/** The page of a server that the user does not have, or when it has none. */
+export function NoServerPage({ asked }: { asked: boolean }) {
+  const { t } = useI18n()
+  const title = t(asked ? 'servers.gone.title' : 'servers.none.title')
+  usePageTitle(title)
+  return <Notice icon={<ServerIcon />} title={title} body={t(asked ? 'servers.gone.body' : 'servers.none.body')} />
 }

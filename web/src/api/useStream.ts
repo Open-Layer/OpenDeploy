@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, call, type Input, type StreamName } from './client.ts'
+import { ApiError, call, type Input, type ServerInput, type StreamName } from './client.ts'
 import type { Operations } from './schema.ts'
 import { follow } from './stream.ts'
 
@@ -19,11 +19,13 @@ export interface Stream {
 }
 
 interface Options<Name extends StreamName> {
+  /** The server that the stream is about. Another one starts it again. */
+  server: number
   /**
    * The parameters of a connection. The stream asks for them each time that
    * it connects, so it can ask for what came after the last event that it has.
    */
-  input?: () => Input<Name>
+  input?: () => ServerInput<Name>
   onEvent: (event: Operations[Name]['result']) => void
   /** False keeps the stream closed. */
   enabled?: boolean
@@ -32,7 +34,7 @@ interface Options<Name extends StreamName> {
 }
 
 /** The errors that another attempt does not change. */
-const final = new Set(['auth.forbidden', 'request.invalid', 'container.not_found', 'container.not_running', 'stack.not_found', 'stack.not_managed'])
+const final = new Set(['auth.forbidden', 'request.invalid', 'container.not_found', 'container.not_running', 'stack.not_found', 'stack.not_managed', 'server.not_found'])
 
 /** The longest wait before trying again. */
 const maxWait = 15_000
@@ -52,7 +54,7 @@ function asApiError(error: unknown): ApiError {
  */
 export function useStream<Name extends StreamName>(
   name: Name,
-  { input, onEvent, enabled = true, restart = '' }: Options<Name>,
+  { server, input, onEvent, enabled = true, restart = '' }: Options<Name>,
 ): Stream {
   const [stream, setStream] = useState<Stream>({ state: enabled ? 'connecting' : 'paused', error: undefined })
   const latest = useRef({ input, onEvent })
@@ -83,7 +85,8 @@ export function useStream<Name extends StreamName>(
       let openedAt = 0
       setStream((previous) => ({ state: 'connecting', error: previous.error }))
 
-      follow(name, latest.current.input?.(), {
+      const parts = (latest.current.input?.() ?? {}) as { path?: Record<string, unknown> }
+      follow(name, { ...parts, path: { ...parts.path, server } } as unknown as Input<Name>, {
         signal: own.signal,
         onOpen: () => {
           openedAt = Date.now()
@@ -146,7 +149,7 @@ export function useStream<Name extends StreamName>(
       clearTimeout(timer)
       connection?.abort()
     }
-  }, [name, enabled, restart])
+  }, [name, server, enabled, restart])
 
   return stream
 }

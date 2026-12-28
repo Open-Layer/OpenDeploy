@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { cx } from '../../lib/cx.ts'
-import { CloseIcon } from '../icons.tsx'
+import { useServerIfAny } from '../../servers/ServersProvider.tsx'
+import { CloseIcon, ServerIcon } from '../icons.tsx'
 import { IconButton } from './Button.tsx'
 
 const widths = { md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-4xl' } as const
@@ -12,6 +13,8 @@ interface ModalProps {
   title: string
   /** How wide it can be. A small one is for a question or a short form. */
   size?: keyof typeof widths
+  /** Whether it is about the whole panel, also in the page of a server. */
+  ofPanel?: boolean
   children: ReactNode
 }
 
@@ -22,8 +25,9 @@ interface ModalProps {
  * Escape, and nothing behind it can be used while it is open. Its content
  * only exists while it is open, so a form starts empty each time.
  */
-export function Modal({ open, onClose, title, size = 'md', children }: ModalProps) {
+export function Modal({ open, onClose, title, size = 'md', ofPanel = false, children }: ModalProps) {
   const { t } = useI18n()
+  const server = useServerIfAny()
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -46,6 +50,7 @@ export function Modal({ open, onClose, title, size = 'md', children }: ModalProp
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
+      aria-describedby={server?.several && !ofPanel ? `${titleId}-server` : undefined}
       onClose={() => {
         if (open) {
           onClose()
@@ -67,9 +72,18 @@ export function Modal({ open, onClose, title, size = 'md', children }: ModalProp
       {open && (
         <>
           <div className="flex shrink-0 items-start gap-3 px-5 pt-4 pb-1">
-            <h2 id={titleId} className="min-w-0 flex-1 py-1.5 text-base font-semibold tracking-tight">
-              {title}
-            </h2>
+            <div className="min-w-0 flex-1 py-1.5">
+              <h2 id={titleId} className="text-base font-semibold tracking-tight">
+                {title}
+              </h2>
+              {/* With several servers, nobody changes one in the place of another. */}
+              {server?.several && !ofPanel && (
+                <p id={`${titleId}-server`} className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
+                  <ServerIcon className="size-4 shrink-0" />
+                  <span className="min-w-0 truncate">{t('servers.onServer', { name: server.name })}</span>
+                </p>
+              )}
+            </div>
             <IconButton label={t('common.close')} onClick={onClose} className="-mr-2">
               <CloseIcon />
             </IconButton>

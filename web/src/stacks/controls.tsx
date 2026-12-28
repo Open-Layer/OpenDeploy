@@ -1,5 +1,4 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { StackSummary } from '../api/schema.ts'
 import { PlayIcon, RestartIcon, StopIcon } from '../components/icons.tsx'
@@ -11,6 +10,7 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { buildPath } from '../router/match.ts'
 import type { StackControl } from './status.ts'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 /** The address of a stack, or of one of its parts. */
 export function stackPath(name: string, tab?: 'file' | 'import'): string {
@@ -31,6 +31,7 @@ const operations = { start: 'stacksStart', stop: 'stacksStop', restart: 'stacksR
 /** Runs the controls of the stacks, and says which ones are waiting for one. */
 export function useStackControls(reload: () => void) {
   const { t } = useI18n()
+  const { call } = useServer()
   const toast = useToast()
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
 
@@ -83,10 +84,11 @@ interface DeleteStackProps {
 /** The content of the dialog that asks before deleting a stack. */
 export function DeleteStack({ name, onClose, onDone }: DeleteStackProps) {
   const { t } = useI18n()
+  const { call } = useServer()
   const toast = useToast()
   const [volumes, setVolumes] = useState(false)
   // The person has to know which data are in the stack before choosing.
-  const query = useQuery(useCallback(() => call('stacksGet', { path: { name } }), [name]))
+  const query = useQuery(useCallback(() => call('stacksGet', { path: { name } }), [call, name]))
   if (query.loading) {
     return (
       <ModalBody>

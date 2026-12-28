@@ -1,5 +1,4 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerDetail, EnvVar } from '../api/schema.ts'
 import {
@@ -23,7 +22,7 @@ import { CopyButton } from '../components/ui/CopyButton.tsx'
 import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { hiddenValue, Pairs } from '../components/ui/Resource.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
@@ -37,8 +36,9 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { joinCommand } from '../lib/command.ts'
 import { formatBytes, formatDateTime, formatDecimal } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { Link, navigate } from '../router/router.tsx'
-import { useSession } from '../session/SessionProvider.tsx'
+import { Link } from '../router/router.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 import { stackPath } from '../stacks/controls.tsx'
 import { containerPath } from './ContainersPage.tsx'
 
@@ -67,7 +67,7 @@ function Nothing({ children }: { children: ReactNode }) {
 /** The environment of a container. Its values are hidden until somebody asks for them. */
 function Environment({ own, image }: { own: readonly EnvVar[]; image: readonly EnvVar[] }) {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can } = useServer()
   const [visible, setVisible] = useState(false)
   const overridden = new Set(own.map((item) => item.name))
   const inherited = image.filter((item) => !overridden.has(item.name))
@@ -109,7 +109,7 @@ function Environment({ own, image }: { own: readonly EnvVar[]; image: readonly E
 
 function Overview({ container }: { container: ContainerDetail }) {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, to } = useServer()
   const { config } = container
   const labels = config.labels ?? {}
   const words = (command: readonly string[] = []) =>
@@ -165,7 +165,7 @@ function Overview({ container }: { container: ContainerDetail }) {
               </Fact>
               {container.project !== '' && (
                 <Fact label="Docker Compose">
-                  <Link to={stackPath(container.project)} className="rounded font-medium text-ink hover:text-accent">
+                  <Link to={to(stackPath(container.project))} className="rounded font-medium text-ink hover:text-accent">
                     {container.project}
                   </Link>{' '}
                   / {container.service}
@@ -260,7 +260,8 @@ function Overview({ container }: { container: ContainerDetail }) {
 /** The description of a container as Docker writes it. */
 function Inspect({ id }: { id: string }) {
   const { t } = useI18n()
-  const raw = useQuery(useCallback(() => call('containersInspect', { path: { id } }), [id]))
+  const { call } = useServer()
+  const raw = useQuery(useCallback(() => call('containersInspect', { path: { id } }), [call, id]))
   if (raw.error) {
     return <LoadError error={raw.error} onRetry={raw.reload} />
   }
@@ -287,11 +288,11 @@ type Tab = (typeof tabs)[number]
 /** A container, with its log, its statistics and a terminal. */
 export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: string }) {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can, call, to, go } = useServer()
   const toast = useToast()
   usePageTitle(name)
   const query = useQuery(
-    useCallback(() => call('containersGet', { path: { id: name } }), [name]),
+    useCallback(() => call('containersGet', { path: { id: name } }), [call, name]),
     { refreshMs: 10_000 },
   )
   useRefreshOn('container network', query.reload)
@@ -300,7 +301,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
   const container = query.data
 
   const back = (
-    <Link to="/containers" className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+    <Link to={to('/containers')} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
       <ArrowLeftIcon className="size-4" />
       {t('containers.title')}
     </Link>
@@ -368,7 +369,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
             </Button>
           ))}
           {container.inStack && can('resources.write') && can('secrets.read') && (
-            <Button onClick={() => navigate(stackPath(container.project, 'file'))}>
+            <Button onClick={() => go(stackPath(container.project, 'file'))}>
               <PencilIcon className="size-4" />
               {t('stacks.editInStack')}
             </Button>
@@ -426,14 +427,14 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
             setDialog(undefined)
             toast.success(t(change.recreated ? 'containers.recreated' : 'containers.updated', { name: newName }))
             if (newName !== name) {
-              navigate(containerPath(newName, current === 'overview' ? undefined : current), { replace: true })
+              go(containerPath(newName, current === 'overview' ? undefined : current), { replace: true })
             }
             query.reload()
           }}
         />
       </Modal>
       <Modal open={dialog === 'delete'} onClose={() => setDialog(undefined)} title={t('containers.delete.title', { name: container.name })}>
-        <DeleteContainer container={container} onClose={() => setDialog(undefined)} onDone={() => navigate('/containers')} />
+        <DeleteContainer container={container} onClose={() => setDialog(undefined)} onDone={() => go('/containers')} />
       </Modal>
     </>
   )

@@ -123,7 +123,9 @@ export function newVisitor(browser: Browser): Promise<BrowserContext> {
  */
 export async function createUser(request: APIRequestContext, username: string, role: 'admin' | 'operator' | 'viewer'): Promise<Credentials & { id: number }> {
   const password = newPassword()
-  const created = await request.post('/api/v1/users', { data: { username, password, role } })
+  // The first server is the one of the panel.
+  const access = { admin: role === 'admin', roles: role === 'admin' ? [] : [{ server: 1, role }] }
+  const created = await request.post('/api/v1/users', { data: { username, password, ...access } })
   if (created.status() === 201) {
     const user = (await created.json()) as { id: number }
     return { id: user.id, username, password }
@@ -135,7 +137,7 @@ export async function createUser(request: APIRequestContext, username: string, r
   expect(existing, `the user ${username}`).toBeDefined()
   const id = existing!.id
   expect((await request.post(`/api/v1/users/${id}/password`, { data: { password } })).status()).toBe(204)
-  expect((await request.patch(`/api/v1/users/${id}`, { data: { role, disabled: false, displayName: '' } })).status()).toBe(200)
+  expect((await request.patch(`/api/v1/users/${id}`, { data: { ...access, disabled: false, displayName: '' } })).status()).toBe(200)
   expect((await request.patch(`/api/v1/users/${id}`, { data: {} })).status()).toBe(200)
   return { id, username, password }
 }

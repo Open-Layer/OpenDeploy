@@ -174,8 +174,8 @@ test.describe('a viewer', () => {
       await card.getByRole('button', { name: `Actions for ${name}` }).click()
       await expect(page.getByRole('menuitem')).toHaveText(['Inspect'])
     }
-    expect((await api(page).delete(`/api/v1/volumes/${volume}`)).status()).toBe(403)
-    expect((await api(page).post('/api/v1/networks', { name: `${run}-no` })).status()).toBe(403)
-    expect((await api(page).post('/api/v1/images/pull', { image })).status()).toBe(403)
+    expect((await api(page).delete(`/api/v1/servers/1/volumes/${volume}`)).status()).toBe(403)
+    expect((await api(page).post('/api/v1/servers/1/networks', { name: `${run}-no` })).status()).toBe(403)
+    expect((await api(page).post('/api/v1/servers/1/images/pull', { image })).status()).toBe(403)
   })
 })

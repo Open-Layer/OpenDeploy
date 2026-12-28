@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ApiError, call } from '../api/client.ts'
+import { ApiError } from '../api/client.ts'
 import type { StackCheck, StackSource, StackText } from '../api/schema.ts'
 import { AlertIcon, CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
@@ -13,12 +13,12 @@ import { OpenFile } from '../editor/OpenFile.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
-import { navigate } from '../router/router.tsx'
 import { Access } from './Access.tsx'
 import { stackPath } from './controls.tsx'
 import { useDraft, type StackDraft } from './drafts.tsx'
 import { noStackErrors, stackErrors, stackName, type StackErrors } from './problems.ts'
 import { linesOf, Spots } from './Spots.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 const example = `services:
   web:
@@ -155,10 +155,11 @@ interface Warning {
 /** The file and the variables of a stack, to review them and to deploy them. */
 export function StackForm({ mode, name = '', source, state }: StackFormProps) {
   const i18n = useI18n()
+  const { id: server, call, go } = useServer()
   const { t } = i18n
   const toast = useToast()
   const initial: StackDraft = { name, file: source?.last.file ?? '', variables: source?.last.variables ?? '', base: source?.last.at ?? '' }
-  const { draft, restored, change, reset } = useDraft(mode === 'new' ? '' : `${mode}/${name}`, initial)
+  const { draft, restored, change, reset } = useDraft(mode === 'new' ? `${server}` : `${server}/${mode}/${name}`, initial)
   const [pull, setPull] = useState(false)
   const [recreate, setRecreate] = useState(false)
   const [errors, setErrors] = useState(noStackErrors)
@@ -285,7 +286,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
       }
       reset()
       toast.success(t('stacks.form.started', { name: draft.name }))
-      navigate(stackPath(draft.name))
+      go(stackPath(draft.name))
     } catch (error) {
       setWork(undefined)
       if (error instanceof ApiError && error.code === 'stack.exists_outside') {

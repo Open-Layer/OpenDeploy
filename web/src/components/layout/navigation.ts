@@ -9,6 +9,7 @@ import {
   ImagesIcon,
   NetworksIcon,
   RegistriesIcon,
+  ServerIcon,
   SettingsIcon,
   StacksIcon,
   SystemIcon,
@@ -25,35 +26,56 @@ export interface Section {
 }
 
 export interface SectionGroup {
-  label: MessageKey
+  /** The title of the group. The sections under the name of a server need none. */
+  label: MessageKey | undefined
+  /** Whether the sections are of a server, or of the whole panel. */
+  ofServer: boolean
   sections: readonly Section[]
 }
 
-/** The sections of the panel, in the order of the menu. */
-export const navigation: readonly SectionGroup[] = [
-  {
-    label: 'nav.groups.overview',
-    sections: [{ path: '/', label: 'nav.dashboard', icon: DashboardIcon }],
-  },
-  {
-    label: 'nav.groups.docker',
-    sections: [
-      { path: '/catalog', label: 'nav.catalog', icon: CatalogIcon, permission: 'resources.read' },
-      { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
-      { path: '/containers', label: 'nav.containers', icon: ContainersIcon, permission: 'resources.read' },
-      { path: '/images', label: 'nav.images', icon: ImagesIcon, permission: 'resources.read' },
-      { path: '/volumes', label: 'nav.volumes', icon: VolumesIcon, permission: 'resources.read' },
-      { path: '/networks', label: 'nav.networks', icon: NetworksIcon, permission: 'resources.read' },
-      { path: '/registries', label: 'nav.registries', icon: RegistriesIcon, permission: 'registries.manage' },
-      { path: '/system', label: 'nav.system', icon: SystemIcon, permission: 'resources.read' },
-    ],
-  },
-  {
-    label: 'nav.groups.administration',
-    sections: [
-      { path: '/users', label: 'nav.users', icon: UsersIcon, permission: 'users.manage' },
-      { path: '/settings', label: 'nav.settings', icon: SettingsIcon },
-      { path: '/api-docs', label: 'nav.api', icon: ApiIcon },
-    ],
-  },
+const dashboard: Section = { path: '/', label: 'nav.dashboard', icon: DashboardIcon }
+const servers: Section = { path: '/servers', label: 'nav.servers', icon: ServerIcon }
+const registries: Section = { path: '/registries', label: 'nav.registries', icon: RegistriesIcon, permission: 'registries.manage' }
+const system: Section = { path: '/system', label: 'nav.system', icon: SystemIcon, permission: 'resources.read' }
+
+/** The sections that need the Docker of a server. */
+const docker: readonly Section[] = [
+  { path: '/catalog', label: 'nav.catalog', icon: CatalogIcon, permission: 'resources.read' },
+  { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
+  { path: '/containers', label: 'nav.containers', icon: ContainersIcon, permission: 'resources.read' },
+  { path: '/images', label: 'nav.images', icon: ImagesIcon, permission: 'resources.read' },
+  { path: '/volumes', label: 'nav.volumes', icon: VolumesIcon, permission: 'resources.read' },
+  { path: '/networks', label: 'nav.networks', icon: NetworksIcon, permission: 'resources.read' },
 ]
+
+const administration: readonly Section[] = [
+  { path: '/users', label: 'nav.users', icon: UsersIcon, permission: 'users.manage' },
+  { path: '/settings', label: 'nav.settings', icon: SettingsIcon },
+  { path: '/api-docs', label: 'nav.api', icon: ApiIcon },
+]
+
+/** The sections of a server. */
+export const serverSections: readonly Section[] = [dashboard, ...docker, system]
+
+/** The sections of the whole panel. */
+export const panelSections: readonly Section[] = [servers, registries, ...administration]
+
+/**
+ * The groups of the menu. With one server, it is in every section without
+ * saying it. With more, the menu says which one its sections are about.
+ */
+export function menuOf(several: boolean, hasDocker: boolean): readonly SectionGroup[] {
+  const ofDocker = hasDocker ? docker : []
+  if (several) {
+    return [
+      { label: 'nav.groups.overview', ofServer: false, sections: [servers] },
+      { label: undefined, ofServer: true, sections: [dashboard, ...ofDocker, ...(hasDocker ? [system] : [])] },
+      { label: 'nav.groups.administration', ofServer: false, sections: [registries, ...administration] },
+    ]
+  }
+  return [
+    { label: 'nav.groups.overview', ofServer: true, sections: [dashboard] },
+    { label: 'nav.groups.docker', ofServer: true, sections: [...ofDocker, registries, system] },
+    { label: 'nav.groups.administration', ofServer: false, sections: [{ ...servers, permission: 'servers.manage' }, ...administration] },
+  ]
+}

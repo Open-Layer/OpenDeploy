@@ -202,11 +202,11 @@ test.describe('a viewer', () => {
     // The server refuses it too, before it looks for the stack.
     const draft = { name: 'sneaky', file: 'services: {web: {image: nginx}}', variables: '' }
     for (const attempt of [
-      await api(page).post('/api/v1/stacks', { ...draft, import: false }),
-      await api(page).post('/api/v1/stacks/check', draft),
-      await api(page).get('/api/v1/stacks/any/source'),
-      await api(page).post('/api/v1/stacks/any/stop'),
-      await api(page).delete('/api/v1/stacks/any?volumes=true'),
+      await api(page).post('/api/v1/servers/1/stacks', { ...draft, import: false }),
+      await api(page).post('/api/v1/servers/1/stacks/check', draft),
+      await api(page).get('/api/v1/servers/1/stacks/any/source'),
+      await api(page).post('/api/v1/servers/1/stacks/any/stop'),
+      await api(page).delete('/api/v1/servers/1/stacks/any?volumes=true'),
     ]) {
       expect(attempt.status(), attempt.url()).toBe(403)
       expect(await attempt.json()).toMatchObject({ code: 'auth.forbidden' })

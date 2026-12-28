@@ -271,12 +271,12 @@ test.describe('the other roles', () => {
     await expect(variables.getByRole('button', { name: 'Show the values' })).toHaveCount(0)
 
     // The server does not send the values, whatever the page shows.
-    const detail = await api(page).get(`/api/v1/containers/${plain}`)
+    const detail = await api(page).get(`/api/v1/servers/1/containers/${plain}`)
     expect(detail.status()).toBe(200)
     expect(await detail.text()).not.toContain('s3cret')
     const configuration = page.getByRole('group', { name: 'Configuration' })
     await expect(configuration.getByText('••••••')).toHaveCount(2)
-    const container = `/api/v1/containers/${plain}`
+    const container = `/api/v1/servers/1/containers/${plain}`
     for (const attempt of [
       await api(page).get(`${container}/inspect`),
       await api(page).post(`${container}/stop`),
@@ -306,7 +306,7 @@ test.describe('the other roles', () => {
     await expect(form.getByText('Privileged mode')).toHaveCount(0)
 
     // And the server refuses them.
-    const refused = await api(page).post('/api/v1/containers', { name: `${run}-no`, image, privileged: true })
+    const refused = await api(page).post('/api/v1/servers/1/containers', { name: `${run}-no`, image, privileged: true })
     expect(refused.status()).toBe(403)
     expect(await refused.json()).toMatchObject({ code: 'container.host_access' })
 
@@ -317,8 +317,8 @@ test.describe('the other roles', () => {
     await expect(network.getByLabel('Name', { exact: true })).toBeVisible()
     await expect(network.getByLabel('Range of addresses')).toHaveCount(0)
     for (const [path, data] of [
-      ['/api/v1/networks', { name: `${run}-no`, subnets: [{ range: '198.51.100.0/24' }] }],
-      ['/api/v1/volumes', { name: `${run}-no`, options: { type: 'tmpfs', device: '/', o: 'bind' } }],
+      ['/api/v1/servers/1/networks', { name: `${run}-no`, subnets: [{ range: '198.51.100.0/24' }] }],
+      ['/api/v1/servers/1/volumes', { name: `${run}-no`, options: { type: 'tmpfs', device: '/', o: 'bind' } }],
     ] as const) {
       const attempt = await api(page).post(path, data)
       expect(attempt.status(), path).toBe(403)

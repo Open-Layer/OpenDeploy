@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import type { Permission } from './api/schema.ts'
 import { newTemplatePath } from './catalog/controls.tsx'
+import { ServerIcon } from './components/icons.tsx'
 import { AppShell } from './components/layout/AppShell.tsx'
-import { navigation, type Section } from './components/layout/navigation.ts'
+import { panelSections, serverSections, type Section } from './components/layout/navigation.ts'
 import { EngineEventsProvider } from './docker/EngineEvents.tsx'
 import { ApiPage } from './pages/ApiPage.tsx'
 import { CatalogPage } from './pages/CatalogPage.tsx'
@@ -12,25 +14,26 @@ import { ImagesPage } from './pages/ImagesPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NetworksPage } from './pages/NetworksPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
-import { PendingPage } from './pages/PendingPage.tsx'
 import { RegistriesPage } from './pages/RegistriesPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
+import { ServersPage } from './pages/ServersPage.tsx'
 import { NewStackPage, StackPage } from './pages/StackPage.tsx'
 import { StacksPage } from './pages/StacksPage.tsx'
-import { LoadingPage, NoAccessPage, UnreachablePage } from './pages/StatusPages.tsx'
+import { LoadingPage, NoAccessPage, NoServerPage, UnreachablePage } from './pages/StatusPages.tsx'
 import { SystemPage } from './pages/SystemPage.tsx'
 import { EditTemplatePage, InstallPage, NewTemplatePage } from './pages/TemplatePage.tsx'
 import { UsersPage } from './pages/UsersPage.tsx'
 import { VolumesPage } from './pages/VolumesPage.tsx'
-import { Routes, type Route } from './router/router.tsx'
+import { navigate, Routes, usePathname, type Route } from './router/router.tsx'
+import { addressOf, placeOf, sectionOf, serversPath } from './servers/address.ts'
+import { ServerProvider, ServersProvider, useServer, useServers } from './servers/ServersProvider.tsx'
 import { useSession } from './session/SessionProvider.tsx'
 import { newStackPath } from './stacks/controls.tsx'
 import { DraftsProvider } from './stacks/drafts.tsx'
 
-// The pages of the sections that are built. A section without a page here
-// says that it is in development.
-const pages: Record<string, () => ReactNode> = {
+/** The pages of the sections of a server, by their path without the server. */
+const serverPages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
   '/catalog': () => <CatalogPage />,
   '/stacks': () => <StacksPage />,
@@ -38,49 +41,104 @@ const pages: Record<string, () => ReactNode> = {
   '/images': () => <ImagesPage />,
   '/volumes': () => <VolumesPage />,
   '/networks': () => <NetworksPage />,
-  '/registries': () => <RegistriesPage />,
   '/system': () => <SystemPage />,
+}
+
+/** The pages of the sections of the whole panel. */
+const panelPages: Record<string, () => ReactNode> = {
+  '/servers': () => <ServersPage />,
+  '/registries': () => <RegistriesPage />,
   '/users': () => <UsersPage />,
   '/settings': () => <SettingsPage />,
   '/api-docs': () => <ApiPage />,
 }
 
-const sections: readonly Section[] = navigation.flatMap((group) => group.sections)
+/** The pages inside a section. The server lists what each role can see. */
+const innerRoutes: readonly Route[] = [
+  { path: newTemplatePath, render: () => <NewTemplatePage /> },
+  { path: `${newTemplatePath}/:from/:id`, render: ({ from, id }) => <NewTemplatePage key={`${from}/${id}`} from={from} id={id} /> },
+  { path: '/catalog/:id', render: ({ id = '' }) => <InstallPage key={id} id={id} /> },
+  { path: '/catalog/:id/edit', render: ({ id = '' }) => <EditTemplatePage key={id} id={id} /> },
+  { path: newStackPath, render: () => <NewStackPage /> },
+  { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
+  { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
+  { path: '/containers/:name', render: ({ name = '' }) => <ContainerPage key={name} name={name} /> },
+  { path: '/containers/:name/:tab', render: ({ name = '', tab }) => <ContainerPage key={name} name={name} tab={tab} /> },
+]
+
+/**
+ * The routes of some sections. The server refuses what the role of a user does
+ * not include. This only explains it instead of showing a page that cannot
+ * load anything.
+ */
+function routesOf(sections: readonly Section[], pages: Record<string, () => ReactNode>, can: (permission: Permission) => boolean): Route[] {
+  return sections.map(({ path, label, permission }) => ({
+    path,
+    render: () => (permission && !can(permission) ? <NoAccessPage title={label} /> : pages[path]?.()),
+  }))
+}
+
+/** A page about the server of the ServerProvider. */
+function ServerPages({ path }: { path: string }) {
+  const { can, several, name } = useServer()
+  return (
+    <>
+      {/* On a wide screen the menu says it. */}
+      {several && (
+        <p className="mb-3 flex items-center gap-1.5 text-[13px] text-muted lg:hidden">
+          <ServerIcon className="size-4 shrink-0" />
+          <span className="min-w-0 truncate">{name}</span>
+        </p>
+      )}
+      <Routes path={path} routes={[...routesOf(serverSections, serverPages, can), ...innerRoutes]} fallback={<NotFoundPage />} />
+    </>
+  )
+}
+
+function Pages() {
+  const { can } = useSession()
+  const { list, several, current } = useServers()
+  const pathname = usePathname()
+  const { server: asked, path } = placeOf(pathname)
+  const ofServer = asked !== undefined || sectionOf(path) !== undefined
+
+  // With several servers, the address of a page says which one it is about.
+  const complete = several && asked === undefined && ofServer && current ? (path === '/' ? serversPath : addressOf(current.id, path, true)) : undefined
+  useEffect(() => {
+    if (complete !== undefined) {
+      navigate(complete, { replace: true })
+    }
+  }, [complete])
+
+  if (!ofServer) {
+    return <Routes path={pathname} routes={routesOf(panelSections, panelPages, can)} fallback={<NotFoundPage />} />
+  }
+  if (complete === serversPath) {
+    return null
+  }
+  const server = asked === undefined ? current : list.find(({ id }) => id === asked)
+  if (!server) {
+    return <NoServerPage asked={asked !== undefined} />
+  }
+  return (
+    <ServerProvider key={server.id} server={server}>
+      <EngineEventsProvider server={server.id}>
+        <ServerPages path={path} />
+      </EngineEventsProvider>
+    </ServerProvider>
+  )
+}
 
 /** The panel of a user that is logged in. */
 function Panel() {
-  const { can } = useSession()
-  // The server refuses what the role of a user does not include. This only
-  // explains it instead of showing a page that cannot load anything.
-  const routes: Route[] = sections.map((section) => ({
-    path: section.path,
-    render: () => {
-      if (section.permission && !can(section.permission)) {
-        return <NoAccessPage title={section.label} />
-      }
-      return pages[section.path]?.() ?? <PendingPage title={section.label} />
-    },
-  }))
-  // The pages inside a section. The server lists what each role can see.
-  routes.push(
-    { path: newTemplatePath, render: () => <NewTemplatePage /> },
-    { path: `${newTemplatePath}/:from/:id`, render: ({ from, id }) => <NewTemplatePage key={`${from}/${id}`} from={from} id={id} /> },
-    { path: '/catalog/:id', render: ({ id = '' }) => <InstallPage key={id} id={id} /> },
-    { path: '/catalog/:id/edit', render: ({ id = '' }) => <EditTemplatePage key={id} id={id} /> },
-    { path: newStackPath, render: () => <NewStackPage /> },
-    { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
-    { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
-    { path: '/containers/:name', render: ({ name = '' }) => <ContainerPage key={name} name={name} /> },
-    { path: '/containers/:name/:tab', render: ({ name = '', tab }) => <ContainerPage key={name} name={name} tab={tab} /> },
-  )
   return (
-    <EngineEventsProvider>
+    <ServersProvider pending={(failed) => (failed ? <UnreachablePage /> : <LoadingPage />)}>
       <DraftsProvider>
         <AppShell>
-          <Routes routes={routes} fallback={<NotFoundPage />} />
+          <Pages />
         </AppShell>
       </DraftsProvider>
-    </EngineEventsProvider>
+    </ServersProvider>
   )
 }
 

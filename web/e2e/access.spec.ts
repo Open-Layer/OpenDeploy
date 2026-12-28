@@ -115,7 +115,9 @@ test('a session that ended sends the user to the login', async ({ page, context 
   await logIn(page, admin())
   // The session ends on its own: here, the browser loses its cookie.
   await context.clearCookies()
-  await page.getByRole('link', { name: 'Users' }).click()
+  // The page finds it with its next request. It can be one of its own, before
+  // the click.
+  await page.getByRole('link', { name: 'Users' }).click({ timeout: 2_000 }).catch(() => undefined)
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
   await expect(page.getByText('Your session ended. Log in again.')).toBeVisible()
 })

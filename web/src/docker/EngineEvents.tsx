@@ -21,10 +21,11 @@ const StreamContext = createContext<Stream | null>(null)
 const kept = 1000
 
 /**
- * Follows what happens in Docker, once for all the pages. The lists use it to
- * load again when something changes, whoever changed it.
+ * Follows what happens in the Docker of a server, once for all its pages. The
+ * lists use it to load again when something changes, whoever changed it. Each
+ * server has its own: give this the identifier of the server as its key.
  */
-export function EngineEventsProvider({ children }: { children: ReactNode }) {
+export function EngineEventsProvider({ server, children }: { server: number; children: ReactNode }) {
   const rows = useRef<readonly EventRow[]>([])
   const listeners = useRef(new Set<(event: EngineEvent) => void>())
   const nextKey = useRef(1)
@@ -32,6 +33,7 @@ export function EngineEventsProvider({ children }: { children: ReactNode }) {
   const [since] = useState(() => new Date(Date.now() - 3_600_000).toISOString())
 
   const stream = useStream('systemEvents', {
+    server,
     // A stream that connects again asks for what came after its last event.
     input: () => ({ query: { since: rows.current[0]?.time ?? since } }),
     onEvent: (event) => {

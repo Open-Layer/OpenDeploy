@@ -1,5 +1,4 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { NetworkSummary, NewNetwork } from '../api/schema.ts'
 import { EyeIcon, LinkIcon, NetworksIcon, PlusIcon, TrashIcon } from '../components/icons.tsx'
@@ -12,7 +11,7 @@ import { CheckField, FormError, SelectField, TextField } from '../components/ui/
 import { matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable, LoadError } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
@@ -22,14 +21,15 @@ import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { buildPath } from '../router/match.ts'
 import { Link } from '../router/router.tsx'
-import { useSession } from '../session/SessionProvider.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 type Driver = NonNullable<NewNetwork['driver']>
 
 function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const i18n = useI18n()
+  const { can, call } = useServer()
   const { t } = i18n
-  const { can } = useSession()
   const toast = useToast()
   const [name, setName] = useState('')
   const [driver, setDriver] = useState<Driver>('bridge')
@@ -140,9 +140,10 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
 /** Puts a container in the network. */
 function ConnectForm({ network, connected, onDone }: { network: string; connected: readonly string[]; onDone: () => void }) {
   const i18n = useI18n()
+  const { call } = useServer()
   const { t } = i18n
   const toast = useToast()
-  const containers = useQuery(useCallback(() => call('containersList'), []))
+  const containers = useQuery(useCallback(() => call('containersList'), [call]))
   const free = (containers.data ?? []).filter((item) => !item.self && !connected.includes(item.name)).map((item) => item.name)
   const [chosen, setChosen] = useState('')
   const [alias, setAlias] = useState('')
@@ -198,9 +199,9 @@ function ConnectForm({ network, connected, onDone }: { network: string; connecte
 
 function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, call, to } = useServer()
   const toast = useToast()
-  const query = useQuery(useCallback(() => call('networksGet', { path: { id } }), [id]))
+  const query = useQuery(useCallback(() => call('networksGet', { path: { id } }), [call, id]))
   useRefreshOn('network container', query.reload)
   const [busy, setBusy] = useState('')
   const network = query.data
@@ -266,7 +267,7 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
               const member = network.members.find((item) => item.name === name)
               return (
                 <li key={name} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-                  <Link to={buildPath('/containers/:name', { name })} className="min-w-0 flex-1 truncate text-sm font-medium text-ink hover:text-accent">
+                  <Link to={to(buildPath('/containers/:name', { name }))} className="min-w-0 flex-1 truncate text-sm font-medium text-ink hover:text-accent">
                     {name}
                   </Link>
                   <span className="font-mono text-xs text-muted">{member ? member.ipv4Address || member.ipv6Address : t('networks.notRunning')}</span>
@@ -306,11 +307,11 @@ type Dialog = { kind: 'create' } | { kind: 'inspect' | 'delete'; network: Networ
 /** The networks, and the containers that are in them. */
 export function NetworksPage() {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can, call } = useServer()
   const toast = useToast()
   usePageTitle(t('networks.title'))
   const list = useQuery(
-    useCallback(() => call('networksList'), []),
+    useCallback(() => call('networksList'), [call]),
     { refreshMs: 30_000 },
   )
   useRefreshOn('network container', list.reload)

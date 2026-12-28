@@ -1,5 +1,4 @@
 import { useCallback, useState } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { StackSummary } from '../api/schema.ts'
 import { FileIcon, MoreIcon, PlusIcon, StacksIcon, TrashIcon } from '../components/icons.tsx'
@@ -9,14 +8,15 @@ import { Card } from '../components/ui/Card.tsx'
 import { matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { Link, navigate } from '../router/router.tsx'
-import { useSession } from '../session/SessionProvider.tsx'
+import { Link } from '../router/router.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 import { controlIcons, DeleteStack, newStackPath, StackBadges, stackPath, useStackControls } from '../stacks/controls.tsx'
 import { stackControls, type StackControl } from '../stacks/status.ts'
 
@@ -29,7 +29,7 @@ interface StackCardProps {
 
 function StackCard({ stack, busy, onControl, onDelete }: StackCardProps) {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, to, go } = useServer()
   const { name } = stack
   const deploying = stack.state === 'deploying'
   const controls = can('containers.run') && !stack.self ? stackControls(stack) : []
@@ -38,7 +38,7 @@ function StackCard({ stack, busy, onControl, onDelete }: StackCardProps) {
     actions.push({
       label: t(stack.managed ? 'common.edit' : 'stacks.import'),
       icon: <FileIcon className="size-4" />,
-      onSelect: () => navigate(stackPath(name, stack.managed ? 'file' : 'import')),
+      onSelect: () => go(stackPath(name, stack.managed ? 'file' : 'import')),
     })
     if (stack.managed) {
       actions.push({ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: onDelete })
@@ -49,7 +49,7 @@ function StackCard({ stack, busy, onControl, onDelete }: StackCardProps) {
       <div className="flex items-start gap-2 pt-4 pr-3 pl-5">
         <div className="min-w-0 flex-1 pt-1">
           <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink">
-            <Link to={stackPath(name)} className="rounded hover:text-accent">
+            <Link to={to(stackPath(name))} className="rounded hover:text-accent">
               {name}
             </Link>
           </h2>
@@ -88,10 +88,10 @@ function StackCard({ stack, busy, onControl, onDelete }: StackCardProps) {
 /** The stacks of the panel, and the projects that Docker Compose created outside of it. */
 export function StacksPage() {
   const { t } = useI18n()
-  const { can } = useSession()
+  const { can, call, go } = useServer()
   usePageTitle(t('stacks.title'))
   const list = useQuery(
-    useCallback(() => call('stacksList'), []),
+    useCallback(() => call('stacksList'), [call]),
     { refreshMs: 15_000 },
   )
   useRefreshOn('container', list.reload)
@@ -101,7 +101,7 @@ export function StacksPage() {
   const all = list.data ?? []
   const shown = all.filter((stack) => matches(search, stack.name))
   const create = (
-    <Button variant="primary" onClick={() => navigate(newStackPath)}>
+    <Button variant="primary" onClick={() => go(newStackPath)}>
       <PlusIcon className="size-[18px]" />
       {t('stacks.create')}
     </Button>
@@ -122,7 +122,7 @@ export function StacksPage() {
         <Notice icon={<StacksIcon />} title={t('stacks.empty.title')} body={t('stacks.empty.body')}>
           {can('resources.write') && (
             <div className="mt-1 flex flex-wrap justify-center gap-2">
-              <Button onClick={() => navigate('/catalog')}>{t('stacks.openCatalog')}</Button>
+              <Button onClick={() => go('/catalog')}>{t('stacks.openCatalog')}</Button>
               {create}
             </div>
           )}

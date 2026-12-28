@@ -1,5 +1,4 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { Volume } from '../api/schema.ts'
 import { EyeIcon, PlusIcon, TrashIcon, VolumesIcon } from '../components/icons.tsx'
@@ -12,7 +11,7 @@ import { FormError, TextField } from '../components/ui/Field.tsx'
 import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, DockerUnavailable, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
 import { Cell, Rows } from '../components/ui/Rows.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
@@ -22,10 +21,12 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatDateTime } from '../lib/format.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { useSession } from '../session/SessionProvider.tsx'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 
 function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const i18n = useI18n()
+  const { call } = useServer()
   const { t } = i18n
   const toast = useToast()
   const [name, setName] = useState('')
@@ -100,15 +101,15 @@ type Dialog = { kind: 'create' } | { kind: 'inspect' | 'delete'; volume: Volume 
 /** The volumes, where the containers keep their data. */
 export function VolumesPage() {
   const { t, locale } = useI18n()
-  const { can } = useSession()
+  const { can, call } = useServer()
   const toast = useToast()
   usePageTitle(t('volumes.title'))
   const list = useQuery(
-    useCallback(() => call('volumesList'), []),
+    useCallback(() => call('volumesList'), [call]),
     { refreshMs: 30_000 },
   )
   // Docker measures the volumes each time, so their sizes come later.
-  const sizes = useQuery(useCallback(() => call('volumesSizes'), []))
+  const sizes = useQuery(useCallback(() => call('volumesSizes'), [call]))
   const reload = useCallback(() => {
     list.reload()
     sizes.reload()

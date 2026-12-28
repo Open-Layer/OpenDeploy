@@ -81,7 +81,7 @@ test.describe('an operator', () => {
     await expect(page.getByRole('button', { name: 'Clean up' })).toHaveCount(0)
 
     // The server refuses it, whatever the page shows.
-    const refused = await api(page).post('/api/v1/system/prune', { networks: true })
+    const refused = await api(page).post('/api/v1/servers/1/system/prune', { networks: true })
     expect(refused.status()).toBe(403)
     expect(await refused.json()).toMatchObject({ code: 'auth.forbidden' })
   })

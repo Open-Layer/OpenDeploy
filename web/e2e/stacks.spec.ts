@@ -55,10 +55,10 @@ async function deployed(page: Page, name: string, file = small, variables = 'VER
   await needImage()
   await page.goto('/stacks')
   await expect(page.getByRole('heading', { name: 'Stacks', level: 1 })).toBeVisible()
-  const started = await api(page).post('/api/v1/stacks', { name, file, variables, import: false })
+  const started = await api(page).post('/api/v1/servers/1/stacks', { name, file, variables, import: false })
   expect(started.status(), await started.text()).toBe(202)
   await expect(async () => {
-    const stack = (await (await api(page).get(`/api/v1/stacks/${name}`)).json()) as { state: string }
+    const stack = (await (await api(page).get(`/api/v1/servers/1/stacks/${name}`)).json()) as { state: string }
     expect(stack.state).not.toBe('deploying')
   }).toPass({ timeout: 60_000 })
 }
@@ -151,7 +151,7 @@ networks: {default: {${marked}}}
   await page.goto(`/containers/${name}-web-1`)
   await expect(page.getByText(`This container is part of the stack ${name}.`)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
-  const container = `/api/v1/containers/${name}-web-1`
+  const container = `/api/v1/servers/1/containers/${name}-web-1`
   const { config } = (await (await api(page).get(container)).json()) as { config: object }
   const attempt = await api(page).put(container, config)
   expect(attempt.status()).toBe(409)
@@ -394,10 +394,10 @@ test.describe('the other roles', () => {
     await needImage()
     const powerful = small.replace('      - data:/data', '      - data:/data\n      - /etc/hostname:/of-the-server:ro')
     await asAdmin(browser, async (request) => {
-      const started = await request.post('/api/v1/stacks', { data: { name, file: powerful, variables: 'VERSION=1\n', import: false } })
+      const started = await request.post('/api/v1/servers/1/stacks', { data: { name, file: powerful, variables: 'VERSION=1\n', import: false } })
       expect(started.status(), await started.text()).toBe(202)
       await expect(async () => {
-        expect(await (await request.get(`/api/v1/stacks/${name}`)).json()).toMatchObject({ state: 'deployed', running: 1 })
+        expect(await (await request.get(`/api/v1/servers/1/stacks/${name}`)).json()).toMatchObject({ state: 'deployed', running: 1 })
       }).toPass({ timeout: 60_000 })
     })
     const before = (await inspect(`${name}-web-1`)).Id
@@ -414,7 +414,7 @@ test.describe('the other roles', () => {
 
     // Nor does another file take the service away.
     const other = small.replace('  web:', '  other:')
-    const refused = await api(page).put(`/api/v1/stacks/${name}`, { file: other, variables: 'VERSION=1\n' })
+    const refused = await api(page).put(`/api/v1/servers/1/stacks/${name}`, { file: other, variables: 'VERSION=1\n' })
     expect(refused.status()).toBe(403)
     expect(await refused.json()).toMatchObject({ code: 'container.host_access' })
     expect(await inspect(`${name}-web-1`)).toMatchObject({ Id: before, State: { Running: true } })
@@ -444,12 +444,12 @@ test.describe('the other roles', () => {
     await expect(page.getByRole('textbox', { name: 'Compose file' })).toHaveCount(0)
 
     // What the containers write and the values of the variables stay in the server.
-    for (const path of ['/api/v1/stacks', `/api/v1/stacks/${name}`]) {
+    for (const path of ['/api/v1/servers/1/stacks', `/api/v1/servers/1/stacks/${name}`]) {
       const answer = await api(page).get(path)
       expect(answer.status(), path).toBe(200)
       expect(await answer.text(), path).not.toContain('s3cret')
     }
-    const stack = `/api/v1/stacks/${name}`
+    const stack = `/api/v1/servers/1/stacks/${name}`
     for (const attempt of [
       await api(page).get(`${stack}/source`),
       await api(page).post(`${stack}/start`),

@@ -62,7 +62,7 @@ test('a long name does not make the page wider', async ({ page }) => {
   // this long. The answers are of the test, so it does not need Docker.
   const name = `registry.example.com/team/${'a-long-name-'.repeat(12)}`
   const created = '2026-12-27T10:00:00Z'
-  await page.route('**/api/v1/containers', (route) =>
+  await page.route('**/api/v1/servers/1/containers', (route) =>
     route.fulfill({
       json: [
         {
@@ -72,7 +72,7 @@ test('a long name does not make the page wider', async ({ page }) => {
       ],
     }),
   )
-  await page.route('**/api/v1/images', (route) => route.fulfill({ json: [{ id: 'sha256:1', tags: [name], digests: [], created, size: 1000, usedBy: [] }] }))
+  await page.route('**/api/v1/servers/1/images', (route) => route.fulfill({ json: [{ id: 'sha256:1', tags: [name], digests: [], created, size: 1000, usedBy: [] }] }))
   for (const path of ['/containers', '/images']) {
     await page.goto(path)
     await expect(page.getByRole('main').getByRole('group', { name: /a-long-name/ })).toBeVisible()
@@ -93,11 +93,11 @@ test('a stack with long names and long lines stays inside the screen', async ({ 
   const problem = { code: 'stack.start_failed', detail: `exit code 1\n${'without-spaces-'.repeat(20)}`, field: `services.${service}`, restored: true }
   const deployment = { state: 'failed', startedAt: at, finishedAt: at, services: [{ service, step: 'failed', current: 0, total: 0 }], problem }
   const text = { file: `services:\n  web:\n    image: ${'a-long-name-'.repeat(20)}\n`, variables: `TOKEN=${'x'.repeat(300)}\n`, at }
-  await page.route('**/api/v1/stacks', (route) => route.fulfill({ json: [summary] }))
-  await page.route(`**/api/v1/stacks/${name}`, (route) =>
+  await page.route('**/api/v1/servers/1/stacks', (route) => route.fulfill({ json: [summary] }))
+  await page.route(`**/api/v1/servers/1/stacks/${name}`, (route) =>
     route.fulfill({ json: { ...summary, members: [member], networks: [`${name}_default`], volumes: [`${name}_${'data-'.repeat(12)}`], deployment } }),
   )
-  await page.route(`**/api/v1/stacks/${name}/source`, (route) => route.fulfill({ json: { last: { ...text, at: '2026-12-27T11:00:00Z', variables: '' }, deployed: text, previous: null } }))
+  await page.route(`**/api/v1/servers/1/stacks/${name}/source`, (route) => route.fulfill({ json: { last: { ...text, at: '2026-12-27T11:00:00Z', variables: '' }, deployed: text, previous: null } }))
   for (const [path, shown] of [
     ['/stacks', page.getByRole('main').getByRole('group', { name })],
     [`/stacks/${name}`, page.getByRole('group', { name: 'Last deployment' })],
@@ -127,8 +127,8 @@ test('an application with long texts stays inside the screen', async ({ page }) 
   const file = `services:\n  web:\n    image: ${'a-long-name-'.repeat(20)}\n`
   await page.route('**/api/v1/templates', (route) => route.fulfill({ json: [summary] }))
   await page.route('**/api/v1/templates/7', (route) => route.fulfill({ json: { ...summary, file, questions, after: text } }))
-  await page.route('**/api/v1/stacks', (route) => route.fulfill({ json: [] }))
-  await page.route('**/api/v1/containers', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/v1/servers/1/stacks', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/v1/servers/1/containers', (route) => route.fulfill({ json: [] }))
   const main = page.getByRole('main')
   for (const [path, shown] of [
     ['/catalog', main.getByRole('group', { name: long })],
