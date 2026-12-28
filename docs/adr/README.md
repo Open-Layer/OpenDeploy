@@ -68,3 +68,4 @@ Link related ADRs when applicable.
 | [0020](0020-projects.md) | Projects | Accepted, with details that wait for a review |
 | [0021](0021-image-updates.md) | Outdated images | Accepted, with details that wait for a review |
 | [0022](0022-sandboxes.md) | Sandboxes | Accepted, with details that wait for a review |
+| [0023](0023-agents.md) | Agents of artificial intelligence | Accepted, with details that wait for a review |

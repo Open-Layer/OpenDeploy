@@ -26,7 +26,7 @@ test('sectionOf tells the pages of a server from the ones of the panel', () => {
   assert.equal(sectionOf('/containers/web/logs'), '/containers')
   assert.equal(sectionOf('/catalog'), '/catalog')
   assert.equal(sectionOf('/checks'), '/checks')
-  for (const path of ['/users', '/alerts', '/notifications', '/settings', '/registries', '/api-docs', '/servers', '/nothing']) {
+  for (const path of ['/users', '/alerts', '/notifications', '/settings', '/registries', '/agents', '/api-docs', '/servers', '/nothing']) {
     assert.equal(sectionOf(path), undefined, path)
   }
 })

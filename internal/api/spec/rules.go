@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -149,7 +150,13 @@ func (ru rules) apply(schema map[string]any) {
 		schema["description"] = ru.doc
 	}
 	if ru.example != "" {
-		schema["examples"] = []any{ru.example}
+		var example any = ru.example
+		if kind := schema["type"]; kind == "integer" || kind == "number" || kind == "boolean" {
+			if err := json.Unmarshal([]byte(ru.example), &example); err != nil {
+				panic(fmt.Sprintf("spec: the example %q is not a value of the type %v", ru.example, kind))
+			}
+		}
+		schema["examples"] = []any{example}
 	}
 	if ru.minItems != nil {
 		schema["minItems"] = *ru.minItems

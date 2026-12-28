@@ -4,7 +4,7 @@ import { expect, test } from './support.ts'
 
 const pages = [
   ...['/', '/projects', '/projects/99', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/images/updates', '/volumes', '/networks', '/networks/ports', '/backups', '/sandboxes', '/checks', '/system'],
-  ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/api-docs', '/no-such-page'],
+  ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/agents', '/api-docs', '/no-such-page'],
 ]
 
 test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {

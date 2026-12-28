@@ -85,6 +85,8 @@ func newTestServer(t *testing.T, cfg config.Config) (*Server, *logBuffer) {
 		Logger:     slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Registry:   reg,
 		UI:         http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("interface")) }),
+		Agents:     http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusAccepted) }),
+		AgentsPath: "/mcp",
 		QuietPaths: []string{healthPath}, SecretPaths: []string{"/api/v1/hooks/"},
 	}), logs
 }
@@ -151,6 +153,14 @@ func TestRoutes(t *testing.T) {
 	if p := problem(t, w); w.Code != http.StatusNotFound || p.Code != "request.not_found" {
 		t.Errorf("an unknown path of the API must be a problem and not the interface: %d %+v", w.Code, p)
 	}
+	if w := send(s, "POST", "/mcp", nil); w.Code != http.StatusAccepted {
+		t.Errorf("the agents got %d %s", w.Code, w.Body)
+	}
+	// A program that looks for another way to log in would not understand the
+	// page of the interface.
+	if w := send(s, "GET", "/.well-known/oauth-protected-resource/mcp", nil); w.Code != http.StatusNotFound || problem(t, w).Code != "request.not_found" {
+		t.Errorf("what the panel does not have: %d %s", w.Code, w.Body)
+	}
 }
 
 func TestRequestID(t *testing.T) {
@@ -182,6 +192,8 @@ func TestRequestsFromOtherSitesAreRefused(t *testing.T) {
 		{"another site", "POST", "/api/v1/things", map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
 		{"another subdomain", "POST", "/api/v1/things", map[string]string{"Sec-Fetch-Site": "same-site"}, 403},
 		{"another origin without the modern header", "POST", "/api/v1/things", map[string]string{"Origin": "https://other.example"}, 403},
+		{"an agent", "POST", "/mcp", nil, 202},
+		{"the page of another site as an agent", "POST", "/mcp", map[string]string{"Origin": "https://other.example"}, 403},
 		{"reading from another site", "GET", healthPath, map[string]string{"Sec-Fetch-Site": "cross-site"}, 200},
 	}
 	for _, tc := range cases {

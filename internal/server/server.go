@@ -23,6 +23,10 @@ type Options struct {
 	Logger *slog.Logger
 	// Registry is the API.
 	Registry *spec.Registry
+	// Agents answers the agents of artificial intelligence at AgentsPath. It is
+	// optional.
+	Agents     http.Handler
+	AgentsPath string
 	// UI serves everything that is not the API.
 	UI http.Handler
 	// QuietPaths are the paths whose successful requests only reach the log
@@ -84,6 +88,14 @@ func New(opts Options) *Server {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", crossOrigin.Handler(s.registry.Handler()))
+	if opts.Agents != nil {
+		mux.Handle(opts.AgentsPath, crossOrigin.Handler(opts.Agents))
+	}
+	// Programs look here for what the panel does not have, as another way to log
+	// in, and would take the page of the interface for the answer.
+	mux.HandleFunc("/.well-known/", func(w http.ResponseWriter, r *http.Request) {
+		s.registry.WriteError(w, r, spec.NotFound("request.not_found", "the panel has nothing here"))
+	})
 	mux.Handle("/", opts.UI)
 	s.handler = s.proxy.handler(s.identified(s.logged(s.secured(mux))))
 	return s

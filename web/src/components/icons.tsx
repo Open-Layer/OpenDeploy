@@ -411,6 +411,14 @@ export const AuditIcon = icon(
   </>,
 )
 
+export const AgentsIcon = icon(
+  <>
+    <rect x="4.5" y="8" width="15" height="11.5" rx="2.5" />
+    <path d="M12 8V4.5M2.5 12.5v3M21.5 12.5v3M9.5 16.5h5" />
+    <path d="M9 12.2v.1M15 12.2v.1" />
+  </>,
+)
+
 export const ApiIcon = icon(
   <>
     <path d="M9 4.5c-2 0-3 1-3 2.8v1.9c0 1.4-.7 2.3-2 2.8 1.3.5 2 1.4 2 2.8v1.9c0 1.8 1 2.8 3 2.8" />

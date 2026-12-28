@@ -30,6 +30,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
+	"github.com/Open-Layer/OpenDeploy/internal/mcp"
 	"github.com/Open-Layer/OpenDeploy/internal/monitor"
 	"github.com/Open-Layer/OpenDeploy/internal/notify"
 	"github.com/Open-Layer/OpenDeploy/internal/outside"
@@ -265,10 +266,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		logger.Warn("this build has no interface: only the API answers")
 	}
 
+	registry := api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: newer, Sandboxes: sandboxes.New(images), Log: logger, Audit: recorder})
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: newer, Sandboxes: sandboxes.New(images), Log: logger, Audit: recorder}),
+		Registry:   registry,
+		Agents:     mcp.New(mcp.Options{Registry: registry, Version: version.Version, Log: logger}),
+		AgentsPath: mcp.Path,
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath}, SecretPaths: []string{api.HooksPath},
 

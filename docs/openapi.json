@@ -3924,7 +3924,7 @@
           "days": {
             "description": "How long it works. Zero, or nothing, is a token that does not end.",
             "examples": [
-              "90"
+              90
             ],
             "maximum": 3650,
             "minimum": 0,
@@ -4122,7 +4122,7 @@
           "cpus": {
             "description": "How many processors it can use. Without it, one.",
             "examples": [
-              "1"
+              1
             ],
             "maximum": 1024,
             "minimum": 0,
@@ -4150,7 +4150,7 @@
           "memory": {
             "description": "Its memory, in bytes, from 64 MiB. Without it, 512 MiB.",
             "examples": [
-              "536870912"
+              536870912
             ],
             "format": "int64",
             "minimum": 0,
@@ -4159,7 +4159,7 @@
           "minutes": {
             "description": "How long it lives. After them, it is deleted with everything that it has. Without it, 30.",
             "examples": [
-              "30"
+              30
             ],
             "maximum": 1440,
             "minimum": 0,
@@ -4177,7 +4177,7 @@
           "port": {
             "description": "A port of the sandbox that the server publishes in one of its own that is free. It needs internet, and the permission \"resources.write\" too.",
             "examples": [
-              "8000"
+              8000
             ],
             "type": "integer"
           },
@@ -4236,7 +4236,7 @@
           },
           "port": {
             "examples": [
-              "22"
+              22
             ],
             "maximum": 65535,
             "minimum": 1,
@@ -4615,7 +4615,7 @@
           },
           "port": {
             "examples": [
-              "587"
+              587
             ],
             "maximum": 65535,
             "minimum": 0,
@@ -4896,13 +4896,13 @@
           },
           "containerPort": {
             "examples": [
-              "80"
+              80
             ],
             "type": "integer"
           },
           "port": {
             "examples": [
-              "8080"
+              8080
             ],
             "type": "integer"
           },
@@ -5802,7 +5802,7 @@
           "seconds": {
             "description": "How long it can take. Without it, 60.",
             "examples": [
-              "60"
+              60
             ],
             "maximum": 600,
             "minimum": 0,
@@ -6365,7 +6365,7 @@
           },
           "port": {
             "examples": [
-              "22"
+              22
             ],
             "maximum": 65535,
             "minimum": 1,
@@ -11585,7 +11585,7 @@
             "required": false,
             "schema": {
               "examples": [
-                "500"
+                500
               ],
               "maximum": 10000,
               "minimum": 0,
@@ -11913,7 +11913,7 @@
             "required": false,
             "schema": {
               "examples": [
-                "80"
+                80
               ],
               "maximum": 1000,
               "minimum": 1,
@@ -11927,7 +11927,7 @@
             "required": false,
             "schema": {
               "examples": [
-                "24"
+                24
               ],
               "maximum": 1000,
               "minimum": 1,

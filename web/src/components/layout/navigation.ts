@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import type { Permission, Server } from '../../api/schema.ts'
 import type { MessageKey } from '../../i18n/messages.ts'
 import {
+  AgentsIcon,
   AlertIcon,
   ApiIcon,
   AuditIcon,
@@ -73,6 +74,7 @@ const administration: readonly Section[] = [
   { path: '/users', label: 'nav.users', icon: UsersIcon, permission: 'users.manage' },
   { path: '/audit', label: 'nav.audit', icon: AuditIcon, permission: 'audit.read' },
   { path: '/settings', label: 'nav.settings', icon: SettingsIcon },
+  { path: '/agents', label: 'nav.agents', icon: AgentsIcon },
   { path: '/api-docs', label: 'nav.api', icon: ApiIcon },
 ]
 

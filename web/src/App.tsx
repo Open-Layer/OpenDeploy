@@ -22,6 +22,7 @@ import { newStackPath } from './stacks/controls.tsx'
 import { DraftsProvider } from './stacks/drafts.tsx'
 
 // A browser downloads each page the first time that it needs it.
+const AgentsPage = page(() => import('./pages/AgentsPage.tsx').then((file) => file.AgentsPage))
 const AlertsPage = page(() => import('./pages/AlertsPage.tsx').then((file) => file.AlertsPage))
 const ApiPage = page(() => import('./pages/ApiPage.tsx').then((file) => file.ApiPage))
 const AuditPage = page(() => import('./pages/AuditPage.tsx').then((file) => file.AuditPage))
@@ -82,6 +83,7 @@ const panelPages: Record<string, () => ReactNode> = {
   '/users': () => <UsersPage />,
   '/audit': () => <AuditPage />,
   '/settings': () => <SettingsPage />,
+  '/agents': () => <AgentsPage />,
   '/api-docs': () => <ApiPage />,
 }
 

@@ -40,6 +40,7 @@ A program uses the API with a token of a user, and not with its password.
 |---|---|
 | Only see | The same as a viewer: resources, logs and statistics |
 | Operate | The same as an operator: also create, change and delete applications |
+| Only sandboxes | Open sandboxes from the templates and work in them. It sees nothing else |
 | Everything that its user can | With an administrator, that is the control of all the servers |
 
 - A token never does more than its user. When the user is disabled or loses a role, the token does too.

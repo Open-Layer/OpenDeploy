@@ -18,7 +18,10 @@ import { useServers } from '../servers/ServersProvider.tsx'
 
 type Scope = NewAccessToken['scope']
 
-const scopes: readonly Scope[] = ['viewer', 'operator', 'sandboxes', 'all']
+const everyScope: readonly Scope[] = ['viewer', 'operator', 'sandboxes', 'all']
+
+/** The ones that are good for an agent, from the most useful one. */
+export const agentScopes: readonly Scope[] = ['operator', 'sandboxes', 'viewer']
 
 /** How long a token can live, in days. Zero does not end. */
 const lives = [30, 90, 365, 0] as const
@@ -91,34 +94,38 @@ function Created({ created, onClose }: { created: CreatedToken; onClose: () => v
   )
 }
 
-function CreateForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+interface TokenFormProps {
+  scopes: readonly Scope[]
+  /** What the token can do until somebody chooses. */
+  usual: Scope
+  onClose: () => void
+  onCreated: (created: CreatedToken) => void
+}
+
+/** Asks what a new token is for, and creates it. */
+export function TokenForm({ scopes, usual, onClose, onCreated }: TokenFormProps) {
   const i18n = useI18n()
   const { t } = i18n
   const { list, several, nameOf } = useServers()
   const [name, setName] = useState('')
-  const [scope, setScope] = useState<Scope>('viewer')
+  const [scope, setScope] = useState<Scope>(usual)
   const [server, setServer] = useState('0')
   const [days, setDays] = useState('90')
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
-  const [created, setCreated] = useState<CreatedToken>()
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
     setErrors(noErrors)
     try {
-      setCreated(await call('tokensCreate', { body: { name, scope, server: Number(server), days: Number(days) } }))
-      onDone()
+      onCreated(await call('tokensCreate', { body: { name, scope, server: Number(server), days: Number(days) } }))
     } catch (error) {
       setErrors(formErrors(error, ['name'], i18n))
       setBusy(false)
     }
   }
 
-  if (created) {
-    return <Created created={created} onClose={onClose} />
-  }
   return (
     <form onSubmit={submit} noValidate>
       <ModalBody>
@@ -169,6 +176,24 @@ function CreateForm({ onClose, onDone }: { onClose: () => void; onDone: () => vo
   )
 }
 
+function CreateToken({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [created, setCreated] = useState<CreatedToken>()
+  if (created) {
+    return <Created created={created} onClose={onClose} />
+  }
+  return (
+    <TokenForm
+      scopes={everyScope}
+      usual="viewer"
+      onClose={onClose}
+      onCreated={(token) => {
+        setCreated(token)
+        onDone()
+      }}
+    />
+  )
+}
+
 /** The tokens of the user, in the settings. */
 export function TokensSection() {
   const { t, problem } = useI18n()
@@ -190,7 +215,7 @@ export function TokensSection() {
         </div>
       )}
       <Modal open={dialog !== undefined} onClose={close} title={dialog === 'create' || !dialog ? t('tokens.new') : t('tokens.deleteTitle', { name: dialog.name })} ofPanel>
-        {dialog === 'create' && <CreateForm onClose={close} onDone={tokens.reload} />}
+        {dialog === 'create' && <CreateToken onClose={close} onDone={tokens.reload} />}
         {dialog && dialog !== 'create' && (
           <Confirm
             body={t('tokens.deleteBody')}

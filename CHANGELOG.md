@@ -37,6 +37,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Ports in use: which ports of each server the containers publish or ask for, and which containers cannot run at the same time because of one.
 - Outdated images: once a day the panel asks the registries whether an image has a newer one with the same name, says which containers and stacks use the old one, and updates them when a person says so. An alert can say it too.
 - Sandboxes: containers to try code, for people and for agents of artificial intelligence. They have limits, end by themselves and do not reach the applications. An access token can be only for them.
+- Agents of artificial intelligence: programs as Claude Code, Codex, Visual Studio Code and Cursor deploy, look at and try code with the panel, which speaks the Model Context Protocol at `/mcp`. An agent does what its access token allows, and the audit log says it. Guide in `docs/agents.md`.
 - Registries: public and private ones, with credentials that are stored encrypted and a test of the connection.
 - Documentation of the API in a page of the panel, which also serves its contract at `/api/v1/openapi.json`.
 - Integration tests against a real Docker Engine.

@@ -16,8 +16,9 @@ This directory contains project-specific documentation.
 - [Domains and certificates](domains.md)
 - [Backups](backups.md)
 - [Monitoring and notifications](monitoring.md)
-- [Second factor, access tokens and audit log](access.md)
+- [Users, second factor, access tokens and audit log](access.md)
 - [Podman](podman.md)
+- [Agents of artificial intelligence](agents.md)
 - [Security audit](security-audit.md)
 - [Releases](releases.md)
 - [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
