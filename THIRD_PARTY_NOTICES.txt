@@ -2593,3 +2593,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================================
+* The certificate authorities of Mozilla, as Alpine Linux packages them
+--------------------------------------------------------------------------------
+
+The file /etc/ssl/certs/ca-certificates.crt is subject to the terms of the
+Mozilla Public License, v. 2.0. You can obtain a copy of it at
+https://mozilla.org/MPL/2.0/.
+
+It comes from certdata.txt, of the source code of Mozilla. The package
+ca-certificates of Alpine Linux has that source and the programs that turn it
+into this file: https://gitlab.alpinelinux.org/alpine/ca-certificates.

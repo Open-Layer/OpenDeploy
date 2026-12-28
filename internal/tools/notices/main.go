@@ -25,6 +25,14 @@ const output = "THIRD_PARTY_NOTICES.txt"
 //go:embed musl-COPYRIGHT.txt
 var musl string
 
+const authorities = `The file /etc/ssl/certs/ca-certificates.crt is subject to the terms of the
+Mozilla Public License, v. 2.0. You can obtain a copy of it at
+https://mozilla.org/MPL/2.0/.
+
+It comes from certdata.txt, of the source code of Mozilla. The package
+ca-certificates of Alpine Linux has that source and the programs that turn it
+into this file: https://gitlab.alpinelinux.org/alpine/ca-certificates.`
+
 // component is a piece of software with its license.
 type component struct {
 	name string
@@ -49,6 +57,7 @@ func main() {
 func components(root string) ([]component, error) {
 	found := []component{
 		{name: "musl, the C library", text: musl},
+		{name: "The certificate authorities of Mozilla, as Alpine Linux packages them", text: authorities},
 		{name: "SQLite", text: "SQLite is in the public domain. See https://sqlite.org/copyright.html."},
 	}
 	goroot, err := run(root, "env", "GOROOT")

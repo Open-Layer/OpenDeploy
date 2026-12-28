@@ -41,6 +41,9 @@ LABEL org.opencontainers.image.title="OpenDeploy" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}"
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.txt /licenses/
+# The authorities that say whether the certificate of another server is good,
+# as the one of GitHub. They are the list of Mozilla, from Alpine.
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/opendeploy /opendeploy
 COPY --from=build --chown=10001:10001 /out/data /data
 USER 10001:10001
