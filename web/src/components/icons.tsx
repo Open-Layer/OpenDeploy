@@ -52,6 +52,15 @@ export const StacksIcon = icon(
   </>,
 )
 
+export const SandboxesIcon = icon(
+  <>
+    <path d="M4 9.5v7A2.5 2.5 0 0 0 6.5 19h11a2.5 2.5 0 0 0 2.5-2.5v-7" />
+    <path d="M2.5 9.5h19" />
+    <path d="M8 9.5V6.8a1.8 1.8 0 0 1 3.6 0V9.5M15 5v4.5M15 5h2.5" />
+    <path d="m9 13 1.5 1.5L9 16M13 16h2" />
+  </>,
+)
+
 export const ProjectsIcon = icon(<path d="M3.5 7A2.5 2.5 0 0 1 6 4.5h3.2a2 2 0 0 1 1.5.68l1.1 1.27a2 2 0 0 0 1.5.68H18A2.5 2.5 0 0 1 20.5 9.6V17a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7Z" />)
 
 export const FileIcon = icon(

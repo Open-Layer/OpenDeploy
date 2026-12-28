@@ -48,6 +48,7 @@ type Engine interface {
 	Proxy
 	Copies
 	Pods
+	Sandboxes
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error

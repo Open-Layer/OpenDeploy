@@ -69,8 +69,9 @@ func (c *Client) nearProxy(ctx context.Context, plan blueprint) ([]string, error
 	if c.takesPort(plan.host) {
 		reasons = append(reasons, HostProxyPort)
 	}
-	if strings.HasPrefix(plan.name, copierName) || plan.config != nil && plan.config.Labels[proxyLabel] != "" {
-		// The panel tells its copies by their name, and its proxy by its label.
+	if IsTemporary(plan.name) || plan.config != nil && plan.config.Labels[proxyLabel] != "" {
+		// The panel tells its copies and its sandboxes by their name, and its proxy
+		// by its label.
 		reasons = append(reasons, HostPanel)
 	}
 	if plan.config != nil && c.api.podman(ctx) {
@@ -114,12 +115,30 @@ func (c *Client) awayFromProxy(ctx context.Context, plan blueprint, options Chan
 }
 
 // isPanelNetwork says whether one of these is a network of the panel: the one of
-// the proxy, or the one of the copies.
+// the proxy, the one of the copies or the one of the sandboxes.
 func (c *Client) isPanelNetwork(ctx context.Context, names ...string) (bool, error) {
-	if home, err := c.isProxyNetwork(ctx, names...); err != nil || home {
-		return home, err
+	for _, own := range []string{ProxyName, copierNetwork, sandboxNetwork} {
+		if inside, err := c.isNetwork(ctx, own, names); err != nil || inside {
+			return inside, err
+		}
 	}
-	return c.isNetwork(ctx, copierNetwork, names)
+	if !c.api.podman(ctx) {
+		return false, nil
+	}
+	// There, each sandbox has its own.
+	for _, name := range names {
+		if name == "" || container.NetworkMode(name).IsContainer() {
+			continue
+		}
+		found, err := c.api.NetworkInspect(ctx, name, client.NetworkInspectOptions{})
+		if err = translate(err); err != nil && !errors.Is(err, ErrNotFound) {
+			return false, err
+		}
+		if IsSandbox(name) || err == nil && IsSandbox(found.Network.Name) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // isProxyNetwork says whether one of these is the network of the proxy.

@@ -287,7 +287,7 @@ func (s *Service) images(ctx context.Context, engine Engine) ([]Image, map[strin
 		}
 	}
 	for _, c := range containers {
-		if docker.IsCopier(c.Name) {
+		if docker.IsTemporary(c.Name) {
 			continue
 		}
 		reference := c.Image

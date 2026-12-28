@@ -96,6 +96,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | Create, edit and delete containers, images, volumes and networks | Yes | Yes | No |
 | Start, stop, restart and pause containers | Yes | Yes | No |
 | Interactive terminal | Yes | Yes | No |
+| Sandboxes | Yes | Yes | No |
 | Domains and certificates of the applications | Yes | Yes | No |
 | The proxy of a server, and a domain for the panel or for an application with access to the host | Yes | No | No |
 | Backups of the applications, and their restoration | Yes | Yes | No |

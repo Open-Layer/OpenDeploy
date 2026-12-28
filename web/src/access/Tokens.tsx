@@ -18,7 +18,7 @@ import { useServers } from '../servers/ServersProvider.tsx'
 
 type Scope = NewAccessToken['scope']
 
-const scopes: readonly Scope[] = ['viewer', 'operator', 'all']
+const scopes: readonly Scope[] = ['viewer', 'operator', 'sandboxes', 'all']
 
 /** How long a token can live, in days. Zero does not end. */
 const lives = [30, 90, 365, 0] as const

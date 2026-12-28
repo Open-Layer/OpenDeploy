@@ -77,6 +77,10 @@ type Fake struct {
 	ReservedPorts []uint16
 	ProxyErr      error
 	ProxyFiles    map[string][]byte
+	// OpenSandboxes are the ones that run, and SandboxRun says what a program does
+	// in one.
+	OpenSandboxes []docker.Sandbox
+	SandboxRun    func(ctx context.Context, name string, options docker.SandboxRun) (docker.SandboxResult, error)
 	// Copiers are the containers of the copies that somebody opened. CopierRun
 	// says what one of their programs writes, and how it ends. CopierOwner is
 	// the owner of the files that they archive.

@@ -307,6 +307,7 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 	one := f.token(t, root, NewToken{Name: "one", Scope: ScopeAll, Server: second.ID})
 	work := f.token(t, olga, NewToken{Name: "work", Scope: ScopeAll})
 	most := f.token(t, olga, NewToken{Name: "most", Scope: "operator"})
+	try := f.token(t, root, NewToken{Name: "try", Scope: ScopeSandboxes})
 
 	for _, test := range []struct {
 		name, token, server string
@@ -330,6 +331,10 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 		{"an operator", work, other, rbac.ResourcesRead, false},
 		{"an operator", work, "", rbac.UsersManage, false},
 		{"the scope of an operator", most, "1", rbac.HostAccess, false},
+		{"the sandboxes", try, "1", rbac.SandboxesUse, true},
+		{"the sandboxes", try, "1", rbac.ResourcesRead, false},
+		{"the sandboxes", try, "1", rbac.ResourcesWrite, false},
+		{"the sandboxes", try, "", rbac.UsersManage, false},
 	} {
 		op, r := operation(string(test.permission)), bearer(test.token)
 		if test.server != "" {

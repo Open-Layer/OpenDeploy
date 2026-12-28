@@ -64,8 +64,8 @@ function Row({ entry }: { entry: AuditEntry }) {
     if (value === 'true' || value === 'false') {
       return t(value === 'true' ? 'common.yes' : 'common.no')
     }
-    if (name === 'scope' && (value === 'all' || roles.some((role) => role === value))) {
-      return t(`tokens.scopes.${value as 'viewer' | 'operator' | 'all'}`)
+    if (name === 'scope' && (value === 'all' || value === 'sandboxes' || roles.some((role) => role === value))) {
+      return t(`tokens.scopes.${value as 'viewer' | 'operator' | 'sandboxes' | 'all'}`)
     }
     if (name === 'days') {
       return value === '0' ? t('tokens.endless') : t('tokens.days', { count: Number(value) })

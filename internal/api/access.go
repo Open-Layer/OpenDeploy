@@ -51,7 +51,7 @@ type Token struct {
 	ID         int64      `json:"id"`
 	Name       string     `json:"name"`
 	Start      string     `json:"start" example:"odp_Zk3v7w" doc:"The first letters of the token, to tell it apart."`
-	Scope      string     `json:"scope" enum:"viewer,operator,all" doc:"The most that it can do. It never does more than its user."`
+	Scope      string     `json:"scope" enum:"sandboxes,viewer,operator,all" doc:"The most that it can do. It never does more than its user."`
 	Server     int64      `json:"server" doc:"The only server that it reaches, or zero for every one of its user."`
 	CreatedAt  time.Time  `json:"createdAt"`
 	ExpiresAt  *time.Time `json:"expiresAt" doc:"Null when it does not end."`
@@ -63,7 +63,7 @@ type Token struct {
 // NewAccessToken is what a new token needs.
 type NewAccessToken struct {
 	Name   string `json:"name" minLength:"1" maxLength:"64" example:"Deployments"`
-	Scope  string `json:"scope" enum:"viewer,operator,all" doc:"\"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can."`
+	Scope  string `json:"scope" enum:"sandboxes,viewer,operator,all" doc:"\"sandboxes\" only opens sandboxes and works in them, \"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can."`
 	Server int64  `json:"server,omitempty" doc:"The only server that it reaches. Without it, every one of the user."`
 	Days   int    `json:"days,omitempty" minimum:"0" maximum:"3650" example:"90" doc:"How long it works. Zero, or nothing, is a token that does not end."`
 }

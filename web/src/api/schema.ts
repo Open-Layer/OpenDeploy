@@ -1091,8 +1091,8 @@ export interface NewAccessToken {
   /** How long it works. Zero, or nothing, is a token that does not end. */
   days?: number;
   name: string;
-  /** "viewer" only sees, "operator" does what an operator can, and "all" everything that the user can. */
-  scope: "viewer" | "operator" | "all";
+  /** "sandboxes" only opens sandboxes and works in them, "viewer" only sees, "operator" does what an operator can, and "all" everything that the user can. */
+  scope: "sandboxes" | "viewer" | "operator" | "all";
   /** The only server that it reaches. Without it, every one of the user. */
   server?: number;
 }
@@ -1136,6 +1136,30 @@ export interface NewRegistry {
   server?: number;
   /** Without it, the registry has no credentials. */
   username?: string;
+}
+
+export interface NewSandbox {
+  /** How many processors it can use. Without it, one. */
+  cpus?: number;
+  env?: EnvVar[];
+  /** Another image, which needs the permission "resources.write" too. It needs the programs sh, sleep and timeout. */
+  image?: string;
+  /** Whether it reaches other computers. It also reaches the ones of the network of the server, and what the server publishes. Without it, it has no network. */
+  internet?: boolean;
+  /** Its memory, in bytes, from 64 MiB. Without it, 512 MiB. */
+  memory?: number;
+  /** How long it lives. After them, it is deleted with everything that it has. Without it, 30. */
+  minutes?: number;
+  /** Without it, the panel chooses one. */
+  name?: string;
+  /** A port of the sandbox that the server publishes in one of its own that is free. It needs internet, and the permission "resources.write" too. */
+  port?: number;
+  /** Whether everybody that reaches the server reaches the port. Without it, only the server itself does. */
+  public?: boolean;
+  /** One of the runtimes of the options. */
+  runtime?: string;
+  /** One of the templates of the options. It is not needed with an image. */
+  template?: string;
 }
 
 export interface NewServer {
@@ -1567,6 +1591,89 @@ export interface ResourceUsage {
 export interface RoleInfo {
   name: "admin" | "operator" | "viewer";
   permissions: string[];
+}
+
+export interface Sandbox {
+  /** The name of its container. */
+  container: string;
+  cpus: number;
+  createdAt: string;
+  endsAt: string;
+  /** The port of the server where it is. */
+  hostPort: number;
+  image: string;
+  internet: boolean;
+  memory: number;
+  /** Whether the user of the request opened it. */
+  mine: boolean;
+  name: string;
+  /** The port of the sandbox that is published, or zero. */
+  port: number;
+  public: boolean;
+  /** Empty for the usual one. */
+  runtime: string;
+}
+
+export interface SandboxCommand {
+  /** For sh, as root of the sandbox, in /workspace. What it leaves running in the background goes on. */
+  command: string;
+  /** What the command reads. */
+  input?: string;
+  /** How long it can take. Without it, 60. */
+  seconds?: number;
+}
+
+export interface SandboxContent {
+  /** Whether it is not a text, so the content is in base64. */
+  base64: boolean;
+  content: string;
+  path: string;
+}
+
+export interface SandboxFile {
+  /** Whether the content is in base64. */
+  base64?: boolean;
+  /** Its text, or its bytes in base64. Without it, the file is empty. */
+  content?: string;
+  executable?: boolean;
+  /** From /workspace, unless it starts with /. */
+  path: string;
+}
+
+export interface SandboxFiles {
+  files: SandboxFile[];
+}
+
+export interface SandboxOptions {
+  /** The processors of the server. */
+  cpus: number;
+  /** How many sandboxes can run at once on the server. */
+  limit: number;
+  /** The memory of the server, in bytes. */
+  memory: number;
+  /** The runtimes of the engine that keep a sandbox further from the kernel of the server, as gVisor. Usually there is none. */
+  runtimes: string[];
+  templates: SandboxTemplate[];
+}
+
+export interface SandboxOutput {
+  /** Whether one of the two is not complete. */
+  cut: boolean;
+  /** Zero when it went well. */
+  exitCode: number;
+  /** How long it took. */
+  seconds: number;
+  stderr: string;
+  /** Up to 128 KiB. Of a longer one, the start and the end. */
+  stdout: string;
+  /** Whether it did not end in its time, and the sandbox ended it. */
+  timedOut: boolean;
+}
+
+export interface SandboxTemplate {
+  id: string;
+  image: string;
+  name: string;
 }
 
 export interface SecondFactor {
@@ -2110,7 +2217,7 @@ export interface Token {
   lastUsedAt: string | null;
   name: string;
   /** The most that it can do. It never does more than its user. */
-  scope: "viewer" | "operator" | "all";
+  scope: "sandboxes" | "viewer" | "operator" | "all";
   /** The only server that it reaches, or zero for every one of its user. */
   server: number;
   /** The first letters of the token, to tell it apart. */
@@ -3430,6 +3537,99 @@ export interface Operations {
     body: undefined;
     result: AccessModel;
   };
+  /** Deletes a sandbox, with everything that it has. */
+  sandboxesClose: {
+    path: {
+      /** The name of the sandbox. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Describes a sandbox. */
+  sandboxesGet: {
+    path: {
+      /** The name of the sandbox. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Sandbox;
+  };
+  /** Lists the sandboxes that run on the server. */
+  sandboxesList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Sandbox[];
+  };
+  /** Opens a sandbox: a container to try code, which ends by itself. */
+  sandboxesOpen: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: NewSandbox;
+    result: Sandbox;
+  };
+  /** Says what a sandbox of the server can have. */
+  sandboxesOptions: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: SandboxOptions;
+  };
+  /** Reads a file of a sandbox, of up to 512 KiB. */
+  sandboxesRead: {
+    path: {
+      /** The name of the sandbox. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** From /workspace, unless it starts with /. */
+      path?: string;
+    };
+    body: undefined;
+    result: SandboxContent;
+  };
+  /** Runs a command in a sandbox, and answers when it ends. */
+  sandboxesRun: {
+    path: {
+      /** The name of the sandbox. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: SandboxCommand;
+    result: SandboxOutput;
+  };
+  /** Writes files in a sandbox, and creates their folders. */
+  sandboxesWrite: {
+    path: {
+      /** The name of the sandbox. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: SandboxFiles;
+    result: void;
+  };
   /** Turns on the second factor of the user of the session. */
   secondFactorConfirm: {
     path: Record<string, never>;
@@ -4108,26 +4308,26 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "sandboxes.use" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of alertKinds that the API uses, in its order. */
 export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server_offline", "container_stopped", "container_unhealthy", "check_failed", "certificate_ending", "backup_failed", "deploy_failed", "image_outdated"] as const;
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
-export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "updates", "users", "volumes", "webhooks"] as const;
+export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "sandboxes", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "updates", "users", "volumes", "webhooks"] as const;
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "backups.manage", "checks.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "notifications.manage", "templates.manage", "users.manage", "audit.read", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "sandboxes.use", "host.access", "domains.manage", "backups.manage", "checks.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "notifications.manage", "templates.manage", "users.manage", "audit.read", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -4251,6 +4451,14 @@ export const operations = {
   repositoriesInspect: { id: "repositories.inspect", method: "POST", path: "/servers/{server}/repositories/inspect", permission: "resources.write", kind: "json" },
   repositoriesList: { id: "repositories.list", method: "GET", path: "/servers/{server}/repositories", permission: "resources.write", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
+  sandboxesClose: { id: "sandboxes.close", method: "DELETE", path: "/servers/{server}/sandboxes/{name}", permission: "sandboxes.use", kind: "json" },
+  sandboxesGet: { id: "sandboxes.get", method: "GET", path: "/servers/{server}/sandboxes/{name}", permission: "sandboxes.use", kind: "json" },
+  sandboxesList: { id: "sandboxes.list", method: "GET", path: "/servers/{server}/sandboxes", permission: "sandboxes.use", kind: "json" },
+  sandboxesOpen: { id: "sandboxes.open", method: "POST", path: "/servers/{server}/sandboxes", permission: "sandboxes.use", kind: "json" },
+  sandboxesOptions: { id: "sandboxes.options", method: "GET", path: "/servers/{server}/sandbox-options", permission: "sandboxes.use", kind: "json" },
+  sandboxesRead: { id: "sandboxes.read", method: "GET", path: "/servers/{server}/sandboxes/{name}/files", permission: "sandboxes.use", kind: "json" },
+  sandboxesRun: { id: "sandboxes.run", method: "POST", path: "/servers/{server}/sandboxes/{name}/run", permission: "sandboxes.use", kind: "json" },
+  sandboxesWrite: { id: "sandboxes.write", method: "PUT", path: "/servers/{server}/sandboxes/{name}/files", permission: "sandboxes.use", kind: "json" },
   secondFactorConfirm: { id: "secondFactor.confirm", method: "POST", path: "/account/second-factor/confirm", permission: "authenticated", kind: "json" },
   secondFactorGet: { id: "secondFactor.get", method: "GET", path: "/account/second-factor", permission: "authenticated", kind: "json" },
   secondFactorRenewCodes: { id: "secondFactor.renewCodes", method: "POST", path: "/account/second-factor/codes", permission: "authenticated", kind: "json" },

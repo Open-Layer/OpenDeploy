@@ -23,6 +23,8 @@ const (
 	tokenStart  = len(tokenPrefix) + 6
 	// ScopeAll is the one of a token that can do what its user can.
 	ScopeAll = "all"
+	// ScopeSandboxes is the one of a token that only uses sandboxes.
+	ScopeSandboxes = "sandboxes"
 	// maxTokens is how many tokens a user can have.
 	maxTokens = 50
 	// maxTokenDays is the longest life of a token that ends.
@@ -32,8 +34,8 @@ const (
 // NewToken is what creating a token needs.
 type NewToken struct {
 	Name string
-	// Scope is a role of a server, which limits what the token can do, or
-	// ScopeAll.
+	// Scope is a role of a server, which limits what the token can do,
+	// ScopeSandboxes or ScopeAll.
 	Scope string
 	// Server is the only one that it reaches, or zero.
 	Server int64
@@ -61,7 +63,7 @@ func (s *Service) CreateToken(ctx context.Context, in NewToken) (text string, to
 	case !ok:
 		problems = append(problems, spec.FieldError{Field: "name", Code: "invalid_format", Detail: "it accepts at most 64 characters"})
 	}
-	if in.Scope != ScopeAll && in.Scope != string(rbac.Operator) && in.Scope != string(rbac.Viewer) {
+	if in.Scope != ScopeAll && in.Scope != ScopeSandboxes && in.Scope != string(rbac.Operator) && in.Scope != string(rbac.Viewer) {
 		problems = append(problems, spec.FieldError{Field: "scope", Code: "not_allowed", Detail: "it is not what a token can do"})
 	}
 	if in.Days < 0 || in.Days > maxTokenDays {
@@ -171,7 +173,11 @@ func principalOfToken(token store.AccessToken, user store.User, server int64) *P
 	p := principalOf(user, server, nil)
 	p.Token, p.token = token.Name, token.Hash
 	p.only = token.Server
-	if token.Scope != ScopeAll {
+	switch token.Scope {
+	case ScopeAll:
+	case ScopeSandboxes:
+		p.just = rbac.SandboxesUse
+	default:
 		p.limit = rbac.Role(token.Scope)
 	}
 	return p

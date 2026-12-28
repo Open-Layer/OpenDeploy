@@ -232,7 +232,7 @@ func registerMonitoring(reg *spec.Registry, deps Dependencies) {
 		Before int64 `query:"before" minimum:"0" doc:"Only the ones that ended and are older than this one, as next says."`
 		Open   bool  `query:"open" doc:"Only the ones of now."`
 	}) (AlertPage, error) {
-		_, visible := deps.visible(ctx)
+		_, visible := deps.readable(ctx)
 		names, ids := map[int64]string{}, make([]int64, 0, len(visible))
 		for _, server := range visible {
 			names[server.ID] = server.View().Name

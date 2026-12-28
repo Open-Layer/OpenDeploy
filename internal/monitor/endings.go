@@ -164,7 +164,7 @@ func (w *watched) stopped(ctx context.Context, engine Engine, containers []docke
 	starting := map[string]bool{}
 	w.endings.keep(containers, now)
 	for _, c := range containers {
-		if c.Self || docker.IsCopier(c.Name) {
+		if c.Self || docker.IsTemporary(c.Name) {
 			continue
 		}
 		last, alone, known := w.endings.of(c.ID, now.Add(-loopTime))

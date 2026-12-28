@@ -272,7 +272,7 @@ func (s *Service) see(ctx context.Context, m Machine, w *watched, now time.Time)
 		if err == nil {
 			w.before = measure
 			for _, c := range measure.Containers[:min(len(measure.Containers), store.MaxUsageSeries)] {
-				if docker.IsCopier(c.Name) || len(c.Name) > maxSubject {
+				if docker.IsTemporary(c.Name) || len(c.Name) > maxSubject {
 					continue
 				}
 				memory := int64(min(c.MemoryBytes, math.MaxInt64))

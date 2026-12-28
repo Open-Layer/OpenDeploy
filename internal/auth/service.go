@@ -111,6 +111,8 @@ type Principal struct {
 	// and only is the server that it reaches, or zero for all of them.
 	limit rbac.Role
 	only  int64
+	// just is the only permission of the token, or empty.
+	just rbac.Permission
 }
 
 func principalOf(user store.User, server int64, session []byte) *Principal {
@@ -158,7 +160,7 @@ func (p *Principal) On(server int64) *Principal {
 // some server.
 func (p *Principal) Can(permission rbac.Permission) bool {
 	switch {
-	case p == nil:
+	case p == nil || p.just != "" && p.just != permission:
 		return false
 	case p.only != 0 && permission.OfPanel():
 		// A token of one server does not manage the panel, also when the path has

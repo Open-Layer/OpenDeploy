@@ -237,6 +237,10 @@ func (c *Client) ConnectNetwork(ctx context.Context, id string, connection Netwo
 		return err
 	}
 	if !options.AllowHostAccess {
+		if IsSandbox(strings.TrimPrefix(target.Name, "/")) {
+			// It is always apart from the applications.
+			return &HostAccessError{Reasons: []string{HostPanel}}
+		}
 		// Whoever shares a network with the proxy or with a copy can take what
 		// comes to it.
 		if home, err := c.isPanelNetwork(ctx, id); err != nil {

@@ -621,7 +621,7 @@ const (
 // network with this name, also while no container uses it. What a build leaves
 // there is part of the next image, and the proxy keeps its private keys there.
 func ofThePanel(name string) bool {
-	return name == ProxyName || name == copierNetwork || strings.HasPrefix(name, buildVolumes) || strings.HasPrefix(name, cacheVolumes)
+	return name == ProxyName || name == copierNetwork || name == sandboxNetwork || IsSandbox(name) || strings.HasPrefix(name, buildVolumes) || strings.HasPrefix(name, cacheVolumes)
 }
 
 // panelVolumes returns the volumes of the container of the panel. It asks the

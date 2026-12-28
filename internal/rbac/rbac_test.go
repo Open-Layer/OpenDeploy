@@ -18,6 +18,7 @@ var table = []struct {
 	{ResourcesWrite, true, true, false},
 	{ContainersRun, true, true, false},
 	{ContainersExec, true, true, false},
+	{SandboxesUse, true, true, false},
 	{HostAccess, true, false, false},
 	{DomainsManage, true, true, false},
 	{BackupsManage, true, true, false},

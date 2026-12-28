@@ -23,6 +23,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
+	"github.com/Open-Layer/OpenDeploy/internal/sandboxes"
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/internal/updates"
 )
@@ -69,6 +70,7 @@ const (
 	tagNotifications = "Notifications"
 	tagProjects      = "Projects"
 	tagUpdates       = "Updates"
+	tagSandboxes     = "Sandboxes"
 )
 
 // Pinger says whether something answers.
@@ -101,6 +103,8 @@ type Dependencies struct {
 	Projects Projects
 	// Updates says which images are old.
 	Updates *updates.Service
+	// Sandboxes opens the places to try code.
+	Sandboxes *sandboxes.Service
 	// Log receives the security events of the operations.
 	Log *slog.Logger
 	// Audit keeps what people do.
@@ -157,6 +161,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
 		{Name: tagPods, Description: "The pods of Podman: containers that share their network, and start and stop together."},
 		{Name: tagProjects, Description: "Groups of the stacks and the containers of a server."},
+		{Name: tagSandboxes, Description: "Containers to try code that nobody read. They end by themselves, and reach nothing of the applications."},
 		{Name: tagUpdates, Description: "The images that have a newer one in their registry."},
 		{Name: tagNetworks, Description: "The networks, the containers that are in them, and the ports of the server that they use."},
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
@@ -201,6 +206,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerPorts(reg)
 	registerProjects(reg, deps)
 	registerUpdates(reg, deps)
+	registerSandboxes(reg, deps)
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)
 	registerDomains(reg, deps)

@@ -69,7 +69,7 @@ var Facts = []string{
 	"containers", "images", "volumes", "networks", "build_cache",
 	"domain", "domains", "kind", "names", "http", "https", "authority",
 	"backup", "copy", "place", "found",
-	"check", "channel", "silent", "project",
+	"check", "channel", "silent", "project", "sandbox", "internet", "public",
 }
 
 // Recorder writes the audit log.

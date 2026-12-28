@@ -34,7 +34,9 @@ type Client struct {
 
 	// changing has the containers that a request is replacing.
 	changingMu sync.Mutex
-	changing   map[string]bool
+	// sandboxesMu is for the networks of the sandboxes of Podman.
+	sandboxesMu sync.Mutex
+	changing    map[string]bool
 	// reserved counts who needs that the name of an image stays as it is.
 	reserved map[string]int
 	// downloaded has the identifiers of the images that somebody who can give

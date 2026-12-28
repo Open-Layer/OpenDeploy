@@ -140,6 +140,18 @@ func (s *sharedEngine) ControlContainer(ctx context.Context, id string, action A
 	return err
 }
 
+func (s *sharedEngine) OpenSandbox(ctx context.Context, spec SandboxSpec) (Sandbox, error) {
+	sandbox, err := s.Engine.OpenSandbox(ctx, spec)
+	s.changed(err)
+	return sandbox, err
+}
+
+func (s *sharedEngine) CloseSandbox(ctx context.Context, name string) error {
+	err := s.Engine.CloseSandbox(ctx, name)
+	s.changed(err)
+	return err
+}
+
 func (s *sharedEngine) PullImage(ctx context.Context, reference string, credentials *Credentials, options ChangeOptions, send func(PullProgress) error) error {
 	err := s.Engine.PullImage(ctx, reference, credentials, options, send)
 	s.changed(err)

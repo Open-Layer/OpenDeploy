@@ -3,7 +3,7 @@ import { expect, test } from './support.ts'
 // The layout, on a computer and on a phone. This file runs once for each.
 
 const pages = [
-  ...['/', '/projects', '/projects/99', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/images/updates', '/volumes', '/networks', '/networks/ports', '/backups', '/checks', '/system'],
+  ...['/', '/projects', '/projects/99', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/images/updates', '/volumes', '/networks', '/networks/ports', '/backups', '/sandboxes', '/checks', '/system'],
   ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/api-docs', '/no-such-page'],
 ]
 
@@ -259,6 +259,36 @@ test('a project with long names stays inside the screen', async ({ page }) => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
   }
+})
+
+test('a sandbox with a long name stays inside the screen', async ({ page }) => {
+  const name = 'try-the-parser-of-the-team-again-and-again'.slice(0, 40)
+  const sandbox = {
+    name, container: `opendeploy-sandbox-${name}`, image: `registry.example.com/${'the-team/'.repeat(8)}tools:1`, mine: false, cpus: 1.5, memory: 536870912, internet: true, runtime: 'io.containerd.runsc.v1',
+    port: 3000, hostPort: 32768, public: true, createdAt: '2026-12-28T10:00:00Z', endsAt: new Date(Date.now() + 65_000).toISOString(),
+  }
+  const options = { templates: [{ id: 'python', name: 'Python 3.14', image: 'python:3.14-slim' }], cpus: 4, memory: 8589934592, runtimes: ['runsc'], limit: 20 }
+  await page.route('**/api/v1/servers/1/sandboxes', (route) => route.fulfill({ json: [sandbox] }))
+  await page.route('**/api/v1/servers/1/sandbox-options', (route) => route.fulfill({ json: options }))
+  await page.route(`**/api/v1/servers/1/sandboxes/${name}/run`, (route) =>
+    route.fulfill({ json: { exitCode: 1, stdout: 'a-long-line-'.repeat(60), stderr: 'wrong', cut: true, timedOut: false, seconds: 1.234 } }),
+  )
+  const main = page.getByRole('main')
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  await page.goto('/sandboxes')
+  const card = main.getByRole('group', { name, exact: true })
+  await expect(card).toContainText(/1m( \d+s)? left/)
+  await expect(card).toContainText('Port 3000 in 32768 of the server')
+  expect(await wide()).toBeLessThanOrEqual(0)
+
+  await card.getByRole('button', { name, exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: `Run in ${name}` })
+  await dialog.getByLabel('Command').fill('ls')
+  await dialog.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(dialog.getByText('the middle of the output is missing')).toBeVisible()
+  const box = await dialog.boundingBox()
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0)
 })
 
 test('a dialog fits the screen', async ({ page }) => {

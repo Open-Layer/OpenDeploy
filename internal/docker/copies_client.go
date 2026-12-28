@@ -191,7 +191,7 @@ func (c *Client) OpenCopier(ctx context.Context, spec CopierSpec, options Change
 		}
 	}
 	if spec.Network {
-		if err := c.haveCopierNetwork(ctx); err != nil {
+		if err := c.havePanelNetwork(ctx, copierNetwork); err != nil {
 			return nil, err
 		}
 	}
@@ -234,15 +234,16 @@ func (c *Client) copiable(ctx context.Context, spec CopierSpec, options ChangeOp
 	return err
 }
 
-// haveCopierNetwork creates the network of the copiers if it is not there.
-func (c *Client) haveCopierNetwork(ctx context.Context) error {
-	_, err := c.api.NetworkInspect(ctx, copierNetwork, client.NetworkInspectOptions{})
+// havePanelNetwork creates a network where no container reaches another one, if it
+// is not there.
+func (c *Client) havePanelNetwork(ctx context.Context, name string) error {
+	_, err := c.api.NetworkInspect(ctx, name, client.NetworkInspectOptions{})
 	if err = translate(err); !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	_, err = c.createNetwork(ctx, NetworkSpec{Name: copierNetwork}, map[string]string{"com.docker.network.bridge.enable_icc": "false"}, ChangeOptions{AllowHostAccess: true})
+	_, err = c.createNetwork(ctx, NetworkSpec{Name: name}, map[string]string{"com.docker.network.bridge.enable_icc": "false"}, ChangeOptions{AllowHostAccess: true})
 	if errors.Is(err, ErrNameTaken) {
-		// Another copy created it at the same time.
+		// Somebody else created it at the same time.
 		return nil
 	}
 	return err

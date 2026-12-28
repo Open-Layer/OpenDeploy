@@ -41,6 +41,7 @@ const ProjectPage = page(() => import('./pages/ProjectPage.tsx').then((file) => 
 const ProjectsPage = page(() => import('./pages/ProjectsPage.tsx').then((file) => file.ProjectsPage))
 const RegistriesPage = page(() => import('./pages/RegistriesPage.tsx').then((file) => file.RegistriesPage))
 const SettingsPage = page(() => import('./pages/SettingsPage.tsx').then((file) => file.SettingsPage))
+const SandboxesPage = page(() => import('./pages/SandboxesPage.tsx').then((file) => file.SandboxesPage))
 const ServersPage = page(() => import('./pages/ServersPage.tsx').then((file) => file.ServersPage))
 const NewFromGitPage = page(() => import('./pages/StackPage.tsx').then((file) => file.NewFromGitPage))
 const NewStackPage = page(() => import('./pages/StackPage.tsx').then((file) => file.NewStackPage))
@@ -67,6 +68,7 @@ const serverPages: Record<string, () => ReactNode> = {
   '/pods': () => <PodsPage />,
   '/volumes': () => <VolumesPage />,
   '/networks': () => <NetworksPage />,
+  '/sandboxes': () => <SandboxesPage />,
   '/system': () => <SystemPage />,
 }
 

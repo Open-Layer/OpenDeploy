@@ -3939,8 +3939,9 @@
             "type": "string"
           },
           "scope": {
-            "description": "\"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can.",
+            "description": "\"sandboxes\" only opens sandboxes and works in them, \"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can.",
             "enum": [
+              "sandboxes",
               "viewer",
               "operator",
               "all"
@@ -4113,6 +4114,91 @@
           "address",
           "name"
         ],
+        "type": "object"
+      },
+      "NewSandbox": {
+        "additionalProperties": false,
+        "properties": {
+          "cpus": {
+            "description": "How many processors it can use. Without it, one.",
+            "examples": [
+              "1"
+            ],
+            "maximum": 1024,
+            "minimum": 0,
+            "type": "number"
+          },
+          "env": {
+            "items": {
+              "$ref": "#/components/schemas/EnvVar"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "image": {
+            "description": "Another image, which needs the permission \"resources.write\" too. It needs the programs sh, sleep and timeout.",
+            "examples": [
+              "python:3.14"
+            ],
+            "maxLength": 512,
+            "type": "string"
+          },
+          "internet": {
+            "description": "Whether it reaches other computers. It also reaches the ones of the network of the server, and what the server publishes. Without it, it has no network.",
+            "type": "boolean"
+          },
+          "memory": {
+            "description": "Its memory, in bytes, from 64 MiB. Without it, 512 MiB.",
+            "examples": [
+              "536870912"
+            ],
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minutes": {
+            "description": "How long it lives. After them, it is deleted with everything that it has. Without it, 30.",
+            "examples": [
+              "30"
+            ],
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "Without it, the panel chooses one.",
+            "examples": [
+              "try-the-parser"
+            ],
+            "maxLength": 40,
+            "pattern": "^([a-z0-9][a-z0-9-]*)?$",
+            "type": "string"
+          },
+          "port": {
+            "description": "A port of the sandbox that the server publishes in one of its own that is free. It needs internet, and the permission \"resources.write\" too.",
+            "examples": [
+              "8000"
+            ],
+            "type": "integer"
+          },
+          "public": {
+            "description": "Whether everybody that reaches the server reaches the port. Without it, only the server itself does.",
+            "type": "boolean"
+          },
+          "runtime": {
+            "description": "One of the runtimes of the options.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "template": {
+            "description": "One of the templates of the options. It is not needed with an image.",
+            "examples": [
+              "python"
+            ],
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "NewServer": {
@@ -5626,6 +5712,274 @@
         "required": [
           "name",
           "permissions"
+        ],
+        "type": "object"
+      },
+      "Sandbox": {
+        "properties": {
+          "container": {
+            "description": "The name of its container.",
+            "type": "string"
+          },
+          "cpus": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hostPort": {
+            "description": "The port of the server where it is.",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "internet": {
+            "type": "boolean"
+          },
+          "memory": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mine": {
+            "description": "Whether the user of the request opened it.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "description": "The port of the sandbox that is published, or zero.",
+            "type": "integer"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "runtime": {
+            "description": "Empty for the usual one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "container",
+          "cpus",
+          "createdAt",
+          "endsAt",
+          "hostPort",
+          "image",
+          "internet",
+          "memory",
+          "mine",
+          "name",
+          "port",
+          "public",
+          "runtime"
+        ],
+        "type": "object"
+      },
+      "SandboxCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "For sh, as root of the sandbox, in /workspace. What it leaves running in the background goes on.",
+            "examples": [
+              "pip install pytest && pytest"
+            ],
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
+          },
+          "input": {
+            "description": "What the command reads.",
+            "maxLength": 524288,
+            "type": "string"
+          },
+          "seconds": {
+            "description": "How long it can take. Without it, 60.",
+            "examples": [
+              "60"
+            ],
+            "maximum": 600,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "type": "object"
+      },
+      "SandboxContent": {
+        "properties": {
+          "base64": {
+            "description": "Whether it is not a text, so the content is in base64.",
+            "type": "boolean"
+          },
+          "content": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "base64",
+          "content",
+          "path"
+        ],
+        "type": "object"
+      },
+      "SandboxFile": {
+        "additionalProperties": false,
+        "properties": {
+          "base64": {
+            "description": "Whether the content is in base64.",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "Its text, or its bytes in base64. Without it, the file is empty.",
+            "maxLength": 800000,
+            "type": "string"
+          },
+          "executable": {
+            "type": "boolean"
+          },
+          "path": {
+            "description": "From /workspace, unless it starts with /.",
+            "examples": [
+              "src/main.py"
+            ],
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "SandboxFiles": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxFile"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "type": "object"
+      },
+      "SandboxOptions": {
+        "properties": {
+          "cpus": {
+            "description": "The processors of the server.",
+            "type": "integer"
+          },
+          "limit": {
+            "description": "How many sandboxes can run at once on the server.",
+            "type": "integer"
+          },
+          "memory": {
+            "description": "The memory of the server, in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "runtimes": {
+            "description": "The runtimes of the engine that keep a sandbox further from the kernel of the server, as gVisor. Usually there is none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxTemplate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "cpus",
+          "limit",
+          "memory",
+          "runtimes",
+          "templates"
+        ],
+        "type": "object"
+      },
+      "SandboxOutput": {
+        "properties": {
+          "cut": {
+            "description": "Whether one of the two is not complete.",
+            "type": "boolean"
+          },
+          "exitCode": {
+            "description": "Zero when it went well.",
+            "type": "integer"
+          },
+          "seconds": {
+            "description": "How long it took.",
+            "type": "number"
+          },
+          "stderr": {
+            "type": "string"
+          },
+          "stdout": {
+            "description": "Up to 128 KiB. Of a longer one, the start and the end.",
+            "type": "string"
+          },
+          "timedOut": {
+            "description": "Whether it did not end in its time, and the sandbox ended it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cut",
+          "exitCode",
+          "seconds",
+          "stderr",
+          "stdout",
+          "timedOut"
+        ],
+        "type": "object"
+      },
+      "SandboxTemplate": {
+        "properties": {
+          "id": {
+            "examples": [
+              "python"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "examples": [
+              "python:3.14-slim"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Python 3.14"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "image",
+          "name"
         ],
         "type": "object"
       },
@@ -7434,6 +7788,7 @@
           "scope": {
             "description": "The most that it can do. It never does more than its user.",
             "enum": [
+              "sandboxes",
               "viewer",
               "operator",
               "all"
@@ -13314,6 +13669,385 @@
         "x-permission": "resources.write"
       }
     },
+    "/servers/{server}/sandbox-options": {
+      "get": {
+        "operationId": "sandboxesOptions",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxOptions"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Says what a sandbox of the server can have.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      }
+    },
+    "/servers/{server}/sandboxes": {
+      "get": {
+        "description": "Whoever can create containers sees all of them. The rest, and a token that is only for sandboxes, see the ones of their user.",
+        "operationId": "sandboxesList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Sandbox"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the sandboxes that run on the server.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      },
+      "post": {
+        "description": "It has no volume, no path of the server and no network with an application, and its root cannot do more than install packages in it. The first time, the server downloads the image, which can take some minutes.",
+        "operationId": "sandboxesOpen",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSandbox"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sandbox"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Opens a sandbox: a container to try code, which ends by itself.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      }
+    },
+    "/servers/{server}/sandboxes/{name}": {
+      "delete": {
+        "operationId": "sandboxesClose",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the sandbox.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a sandbox, with everything that it has.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      },
+      "get": {
+        "operationId": "sandboxesGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the sandbox.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sandbox"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a sandbox.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      }
+    },
+    "/servers/{server}/sandboxes/{name}/files": {
+      "get": {
+        "operationId": "sandboxesRead",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the sandbox.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "From /workspace, unless it starts with /.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxContent"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Reads a file of a sandbox, of up to 512 KiB.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      },
+      "put": {
+        "description": "They are written in order. If one fails, the ones before it are there.",
+        "operationId": "sandboxesWrite",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the sandbox.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Writes files in a sandbox, and creates their folders.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      }
+    },
+    "/servers/{server}/sandboxes/{name}/run": {
+      "post": {
+        "description": "The audit log says that somebody ran a command, and not which one: it can have a password.",
+        "operationId": "sandboxesRun",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the sandbox.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SandboxCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxOutput"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Runs a command in a sandbox, and answers when it ends.",
+        "tags": [
+          "Sandboxes"
+        ],
+        "x-permission": "sandboxes.use"
+      }
+    },
     "/servers/{server}/stacks": {
       "get": {
         "operationId": "stacksList",
@@ -15544,6 +16278,10 @@
     {
       "description": "Groups of the stacks and the containers of a server.",
       "name": "Projects"
+    },
+    {
+      "description": "Containers to try code that nobody read. They end by themselves, and reach nothing of the applications.",
+      "name": "Sandboxes"
     },
     {
       "description": "The images that have a newer one in their registry.",

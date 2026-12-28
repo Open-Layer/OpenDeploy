@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -183,6 +184,13 @@ func (deps Dependencies) visible(ctx context.Context) (*auth.Principal, []*serve
 	return principal, out
 }
 
+// readable returns the ones of them whose resources the user sees. A token can be
+// only for the sandboxes of a server.
+func (deps Dependencies) readable(ctx context.Context) (*auth.Principal, []*servers.Server) {
+	principal, out := deps.visible(ctx)
+	return principal, slices.DeleteFunc(out, func(server *servers.Server) bool { return !principal.On(server.ID).Can(rbac.ResourcesRead) })
+}
+
 func checkOf(found servers.Found) ServerCheck {
 	out := ServerCheck{
 		Fingerprint: found.Fingerprint, System: found.System.System, Engine: string(found.System.Engine), Rootless: found.System.Rootless,
@@ -218,7 +226,7 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Returns the state of every server that the user has a role on.",
 		Description: "It is the dashboard of all the servers. One that does not answer does not make the others wait for more than a few seconds.",
 	}, func(ctx context.Context, _ *struct{}) ([]ServerOverview, error) {
-		principal, visible := deps.visible(ctx)
+		principal, visible := deps.readable(ctx)
 		out := make([]ServerOverview, len(visible))
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()

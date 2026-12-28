@@ -42,6 +42,8 @@ const (
 	ContainersRun Permission = "containers.run"
 	// ContainersExec opens a terminal inside a container.
 	ContainersExec Permission = "containers.exec"
+	// SandboxesUse opens sandboxes, and runs programs in them.
+	SandboxesUse Permission = "sandboxes.use"
 	// HostAccess uses the options of Docker that reach the host: privileged
 	// mode, paths of the host, its namespaces, devices and capabilities.
 	HostAccess Permission = "host.access"
@@ -88,6 +90,7 @@ var Permissions = []Permission{
 	ResourcesWrite,
 	ContainersRun,
 	ContainersExec,
+	SandboxesUse,
 	HostAccess,
 	DomainsManage,
 	BackupsManage,
@@ -135,6 +138,7 @@ var granted = map[Role][]Permission{
 		ResourcesWrite,
 		ContainersRun,
 		ContainersExec,
+		SandboxesUse,
 		DomainsManage,
 		BackupsManage,
 		ChecksManage,

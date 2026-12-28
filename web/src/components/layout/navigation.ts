@@ -18,6 +18,7 @@ import {
   ProjectsIcon,
   PulseIcon,
   RegistriesIcon,
+  SandboxesIcon,
   ServerIcon,
   SettingsIcon,
   StacksIcon,
@@ -65,6 +66,7 @@ const docker: readonly Section[] = [
   { path: '/volumes', label: 'nav.volumes', icon: VolumesIcon, permission: 'resources.read' },
   { path: '/networks', label: 'nav.networks', icon: NetworksIcon, permission: 'resources.read' },
   { path: '/backups', label: 'nav.backups', icon: BackupsIcon, permission: 'resources.read' },
+  { path: '/sandboxes', label: 'nav.sandboxes', icon: SandboxesIcon, permission: 'sandboxes.use' },
 ]
 
 const administration: readonly Section[] = [
