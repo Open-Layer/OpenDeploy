@@ -41,7 +41,7 @@ export function KeyLine() {
 /** What the panel found in a server that it can enter. */
 function Found({ check, username }: { check: ServerCheck; username: string }) {
   const { t } = useI18n()
-  const { docker, engine } = check
+  const { engineState, engine } = check
   const words = { engine: engineName(engine) }
   const version = check.engineVersion && t('servers.engineVersion', { ...words, version: check.engineVersion })
   return (
@@ -51,13 +51,13 @@ function Found({ check, username }: { check: ServerCheck; username: string }) {
         {t('servers.testOk')}
       </p>
       <p className="text-[13px] text-ink">{[check.system, version, check.rootless ? t('servers.rootless') : ''].filter(Boolean).join(' · ')}</p>
-      {docker !== 'ready' && (
+      {engineState !== 'ready' && (
         <div className="flex flex-col items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5">
           <div className="text-[13px] text-warn">
-            <p className="font-medium">{t(`servers.docker.${docker}.title`, words)}</p>
-            <p className="mt-0.5">{t(`servers.docker.${docker}.body`, words)}</p>
+            <p className="font-medium">{t(`servers.docker.${engineState}.title`, words)}</p>
+            <p className="mt-0.5">{t(`servers.docker.${engineState}.body`, words)}</p>
           </div>
-          <DockerHelp docker={docker} engine={engine} username={username} />
+          <DockerHelp state={engineState} engine={engine} username={username} />
         </div>
       )}
       <p className="text-xs text-muted">

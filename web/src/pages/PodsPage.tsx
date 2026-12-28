@@ -62,7 +62,7 @@ function PodCard({ pod, busy, onControl, onDelete }: PodCardProps) {
           <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink" title={pod.name}>
             {pod.name}
           </h2>
-          <p className="mt-0.5 truncate text-xs text-muted">{t('containers.createdAt', { when: formatDateTime(locale, pod.created) })}</p>
+          <p className="mt-0.5 truncate text-xs text-muted">{t('containers.createdAt', { when: formatDateTime(locale, pod.createdAt) })}</p>
         </div>
         {actions.length > 0 && (
           <ActionMenu label={t('common.actionsFor', { name: pod.name })} actions={actions}>

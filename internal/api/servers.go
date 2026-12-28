@@ -85,7 +85,7 @@ type Server struct {
 	Since       time.Time         `json:"since" doc:"When it connected, or when it stopped being connected."`
 	Engine      string            `json:"engine" enum:",docker,podman" doc:"What runs its containers. Empty when the server has none, or nobody knows it yet."`
 	Rootless    bool              `json:"rootless" doc:"Whether the engine runs as a user that is not root."`
-	Docker      string            `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"What the panel found the last time that it looked for its engine. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": there is no Docker and no Podman. \"blocked\": SSH does not let the panel reach its socket."`
+	Docker      string            `json:"engineState" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"What the panel found the last time that it looked for its engine. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": there is no Docker and no Podman. \"blocked\": SSH does not let the panel reach its socket."`
 	System      string            `json:"system" example:"Ubuntu 26.10" doc:"What the server says that it is. It can be empty."`
 	Permissions []string          `json:"permissions" doc:"What the user of the session can do on this server."`
 	Connection  *ServerConnection `json:"connection" doc:"Null for the server of the panel, and for who cannot manage the servers."`
@@ -120,7 +120,7 @@ type ServerCheck struct {
 	System        string   `json:"system"`
 	Engine        string   `json:"engine" enum:",docker,podman" doc:"The engine that the panel would use there. Empty when there is none."`
 	Rootless      bool     `json:"rootless" doc:"Whether the engine runs as a user that is not root."`
-	Docker        string   `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"How the engine is."`
+	Docker        string   `json:"engineState" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"How the engine is."`
 	EngineVersion string   `json:"engineVersion" doc:"Empty when the engine does not answer."`
 	Engines       []string `json:"engines" doc:"The engines that the panel can use there: \"docker\", \"podman\" or the two."`
 }

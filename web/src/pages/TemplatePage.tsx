@@ -39,7 +39,7 @@ function Loaded<T>({ load, title, children }: { load: () => Promise<T>; title: (
         <CardSkeleton />
       ) : error.code === 'template.not_found' || error.code === 'stack.not_found' ? (
         <Notice icon={<AlertIcon />} title={t('catalog.gone.title')} body={t('catalog.gone.body')} />
-      ) : error.code === 'docker.unavailable' ? (
+      ) : error.code === 'engine.unavailable' ? (
         <DockerUnavailable code={error.code} />
       ) : (
         <LoadError error={error} onRetry={query.reload} />

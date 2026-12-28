@@ -215,7 +215,7 @@ function InspectDialog({ id }: { id: string }) {
         </Fact>
         <Fact label={t('images.names')}>{list(image.tags)}</Fact>
         <Fact label={t('images.size')}>{formatBytes(locale, image.size)}</Fact>
-        <Fact label={t('containers.detail.created')}>{formatDateTime(locale, image.created)}</Fact>
+        <Fact label={t('containers.detail.created')}>{formatDateTime(locale, image.createdAt)}</Fact>
         <Fact label={t('images.platform')}>{image.platform || '—'}</Fact>
         <Fact label={t('containers.form.entrypoint')}>{words(image.entrypoint)}</Fact>
         <Fact label={t('containers.form.command')}>{words(image.command)}</Fact>
@@ -361,7 +361,7 @@ export function ImagesPage() {
                       }
                     >
                       <p className="tabular-nums">
-                        <span className="font-medium text-ink">{formatBytes(locale, image.size)}</span> · {formatDateTime(locale, image.created)}
+                        <span className="font-medium text-ink">{formatBytes(locale, image.size)}</span> · {formatDateTime(locale, image.createdAt)}
                       </p>
                       <UsedBy names={image.usedBy} />
                     </ResourceCard>

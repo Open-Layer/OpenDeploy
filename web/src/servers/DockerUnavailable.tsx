@@ -63,7 +63,7 @@ export function DockerUnavailable({ code }: { code: string }) {
   const { reload } = useServers()
   const { server, name } = useServer()
   useEffect(useContext(ExplainContext), [])
-  const known = code === 'docker.unavailable' || code === 'server.not_connected' || code === 'server.no_docker'
+  const known = code === 'engine.unavailable' || code === 'server.not_connected' || code === 'server.no_docker'
   // What the page knows about the server can be from before the problem.
   useEffect(() => {
     if (known) {

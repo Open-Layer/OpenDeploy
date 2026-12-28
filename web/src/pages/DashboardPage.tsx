@@ -336,7 +336,7 @@ export function DashboardPage() {
       setSamples((current) => {
         // A stream that connects again sends samples that the page has.
         const last = current.at(-1)
-        if (last && Date.parse(sample.time) <= Date.parse(last.time)) {
+        if (last && Date.parse(sample.at) <= Date.parse(last.at)) {
           return current
         }
         return [...current.slice(-(slots - 1)), sample]
@@ -370,8 +370,8 @@ export function DashboardPage() {
 
       <section aria-labelledby="dashboard-docker">
         <SectionTitle id="dashboard-docker">{t('dashboard.docker')}</SectionTitle>
-        {overview.data?.docker ? (
-          <DockerCards counts={overview.data.docker} />
+        {overview.data?.resources ? (
+          <DockerCards counts={overview.data.resources} />
         ) : overview.loading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <CardSkeleton />
@@ -380,7 +380,7 @@ export function DashboardPage() {
             <CardSkeleton />
           </div>
         ) : (
-          <DockerUnavailable code={overview.data ? 'docker.unavailable' : (overview.error?.code ?? 'unknown')} />
+          <DockerUnavailable code={overview.data ? 'engine.unavailable' : (overview.error?.code ?? 'unknown')} />
         )}
       </section>
 

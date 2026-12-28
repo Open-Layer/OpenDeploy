@@ -41,7 +41,7 @@ func TestOverview(t *testing.T) {
 	if got.Code != http.StatusOK || overview.Docker != nil || overview.Host.Time.IsZero() {
 		t.Errorf("the overview without Docker: %d %s", got.Code, got.Body)
 	}
-	if !strings.Contains(got.Body.String(), `"docker":null`) {
+	if !strings.Contains(got.Body.String(), `"resources":null`) {
 		t.Errorf("the overview must say that it has no counts: %s", got.Body)
 	}
 }
@@ -82,7 +82,7 @@ func TestEngineInfoAndDiskUsage(t *testing.T) {
 	p.engine.Fail(docker.ErrUnavailable)
 	for _, path := range []string{here + "/system/info", here + "/system/disk-usage", here + "/system/events"} {
 		got := p.do("GET", path, nil, admin)
-		if got.Code != http.StatusServiceUnavailable || got.code(t) != "docker.unavailable" {
+		if got.Code != http.StatusServiceUnavailable || got.code(t) != "engine.unavailable" {
 			t.Errorf("%s without Docker: %d %s", path, got.Code, got.Body)
 		}
 	}
@@ -122,7 +122,7 @@ func TestPrune(t *testing.T) {
 	}
 
 	p.engine.Fail(docker.ErrConflict)
-	if conflict := p.do("POST", here+"/system/prune", PruneRequest{Containers: true}, admin); conflict.Code != http.StatusConflict || conflict.code(t) != "docker.conflict" {
+	if conflict := p.do("POST", here+"/system/prune", PruneRequest{Containers: true}, admin); conflict.Code != http.StatusConflict || conflict.code(t) != "engine.conflict" {
 		t.Errorf("a prune that Docker refuses: %d %s", conflict.Code, conflict.Body)
 	}
 }

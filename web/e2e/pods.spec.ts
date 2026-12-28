@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/servers', async (route) => {
     const answer = await route.fetch()
     const servers = (await answer.json()) as Record<string, unknown>[]
-    await route.fulfill({ response: answer, json: servers.map((server) => ({ ...server, state: 'connected', docker: 'ready', engine: 'podman' })) })
+    await route.fulfill({ response: answer, json: servers.map((server) => ({ ...server, state: 'connected', engineState: 'ready', engine: 'podman' })) })
   })
 })
 

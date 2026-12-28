@@ -15,7 +15,7 @@ type Pod struct {
 	ID         string          `json:"id"`
 	Name       string          `json:"name"`
 	State      string          `json:"state" enum:"created,running,degraded,paused,stopped,exited,error" doc:"\"degraded\" says that only some of its containers run."`
-	Created    time.Time       `json:"created"`
+	Created    time.Time       `json:"createdAt"`
 	Networks   []string        `json:"networks"`
 	Ports      []PublishedPort `json:"ports" doc:"The ones that its containers share."`
 	Containers []PodContainer  `json:"containers" doc:"Without the one of Podman itself, which holds what the others share."`

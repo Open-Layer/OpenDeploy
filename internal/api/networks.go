@@ -28,7 +28,7 @@ type NetworkSummary struct {
 	Scope      string    `json:"scope"`
 	Internal   bool      `json:"internal" doc:"Whether its containers have no way out of the server."`
 	IPv6       bool      `json:"ipv6"`
-	Created    time.Time `json:"created"`
+	Created    time.Time `json:"createdAt"`
 	Subnets    []Subnet  `json:"subnets"`
 	Project    string    `json:"project" doc:"The project of Docker Compose, if it created the network."`
 	Predefined bool      `json:"predefined" doc:"Whether Docker created it by itself. Nobody can delete it."`

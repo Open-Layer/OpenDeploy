@@ -66,7 +66,7 @@ function PlanCard({ plan, places, active, actions }: { plan: Backup; places: rea
         </div>
       )}
       <div className="mt-auto flex flex-col gap-1.5 pr-2 text-[13px] break-words text-muted">
-        {!active && plan.last?.endedAt && <p>{t('backups.lastAt', { when: formatDateTime(locale, plan.last.endedAt) })}</p>}
+        {!active && plan.last?.finishedAt && <p>{t('backups.lastAt', { when: formatDateTime(locale, plan.last.finishedAt) })}</p>}
         {!active && plan.last && plan.last.state !== 'canceled' && <RunProblem run={{ ...plan.last, detail: '' }} />}
         <p>
           <WhenOf plan={plan} />
@@ -142,7 +142,7 @@ function RunDetail({ run, onClose, onRestore }: { run: BackupRun; onClose: () =>
             </Fact>
           )}
           <Fact label={t('backups.detail.started')}>{formatDateTime(locale, run.startedAt ?? run.createdAt)}</Fact>
-          {run.startedAt && run.endedAt && <Fact label={t('backups.detail.took')}>{formatDuration(locale, (Date.parse(run.endedAt) - Date.parse(run.startedAt)) / 1000)}</Fact>}
+          {run.startedAt && run.finishedAt && <Fact label={t('backups.detail.took')}>{formatDuration(locale, (Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000)}</Fact>}
           <Fact label={t('backups.detail.by')}>{run.origin === 'person' ? run.username || t('backups.origins.person') : t(`backups.origins.${run.origin}`)}</Fact>
           {run.size > 0 && <Fact label={t('backups.detail.size')}>{formatBytes(locale, run.size)}</Fact>}
           {run.sent > 0 && run.origin !== 'search' && <Fact label={t('backups.detail.sent')}>{formatBytes(locale, run.sent)}</Fact>}

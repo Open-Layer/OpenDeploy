@@ -239,7 +239,7 @@ export function VolumesPage() {
               <Fact label={t('volumes.mountpoint')}>
                 <Code>{dialog.volume.mountpoint || '—'}</Code>
               </Fact>
-              <Fact label={t('containers.detail.created')}>{dialog.volume.created ? formatDateTime(locale, dialog.volume.created) : '—'}</Fact>
+              <Fact label={t('containers.detail.created')}>{dialog.volume.createdAt ? formatDateTime(locale, dialog.volume.createdAt) : '—'}</Fact>
               <Fact label={t('common.usedByTitle')}>
                 <UsedBy names={dialog.volume.usedBy} limit={20} />
               </Fact>

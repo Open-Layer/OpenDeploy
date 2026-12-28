@@ -120,7 +120,7 @@ func TestWhyTheProxyDoesNotStart(t *testing.T) {
 	admin := p.setup()
 	for err, want := range map[error]string{
 		docker.ErrPortTaken: "409 proxy.port_taken", docker.ErrPortNeedsRoot: "409 proxy.port_needs_root", docker.ErrNameTaken: "409 proxy.name_taken", docker.ErrProxyConfig: "409 proxy.refused",
-		docker.ErrBusy: "409 proxy.busy", docker.ErrUnavailable: "503 docker.unavailable",
+		docker.ErrBusy: "409 proxy.busy", docker.ErrUnavailable: "503 engine.unavailable",
 	} {
 		p.engine.Set(func(f *fakeEngine) { f.ProxyErr = err })
 		got := p.do("PUT", here+"/proxy", ProxySettings{}, admin)

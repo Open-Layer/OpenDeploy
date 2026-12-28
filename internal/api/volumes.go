@@ -17,7 +17,7 @@ type Volume struct {
 	Driver     string            `json:"driver"`
 	Mountpoint string            `json:"mountpoint" doc:"Where it is in the server."`
 	Scope      string            `json:"scope"`
-	Created    *time.Time        `json:"created" doc:"Null when its driver does not say."`
+	Created    *time.Time        `json:"createdAt" doc:"Null when its driver does not say."`
 	Labels     map[string]string `json:"labels" doc:"Their values are empty for a user without the permission secrets.read."`
 	Options    map[string]string `json:"options" doc:"The options of its driver. For a user without the permission secrets.read, only type, device and size have their values."`
 	Project    string            `json:"project" doc:"The project of Docker Compose, if it created the volume."`

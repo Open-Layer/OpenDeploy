@@ -1131,7 +1131,7 @@
             "description": "What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access.",
             "type": "string"
           },
-          "endedAt": {
+          "finishedAt": {
             "format": "date-time",
             "type": [
               "string",
@@ -1268,7 +1268,7 @@
           "backupName",
           "createdAt",
           "detail",
-          "endedAt",
+          "finishedAt",
           "folder",
           "fromGit",
           "id",
@@ -1685,7 +1685,7 @@
             "$ref": "#/components/schemas/ContainerConfig",
             "description": "What a person decided about it. Changing the container starts from here."
           },
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -1807,7 +1807,7 @@
         "required": [
           "autoRemove",
           "config",
-          "created",
+          "createdAt",
           "error",
           "exitCode",
           "finishedAt",
@@ -1935,7 +1935,7 @@
       "ContainerSummary": {
         "additionalProperties": false,
         "properties": {
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -2001,7 +2001,7 @@
           }
         },
         "required": [
-          "created",
+          "createdAt",
           "health",
           "id",
           "image",
@@ -2021,6 +2021,10 @@
       "ContainerUsage": {
         "additionalProperties": false,
         "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "blockRead": {
             "format": "int64",
             "type": "integer"
@@ -2057,13 +2061,10 @@
           "processes": {
             "format": "int64",
             "type": "integer"
-          },
-          "time": {
-            "format": "date-time",
-            "type": "string"
           }
         },
         "required": [
+          "at",
           "blockRead",
           "blockWritten",
           "cpuPercent",
@@ -2072,8 +2073,7 @@
           "memoryLimit",
           "networkReceived",
           "networkSent",
-          "processes",
-          "time"
+          "processes"
         ],
         "type": "object"
       },
@@ -2413,6 +2413,10 @@
             "description": "What happened: create, start, die, pull, destroy... The action of an exec comes without its command, which can hold a secret.",
             "type": "string"
           },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "exitCode": {
             "description": "The exit code of a container that stopped. Empty for the rest.",
             "type": "string"
@@ -2428,10 +2432,6 @@
             "description": "Empty when it has no name.",
             "type": "string"
           },
-          "time": {
-            "format": "date-time",
-            "type": "string"
-          },
           "type": {
             "description": "What it happened to: container, image, volume, network...",
             "type": "string"
@@ -2439,11 +2439,11 @@
         },
         "required": [
           "action",
+          "at",
           "exitCode",
           "id",
           "image",
           "name",
-          "time",
           "type"
         ],
         "type": "object"
@@ -3213,6 +3213,10 @@
       "HostSample": {
         "additionalProperties": false,
         "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "cpu": {
             "anyOf": [
               {
@@ -3257,10 +3261,6 @@
             ],
             "description": "Null where the system does not report it."
           },
-          "time": {
-            "format": "date-time",
-            "type": "string"
-          },
           "uptimeSeconds": {
             "description": "Zero when it is unknown.",
             "format": "int64",
@@ -3268,11 +3268,11 @@
           }
         },
         "required": [
+          "at",
           "cpu",
           "load",
           "memory",
           "storage",
-          "time",
           "uptimeSeconds"
         ],
         "type": "object"
@@ -3313,7 +3313,7 @@
             },
             "type": "array"
           },
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -3400,7 +3400,7 @@
         "required": [
           "author",
           "command",
-          "created",
+          "createdAt",
           "digests",
           "entrypoint",
           "env",
@@ -3425,7 +3425,7 @@
             "description": "What made the layer.",
             "type": "string"
           },
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -3437,7 +3437,7 @@
         },
         "required": [
           "command",
-          "created",
+          "createdAt",
           "size"
         ],
         "type": "object"
@@ -3466,7 +3466,7 @@
       "ImageSummary": {
         "additionalProperties": false,
         "properties": {
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -3501,7 +3501,7 @@
           }
         },
         "required": [
-          "created",
+          "createdAt",
           "digests",
           "id",
           "size",
@@ -3547,6 +3547,10 @@
       "LogLine": {
         "additionalProperties": false,
         "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
           "stream": {
             "enum": [
               "stdout",
@@ -3557,16 +3561,12 @@
           "text": {
             "description": "It can have the codes that terminals use for colors.",
             "type": "string"
-          },
-          "time": {
-            "format": "date-time",
-            "type": "string"
           }
         },
         "required": [
+          "at",
           "stream",
-          "text",
-          "time"
+          "text"
         ],
         "type": "object"
       },
@@ -3670,7 +3670,7 @@
           "attachable": {
             "type": "boolean"
           },
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -3738,7 +3738,7 @@
         },
         "required": [
           "attachable",
-          "created",
+          "createdAt",
           "driver",
           "id",
           "internal",
@@ -3791,7 +3791,7 @@
       "NetworkSummary": {
         "additionalProperties": false,
         "properties": {
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -3837,7 +3837,7 @@
           }
         },
         "required": [
-          "created",
+          "createdAt",
           "driver",
           "id",
           "internal",
@@ -4588,7 +4588,11 @@
       "Overview": {
         "additionalProperties": false,
         "properties": {
-          "docker": {
+          "host": {
+            "$ref": "#/components/schemas/HostSample",
+            "description": "The last sample of the server."
+          },
+          "resources": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ResourceCounts"
@@ -4598,15 +4602,11 @@
               }
             ],
             "description": "Null when Docker does not answer."
-          },
-          "host": {
-            "$ref": "#/components/schemas/HostSample",
-            "description": "The last sample of the server."
           }
         },
         "required": [
-          "docker",
-          "host"
+          "host",
+          "resources"
         ],
         "type": "object"
       },
@@ -4641,7 +4641,7 @@
             },
             "type": "array"
           },
-          "created": {
+          "createdAt": {
             "format": "date-time",
             "type": "string"
           },
@@ -4684,7 +4684,7 @@
         },
         "required": [
           "containers",
-          "created",
+          "createdAt",
           "id",
           "name",
           "networks",
@@ -5534,7 +5534,16 @@
             ],
             "description": "Null for the server of the panel, and for who cannot manage the servers."
           },
-          "docker": {
+          "engine": {
+            "description": "What runs its containers. Empty when the server has none, or nobody knows it yet.",
+            "enum": [
+              "",
+              "docker",
+              "podman"
+            ],
+            "type": "string"
+          },
+          "engineState": {
             "description": "What the panel found the last time that it looked for its engine. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": there is no Docker and no Podman. \"blocked\": SSH does not let the panel reach its socket.",
             "enum": [
               "ready",
@@ -5543,15 +5552,6 @@
               "missing",
               "blocked",
               "unknown"
-            ],
-            "type": "string"
-          },
-          "engine": {
-            "description": "What runs its containers. Empty when the server has none, or nobody knows it yet.",
-            "enum": [
-              "",
-              "docker",
-              "podman"
             ],
             "type": "string"
           },
@@ -5620,8 +5620,8 @@
         "required": [
           "address",
           "connection",
-          "docker",
           "engine",
+          "engineState",
           "id",
           "local",
           "name",
@@ -5638,7 +5638,16 @@
       "ServerCheck": {
         "additionalProperties": false,
         "properties": {
-          "docker": {
+          "engine": {
+            "description": "The engine that the panel would use there. Empty when there is none.",
+            "enum": [
+              "",
+              "docker",
+              "podman"
+            ],
+            "type": "string"
+          },
+          "engineState": {
             "description": "How the engine is.",
             "enum": [
               "ready",
@@ -5647,15 +5656,6 @@
               "missing",
               "blocked",
               "unknown"
-            ],
-            "type": "string"
-          },
-          "engine": {
-            "description": "The engine that the panel would use there. Empty when there is none.",
-            "enum": [
-              "",
-              "docker",
-              "podman"
             ],
             "type": "string"
           },
@@ -5682,8 +5682,8 @@
           }
         },
         "required": [
-          "docker",
           "engine",
+          "engineState",
           "engineVersion",
           "engines",
           "fingerprint",
@@ -7487,7 +7487,7 @@
             "description": "Whether nobody gave it a name. Then its name is a long number.",
             "type": "boolean"
           },
-          "created": {
+          "createdAt": {
             "description": "Null when its driver does not say.",
             "format": "date-time",
             "type": [
@@ -7548,7 +7548,7 @@
         },
         "required": [
           "anonymous",
-          "created",
+          "createdAt",
           "driver",
           "internal",
           "labels",

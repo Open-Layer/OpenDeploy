@@ -5,9 +5,9 @@ import type { MessageKey, Params } from '../i18n/messages.ts'
 // Docker said, or what the container wrote, explains the reason better: the
 // panel shows it too, as it came.
 const explained = new Set([
-  'docker.conflict',
-  'docker.invalid',
-  'docker.failed',
+  'engine.conflict',
+  'engine.invalid',
+  'engine.failed',
   'container.port_taken',
   'container.port_needs_root',
   'backup.place_failed',

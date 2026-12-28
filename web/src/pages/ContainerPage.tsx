@@ -160,7 +160,7 @@ function Overview({ container }: { container: ContainerDetail }) {
                 </Fact>
               )}
               <Fact label={t('containers.detail.restarts')}>{container.restartCount}</Fact>
-              <Fact label={t('containers.detail.created')}>{formatDateTime(locale, container.created)}</Fact>
+              <Fact label={t('containers.detail.created')}>{formatDateTime(locale, container.createdAt)}</Fact>
               <Fact label={t('containers.detail.id')}>
                 <span className="flex items-center gap-1">
                   <Code>{container.id.slice(0, 12)}</Code>

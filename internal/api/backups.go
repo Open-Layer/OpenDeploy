@@ -155,7 +155,7 @@ type BackupRun struct {
 	Progress   *BackupProgress `json:"progress"`
 	CreatedAt  time.Time       `json:"createdAt"`
 	StartedAt  *time.Time      `json:"startedAt"`
-	EndedAt    *time.Time      `json:"endedAt"`
+	EndedAt    *time.Time      `json:"finishedAt"`
 }
 
 // BackupRestore is what somebody wants back of a copy.

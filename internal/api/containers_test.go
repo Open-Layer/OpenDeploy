@@ -244,7 +244,7 @@ func TestChangeAndDeleteContainers(t *testing.T) {
 		}
 	}
 
-	if running := p.do("DELETE", here+"/containers/web", nil, operator); running.Code != http.StatusConflict || running.code(t) != "docker.conflict" {
+	if running := p.do("DELETE", here+"/containers/web", nil, operator); running.Code != http.StatusConflict || running.code(t) != "engine.conflict" {
 		t.Errorf("delete a container that runs: %d %s", running.Code, running.Body)
 	}
 	if refused := p.do("DELETE", here+"/containers/web?force=true", nil, viewer); refused.Code != http.StatusForbidden {
@@ -279,8 +279,8 @@ func TestWhyDockerRefusesAChange(t *testing.T) {
 		{docker.ErrAutoRemove, 409, "container.auto_remove", ""},
 		{&docker.StartError{ExitCode: 3, Output: "no configuration"}, 409, "container.start_failed", "exit code 3\nno configuration"},
 		{&docker.RollbackError{Reason: docker.ErrPortTaken, Container: "web-previous-1", Problem: "it is gone"}, 500, "container.rollback_failed", "the previous container is called web-previous-1: it is gone"},
-		{docker.ErrFailed, 502, "docker.failed", ""},
-		{context.DeadlineExceeded, 504, "docker.timeout", ""},
+		{docker.ErrFailed, 502, "engine.failed", ""},
+		{context.DeadlineExceeded, 504, "engine.timeout", ""},
 	}
 	for _, tc := range cases {
 		p.engine.Set(func(f *fakeEngine) { f.ChangeErr = tc.err })
@@ -397,7 +397,7 @@ func TestUsageStream(t *testing.T) {
 	}
 
 	p.engine.Fail(docker.ErrUnavailable)
-	if failed := p.do("GET", here+"/system/container-usage", nil, admin); failed.Code != http.StatusServiceUnavailable || failed.code(t) != "docker.unavailable" {
+	if failed := p.do("GET", here+"/system/container-usage", nil, admin); failed.Code != http.StatusServiceUnavailable || failed.code(t) != "engine.unavailable" {
 		t.Errorf("without Docker: %d %s", failed.Code, failed.Body)
 	}
 	if stranger := p.do("GET", here+"/system/container-usage", nil, nil); stranger.Code != http.StatusUnauthorized {
@@ -426,7 +426,7 @@ func TestPullStream(t *testing.T) {
 	if bad := p.do("POST", here+"/images/pull", PullRequest{Image: "two words"}, admin); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a name that is not one: %d %s", bad.Code, bad.Body)
 	}
-	for err, code := range map[error]string{docker.ErrNotFound: "image.not_found", docker.ErrDenied: "registry.denied", docker.ErrFailed: "docker.failed"} {
+	for err, code := range map[error]string{docker.ErrNotFound: "image.not_found", docker.ErrDenied: "registry.denied", docker.ErrFailed: "engine.failed"} {
 		p.engine.Set(func(f *fakeEngine) { f.ChangeErr = err })
 		if failed := p.do("POST", here+"/images/pull", PullRequest{Image: "x"}, admin); !strings.Contains(failed.Body.String(), "event: problem") || !strings.Contains(failed.Body.String(), `"code":"`+code+`"`) {
 			t.Errorf("%v: %q", err, failed.Body)

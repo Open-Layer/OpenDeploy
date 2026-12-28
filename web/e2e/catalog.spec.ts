@@ -133,7 +133,7 @@ test('a template with access to the server says it before it is installed', asyn
       return route.fallback()
     }
     sent.push(route.request().postDataJSON() as { pull?: boolean })
-    return route.fulfill({ status: 503, contentType: 'application/problem+json', json: { status: 503, code: 'docker.unavailable', title: 'Docker does not answer', detail: '' } })
+    return route.fulfill({ status: 503, contentType: 'application/problem+json', json: { status: 503, code: 'engine.unavailable', title: 'Docker does not answer', detail: '' } })
   })
   try {
     await page.goto(`/catalog/${id}`)

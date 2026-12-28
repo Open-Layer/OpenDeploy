@@ -66,7 +66,7 @@ export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
   const place = placeOf(pathname)
   // Who silenced a problem knows about it.
   const problems = useOpenAlerts().open.filter(({ silencedBy }) => silencedBy === '').length
-  const hasDocker = !(current?.state === 'connected' && current.docker === 'missing')
+  const hasDocker = !(current?.state === 'connected' && current.engineState === 'missing')
   // A section that the role of the user does not include is not in the menu.
   // What a user can do on a server is not what it can do on another one.
   const groups = menuOf(several, hasDocker ? (current?.engine ?? '') : undefined)

@@ -21,7 +21,7 @@ function ratesOf(samples: readonly ContainerUsage[], field: Counter): (number | 
     if (!before) {
       return null
     }
-    const seconds = (Date.parse(sample.time) - Date.parse(before.time)) / 1000
+    const seconds = (Date.parse(sample.at) - Date.parse(before.at)) / 1000
     const grown = sample[field] - before[field]
     return seconds > 0 && grown >= 0 ? grown / seconds : null
   })

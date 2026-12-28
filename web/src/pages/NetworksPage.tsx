@@ -251,7 +251,7 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
         </Fact>
         <Fact label={t('networks.internal')}>{t(network.internal ? 'common.yes' : 'common.no')}</Fact>
         <Fact label="IPv6">{t(network.ipv6 ? 'common.yes' : 'common.no')}</Fact>
-        <Fact label={t('containers.detail.created')}>{formatDateTime(locale, network.created)}</Fact>
+        <Fact label={t('containers.detail.created')}>{formatDateTime(locale, network.createdAt)}</Fact>
         <Fact label={t('containers.detail.id')}>
           <Code>{network.id.slice(0, 12)}</Code>
         </Fact>

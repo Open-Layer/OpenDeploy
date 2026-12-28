@@ -10,27 +10,27 @@ import { formatDateTime } from '../lib/format.ts'
 import { startCommand } from './engine.ts'
 import { useServers } from './ServersProvider.tsx'
 
-type Docker = ServerCheck['docker']
-type Trouble = `servers.problems.${Exclude<Server['problem'], ''>}` | `servers.docker.${Exclude<Docker, 'ready'>}`
+type EngineState = ServerCheck['engineState']
+type Trouble = `servers.problems.${Exclude<Server['problem'], ''>}` | `servers.docker.${Exclude<EngineState, 'ready'>}`
 
 /**
  * What is wrong with a server, as the start of its texts. The one of the
  * panel has no connection of its own: its Docker answers or not.
  */
-export function troubleOf({ local, state, problem, docker }: Server): Trouble | undefined {
+export function troubleOf({ local, state, problem, engineState }: Server): Trouble | undefined {
   if (local) {
     return undefined
   }
   if (problem !== '') {
     return `servers.problems.${problem}`
   }
-  return state === 'connected' && docker !== 'ready' ? `servers.docker.${docker}` : undefined
+  return state === 'connected' && engineState !== 'ready' ? `servers.docker.${engineState}` : undefined
 }
 
 /** What to do on a server so that the panel can use its engine. */
-export function DockerHelp({ docker, engine, username }: { docker: Docker; engine: Server['engine']; username: string }) {
+export function DockerHelp({ state, engine, username }: { state: EngineState; engine: Server['engine']; username: string }) {
   const { t } = useI18n()
-  if (docker === 'missing') {
+  if (state === 'missing') {
     return (
       <div className="flex flex-wrap gap-2">
         <LinkButton size="sm" href="https://docs.docker.com/engine/install/">
@@ -51,7 +51,7 @@ export function DockerHelp({ docker, engine, username }: { docker: Docker; engin
     blocked: { text: t('servers.option'), line: 'AllowStreamLocalForwarding local\nAllowTcpForwarding local' },
     ready: undefined,
     unknown: undefined,
-  }[docker]
+  }[state]
   return (
     lines && (
       <div className="flex w-full max-w-md flex-col gap-1.5 text-left">
@@ -79,7 +79,7 @@ export function TroubleHelp({ server }: { server: Server }) {
     return <p className="text-[13px] text-muted">{t('servers.lostSince', { when: formatDateTime(locale, server.since) })}</p>
   }
   // Only who can change the server needs to know how.
-  return server.connection && <DockerHelp docker={server.docker} engine={server.engine} username={server.connection.username} />
+  return server.connection && <DockerHelp state={server.engineState} engine={server.engine} username={server.connection.username} />
 }
 
 /** Connects again, and looks again for Docker. For who manages the servers. */

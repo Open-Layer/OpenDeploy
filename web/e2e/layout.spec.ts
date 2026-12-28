@@ -91,7 +91,7 @@ test('a stack with long names and long lines stays inside the screen', async ({ 
   const service = `the-service-${'of-the-team-'.repeat(5)}`
   const member = {
     id: 'a1', name: `${name}-${service}-1`, image: `registry.example.com/team/${'a-long-name-'.repeat(12)}`, imageId: 'sha256:1', state: 'running', status: 'Up 2 hours',
-    health: 'unhealthy', created: at, project: name, service, self: false, ports: [], networks: [],
+    health: 'unhealthy', createdAt: at, project: name, service, self: false, ports: [], networks: [],
   }
   const problem = { code: 'stack.start_failed', detail: `exit code 1\n${'without-spaces-'.repeat(20)}`, field: `services.${service}`, restored: true }
   const deployment = { state: 'failed', startedAt: at, finishedAt: at, services: [{ service, step: 'failed', current: 0, total: 0 }], problem }
@@ -154,9 +154,9 @@ test('several servers with long names stay inside the screen', async ({ page, is
   const permissions = ['resources.read', 'resources.write', 'containers.run', 'secrets.read', 'system.prune']
   const far = {
     id: 2, name, address: `${'a-long-name.'.repeat(8)}example.com`, local: false, tags: ['x'.repeat(32), 'production', 'web'], state: 'disconnected', problem: 'refused', since,
-    docker: 'unknown', system: 'Alpine Linux v3.23', permissions, connection: { username: 'root', port: 22, fingerprint: `SHA256:${'x'.repeat(43)}` },
+    engineState: 'unknown', system: 'Alpine Linux v3.23', permissions, connection: { username: 'root', port: 22, fingerprint: `SHA256:${'x'.repeat(43)}` },
   }
-  const here = { ...far, id: 1, name: '', address: '', local: true, tags: [], state: 'connected', problem: '', docker: 'ready', connection: null }
+  const here = { ...far, id: 1, name: '', address: '', local: true, tags: [], state: 'connected', problem: '', engineState: 'ready', connection: null }
   const none = { at: since, cpu: null, memory: null, load: null, uptimeSeconds: 0, storage: null }
   await page.route('**/api/v1/servers', (route) => route.fulfill({ json: [here, far] }))
   await page.route('**/api/v1/servers/overview', (route) =>

@@ -56,7 +56,7 @@ func TestRegistries(t *testing.T) {
 		t.Errorf("Docker received %+v", sent)
 	}
 	for err, want := range map[error]string{
-		docker.ErrDenied: "403 registry.refused", docker.ErrFailed: "502 registry.unreachable", docker.ErrUnavailable: "503 docker.unavailable",
+		docker.ErrDenied: "403 registry.refused", docker.ErrFailed: "502 registry.unreachable", docker.ErrUnavailable: "503 engine.unavailable",
 	} {
 		p.engine.Set(func(f *fakeEngine) { f.ChangeErr = err })
 		failed := p.do("POST", "/registries/check", stored, admin)

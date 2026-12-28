@@ -66,12 +66,12 @@ test('follow sends the parameters of the stream', async () => {
 test('a problem of the stream is an error of the API, and no event comes after it', async () => {
   streamOf([
     'data: {"time":"a"}\n\n',
-    'event: problem\ndata: {"type":"about:blank","title":"Service Unavailable","status":503,"code":"docker.unavailable","detail":"Docker does not answer"}\n\n',
+    'event: problem\ndata: {"type":"about:blank","title":"Service Unavailable","status":503,"code":"engine.unavailable","detail":"Docker does not answer"}\n\n',
     'data: {"time":"late"}\n\n',
   ])
   const events: unknown[] = []
   const error = await failure(follow('systemMetrics', { path: { server: 1 } }, { signal: new AbortController().signal, onEvent: (event) => events.push(event) }))
-  assert.equal(error.code, 'docker.unavailable')
+  assert.equal(error.code, 'engine.unavailable')
   assert.equal(error.status, 503)
   assert.deepEqual(events, [{ time: 'a' }])
 })

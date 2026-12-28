@@ -327,7 +327,7 @@ func TestExplainStack(t *testing.T) {
 	for want, err := range map[string]error{
 		"409 stack.busy ": docker.ErrBusy, "409 container.busy services.web": inService(docker.ErrBusy),
 		"404 stack.not_found ": docker.ErrNotFound, "409 container.is_panel ": docker.ErrSelf,
-		"503 docker.unavailable ":                    docker.ErrUnavailable,
+		"503 engine.unavailable ":                    docker.ErrUnavailable,
 		"403 container.host_access services.web":     inService(&docker.HostAccessError{Reasons: []string{"privileged"}}),
 		"404 image.missing services.web":             inService(docker.ErrImageMissing),
 		"409 container.name_taken services.web":      inService(docker.ErrNameTaken),

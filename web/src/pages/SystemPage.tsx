@@ -224,15 +224,15 @@ function EventsCard() {
       {shown.length === 0 ? (
         <CardBody>
           <p className="py-6 text-center text-sm text-muted">
-            {stream.error?.code === 'docker.unavailable' ? t('system.events.waiting') : t('system.events.empty')}
+            {stream.error?.code === 'engine.unavailable' ? t('system.events.waiting') : t('system.events.empty')}
           </p>
         </CardBody>
       ) : (
         <ul className="mt-3 max-h-[28rem] divide-y divide-line overflow-y-auto border-t border-line">
           {shown.map((row) => (
             <li key={row.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5">
-              <time dateTime={row.time} className="min-w-[4.25rem] shrink-0 text-[13px] text-muted tabular-nums">
-                {formatMoment(locale, row.time)}
+              <time dateTime={row.at} className="min-w-[4.25rem] shrink-0 text-[13px] text-muted tabular-nums">
+                {formatMoment(locale, row.at)}
               </time>
               <span className="shrink-0 sm:w-28">
                 <Badge>{name('system.events.types', row.type)}</Badge>

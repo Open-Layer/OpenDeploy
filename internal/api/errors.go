@@ -134,9 +134,9 @@ func dockerError(err error, kind string) error {
 	case errors.Is(err, docker.ErrUnavailable):
 		// The engine writes to the log when it stops answering, once. Every
 		// page asks again while it is down, and must not add a line each time.
-		return &spec.Error{Status: http.StatusServiceUnavailable, Code: "docker.unavailable", Detail: "Docker does not answer", Err: err, Quiet: true}
+		return &spec.Error{Status: http.StatusServiceUnavailable, Code: "engine.unavailable", Detail: "Docker does not answer", Err: err, Quiet: true}
 	case errors.Is(err, context.DeadlineExceeded):
-		return &spec.Error{Status: http.StatusGatewayTimeout, Code: "docker.timeout", Detail: "Docker took too long", Err: err, Quiet: true}
+		return &spec.Error{Status: http.StatusGatewayTimeout, Code: "engine.timeout", Detail: "Docker took too long", Err: err, Quiet: true}
 
 	case errors.As(err, &rollback):
 		// The panel could not leave things as they were, so this one goes to
@@ -177,15 +177,15 @@ func dockerError(err error, kind string) error {
 	case errors.Is(err, docker.ErrNotFound):
 		return spec.NotFound(kind+".not_found", message)
 	case errors.Is(err, docker.ErrConflict):
-		return spec.Conflict("docker.conflict", message)
+		return spec.Conflict("engine.conflict", message)
 	case errors.Is(err, docker.ErrInvalid):
-		return spec.BadRequest("docker.invalid", message)
+		return spec.BadRequest("engine.invalid", message)
 	case errors.Is(err, docker.ErrDenied):
 		return spec.Forbidden("registry.denied", message)
 	case errors.Is(err, docker.ErrFailed):
 		// The person who asked sees the reason. It can name what is inside a
 		// container, so it does not go to the log.
-		return &spec.Error{Status: http.StatusBadGateway, Code: "docker.failed", Detail: message, Err: docker.ErrFailed, Quiet: true}
+		return &spec.Error{Status: http.StatusBadGateway, Code: "engine.failed", Detail: message, Err: docker.ErrFailed, Quiet: true}
 	}
 	return err
 }

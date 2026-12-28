@@ -45,7 +45,7 @@ type HostLoad struct {
 
 // HostSample is the state of the server at one moment.
 type HostSample struct {
-	Time          time.Time    `json:"time"`
+	Time          time.Time    `json:"at"`
 	CPU           *HostCPU     `json:"cpu" doc:"Null in the first sample, and where the system does not report it."`
 	Memory        *HostMemory  `json:"memory" doc:"Null where the system does not report it."`
 	Storage       *HostStorage `json:"storage" doc:"Null where the system does not report it."`
@@ -90,7 +90,7 @@ type ResourceCounts struct {
 // Overview is the state of the server and the counts of Docker.
 type Overview struct {
 	Host   HostSample      `json:"host" doc:"The last sample of the server."`
-	Docker *ResourceCounts `json:"docker" doc:"Null when Docker does not answer."`
+	Docker *ResourceCounts `json:"resources" doc:"Null when Docker does not answer."`
 }
 
 // eventsInput is the input of the stream of events.
@@ -156,7 +156,7 @@ func usageOf(u docker.Usage) ResourceUsage {
 
 // EngineEvent is something that happened in Docker.
 type EngineEvent struct {
-	Time     time.Time `json:"time"`
+	Time     time.Time `json:"at"`
 	Type     string    `json:"type" doc:"What it happened to: container, image, volume, network..."`
 	Action   string    `json:"action" doc:"What happened: create, start, die, pull, destroy... The action of an exec comes without its command, which can hold a secret."`
 	ID       string    `json:"id"`

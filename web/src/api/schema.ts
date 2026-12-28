@@ -308,7 +308,7 @@ export interface BackupRun {
   createdAt: string;
   /** What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access. */
   detail: string;
-  endedAt: string | null;
+  finishedAt: string | null;
   /** Where the place has it: the folder of the backup, and the one of the copy. */
   folder: string;
   /** The stacks whose code is in Git: they are created again from there. */
@@ -460,7 +460,7 @@ export interface ContainerDetail {
   autoRemove: boolean;
   /** What a person decided about it. Changing the container starts from here. */
   config: ContainerConfig;
-  created: string;
+  createdAt: string;
   /** Why Docker could not start it, in English. It can have the command, so it is empty for a user without the permission secrets.read. */
   error: string;
   /** The code of the last time that it ended. */
@@ -531,7 +531,7 @@ export interface ContainerNetwork {
 }
 
 export interface ContainerSummary {
-  created: string;
+  createdAt: string;
   /** "starting", "healthy" or "unhealthy". Empty for a container without a health check. */
   health: string;
   id: string;
@@ -554,6 +554,7 @@ export interface ContainerSummary {
 }
 
 export interface ContainerUsage {
+  at: string;
   blockRead: number;
   blockWritten: number;
   /** 100 is one processor, so it can be more. */
@@ -566,7 +567,6 @@ export interface ContainerUsage {
   networkReceived: number;
   networkSent: number;
   processes: number;
-  time: string;
 }
 
 export interface ContainersUsage {
@@ -656,6 +656,7 @@ export interface EngineComponent {
 export interface EngineEvent {
   /** What happened: create, start, die, pull, destroy... The action of an exec comes without its command, which can hold a secret. */
   action: string;
+  at: string;
   /** The exit code of a container that stopped. Empty for the rest. */
   exitCode: string;
   id: string;
@@ -663,7 +664,6 @@ export interface EngineEvent {
   image: string;
   /** Empty when it has no name. */
   name: string;
-  time: string;
   /** What it happened to: container, image, volume, network... */
   type: string;
 }
@@ -879,6 +879,7 @@ export interface HostMemory {
 }
 
 export interface HostSample {
+  at: string;
   /** Null in the first sample, and where the system does not report it. */
   cpu: HostCPU | null;
   /** Null where the system does not report it. */
@@ -887,7 +888,6 @@ export interface HostSample {
   memory: HostMemory | null;
   /** Null where the system does not report it. */
   storage: HostStorage | null;
-  time: string;
   /** Zero when it is unknown. */
   uptimeSeconds: number;
 }
@@ -902,7 +902,7 @@ export interface ImageDetail {
   author: string;
   /** Empty for a user without the permission secrets.read. */
   command: string[];
-  created: string;
+  createdAt: string;
   digests: string[];
   /** Empty for a user without the permission secrets.read. */
   entrypoint: string[];
@@ -931,7 +931,7 @@ export interface ImageDetail {
 export interface ImageLayer {
   /** What made the layer. */
   command: string;
-  created: string;
+  createdAt: string;
   /** In bytes. */
   size: number;
 }
@@ -944,7 +944,7 @@ export interface ImageRemoval {
 }
 
 export interface ImageSummary {
-  created: string;
+  createdAt: string;
   /** Its names in the registries, with the digest. */
   digests: string[];
   id: string;
@@ -966,10 +966,10 @@ export interface LogBatch {
 }
 
 export interface LogLine {
+  at: string;
   stream: "stdout" | "stderr";
   /** It can have the codes that terminals use for colors. */
   text: string;
-  time: string;
 }
 
 export interface LoginRequest {
@@ -1001,7 +1001,7 @@ export interface NetworkConnection {
 
 export interface NetworkDetail {
   attachable: boolean;
-  created: string;
+  createdAt: string;
   driver: string;
   id: string;
   /** Whether its containers have no way out of the server. */
@@ -1035,7 +1035,7 @@ export interface NetworkMember {
 }
 
 export interface NetworkSummary {
-  created: string;
+  createdAt: string;
   driver: string;
   id: string;
   /** Whether its containers have no way out of the server. */
@@ -1244,10 +1244,10 @@ export interface NotificationTest {
 }
 
 export interface Overview {
-  /** Null when Docker does not answer. */
-  docker: ResourceCounts | null;
   /** The last sample of the server. */
   host: HostSample;
+  /** Null when Docker does not answer. */
+  resources: ResourceCounts | null;
 }
 
 export interface PasswordChange {
@@ -1259,7 +1259,7 @@ export interface PasswordChange {
 export interface Pod {
   /** Without the one of Podman itself, which holds what the others share. */
   containers: PodContainer[];
-  created: string;
+  createdAt: string;
   id: string;
   name: string;
   networks: string[];
@@ -1530,10 +1530,10 @@ export interface Server {
   address: string;
   /** Null for the server of the panel, and for who cannot manage the servers. */
   connection: ServerConnection | null;
-  /** What the panel found the last time that it looked for its engine. "denied": the user cannot use Docker. "stopped": it is installed, and does not run. "missing": there is no Docker and no Podman. "blocked": SSH does not let the panel reach its socket. */
-  docker: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
   /** What runs its containers. Empty when the server has none, or nobody knows it yet. */
   engine: "" | "docker" | "podman";
+  /** What the panel found the last time that it looked for its engine. "denied": the user cannot use Docker. "stopped": it is installed, and does not run. "missing": there is no Docker and no Podman. "blocked": SSH does not let the panel reach its socket. */
+  engineState: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
   id: number;
   /** Whether it is the server of the panel, which is always there. */
   local: boolean;
@@ -1554,10 +1554,10 @@ export interface Server {
 }
 
 export interface ServerCheck {
-  /** How the engine is. */
-  docker: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
   /** The engine that the panel would use there. Empty when there is none. */
   engine: "" | "docker" | "podman";
+  /** How the engine is. */
+  engineState: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
   /** Empty when the engine does not answer. */
   engineVersion: string;
   /** The engines that the panel can use there: "docker", "podman" or the two. */
@@ -2103,7 +2103,7 @@ export interface Volume {
   /** Whether nobody gave it a name. Then its name is a long number. */
   anonymous: boolean;
   /** Null when its driver does not say. */
-  created: string | null;
+  createdAt: string | null;
   driver: string;
   /** Whether it is of the panel or of its proxy. No backup of volumes can have it. */
   internal: boolean;

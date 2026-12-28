@@ -7,11 +7,11 @@ import { engineName } from './engine.ts'
 export type ServerState = 'connected' | 'connecting' | 'disconnected' | 'missing' | 'dockerProblem'
 
 /** How a server is, in one word. */
-export function stateOf({ state, docker }: Pick<Server, 'state' | 'docker'>): ServerState {
-  if (state !== 'connected' || docker === 'ready') {
+export function stateOf({ state, engineState }: Pick<Server, 'state' | 'engineState'>): ServerState {
+  if (state !== 'connected' || engineState === 'ready') {
     return state
   }
-  return docker === 'missing' ? 'missing' : 'dockerProblem'
+  return engineState === 'missing' ? 'missing' : 'dockerProblem'
 }
 
 const tones: Record<ServerState, Tone> = { connected: 'ok', connecting: 'info', disconnected: 'danger', missing: 'neutral', dockerProblem: 'warn' }

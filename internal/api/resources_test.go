@@ -72,7 +72,7 @@ func TestImages(t *testing.T) {
 	if got.Code != http.StatusOK || removal.Deleted || !slices.Equal(removal.Untagged, []string{"registry.example.com/team/web:1"}) {
 		t.Errorf("delete a name: %d %s", got.Code, got.Body)
 	}
-	if used := p.do("DELETE", here+"/images/sha256:aaa", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
+	if used := p.do("DELETE", here+"/images/sha256:aaa", nil, operator); used.Code != http.StatusConflict || used.code(t) != "engine.conflict" {
 		t.Errorf("delete an image in use: %d %s", used.Code, used.Body)
 	}
 	got = p.do("DELETE", here+"/images/sha256:aaa?force=true", nil, operator)
@@ -146,7 +146,7 @@ func TestVolumes(t *testing.T) {
 		t.Errorf("an administrator cannot: %d %s", allowed.Code, allowed.Body)
 	}
 
-	if used := p.do("DELETE", here+"/volumes/used", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
+	if used := p.do("DELETE", here+"/volumes/used", nil, operator); used.Code != http.StatusConflict || used.code(t) != "engine.conflict" {
 		t.Errorf("delete a volume in use: %d %s", used.Code, used.Body)
 	}
 	if deleted := p.do("DELETE", here+"/volumes/mine", nil, operator); deleted.Code != http.StatusNoContent {
@@ -263,7 +263,7 @@ func TestNetworks(t *testing.T) {
 		}
 	}
 
-	if used := p.do("DELETE", here+"/networks/back", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
+	if used := p.do("DELETE", here+"/networks/back", nil, operator); used.Code != http.StatusConflict || used.code(t) != "engine.conflict" {
 		t.Errorf("delete a network in use: %d %s", used.Code, used.Body)
 	}
 	if gone := p.do("DELETE", here+"/networks/back/containers/web", nil, operator); gone.Code != http.StatusNoContent {
@@ -293,7 +293,7 @@ func TestListsAreNeverNull(t *testing.T) {
 	}
 	p.engine.Fail(docker.ErrUnavailable)
 	for _, path := range []string{here + "/containers", here + "/images", here + "/volumes", here + "/networks", here + "/system/volume-sizes", here + "/containers/x", here + "/images/x", here + "/volumes/x", here + "/networks/x"} {
-		if got := p.do("GET", path, nil, admin); got.Code != http.StatusServiceUnavailable || got.code(t) != "docker.unavailable" {
+		if got := p.do("GET", path, nil, admin); got.Code != http.StatusServiceUnavailable || got.code(t) != "engine.unavailable" {
 			t.Errorf("%s without Docker: %d %s", path, got.Code, got.Body)
 		}
 	}

@@ -47,7 +47,7 @@ func TestPods(t *testing.T) {
 		{"a viewer starts one", "POST", "/pods/shop/start", viewer, http.StatusForbidden, "auth.forbidden"},
 		{"the one of the panel", "POST", "/pods/panel/stop", admin, http.StatusConflict, "container.is_panel"},
 		{"one with access to the server", "DELETE", "/pods/agent", operator, http.StatusForbidden, "container.host_access"},
-		{"one that runs", "DELETE", "/pods/shop", operator, http.StatusConflict, "docker.conflict"},
+		{"one that runs", "DELETE", "/pods/shop", operator, http.StatusConflict, "engine.conflict"},
 		{"an operator stops one", "POST", "/pods/shop/stop", operator, http.StatusNoContent, ""},
 		{"an administrator deletes that one", "DELETE", "/pods/b0d?force=true", admin, http.StatusNoContent, ""},
 	} {

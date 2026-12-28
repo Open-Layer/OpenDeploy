@@ -37,7 +37,7 @@ export function EngineEventsProvider({ server, children }: { server: number; chi
   const stream = useStream('systemEvents', {
     server,
     // A stream that connects again asks for what came after its last event.
-    input: () => ({ query: { since: rows.current[0]?.time ?? since } }),
+    input: () => ({ query: { since: rows.current[0]?.at ?? since } }),
     onEvent: (event) => {
       rows.current = [{ ...event, key: nextKey.current++ }, ...rows.current].slice(0, kept)
       for (const listener of listeners.current) {

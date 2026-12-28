@@ -91,7 +91,11 @@ func TestHowAnEntryEnds(t *testing.T) {
 		"nothing went wrong":        {nil, "done", ""},
 		"the panel refused it":      {spec.Conflict("stack.busy", "wait"), "refused", "stack.busy"},
 		"a field that is not valid": {spec.Invalid("name", "too_long", "too long"), "refused", "name.too_long"},
-		"Docker does not answer":    {spec.NewError(http.StatusBadGateway, "docker.unreachable", "it does not answer"), "failed", "docker.unreachable"},
+		"a field inside a list":     {spec.Invalid("tags[3].color", "required", "it needs one"), "refused", "tags.color.required"},
+		// The rest of the name is of whoever asks, and could be a password.
+		"a field that nobody knows": {spec.Invalid("hunter2", "unknown", "what is this"), "refused", "request.invalid"},
+		"a name inside a field":     {spec.Invalid("labels.hunter2", "too_long", "too long"), "refused", "request.invalid"},
+		"Docker does not answer":    {spec.NewError(http.StatusBadGateway, "engine.unreachable", "it does not answer"), "failed", "engine.unreachable"},
 		"an error of the panel":     {errors.New("a secret detail"), "failed", "internal"},
 	} {
 		f := newFixture(t)

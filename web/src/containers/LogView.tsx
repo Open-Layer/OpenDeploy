@@ -31,8 +31,8 @@ const Line = memo(function Line({ row, locale, time }: LineProps) {
   return (
     <div className={cx('flex gap-3 px-4 hover:bg-white/5', row.stream === 'stderr' && 'bg-term-error/10')}>
       {time && (
-        <time dateTime={row.time} title={row.time} className="shrink-0 text-term-faint select-none">
-          {formatMoment(locale, row.time)}
+        <time dateTime={row.at} title={row.at} className="shrink-0 text-term-faint select-none">
+          {formatMoment(locale, row.at)}
         </time>
       )}
       <span className="min-w-0 flex-1">
@@ -76,7 +76,7 @@ export function LogView({ id, name, run }: LogViewProps) {
     restart: `${run}/${tail}`,
     input: () => ({ path: { id }, query: last.current ? { since: last.current } : { tail } }),
     onEvent: ({ lines }) => {
-      last.current = lines.at(-1)?.time ?? last.current
+      last.current = lines.at(-1)?.at ?? last.current
       const added = lines.map((line) => ({ ...line, key: nextKey.current++ }))
       setRows((current) => [...current, ...added].slice(-kept))
     },
@@ -101,7 +101,7 @@ export function LogView({ id, name, run }: LogViewProps) {
   }, [shown, following, wrap, time])
 
   const save = () => {
-    const text = shown.map((row) => `${row.time} ${row.stream} ${stripAnsi(row.text)}\n`).join('')
+    const text = shown.map((row) => `${row.at} ${row.stream} ${stripAnsi(row.text)}\n`).join('')
     download(`${name}.log`, text, 'text/plain')
   }
 

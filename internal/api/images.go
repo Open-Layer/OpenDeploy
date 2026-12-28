@@ -28,14 +28,14 @@ type ImageSummary struct {
 	ID      string    `json:"id"`
 	Tags    []string  `json:"tags" doc:"Its names. An image without any is one that a newer one replaced."`
 	Digests []string  `json:"digests" doc:"Its names in the registries, with the digest."`
-	Created time.Time `json:"created"`
+	Created time.Time `json:"createdAt"`
 	Size    int64     `json:"size" doc:"In bytes."`
 	UsedBy  []string  `json:"usedBy" doc:"The names of the containers that use it."`
 }
 
 // ImageLayer is a step of the construction of an image.
 type ImageLayer struct {
-	Created time.Time `json:"created"`
+	Created time.Time `json:"createdAt"`
 	Command string    `json:"command" doc:"What made the layer."`
 	Size    int64     `json:"size" doc:"In bytes."`
 }
@@ -45,7 +45,7 @@ type ImageDetail struct {
 	ID       string    `json:"id"`
 	Tags     []string  `json:"tags"`
 	Digests  []string  `json:"digests"`
-	Created  time.Time `json:"created"`
+	Created  time.Time `json:"createdAt"`
 	Size     int64     `json:"size" doc:"In bytes."`
 	UsedBy   []string  `json:"usedBy" doc:"The names of the containers that use it."`
 	Platform string    `json:"platform" doc:"As \"linux/amd64\"."`

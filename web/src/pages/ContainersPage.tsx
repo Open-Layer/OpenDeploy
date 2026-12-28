@@ -159,7 +159,7 @@ function ContainerCard({ container, load, scale, busy, onControl, onDelete }: Co
         )}
         <p className={cx('text-xs text-muted', !isRunning(container) && 'mt-auto')}>
           {uptime === undefined
-            ? t('containers.createdAt', { when: formatDateTime(locale, container.created) })
+            ? t('containers.createdAt', { when: formatDateTime(locale, container.createdAt) })
             : t('containers.uptime', { time: formatDuration(locale, uptime) })}
         </p>
       </div>

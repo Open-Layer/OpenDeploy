@@ -42,7 +42,7 @@ type ContainerSummary struct {
 	State    string          `json:"state" enum:"created,running,paused,restarting,removing,exited,dead"`
 	Status   string          `json:"status" doc:"What Docker says about the state, in English, as \"Up 3 hours\"."`
 	Health   string          `json:"health" doc:"\"starting\", \"healthy\" or \"unhealthy\". Empty for a container without a health check."`
-	Created  time.Time       `json:"created"`
+	Created  time.Time       `json:"createdAt"`
 	Ports    []PublishedPort `json:"ports"`
 	Networks []string        `json:"networks"`
 	Project  string          `json:"project" doc:"The project of Docker Compose, if it created the container."`
@@ -154,7 +154,7 @@ type ContainerDetail struct {
 	Error        string     `json:"error" doc:"Why Docker could not start it, in English. It can have the command, so it is empty for a user without the permission secrets.read."`
 	OutOfMemory  bool       `json:"outOfMemory" doc:"Whether the system ended it because it used too much memory."`
 	RestartCount int        `json:"restartCount"`
-	Created      time.Time  `json:"created"`
+	Created      time.Time  `json:"createdAt"`
 	StartedAt    *time.Time `json:"startedAt" doc:"Null when it never started."`
 	FinishedAt   *time.Time `json:"finishedAt" doc:"Null when it never ended."`
 	ImageID      string     `json:"imageId"`
@@ -189,7 +189,7 @@ func changeOf(change docker.ContainerChange) ContainerChange {
 
 // LogLine is a line that a container wrote.
 type LogLine struct {
-	Time   time.Time `json:"time"`
+	Time   time.Time `json:"at"`
 	Stream string    `json:"stream" enum:"stdout,stderr"`
 	Text   string    `json:"text" doc:"It can have the codes that terminals use for colors."`
 }
@@ -202,7 +202,7 @@ type LogBatch struct {
 // ContainerUsage is the use of resources of a container at one moment. The
 // bytes of the network and of the disk are the ones since it started.
 type ContainerUsage struct {
-	Time            time.Time `json:"time"`
+	Time            time.Time `json:"at"`
 	CPUPercent      float64   `json:"cpuPercent" doc:"100 is one processor, so it can be more."`
 	CPUs            int       `json:"cpus" doc:"The processors of the server."`
 	MemoryBytes     int64     `json:"memoryBytes"`
