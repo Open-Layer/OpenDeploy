@@ -56,6 +56,11 @@ type Fake struct {
 	// StackGate, when it is set, stops each deployment of a stack until the
 	// test closes it.
 	StackGate chan struct{}
+	// BuildGate stops each build in the same way, and BuildErr makes it fail.
+	BuildGate chan struct{}
+	BuildErr  error
+	// Built has the code that each build received.
+	Built [][]byte
 	// Terminals are the terminals that somebody opened.
 	Terminals []*Terminal
 

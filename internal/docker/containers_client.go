@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -653,6 +654,12 @@ func (c *Client) lastOutput(ctx context.Context, id string) string {
 		return nil
 	})
 	return strings.Join(lines, "\n")
+}
+
+// shortHash makes a short name out of a text.
+func shortHash(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:6])
 }
 
 func randomSuffix() string {

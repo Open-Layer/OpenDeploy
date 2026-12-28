@@ -98,6 +98,7 @@ type Stacks interface {
 const (
 	StepWaiting   = "waiting"
 	StepPulling   = "pulling"
+	StepBuilding  = "building"
 	StepCreating  = "creating"
 	StepReplacing = "replacing"
 	StepStarting  = "starting"
@@ -113,7 +114,7 @@ const (
 
 // StackSteps lists the steps of a service.
 var StackSteps = []string{
-	StepWaiting, StepPulling, StepCreating, StepReplacing, StepStarting, StepChecking, StepRemoving,
+	StepWaiting, StepPulling, StepBuilding, StepCreating, StepReplacing, StepStarting, StepChecking, StepRemoving,
 	StepUnchanged, StepCreated, StepReplaced, StepRemoved, StepFailed,
 }
 
