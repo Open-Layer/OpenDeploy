@@ -69,20 +69,33 @@ An administrator adds the places where the copies go. One is for every server, o
 **The restoration**
 
 - A person chooses a copy and which of its volumes come back, over the ones that exist or with another name. The panel stops the containers that use them, and starts them again.
-- If a restoration ends in the middle, a volume has only a part of its data. Its applications stay stopped, and the panel says it.
-- If the stack of a copy does not exist anymore, the panel creates it again with its file.
+- If a restoration ends in the middle, a volume has only a part of its data. Its applications stay stopped, the panel says it, and **no copy of that volume runs**: it would take the place of the good ones. It ends when somebody restores the volume again, or deletes that restoration from the history, which says that the data is good.
+- The panel reads `opendeploy.json` again after each volume. If it is not the same, the restoration ends as one in the middle.
+- If the stack of a copy does not exist anymore, the panel creates it again with its file. When somebody found the copy in a place, that stack has access to the server only if the administrator says it: whoever writes in the place could have changed its file.
 - An administrator can look for copies in a place. So another panel, on a new server, restores what the lost one had.
 - The copy of the panel itself is restored by hand, with the panel stopped. The guide says how.
 
-**The container of rsync**
+**A copy never takes the place of a good one by mistake**
 
-- It has the volumes of the copy, only to read, and nothing else of the server. For a folder of the server, also that folder.
-- It has only the capability to read the files of any user. To restore, and to write in a folder of the server, the ones to write them with their owner.
-- For the rules of the panel it is a container with access to the host: only an administrator can enter it or delete it. It has the key of the place.
-- It exists while the copy runs. What a person writes is an argument of rsync or a file, and never part of a command of a shell.
-- The panel calls its image by its identifier, and not by its name, so nobody can put another program there.
-- While it uses a volume, the volume is for the same people as before. Otherwise each copy would take the volume from the operators.
-- It says which panel opened it. A panel that starts deletes the ones that its own copies left, and not the ones of another panel that uses the same server.
+- The panel remembers which Docker had the last copies. When it is another one, as when somebody brings the panel back on a new server, the copies wait until an administrator says that the data is there. Otherwise the schedule would copy empty volumes over the good copies.
+- A copy fails, and deletes nothing, when the server has none of the volumes of the last one.
+
+**The containers of rsync**
+
+Whoever writes in a volume can change one of its folders for a link while rsync goes through it. The rsync of today refuses to follow it, and the ones of before did not. So the panel does not trust it: what a container has together with a volume is what the people of that volume could read. An independent review of the first design found it: a container had every volume of a copy, the key of the place and the folder of the server. A test with a real Docker does that change in the middle of a copy.
+
+- **Each volume has its own container**, with that volume, only to read, and nothing else: no other volume, no folder of the server and no file with a key. Its own files are read-only too, apart from 1 MB in memory.
+- **Another container has no volume.** It speaks with the place: it tests it, creates the folder of the copy, writes and reads `opendeploy.json`, deletes the old copies and copies the files of the panel.
+- The key of SSH enters through the input of `ssh-add`, and is only in the memory of `ssh-agent`. The password of a server of rsync enters through the input of rsync. Neither is in a file, in an argument or in a variable.
+- For a folder of the server, only the container without volumes has the folder. It offers it with the daemon of rsync, with a password that lasts one copy, on an address that only the containers of that copy reach.
+- The ones that reach another server have their own network, `opendeploy-copies`, where the containers do not see each other. In the network of Docker, a container of anybody could answer in the place of the other server.
+- They have the capability to read the files of any user. To restore, also the ones to write them with their owner. The daemon also has the ones to close itself in its folder.
+- For the rules of the panel they are containers with access to the host: only an administrator can enter one or delete one, and nobody can share the network of one, use its name or enter its network.
+- They exist while the copy runs. What a person writes is an argument of rsync or a file, and never part of a command of a shell.
+- The panel calls their image by its identifier, and not by its name, so nobody can put another program there. It builds it again when it is a month old, to have the corrections of rsync and of SSH. Without the Internet, it goes on with the one that it has.
+- What comes from a place has limits: 8 MB for each `opendeploy.json`, and 2,000 of them in one search.
+- While one uses a volume, the volume is for the same people as before. Otherwise each copy would take the volume from the operators.
+- Each one says which panel opened it. A panel that starts deletes the ones that its own copies left, and not the ones of another panel that uses the same server.
 
 **Permissions**
 
@@ -93,7 +106,7 @@ An administrator adds the places where the copies go. One is for every server, o
 | Copy or restore a volume of a container with access to the host, copy the whole server or the panel, and restore what somebody found in a place | Yes | No | No |
 | See the copies and their history | Yes | Yes | Yes |
 
-An operator only restores what the history of their server has. A place can have the copies of other servers too. An operator sees the names of the places, and not their addresses.
+An operator only restores what the history of their server has. A place can have the copies of other servers too, so only an administrator sees what a search found. An operator sees the names of the places, and not their addresses. What rsync said when a copy failed is only for who could create that copy.
 
 ## Consequences
 
@@ -103,6 +116,11 @@ An operator only restores what the history of their server has. A place can have
 - With SSH, a user that is not root cannot give a file to another owner. rsync writes the owner next to the file then, and reads it from there when it restores.
 - The disk of the place has to know owners and links. A disk with the format of Windows does not, and the test says it.
 - A copy does not check that the data of an application is good. Restore one from time to time, with another name.
+- After a restoration that ended in the middle, the applications stay stopped while the server runs. If the whole server starts again, Docker starts the ones that have the policy `always`, and the panel cannot avoid it.
+- The files that did not change are the same ones in the disk of the place in two copies. When only the permissions of one change between the two passes of a copy, they change in the copy of before too. Its content does not.
+- The patterns that leave files out start at the root of each volume.
+- The container of a volume does have the address and the user of a place of SSH. They open nothing without the key.
+- The network of the copies does not reach the containers of the same server by their own address. A place that is one of them needs a published port.
 
 ## References
 

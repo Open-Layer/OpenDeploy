@@ -60,7 +60,7 @@ In **Plans**, choose **New plan**.
 - **How many copies to keep.** With rsync, each copy is a complete folder, but a file that did not change is only once in the disk. In S3, each copy uses all its space.
 - **Stop the applications for a moment.** A database that writes while somebody copies it can give a copy that does not work. With rsync, the panel copies everything first while the applications run. Then it stops them, copies what changed, and starts them again: almost always it is some seconds. With S3 they stay stopped during the whole copy.
 
-In **More options**, a plan can keep only the last copy, leave files out, use less of the connection and compress what it sends.
+In **More options**, a plan can keep only the last copy, leave files out (`*.log`, or `/cache/` for the folder `cache` of the root of a volume), use less of the connection and compress what it sends.
 
 A copy that fails does not delete the ones of before. The history says why it failed.
 
@@ -74,7 +74,9 @@ A copy that fails does not delete the ones of before. The history says why it fa
 
 4. If the stack of the copy does not exist anymore, choose it in **Create the stack again**. For a stack from Git, create it again from its repository: the copy only has its data.
 
-If a restoration ends in the middle, a volume can have only a part of its data. Its applications stay stopped, so they do not write on it. Restore a copy again.
+If a restoration ends in the middle, a volume can have only a part of its data. Its applications stay stopped, so they do not write on it, and no copy of it runs, so the good ones stay. Restore a copy again. If you know that the data is good, delete that restoration from the history.
+
+If the server starts again in the meantime, Docker starts the applications that have the policy `always`. Stop them before you restore.
 
 A copy that nobody restored is only a hope. Restore one from time to time in new volumes, and look at it.
 
@@ -88,7 +90,7 @@ When a server is lost, another panel can use its copies:
 
 3. In the menu of the destination, choose **Search for copies**. The ones that are there appear in the history of the server that you are looking at. Only an administrator can restore them.
 
-4. Restore each stack with its volumes.
+4. Restore each stack with its volumes. A stack with access to the server asks for it in the form: allow it only if you trust everybody who can write in that destination.
 
 ## Restore the panel
 
@@ -116,6 +118,8 @@ A plan of the type **This panel** copies its users, its settings, its stacks, an
 
 4. Follow [Restore](../deploy/README.md#restore) in the guide of the installation, and then delete `opendeploy-data` and `opendeploy-backup.tar`.
 
+On a new server, the plans of the panel wait: a copy of empty volumes would take the place of the good ones. **Backups** says it. Restore the data of the applications first, and then choose **The data is here**.
+
 ## Read a copy without the panel
 
 With rsync, a copy is a normal folder:
@@ -138,4 +142,8 @@ With a user that is not root, the owner of each file is in an attribute of the f
 | The destination has no space left | Keep fewer copies, or use a larger disk |
 | The panel cannot stop one of the applications | A container that Docker deletes when it stops uses the volume. Stop it, or create the plan without stopping the applications |
 | It has now data of who has access to the server | A volume of the plan is used now by an application with access to the server. An administrator has to open the plan and save it |
+| The stack needs access to the server, and nobody allowed it | The data came back, and the stack did not. Restore only the stack, and allow it if you trust its file |
+| The last restoration of a volume did not end well | Restore the volume again, or delete that restoration from the history if its data is good |
+| The server has none of the volumes of the last copy | Somebody deleted the volumes, or they have other names now. If it is right, create another plan, or delete the copies of that one |
+| This server is not the one of the last copies | Somebody moved the panel, or installed Docker again. Restore the data if it is not there, and choose **The data is here** |
 | Complete, with a warning | The copy is good. Its detail says what happened after it |

@@ -94,9 +94,11 @@ completes a feature.
   See docs/adr/0013-domains-and-certificates.md.
 - A copy of a volume has its secrets. What a person
   writes is an argument of rsync or a file, and never a
-  command. A copy only deletes the folders of its own
-  plan, and a restoration that did not end leaves its
-  applications stopped. See docs/adr/0014-backups.md.
+  command. A container that copies has one volume at
+  most, and with it no key and no folder of the server.
+  A copy only deletes the folders of its own plan, and a
+  restoration that did not end leaves its applications
+  stopped. See docs/adr/0014-backups.md.
 - An operation about a server has it in its path, and
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
