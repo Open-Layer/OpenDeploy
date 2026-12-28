@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path"
 	"slices"
 	"strings"
@@ -240,14 +241,70 @@ func (s *Service) Close(ctx context.Context, engine Engine, who Who, name string
 	return engine.CloseSandbox(ctx, name)
 }
 
+// Machine is a server that answers.
+type Machine struct {
+	ID     int64
+	Engine Engine
+}
+
+// CloseOld deletes the sandboxes whose time ended, once a minute, until the
+// context ends. They end by themselves, but the code that runs in one can stop
+// its clock.
+func (s *Service) CloseOld(ctx context.Context, log *slog.Logger, machines func() []Machine) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		var closing sync.WaitGroup
+		for _, m := range machines() {
+			closing.Go(func() {
+				ctx, cancel := context.WithTimeout(ctx, 50*time.Second)
+				defer cancel()
+				if err := closeOld(ctx, m.Engine, time.Now()); err != nil && ctx.Err() == nil {
+					log.Warn("a sandbox whose time ended is still there", "server", m.ID, "error", err)
+				}
+			})
+		}
+		closing.Wait()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// ownEnd is how long a sandbox has to end by itself.
+const ownEnd = 15 * time.Second
+
+func closeOld(ctx context.Context, engine Engine, now time.Time) error {
+	all, err := engine.Sandboxes(ctx)
+	if err != nil {
+		// The alerts say it when a server does not answer.
+		return nil
+	}
+	for _, one := range all {
+		if now.Sub(one.Until) < ownEnd {
+			continue
+		}
+		if failed := engine.CloseSandbox(ctx, one.Name); failed != nil && !errors.Is(failed, docker.ErrNotFound) {
+			err = errors.Join(err, fmt.Errorf("%s: %w", one.Name, failed))
+		}
+	}
+	return err
+}
+
 // Run runs a command in the shell of a sandbox.
 func (s *Service) Run(ctx context.Context, engine Engine, who Who, name, command string, input []byte, limit time.Duration) (docker.SandboxResult, error) {
 	return s.run(ctx, engine, who, name, docker.SandboxRun{Command: []string{"/bin/sh", "-c", command}, Input: input, Limit: limit, Output: MaxOutput})
 }
 
 func (s *Service) run(ctx context.Context, engine Engine, who Who, name string, options docker.SandboxRun) (docker.SandboxResult, error) {
-	if _, err := s.Get(ctx, engine, who, name); err != nil {
+	one, err := s.Get(ctx, engine, who, name)
+	if err != nil {
 		return docker.SandboxResult{}, err
+	}
+	if !time.Now().Before(one.Until) {
+		return docker.SandboxResult{}, fmt.Errorf("%w: the time of the sandbox %s ended", docker.ErrNotFound, name)
 	}
 	select {
 	case s.runs <- struct{}{}:

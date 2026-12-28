@@ -73,6 +73,9 @@ type Failure struct {
 	Detail string
 	// Wait is how long the other side wants the panel to wait.
 	Wait time.Duration
+	// Sent says that the message went out for somebody else, so the panel does
+	// not send it again.
+	Sent bool
 }
 
 func (f *Failure) Error() string { return "notify: " + f.Problem }
@@ -238,11 +241,27 @@ func (s *Service) sendEmail(ctx context.Context, e Settings, password, subject, 
 	if err := client.Mail(e.From); err != nil {
 		return refusal(ProblemSender, err)
 	}
+	// An address that does not exist anymore does not leave the others without
+	// their message.
+	var (
+		refused error
+		known   []string
+	)
 	for _, to := range e.To {
-		if err := client.Rcpt(to); err != nil {
+		err := client.Rcpt(to)
+		switch {
+		case err == nil:
+			known = append(known, to)
+		case !errors.As(err, new(*textproto.Error)):
 			return refusal(ProblemReceiver, err)
+		case refused == nil:
+			refused = refusal(ProblemReceiver, err)
 		}
 	}
+	if len(known) == 0 {
+		return refused
+	}
+	e.To = known
 	data, err := client.Data()
 	if err != nil {
 		return refusal(ProblemOther, err)
@@ -255,7 +274,11 @@ func (s *Service) sendEmail(ctx context.Context, e Settings, password, subject, 
 	}
 	// It has the message now. How it says goodbye does not matter.
 	_ = client.Quit()
-	return nil
+	var failure *Failure
+	if errors.As(refused, &failure) {
+		failure.Sent = true
+	}
+	return refused
 }
 
 func encryption(err error) error {

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 )
 
@@ -21,8 +22,11 @@ type Port struct {
 	Service       string   `json:"service"`
 	Self          bool     `json:"self" doc:"Whether it is the container of the panel."`
 	State         string   `json:"state" enum:"in_use,reserved" doc:"A reserved one is of a container that does not run, and that needs it to start."`
-	ClashesWith   []string `json:"clashesWith" doc:"The names of the containers that cannot run at the same time as this one, because they ask for the same port."`
+	ClashesWith   []string `json:"clashesWith" doc:"The names of the containers that cannot run at the same time as this one, because they ask for the same port. Only the first 20."`
 }
+
+// maxClashes is how many names of other containers a port has.
+const maxClashes = 20
 
 func registerPorts(reg *spec.Registry) {
 	spec.Handle(reg, spec.Operation{
@@ -34,6 +38,11 @@ func registerPorts(reg *spec.Registry) {
 		if err != nil {
 			return nil, dockerError(err, kindContainer)
 		}
+		// Only the ones of the same number can clash.
+		same := map[uint16][]docker.PortUse{}
+		for _, p := range ports {
+			same[p.Port] = append(same[p.Port], p)
+		}
 		out := make([]Port, 0, len(ports))
 		for _, p := range ports {
 			port := Port{
@@ -43,7 +52,10 @@ func registerPorts(reg *spec.Registry) {
 			if p.InUse {
 				port.State = "in_use"
 			}
-			for _, other := range ports {
+			for _, other := range same[p.Port] {
+				if len(port.ClashesWith) == maxClashes {
+					break
+				}
 				if p.Clashes(other) && !slices.Contains(port.ClashesWith, other.Container) {
 					port.ClashesWith = append(port.ClashesWith, other.Container)
 				}

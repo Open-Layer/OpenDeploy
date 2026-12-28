@@ -525,6 +525,14 @@ func (s *Service) Get(id int64) (*Server, bool) {
 	return server, found
 }
 
+// Ready returns the servers whose engine answers.
+func (s *Service) Ready() []*Server {
+	return slices.DeleteFunc(s.List(), func(one *Server) bool {
+		view := one.View()
+		return view.Status.State != remote.Connected || view.System.Docker != remote.DockerReady
+	})
+}
+
 // List returns the servers: the one of the panel first, and then the others by
 // name.
 func (s *Service) List() []*Server {

@@ -39,6 +39,7 @@ A.
 
 - An email goes to users of the panel that somebody chooses in a list, and to other addresses that somebody writes. Whoever adds this way to notify is chosen from the start.
 - The panel stores who they are, and not their addresses. It looks for them each time that it sends: a new address receives the next message, and who is disabled or deleted does not receive more.
+- The panel does not check that an address exists. When the server of the email refuses one, the others receive the message, and the page of the notifications says what happened.
 - A user receives the alerts of the servers where it has a role, and not the ones of the others.
 
 **The API**

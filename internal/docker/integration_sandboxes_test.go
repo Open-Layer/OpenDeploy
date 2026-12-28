@@ -99,6 +99,18 @@ func TestIntegrationSandbox(t *testing.T) {
 		t.Errorf("after closing it: %v", err)
 	}
 
+	// The code of one can stop its clock, and then somebody has to end it. This
+	// is why internal/sandboxes looks at the time too.
+	open(name+"-d", func(s *SandboxSpec) { s.Life = 3 * time.Second })
+	run(name+"-d", `for p in /proc/[0-9]*; do if [ "$(cat $p/comm)" = sleep ]; then kill -STOP "${p#/proc/}"; fi; done`, 2*time.Second)
+	time.Sleep(4 * time.Second)
+	if all, err := c.Sandboxes(ctx); err != nil || !slices.ContainsFunc(all, func(s Sandbox) bool { return s.Name == name+"-d" && time.Now().After(s.Until) }) {
+		t.Errorf("a sandbox that stopped its clock: %+v, %v", all, err)
+	}
+	if err := c.CloseSandbox(ctx, name+"-d"); err != nil {
+		t.Errorf("closing it: %v", err)
+	}
+
 	// One ends by itself, with a command in the middle, and leaves nothing.
 	open(name+"-c", func(s *SandboxSpec) { s.Life = 3 * time.Second })
 	if got := run(name+"-c", "sleep 20", 20*time.Second); got.ExitCode == 0 || got.Took > 15*time.Second {

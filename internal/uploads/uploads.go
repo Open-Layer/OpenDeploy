@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
@@ -36,8 +37,11 @@ const (
 	// of a server stay, and for how long.
 	keepFree = 10
 	keepFor  = 24 * time.Hour
-	// atOnce is how many uploads the panel receives at the same time.
-	atOnce = 3
+	// receiving is how many uploads of a server the panel receives at the same
+	// time, and atOnce how many of all the servers it reads or writes. What an
+	// upload has is in the memory meanwhile.
+	receiving = 3
+	atOnce    = 2
 
 	ending = ".tar.gz"
 	// halfDone is how the name of a file that is not complete starts.
@@ -49,12 +53,16 @@ type Folder struct {
 	path string
 	busy chan struct{}
 	now  func() time.Time
+
+	mu sync.Mutex
+	// arriving is how many uploads of each server are coming.
+	arriving map[int64]int
 }
 
 // New returns the uploads of a folder. It deletes what a panel that stopped left
 // half done.
 func New(path string) (*Folder, error) {
-	f := &Folder{path: path, busy: make(chan struct{}, atOnce), now: time.Now}
+	f := &Folder{path: path, busy: make(chan struct{}, atOnce), now: time.Now, arriving: map[int64]int{}}
 	left, err := filepath.Glob(filepath.Join(path, "*", halfDone+"*"))
 	for _, name := range left {
 		err = errors.Join(err, os.Remove(name))
@@ -99,14 +107,32 @@ func gone() error {
 	return spec.NotFound("code.gone", "the panel does not have this code: upload it again")
 }
 
-// enter waits for its turn to use the disk.
-func (f *Folder) enter() (leave func(), err error) {
+// enter waits for its turn to read or write code.
+func (f *Folder) enter(ctx context.Context) (leave func(), err error) {
 	select {
 	case f.busy <- struct{}{}:
 		return func() { <-f.busy }, nil
-	default:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// arrive takes one of the places of a server. Who sends its code slowly only
+// makes the ones of the same server wait.
+func (f *Folder) arrive(server int64) (leave func(), err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.arriving[server] >= receiving {
 		return nil, spec.TooManyRequests("code.busy", "the panel is receiving other code: try again in a moment", 5*time.Second)
 	}
+	f.arriving[server]++
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if f.arriving[server]--; f.arriving[server] == 0 {
+			delete(f.arriving, server)
+		}
+	}, nil
 }
 
 // tooLarge reads until a limit, and says when there was more.
@@ -125,48 +151,60 @@ func (r *tooLarge) Read(into []byte) (int, error) {
 
 // Receive stores the code of a .zip or a .tar.gz file.
 func (f *Folder) Receive(ctx context.Context, server int64, in io.Reader) (Code, error) {
-	leave, err := f.enter()
+	leave, err := f.arrive(server)
 	if err != nil {
 		return Code{}, err
 	}
 	defer leave()
-	return f.store(ctx, server, func(out io.Writer) (source.Packed, error) {
-		file, err := os.CreateTemp(f.of(server), halfDone+"*")
-		if err != nil {
-			return source.Packed{}, fmt.Errorf("uploads: %w", err)
-		}
-		defer func() { _, _ = file.Close(), os.Remove(file.Name()) }()
-		if _, err := io.Copy(file, &tooLarge{in: in, left: MaxSize}); err != nil {
-			return source.Packed{}, err
-		}
-		return source.Pack(ctx, out, file)
-	})
+	file, err := f.temporary(server)
+	if err != nil {
+		return Code{}, err
+	}
+	defer func() { _, _ = file.Close(), os.Remove(file.Name()) }()
+	if _, err := io.Copy(file, &tooLarge{in: in, left: MaxSize}); err != nil {
+		return Code{}, Explain(err)
+	}
+	done, err := f.enter(ctx)
+	if err != nil {
+		return Code{}, err
+	}
+	defer done()
+	return f.store(ctx, server, func(out io.Writer) (source.Packed, error) { return source.Pack(ctx, out, file) })
 }
 
 // Change stores code with other files. Without a base, it is new code.
 func (f *Folder) Change(ctx context.Context, server int64, base string, files []source.File, removed []string) (Code, error) {
-	leave, err := f.enter()
+	leave, err := f.enter(ctx)
 	if err != nil {
 		return Code{}, err
 	}
 	defer leave()
 	var before *source.Code
 	if base != "" {
-		if before, err = f.Open(ctx, server, base); err != nil {
+		if before, err = f.open(ctx, server, base); err != nil {
 			return Code{}, err
 		}
 	}
 	return f.store(ctx, server, func(out io.Writer) (source.Packed, error) { return source.Change(ctx, out, before, files, removed) })
 }
 
-// store writes the code, and gives it its name when it is complete.
-func (f *Folder) store(ctx context.Context, server int64, write func(io.Writer) (source.Packed, error)) (Code, error) {
+// temporary creates a file for something that is not complete.
+func (f *Folder) temporary(server int64) (*os.File, error) {
 	if err := os.MkdirAll(f.of(server), 0o700); err != nil {
-		return Code{}, fmt.Errorf("uploads: %w", err)
+		return nil, fmt.Errorf("uploads: %w", err)
 	}
 	file, err := os.CreateTemp(f.of(server), halfDone+"*")
 	if err != nil {
-		return Code{}, fmt.Errorf("uploads: %w", err)
+		return nil, fmt.Errorf("uploads: %w", err)
+	}
+	return file, nil
+}
+
+// store writes the code, and gives it its name when it is complete.
+func (f *Folder) store(ctx context.Context, server int64, write func(io.Writer) (source.Packed, error)) (Code, error) {
+	file, err := f.temporary(server)
+	if err != nil {
+		return Code{}, err
 	}
 	defer func() { _ = os.Remove(file.Name()) }()
 	packed, err := write(&limitedFile{out: file, left: MaxSize + MaxSize/4})
@@ -179,7 +217,7 @@ func (f *Folder) store(ctx context.Context, server int64, write func(io.Writer) 
 			return Code{}, fmt.Errorf("uploads: %w", err)
 		}
 	}
-	code, err := f.Open(ctx, server, packed.Hash)
+	code, err := f.open(ctx, server, packed.Hash)
 	return Code{Hash: packed.Hash, Code: code}, err
 }
 
@@ -203,9 +241,29 @@ func (f *Folder) file(server int64, hash string) string {
 // ValidHash says whether a text can identify an upload.
 func ValidHash(text string) bool { return len(text) == 64 && git.ValidHash(text) }
 
-// Open reads what an upload has. It stays for a while from then on, also when no
-// stack uses it.
-func (f *Folder) Open(ctx context.Context, server int64, hash string) (*source.Code, error) {
+// Use reads what an upload has, and gives it to use, that has its turn until it
+// ends. The upload stays for a while from then on, also when no stack uses it.
+func (f *Folder) Use(ctx context.Context, server int64, hash string, use func(*source.Code) error) error {
+	leave, err := f.enter(ctx)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	code, err := f.open(ctx, server, hash)
+	if err != nil {
+		return err
+	}
+	return use(code)
+}
+
+// Open is Use for a build, which needs the code for a long time. There is one
+// build at once.
+func (f *Folder) Open(ctx context.Context, server int64, hash string) (code *source.Code, err error) {
+	err = f.Use(ctx, server, hash, func(found *source.Code) error { code = found; return nil })
+	return code, err
+}
+
+func (f *Folder) open(ctx context.Context, server int64, hash string) (*source.Code, error) {
 	if !ValidHash(hash) {
 		return nil, gone()
 	}

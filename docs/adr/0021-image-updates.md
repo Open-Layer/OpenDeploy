@@ -24,7 +24,7 @@ A. The panel says what is old, and only a person updates.
 - A registry that does not answer does not make an image old or new: the panel keeps the last answer, and says that the last question failed.
 - The question uses the credentials that the registry has in the panel for that server. The answers are stored, and never with the credentials.
 - Updating a container downloads the image and creates the container again with the same configuration. The one of before comes back if the new one does not start.
-- Updating a stack deploys again the text that is deployed, with the newest images. It never deploys a change that somebody saved and did not deploy.
+- Updating a stack deploys again the text that is deployed, with the newest images. It never deploys a change that somebody saved and did not deploy. When a stack moved from Git to uploaded code, or back, and that did not work, there is nothing to update until it does.
 - A container of a stack of the panel is only updated with its stack. One that has access to the server needs who can give that access, as any change of it.
 - The container of the panel says that it is old, and does not update itself: `deploy/README.md` explains how.
 - Whoever sees the resources of a server sees what is old, and whoever changes them can check and update.

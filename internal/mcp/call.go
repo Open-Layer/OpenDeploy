@@ -25,12 +25,13 @@ const maxText = 100_000
 // follows says how to read an operation that answers with a stream, because a
 // tool answers once.
 type follows struct {
-	// first ends with the first event, and last returns only the last one.
-	first, last bool
+	// first ends with the first event. The answer is the last one that arrived.
+	first bool
 	// wait lets the agent choose how long to wait for the end.
 	wait bool
-	// text writes the events as a text. Without it, they are JSON.
-	text func(events []json.RawMessage) string
+	// text writes an event as a text, and the tool returns the end of all of
+	// them. Without it, they are JSON.
+	text func(event json.RawMessage) string
 }
 
 // times are how long the panel waits. The tests make them shorter.
@@ -287,14 +288,18 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 	if err != nil {
 		return "", err
 	}
-	out := &reply{header: http.Header{}, status: http.StatusOK, events: make(chan event, 16), gone: ctx.Done()}
+	out := &reply{header: http.Header{}, status: http.StatusOK, events: make(chan event, 1), gone: ctx.Done()}
 	ended := make(chan any, 1)
 	go func() {
 		defer func() { ended <- recover() }()
 		s.api.ServeHTTP(out, request)
 	}()
 
-	var got []json.RawMessage
+	// Only what the answer needs stays in the memory: a log has no limit.
+	var (
+		got  json.RawMessage
+		text ending
+	)
 	limit, quiet := time.NewTimer(longest), time.NewTimer(s.times.silence)
 	defer limit.Stop()
 	defer quiet.Stop()
@@ -308,10 +313,10 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 			return errorOf(problem)
 		}
 		if e.name == "" {
-			if how.last {
-				got = nil
+			got = e.data
+			if how.text != nil {
+				text.add(how.text(e.data))
 			}
-			got = append(got, e.data)
 		}
 		return nil
 	}
@@ -321,7 +326,7 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 			if err := take(e); err != nil {
 				return "", err
 			}
-			if how.first && len(got) > 0 || e.name == "end" {
+			if how.first && got != nil || e.name == "end" {
 				reading = false
 			}
 			if how.text != nil {
@@ -349,7 +354,7 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 		case <-limit.C:
 			// The first event says how it goes until now, so it is worth a moment
 			// more.
-			reading = len(got) == 0 && !how.first
+			reading = got == nil && !how.first
 			how.first = true
 			limit.Reset(s.times.silence)
 		case <-quiet.C:
@@ -361,11 +366,11 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 
 	switch {
 	case how.text != nil:
-		return end(how.text(got)), nil
-	case len(got) == 0:
+		return text.String(), nil
+	case got == nil:
 		return "Nothing yet.", nil
 	}
-	return start(string(got[len(got)-1])), nil
+	return start(string(got)), nil
 }
 
 func short(name string) string {
@@ -385,7 +390,19 @@ func start(text string) string {
 	return text[:cut] + fmt.Sprintf("\n[the answer has %d characters more]", len(text)-cut)
 }
 
-func end(text string) string {
+// ending keeps the end of a text that can be very long.
+type ending struct{ kept []byte }
+
+func (e *ending) add(text string) {
+	// One more than what the answer has, so it still knows that it is not all.
+	e.kept = append(e.kept, text[max(0, len(text)-maxText-1):]...)
+	if extra := len(e.kept) - maxText - 1; extra > maxText {
+		e.kept = e.kept[:copy(e.kept, e.kept[extra:])]
+	}
+}
+
+func (e *ending) String() string {
+	text := string(e.kept)
 	if text == "" {
 		return "It is empty."
 	}

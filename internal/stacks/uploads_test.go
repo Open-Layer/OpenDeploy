@@ -1,6 +1,7 @@
 package stacks
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -171,6 +172,40 @@ func TestAStackLeavesItsRepository(t *testing.T) {
 	// And it can go back to one.
 	if moved := w.deploy(Request{Source: Source{File: appFile}, Repository: w.repository()}); moved.State != store.StackDeployed || moved.Hash != w.hash {
 		t.Errorf("%+v", moved)
+	}
+}
+
+// Updating what works never deploys code that did not work, also when that code
+// is where the stack looks now.
+func TestUpdatingAfterAMoveThatFailed(t *testing.T) {
+	w := newWorkshop(t)
+	w.create()
+	fails := func(failure error) { w.engine.Set(func(f *dockertest.Fake) { f.BuildErr = failure }) }
+	renew := func() error { return w.s.Renew(t.Context(), "shop", "ana", docker.ChangeOptions{}) }
+	code := w.upload(map[string]string{"Dockerfile": appCode})
+	fails(errors.New("no"))
+	if moved := w.deploy(Request{Source: Source{File: appFile}, Repository: &Repository{Code: code}}); moved.State == store.StackDeployed {
+		t.Fatalf("%+v", moved)
+	}
+	fails(nil)
+	if err := renew(); codeOf(err) != "stack.other_code" || len(w.releases()) != 2 {
+		t.Errorf("from Git to a file: %v", err)
+	}
+	if again := w.deploy(Request{Source: Source{File: appFile}}); again.State != store.StackDeployed || again.Hash != code {
+		t.Fatalf("%+v", again)
+	}
+	if err := renew(); err != nil {
+		t.Fatal(err)
+	}
+	if now := w.ended(); now.State != store.StackDeployed || now.Hash != code {
+		t.Errorf("%+v", now)
+	}
+	fails(errors.New("no"))
+	w.engine.Set(func(f *dockertest.Fake) { f.StoredImages = nil })
+	w.deploy(Request{Source: Source{File: appFile}, Repository: w.repository()})
+	fails(nil)
+	if err := renew(); codeOf(err) != "stack.other_code" {
+		t.Errorf("from a file to Git: %v", err)
 	}
 }
 

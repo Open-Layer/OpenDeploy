@@ -258,11 +258,20 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 			return nil, nil
 		},
 	})
+	tries := sandboxes.New(images)
 	background, stopBackground := context.WithCancel(ctx)
 	var working sync.WaitGroup
 	working.Go(func() { notices.Run(background) })
 	working.Go(func() { watch.Run(background) })
 	working.Go(func() { newer.Run(background) })
+	working.Go(func() {
+		tries.CloseOld(background, logger, func() (out []sandboxes.Machine) {
+			for _, one := range machines.Ready() {
+				out = append(out, sandboxes.Machine{ID: one.ID, Engine: one.Engine})
+			}
+			return out
+		})
+	})
 	defer func() {
 		stopBackground()
 		working.Wait()
@@ -273,7 +282,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		logger.Warn("this build has no interface: only the API answers")
 	}
 
-	registry := api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: newer, Sandboxes: sandboxes.New(images), Log: logger, Audit: recorder})
+	registry := api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: newer, Sandboxes: tries, Log: logger, Audit: recorder})
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,

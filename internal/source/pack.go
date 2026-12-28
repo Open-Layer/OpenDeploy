@@ -24,6 +24,10 @@ import (
 // maxUploaded is how much the files that somebody uploads add up to.
 const maxUploaded int64 = 1 << 30
 
+// maxUploadedPaths is how much their paths add up to. It is less than in a
+// repository, because everybody who deploys can upload code again and again.
+const maxUploadedPaths = 8 << 20
+
 var (
 	// ErrFormat says that a file is not an archive that the panel knows.
 	ErrFormat = errors.New("source: it is not a .zip or a .tar.gz file")
@@ -104,7 +108,7 @@ func (p *packer) add(name string, header tar.Header, content io.Reader) error {
 		p.written[above] = tar.TypeDir
 	}
 	p.paths += len(name) + len(header.Linkname)
-	if len(p.written) > maxFiles || p.paths > maxPaths || len(name) > maxPath-len(packedFolder) || len(header.Linkname) > maxPath || strings.Count(name, "/") >= maxDepth {
+	if len(p.written) > maxFiles || p.paths > maxUploadedPaths || len(name) > maxPath-len(packedFolder) || len(header.Linkname) > maxPath || strings.Count(name, "/") >= maxDepth {
 		return ErrTooLarge
 	}
 	clean := tar.Header{Typeflag: header.Typeflag, Name: packedFolder + name, Mode: 0o644, ModTime: header.ModTime}

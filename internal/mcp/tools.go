@@ -86,7 +86,7 @@ func catalog() []*tool {
 			about: "Builds and deploys the last commit of the repository of a stack, or another one."},
 		{name: "renew_stack", title: "Update the images of a stack", op: "stacks.renew", ruins: true,
 			about: "Deploys again what a stack has, with the newest images of the same names. list_updates says which ones are old."},
-		{name: "wait_for_deployment", title: "Wait for a deployment", op: "stacks.progress", follows: &follows{wait: true, last: true},
+		{name: "wait_for_deployment", title: "Wait for a deployment", op: "stacks.progress", follows: &follows{wait: true},
 			about: "Waits until the last deployment of a stack ends, and says how it went. If it still runs after the wait, call it again."},
 		{name: "list_releases", title: "List the releases of a stack", op: "stacks.releases",
 			about: "Lists the deployments of a stack that has a repository, with their commit and why the ones that failed did."},
@@ -228,32 +228,26 @@ func (s *Server) list(can []string) []map[string]any {
 }
 
 // textOfLog writes the log of a container as a file has it.
-func textOfLog(events []json.RawMessage) string {
+func textOfLog(event json.RawMessage) string {
+	var batch struct {
+		Lines []struct {
+			At     string `json:"at"`
+			Stream string `json:"stream"`
+			Text   string `json:"text"`
+		} `json:"lines"`
+	}
+	_ = json.Unmarshal(event, &batch)
 	var out strings.Builder
-	for _, event := range events {
-		var batch struct {
-			Lines []struct {
-				At     string `json:"at"`
-				Stream string `json:"stream"`
-				Text   string `json:"text"`
-			} `json:"lines"`
-		}
-		_ = json.Unmarshal(event, &batch)
-		for _, line := range batch.Lines {
-			out.WriteString(line.At + " " + line.Stream + " " + line.Text + "\n")
-		}
+	for _, line := range batch.Lines {
+		out.WriteString(line.At + " " + line.Stream + " " + line.Text + "\n")
 	}
 	return out.String()
 }
 
-func textOfBuild(events []json.RawMessage) string {
-	var out strings.Builder
-	for _, event := range events {
-		var part struct {
-			Text string `json:"text"`
-		}
-		_ = json.Unmarshal(event, &part)
-		out.WriteString(part.Text)
+func textOfBuild(event json.RawMessage) string {
+	var part struct {
+		Text string `json:"text"`
 	}
-	return out.String()
+	_ = json.Unmarshal(event, &part)
+	return part.Text
 }

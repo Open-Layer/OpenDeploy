@@ -1,6 +1,6 @@
 # Security audit of v1.0.0
 
-On 2026-12-28, before v1.0.0, the whole panel was reviewed at once, starting from what [the security model](adr/0006-security-model.md) promises. The versions before had a review each.
+On 2026-12-28, before v1.0.0, the whole panel was reviewed at once, starting from what [the security model](adr/0006-security-model.md) promises. The versions before had a review each. What entered after it had [two more](#the-additions-of-v100).
 
 **It is a review of the project itself.** Nobody outside of it did one. Whoever needs that should ask for it before trusting the panel with something important.
 
@@ -33,6 +33,22 @@ The review read the code, and wrote a test for each problem that it suspected. W
 | Low | The cleaning of the builds that did not end deleted anything with their label, which a person can write. | It also looks at the name, which only the panel can use. |
 | Low | A Dockerfile could hide the name of an image from the panel with a text that only looked like another one. | The panel reads those texts with the rule of BuildKit. |
 | Low | The audit log said that somebody tried to enter a server that does not exist. | Only the ones that exist are there. |
+
+## The additions of v1.0.0
+
+What [the maintainer asked for](adr/0001-product-scope-and-roadmap.md) entered after that review: the email as the user, projects, ports in use, outdated images, sandboxes, agents, and code without a repository. Two more reviews looked at it on the same day, in the same way. They found no way to get access to the server, to read a secret, or to do more than a role or a token allows.
+
+| Severity | Problem | What changed |
+|---|---|---|
+| Medium | The tool of the agents that reads the log of a container kept all of it in the memory of the panel, and a log has no limit. A viewer could use up the memory of the server. | Only the end stays in the memory, which is what the tool returns. |
+| Medium | An uploaded file of 450 KB with thousands of very long names made answers of 379 MB, and an operator could ask for many at once. | The names of an upload add up to 8 MB at most, an answer has up to 256 KB of them, and the panel reads two uploads at once. |
+| Medium | The code of a sandbox could stop the process that counts its time. The sandbox stayed until somebody deleted it. | The panel looks at the time each minute and deletes what did not end, and nobody uses a sandbox after its time. |
+| Medium | An email went to everybody or to nobody. One address that its server does not accept silenced the alerts of all the others, and each user writes its own. | The others receive it, and the page says which problem there was. |
+| Low | With news of two servers in the same minute, a user that sees only one of them received nothing. | Each server has its own email for the users. |
+| Low | Three uploads that do not advance stopped the uploads of every server. | The limit is for each server. |
+| Low | An operator could give another name to a sandbox, so it was a container as any other, and connect it to the applications. | It needs the permission `host.access`. |
+| Low | After a move from Git to uploaded code that failed, updating the images of the stack deployed the code that failed. | The panel refuses it, and says why. |
+| Low | The list of ports compared each one with all the others. With thousands of ports it used a processor for some seconds. | It only compares the ones with the same number, and names 20 containers at most. |
 
 ## What the panel accepts
 

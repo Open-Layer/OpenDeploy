@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 )
@@ -134,7 +135,7 @@ func newServer(t *testing.T, servers int) *Server {
 		{name: "long", title: "Long", about: "Says a lot.", op: "things.long"},
 		{name: "control", title: "Control", about: "Starts or stops.", op: "things", choices: []string{"start", "stop"}},
 		{name: "read", title: "Read", about: "Reads.", op: "things.follow", follows: &follows{text: textOfBuild}},
-		{name: "last", title: "Last", about: "Waits.", op: "things.follow", follows: &follows{wait: true, last: true}},
+		{name: "last", title: "Last", about: "Waits.", op: "things.follow", follows: &follows{wait: true}},
 		{name: "first", title: "First", about: "Reads one.", op: "things.follow", follows: &follows{first: true}},
 	})
 	return s
@@ -405,6 +406,28 @@ func TestTheArguments(t *testing.T) {
 	}
 	if text, _ := s.try(t, "long", `{}`); len(text) > maxText+100 || !strings.Contains(text, "characters more]") || strings.ContainsRune(text, '\uFFFD') {
 		t.Errorf("got %d characters: %s", len(text), text[len(text)-60:])
+	}
+}
+
+func TestTheEndOfALongText(t *testing.T) {
+	for _, c := range []struct {
+		part  string
+		times int
+	}{{"a line of a log that has no end\n", 1_000_000}, {"ñ", 200_000}, {strings.Repeat("x", 3*maxText) + "\nend\n", 3}} {
+		var e ending
+		for range c.times {
+			e.add(c.part)
+		}
+		e.add("the last one")
+		text := e.String()
+		if cap(e.kept) > 5*maxText || len(text) > maxText+100 || !utf8.ValidString(text) || !strings.HasPrefix(text, "[only the end is here]\n") || !strings.HasSuffix(text, c.part[max(0, len(c.part)-4):]+"the last one") {
+			t.Errorf("%.10q: %d in the memory, and the answer has %d: %.60q", c.part, cap(e.kept), len(text), text)
+		}
+	}
+	var e ending
+	e.add(strings.Repeat("y", maxText))
+	if text := e.String(); len(text) != maxText {
+		t.Errorf("what fits has %d", len(text))
 	}
 }
 

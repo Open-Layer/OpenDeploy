@@ -389,7 +389,7 @@ func TestWhatAServerOfEmailRefuses(t *testing.T) {
 	}{
 		"the password":                     {SecurityStartTLS, "AUTH", ProblemLogin, nil},
 		"who sends":                        {SecurityStartTLS, "MAIL", ProblemSender, nil},
-		"who receives":                     {SecurityStartTLS, "RCPT TO:<luis", ProblemReceiver, nil},
+		"who receives":                     {SecurityStartTLS, "RCPT TO:<", ProblemReceiver, nil},
 		"the encryption from the start":    {SecurityTLS, "", ProblemEncryption, nil},
 		"a certificate that nobody signed": {SecurityStartTLS, "", outside.ProblemCertificate, func(p *post) { p.roots = x509.NewCertPool() }},
 	} {
@@ -433,6 +433,75 @@ func (zeros) Read(p []byte) (int, error) {
 		p[i] = '0'
 	}
 	return len(p), nil
+}
+
+// An address that does not exist anymore does not silence the others.
+func TestAnAddressThatIsGone(t *testing.T) {
+	p := newPost(t, func(p *post) { p.refuse = "RCPT TO:<ana" })
+	s := newService(t, func(o *Options) { o.Roots = p.roots })
+	c, err := s.Save(t.Context(), 0, Draft{Name: "Team", Kind: KindEmail, Enabled: true, Language: "en", AllServers: true, Settings: p.settings(SecurityStartTLS), Secret: "a secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(s.Notify(t.Context(), []Notice{disk}), s.Flush(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	p.mu.Lock()
+	data := p.data
+	p.mu.Unlock()
+	if !strings.Contains(data, "To: luis@example.com\r\n") || !strings.Contains(data, "main: Disk over") {
+		t.Errorf("the other one receives %q", data)
+	}
+	// The page says it, and the message does not go out again.
+	if c, err = s.Get(t.Context(), c.ID); err != nil || c.Waiting != 0 || c.Problem != ProblemReceiver || c.Detail != "550 5.7.1 we do not want it" {
+		t.Errorf("%+v, %v", c, err)
+	}
+	if err := s.Test(t.Context(), c.ID); problemOf(err) != ProblemReceiver {
+		t.Errorf("a test says %v", err)
+	}
+}
+
+// With news of two servers at once, who sees one of them receives that one.
+func TestTheNewsOfTwoServers(t *testing.T) {
+	p := newPost(t, nil)
+	s := newService(t, func(o *Options) { o.Roots = p.roots })
+	ctx := t.Context()
+	other, err := s.Store.CreateServer(ctx, store.Server{Name: "Other", Address: "192.0.2.4", Port: 22, Username: "root", HostKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vera, err := s.Store.CreateUser(ctx, store.NewUser{Email: "vera@example.com", PasswordHash: "x", Roles: map[int64]string{store.LocalServer: "viewer"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := Draft{Name: "Users", Kind: KindEmail, Enabled: true, Language: "en", AllServers: true, Settings: p.settings(SecurityStartTLS), Secret: "a secret"}
+	draft.Settings.To, draft.Settings.Users = nil, []int64{vera.ID}
+	users, err := s.Save(ctx, 0, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft.Name, draft.Settings.To, draft.Settings.Users = "All", []string{"ana@example.com"}, nil
+	all, err := s.Save(ctx, 0, draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	there, again := disk, disk
+	there.Server, there.ServerName, again.Kind = other.ID, "Other", ServerCPU
+	if err := s.Notify(ctx, []Notice{disk, there, again}); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]int{users.ID: 2, all.ID: 1} {
+		if c, err := s.Get(ctx, id); err != nil || c.Waiting != want {
+			t.Errorf("%s has %d messages, want %d: %v", c.Name, c.Waiting, want, err)
+		}
+	}
+	if err := s.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	said := p.said()
+	if strings.Count(said, "RCPT TO:<vera@example.com>") != 1 || strings.Count(said, "RCPT TO:<ana@example.com>") != 1 {
+		t.Errorf("it said\n%s", said)
+	}
 }
 
 func TestAStrangeServerOfEmail(t *testing.T) {

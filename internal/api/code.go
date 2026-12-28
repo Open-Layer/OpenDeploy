@@ -23,8 +23,8 @@ type UploadedCode struct {
 	Hash       string   `json:"hash" doc:"What identifies it, as repository.code of a stack. The same files have the same one."`
 	Files      int      `json:"files" doc:"How many files it has."`
 	Size       int64    `json:"size" doc:"How many bytes they add up to."`
-	Paths      []string `json:"paths" doc:"The paths of the files, in order. Only the first 1000."`
-	Folders    []string `json:"folders" doc:"The ones that are inside of the folder of the question, or of the main one."`
+	Paths      []string `json:"paths" doc:"The paths of the files, in order. Only the first 1000, or fewer when they are very long."`
+	Folders    []string `json:"folders" doc:"The ones that are inside of the folder of the question, or of the main one. As many as the paths."`
 	Compose    string   `json:"compose" doc:"The name of the Compose file of that folder. Empty when it has none."`
 	Dockerfile bool     `json:"dockerfile"`
 	Ports      []int    `json:"ports" doc:"The ones that its Dockerfile exposes."`
@@ -56,8 +56,23 @@ type CodeContent struct {
 const (
 	// uploadTime is how long somebody has to upload the code.
 	uploadTime = 15 * time.Minute
-	maxShown   = 1000
+	// maxShown is how many paths an answer has, and maxShownText how much they
+	// add up to.
+	maxShown     = 1000
+	maxShownText = 256 << 10
 )
+
+// shown returns the first paths of a list, for an answer.
+func shown(paths []string) []string {
+	total := 0
+	for i, path := range paths {
+		if total += len(path); i == maxShown || total > maxShownText {
+			paths = paths[:i]
+			break
+		}
+	}
+	return list(slices.Clone(paths))
+}
 
 func uploadedOf(ctx context.Context, code uploads.Code, folder string) (UploadedCode, error) {
 	look, err := uploads.Look(ctx, code.Code, folder)
@@ -66,7 +81,7 @@ func uploadedOf(ctx context.Context, code uploads.Code, folder string) (Uploaded
 	}
 	paths := code.Files()
 	return UploadedCode{
-		Hash: code.Hash, Files: len(paths), Size: code.Size(), Paths: slices.Clip(paths[:min(len(paths), maxShown)]), Folders: list(look.Folders),
+		Hash: code.Hash, Files: len(paths), Size: code.Size(), Paths: shown(paths), Folders: shown(look.Folders),
 		Compose: look.Compose, Dockerfile: look.Dockerfile, Ports: append([]int{}, look.Ports...), Language: look.Language,
 	}, nil
 }
@@ -123,11 +138,12 @@ func registerCode(reg *spec.Registry) {
 		Hash   string `path:"hash" pattern:"^[0-9a-f]{64}$" doc:"The hash of the code. The one of a stack is in the commit of its releases."`
 		Folder string `query:"folder" maxLength:"255" doc:"The folder of the application. Without it, the main one."`
 	}) (UploadedCode, error) {
-		code, err := on(ctx).Stacks.Uploads.Open(ctx, on(ctx).ID, in.Hash)
-		if err != nil {
-			return UploadedCode{}, err
-		}
-		return uploadedOf(ctx, uploads.Code{Hash: in.Hash, Code: code}, in.Folder)
+		var out UploadedCode
+		err := on(ctx).Stacks.Uploads.Use(ctx, on(ctx).ID, in.Hash, func(code *source.Code) (err error) {
+			out, err = uploadedOf(ctx, uploads.Code{Hash: in.Hash, Code: code}, in.Folder)
+			return err
+		})
+		return out, err
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -137,19 +153,20 @@ func registerCode(reg *spec.Registry) {
 		Hash string `path:"hash" pattern:"^[0-9a-f]{64}$" doc:"The hash of the code."`
 		Path string `query:"path" required:"true" minLength:"1" maxLength:"4000" doc:"The path of the file, from the main folder."`
 	}) (CodeContent, error) {
-		code, err := on(ctx).Stacks.Uploads.Open(ctx, on(ctx).ID, in.Hash)
+		var text string
+		err := on(ctx).Stacks.Uploads.Use(ctx, on(ctx).ID, in.Hash, func(code *source.Code) error {
+			content, found, err := code.Text(ctx, in.Path)
+			if errors.Is(err, source.ErrTooLarge) {
+				return spec.NewError(http.StatusUnprocessableEntity, "code.too_large", "the file has more than 256 KiB")
+			}
+			if err == nil && !found {
+				err = source.ErrNoFile
+			}
+			text = content
+			return uploads.Explain(err)
+		})
 		if err != nil {
 			return CodeContent{}, err
-		}
-		text, found, err := code.Text(ctx, in.Path)
-		if errors.Is(err, source.ErrTooLarge) {
-			return CodeContent{}, spec.NewError(http.StatusUnprocessableEntity, "code.too_large", "the file has more than 256 KiB")
-		}
-		if err == nil && !found {
-			err = source.ErrNoFile
-		}
-		if err != nil {
-			return CodeContent{}, uploads.Explain(err)
 		}
 		out := CodeContent{Path: in.Path, Content: text}
 		if !utf8.ValidString(text) || strings.Contains(text, "\x00") {

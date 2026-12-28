@@ -36,6 +36,7 @@ A, with the standard library of Go and no new dependency.
 - In `/data/code/<server>/`, for the server where it was uploaded, and only for the users who can change applications there. Nobody can use the code of another server.
 - The panel keeps the code of the last deployment and of the last five that worked, so a stack can always go back to them. The older deployments leave the list, because without their code nobody can do them again.
 - What no stack uses goes away after a day, or before when there are more than ten.
+- A server receives three uploads at once, and the panel reads two at once of all the servers. The names of the files of one add up to 8 MB at most.
 - It is part of the copy of the panel in [0014](0014-backups.md): no one else has it.
 
 **The API**

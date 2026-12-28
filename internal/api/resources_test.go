@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
@@ -389,6 +390,15 @@ func TestPorts(t *testing.T) {
 	}
 	if web := ports[2]; web.Stack != "shop" || web.Service != "web" || web.State != "in_use" || web.ContainerPort != 80 || !slices.Equal(web.ClashesWith, []string{"old"}) {
 		t.Errorf("web: %+v", web)
+	}
+
+	// Many containers that want the same port are not all in each answer.
+	for i := range 2 * maxClashes {
+		p.engine.Add(docker.Container{Name: fmt.Sprint("copy-", i), State: docker.StateExited, Spec: docker.ContainerSpec{Ports: []docker.PublishedPort{http80}}})
+	}
+	p.do("GET", here+"/ports", nil, viewer).decode(t, &ports)
+	if len(ports) != 3+2*maxClashes || slices.ContainsFunc(ports, func(one Port) bool { return one.Port == 8080 && len(one.ClashesWith) != maxClashes }) {
+		t.Errorf("with many: %+v", ports)
 	}
 
 	p.engine.Err = docker.ErrUnavailable

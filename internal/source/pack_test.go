@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -192,6 +193,24 @@ func TestAnArchiveOfNothingThatGrows(t *testing.T) {
 	list.Write(bytes.Repeat([]byte("PK\x01\x02"), 2*maxFiles+1))
 	if _, _, err := pack(t, write(t, list.Bytes())); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("a zip with too many files: %v", err)
+	}
+}
+
+// A small archive can have names that fill the memory of the panel.
+func TestAnArchiveOfNames(t *testing.T) {
+	name := strings.Repeat("\x01", 200) + "/"
+	name = strings.Repeat(name, 19)
+	var entries []entry
+	for i := range maxUploadedPaths/len(name) + 1 {
+		entries = append(entries, entry{fmt.Sprintf("%06d%s", i, name), "", fs.ModeDir})
+	}
+	file := tarred(t, entries...)
+	info, err := os.Stat(file)
+	if err != nil || info.Size() > 1<<20 {
+		t.Fatalf("the file is not small: %d, %v", info.Size(), err)
+	}
+	if _, _, err := pack(t, file); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("%v", err)
 	}
 }
 

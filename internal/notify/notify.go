@@ -458,25 +458,40 @@ func (s *Service) Notify(ctx context.Context, notices []Notice) error {
 	if err != nil {
 		return err
 	}
-	for _, channel := range all {
-		if !channel.Enabled {
+	for _, stored := range all {
+		if !stored.Enabled {
 			continue
 		}
-		var mine []Notice
-		for _, n := range notices {
-			if (len(channel.Kinds) == 0 || slices.Contains(channel.Kinds, n.Kind)) && (channel.AllServers || slices.Contains(channel.Servers, n.Server)) {
-				mine = append(mine, n)
-			}
-		}
-		if len(mine) == 0 {
-			continue
-		}
-		text, err := json.Marshal(message{Notices: mine})
+		channel, err := channelOf(stored)
 		if err != nil {
-			return err
+			s.Log.Error("a way to notify cannot be read", "channel", stored.ID, "error", err)
+			continue
 		}
-		if err := s.Store.QueueMessage(ctx, channel.ID, string(text)); err != nil {
-			return err
+		// The users do not see the same servers, so each server has its message.
+		// The rest receive only one.
+		var servers []int64
+		mine := map[int64][]Notice{}
+		for _, n := range notices {
+			if len(channel.Kinds) > 0 && !slices.Contains(channel.Kinds, n.Kind) || !channel.AllServers && !slices.Contains(channel.Servers, n.Server) {
+				continue
+			}
+			about := int64(0)
+			if len(channel.Settings.Users) > 0 {
+				about = n.Server
+			}
+			if mine[about] == nil {
+				servers = append(servers, about)
+			}
+			mine[about] = append(mine[about], n)
+		}
+		for _, about := range servers {
+			text, err := json.Marshal(message{Notices: mine[about]})
+			if err != nil {
+				return err
+			}
+			if err := s.Store.QueueMessage(ctx, channel.ID, string(text)); err != nil {
+				return err
+			}
 		}
 	}
 	s.look()
@@ -548,7 +563,8 @@ func (s *Service) attempt(ctx context.Context, queued store.QueuedMessage) error
 		return nil
 	}
 	s.note(ctx, channel, err)
-	if err == nil {
+	var failure *Failure
+	if err == nil || errors.As(err, &failure) && failure.Sent {
 		return s.Store.DropMessage(ctx, queued.ID)
 	}
 	if s.Now().Sub(queued.CreatedAt) > patience {
@@ -556,8 +572,7 @@ func (s *Service) attempt(ctx context.Context, queued store.QueuedMessage) error
 		return s.Store.DropMessage(ctx, queued.ID)
 	}
 	wait := waits[min(queued.Attempts, len(waits)-1)]
-	var failure *Failure
-	if errors.As(err, &failure) {
+	if failure != nil {
 		wait = max(wait, failure.Wait)
 	}
 	return s.Store.DelayMessage(ctx, queued.ID, s.Now().Add(wait))

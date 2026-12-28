@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
-	"github.com/Open-Layer/OpenDeploy/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
@@ -80,10 +79,8 @@ type Machine struct {
 func Machines(all *servers.Service) func() []Machine {
 	return func() []Machine {
 		var out []Machine
-		for _, server := range all.List() {
-			if view := server.View(); view.Status.State == remote.Connected && view.System.Docker == remote.DockerReady {
-				out = append(out, Machine{ID: server.ID, Engine: server.Engine})
-			}
+		for _, server := range all.Ready() {
+			out = append(out, Machine{ID: server.ID, Engine: server.Engine})
 		}
 		return out
 	}

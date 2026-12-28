@@ -588,6 +588,12 @@ func TestAccount(t *testing.T) {
 		t.Errorf("a user tried to change its own role and got %d", escalate.Code)
 	}
 
+	if moved := p.do("PUT", "/account/email", EmailChange{CurrentPassword: testPassword, Email: "Ana.New@example.com"}, ana); moved.Code != http.StatusOK || !strings.Contains(moved.Body.String(), `"ana.new@example.com"`) {
+		t.Errorf("change of email: %d %s", moved.Code, moved.Body)
+	}
+	if wrong := p.do("PUT", "/account/email", EmailChange{CurrentPassword: "not the one", Email: "other@example.com"}, ana); wrong.Code == http.StatusOK {
+		t.Error("the email changed without the password")
+	}
 	renewed := p.do("POST", "/account/password", PasswordChange{CurrentPassword: testPassword, NewPassword: "a brand new password"}, ana)
 	if renewed.Code != http.StatusOK {
 		t.Fatalf("change of password: %d %s", renewed.Code, renewed.Body)

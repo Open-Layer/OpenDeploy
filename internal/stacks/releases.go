@@ -252,19 +252,20 @@ func (s *Service) resolveUpload(ctx context.Context, w *work, id int64) error {
 		w.release.Message = releases[at].Message
 	}
 	// The code has to be here before the stack changes.
-	code, err := s.Uploads.Open(ctx, s.Server, hash)
-	if err != nil || w.repository.File == "" {
-		return err
-	}
-	text, found, err := code.Text(ctx, path.Join(w.repository.Folder, w.repository.File))
-	if err != nil {
-		return uploads.Explain(err)
-	}
-	if !found {
-		return spec.NewError(http.StatusUnprocessableEntity, "git.no_file", "the code does not have the Compose file")
-	}
-	w.request.File = text
-	return nil
+	return s.Uploads.Use(ctx, s.Server, hash, func(code *source.Code) error {
+		if w.repository.File == "" {
+			return nil
+		}
+		text, found, err := code.Text(ctx, path.Join(w.repository.Folder, w.repository.File))
+		if err != nil {
+			return uploads.Explain(err)
+		}
+		if !found {
+			return spec.NewError(http.StatusUnprocessableEntity, "git.no_file", "the code does not have the Compose file")
+		}
+		w.request.File = text
+		return nil
+	})
 }
 
 // read turns the texts of a request into what the engine needs.
@@ -723,6 +724,21 @@ func (s *Service) Renew(ctx context.Context, name, by string, options docker.Cha
 	text := texts.Last
 	if texts.Deployed != nil {
 		text = *texts.Deployed
+	}
+	id, repository, err := s.repositoryOf(ctx, name)
+	if err != nil {
+		return err
+	}
+	if repository != nil {
+		releases, err := s.Store.Releases(ctx, id)
+		if err != nil {
+			return err
+		}
+		// Only what comes from Git has a branch. With what works in one place and
+		// the stack in the other, the code of the stack is one that never worked.
+		if now, found := deployedRelease(releases); found && (now.Branch == "") != (repository.Kind == store.KindUpload) {
+			return spec.Conflict("stack.other_code", "what works comes from another place than the code that the stack has now: deploy the stack first")
+		}
 	}
 	return s.Deploy(ctx, Request{Source: Source{Name: name, File: text.File, Variables: text.Variables}, By: by, Pull: true}, options)
 }

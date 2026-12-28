@@ -474,6 +474,11 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 		return ContainerChange{}, ErrBusy
 	}
 	defer unlock()
+	// With another name it would be a container as any other, and the code that
+	// somebody tries in it would be next to the applications.
+	if !options.AllowHostAccess && IsSandbox(strings.TrimPrefix(old.Name, "/")) {
+		return ContainerChange{}, &HostAccessError{Reasons: []string{HostPanel}}
+	}
 
 	image, err := c.imageDefaults(ctx, old.Image)
 	if err != nil && !errors.Is(err, ErrImageMissing) {

@@ -1367,7 +1367,7 @@ export interface PodContainer {
 export interface Port {
   /** The address of the server that receives the connections. It is empty for all of them. */
   address: string;
-  /** The names of the containers that cannot run at the same time as this one, because they ask for the same port. */
+  /** The names of the containers that cannot run at the same time as this one, because they ask for the same port. Only the first 20. */
   clashesWith: string[];
   /** The name of the container. */
   container: string;
@@ -2261,13 +2261,13 @@ export interface UploadedCode {
   dockerfile: boolean;
   /** How many files it has. */
   files: number;
-  /** The ones that are inside of the folder of the question, or of the main one. */
+  /** The ones that are inside of the folder of the question, or of the main one. As many as the paths. */
   folders: string[];
   /** What identifies it, as repository.code of a stack. The same files have the same one. */
   hash: string;
   /** What the application is written in, by its files. Empty when the panel does not recognize it. */
   language: "" | "go" | "python" | "ruby" | "php" | "java" | "scala" | "node" | "dotnet";
-  /** The paths of the files, in order. Only the first 1000. */
+  /** The paths of the files, in order. Only the first 1000, or fewer when they are very long. */
   paths: string[];
   /** The ones that its Dockerfile exposes. */
   ports: number[];
@@ -4424,7 +4424,7 @@ export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces"
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */

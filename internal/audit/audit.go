@@ -62,7 +62,7 @@ const FactOperation = "operation"
 // Facts lists the names of what an entry can say. The interface has a text for
 // each one, and a test looks for the others.
 var Facts = []string{
-	FactOperation, "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days",
+	FactOperation, "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days",
 	"address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template",
 	"stack", "release", "import", "commit", "code", "enabled",
 	"container", "container_user", "pod", "image", "recreated", "volume", "network",

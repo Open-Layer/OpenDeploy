@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,6 +149,59 @@ func TestTheSandboxOfSomebodyElseDoesNotExist(t *testing.T) {
 	}
 	if list, err := s.List(ctx, engine, other); err != nil || len(list) != 0 {
 		t.Errorf("%+v, %v", list, err)
+	}
+}
+
+// The code in a sandbox can stop its clock. Its time ends anyway.
+func TestASandboxThatDoesNotEnd(t *testing.T) {
+	ctx := t.Context()
+	s, engine, _ := newService(t)
+	for _, name := range []string{"old", "ending", "young"} {
+		if _, err := s.Open(ctx, 1, engine, owner, spec(func(s *Spec) { s.Name = name })); err != nil {
+			t.Fatal(err)
+		}
+	}
+	engine.Set(func(f *dockertest.Fake) {
+		f.OpenSandboxes[0].Until = time.Now().Add(-time.Minute)
+		f.OpenSandboxes[1].Until = time.Now().Add(-time.Second)
+	})
+	for name, want := range map[string]error{"old": docker.ErrNotFound, "ending": docker.ErrNotFound, "young": nil} {
+		if _, err := s.Run(ctx, engine, owner, name, "ls", nil, time.Second); !errors.Is(err, want) {
+			t.Errorf("running in %s: %v", name, err)
+		}
+	}
+	if err := s.Write(ctx, engine, owner, "old", "a", nil, false); !errors.Is(err, docker.ErrNotFound) {
+		t.Errorf("writing: %v", err)
+	}
+
+	working, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		s.CloseOld(working, slog.New(slog.DiscardHandler), func() []Machine { return []Machine{{ID: 1, Engine: engine}} })
+		close(done)
+	}()
+	left := func() (names []string) {
+		all, _ := s.List(ctx, engine, admin)
+		for _, one := range all {
+			names = append(names, one.Name)
+		}
+		slices.Sort(names)
+		return names
+	}
+	for deadline := time.Now().Add(5 * time.Second); len(left()) == 3 && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+	}
+	stop()
+	<-done
+	// One that just ended has a moment to go by itself.
+	if names := left(); !slices.Equal(names, []string{"ending", "young"}) {
+		t.Errorf("%v stay", names)
+	}
+	engine.Set(func(f *dockertest.Fake) {
+		f.OpenSandboxes[0].Until = time.Now().Add(-time.Minute)
+		f.ChangeErr = errors.New("busy")
+	})
+	if err := closeOld(ctx, engine, time.Now()); err == nil || !strings.Contains(err.Error(), "busy") {
+		t.Errorf("one that cannot be deleted: %v", err)
 	}
 }
 

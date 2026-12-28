@@ -3,6 +3,7 @@ package uploads
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -122,17 +123,65 @@ func TestUploadsThatFailLeaveNothing(t *testing.T) {
 	if found := left(t, dir); len(found) != 0 {
 		t.Errorf("%v stays", found)
 	}
-	for range atOnce {
-		f.busy <- struct{}{}
-	}
-	if _, err := f.Receive(t.Context(), 1, strings.NewReader("")); codeOf(err) != "code.busy" {
-		t.Errorf("too many at once: %v", err)
-	}
 	if err := os.WriteFile(filepath.Join(dir, "1", halfDone+"123"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := New(dir); err != nil || len(left(t, dir)) != 0 {
 		t.Errorf("the panel started again, and %v stays: %v", left(t, dir), err)
+	}
+}
+
+// Who sends its code slowly only makes the ones of its server wait.
+func TestSlowUploads(t *testing.T) {
+	f, _ := New(t.TempDir())
+	ended := make(chan error)
+	var slow []*io.PipeWriter
+	for range receiving {
+		in, out := io.Pipe()
+		slow = append(slow, out)
+		go func() {
+			_, err := f.Receive(t.Context(), 7, in)
+			ended <- err
+		}()
+		if _, err := out.Write([]byte{0x1f}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code := func() io.Reader { return archive(t, map[string]string{"a": "x"}) }
+	if _, err := f.Receive(t.Context(), 7, code()); codeOf(err) != "code.busy" {
+		t.Errorf("one more of the same server: %v", err)
+	}
+	made, err := f.Receive(t.Context(), 1, code())
+	if err != nil {
+		t.Errorf("one of another server: %v", err)
+	}
+	if _, err := f.Change(t.Context(), 7, "", []source.File{{Path: "b"}}, nil); err != nil {
+		t.Errorf("files of the same server: %v", err)
+	}
+	for _, out := range slow {
+		_ = out.Close()
+	}
+	for range receiving {
+		if err := <-ended; codeOf(err) != "code.format" {
+			t.Errorf("a slow one that ended: %v", err)
+		}
+	}
+	if _, err := f.Receive(t.Context(), 7, code()); err != nil || len(f.arriving) != 0 {
+		t.Errorf("after them: %v, %v", err, f.arriving)
+	}
+
+	// Reading waits for its turn, and not for ever.
+	for range atOnce {
+		f.busy <- struct{}{}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if err := f.Use(ctx, 1, made.Hash, func(*source.Code) error { return errors.New("it had no turn") }); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("reading with others before: %v", err)
+	}
+	<-f.busy
+	if err := f.Use(t.Context(), 1, made.Hash, func(code *source.Code) error { _, _, err := code.Text(t.Context(), "a"); return err }); err != nil || len(f.busy) != atOnce-1 {
+		t.Errorf("with its turn: %v", err)
 	}
 }
 

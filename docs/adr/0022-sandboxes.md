@@ -22,6 +22,7 @@ A, and with a runtime that adds a second wall when the server has one.
 
 - A container that the panel creates with a fixed form. Nobody chooses its options: only its name, image, processors, memory, time, network, variables, runtime and one port.
 - Its main process waits for the time of the sandbox and ends, and the engine deletes the container. This works also when the panel is stopped.
+- The code in it is root there, so it can stop that process. The panel looks at the sandboxes each minute, and deletes the ones whose time ended. If the panel is stopped, such a sandbox stays until the panel is back.
 - It has no volume, no path of the server, no log and no network of an application. It cannot get more privileges, its root has fewer capabilities than the one of a normal container, and it has a limit of memory, processors and processes. It is the first that ends when the server has no memory left.
 - Without network unless somebody asks for it. With it, two sandboxes do not reach each other. In Docker they are in a network of the panel where the containers are apart. Podman does not have that option, so there each one has a network of its own, isolated from the others.
 - A port goes to one of the server that is free, and only the server reaches it unless somebody opens it to everybody.

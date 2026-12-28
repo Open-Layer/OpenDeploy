@@ -122,6 +122,11 @@ func TestSandboxesAreApart(t *testing.T) {
 	refused("the network of the sandboxes", err)
 	refused("entering the network", c.ConnectNetwork(t.Context(), sandboxNetwork, NetworkConnection{Container: "mine"}, ChangeOptions{}))
 	refused("a sandbox in another network", c.ConnectNetwork(t.Context(), "shop", NetworkConnection{Container: "opendeploy-sandbox-one"}, ChangeOptions{}))
+	// With another name, nobody would know that it is one.
+	free := specOf(t, c, "opendeploy-sandbox-one")
+	free.Name = "free"
+	_, err = c.ReplaceContainer(t.Context(), "opendeploy-sandbox-one", free, ChangeOptions{})
+	refused("another name for a sandbox", err)
 	_, err = c.CreateNetwork(t.Context(), NetworkSpec{Name: sandboxNetwork}, ChangeOptions{})
 	refused("creating the network", err)
 }
