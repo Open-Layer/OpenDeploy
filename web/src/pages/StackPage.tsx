@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { useQuery } from '../api/query.ts'
-import type { ContainerSummary, StackDetail } from '../api/schema.ts'
+import type { ContainerSummary, StackCheck, StackDeploy, StackDetail } from '../api/schema.ts'
 import { copyPath } from '../catalog/controls.tsx'
 import { onlyServer, textIn } from '../catalog/install.ts'
 import { AlertIcon, ArrowLeftIcon, CopyIcon, FileIcon, GitIcon, LinkIcon, LogsIcon, MoreIcon, RestartIcon, TrashIcon } from '../components/icons.tsx'
@@ -17,6 +17,7 @@ import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useTaken } from '../git/controls.tsx'
 import { DeployForm } from '../git/DeployForm.tsx'
+import { acceptance, Approval, needsApproval } from '../git/Approval.tsx'
 import { Deployments } from '../git/Deployments.tsx'
 import { short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -202,6 +203,8 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   const { busy, run } = useStackControls(query.reload)
   const [deleting, setDeleting] = useState(false)
   const [asking, setAsking] = useState(false)
+  /** The access of the last commit, before the person accepts it. */
+  const [approval, setApproval] = useState<{ check: StackCheck; fresh: boolean }>()
   const toast = useToast()
   const stack = query.data
   const { deployment } = useDeployment(stack, query.reload)
@@ -228,18 +231,27 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   const controls = can('containers.run') && !stack.self ? stackControls(stack) : []
   const waiting = busy.has(name) || deploying
   const { repository } = stack
+  const start = async (body: StackDeploy) => {
+    await call('stacksDeploy', { path: { name }, body })
+    toast.success(t('stacks.form.started', { name }))
+    go(stackPath(name, 'deployments'))
+    query.reload()
+  }
   /** Deploys the last commit of the repository. With fresh, nothing of a build of before is used again. */
   const deploy = async (fresh: boolean) => {
     setAsking(true)
     try {
-      await call('stacksDeploy', { path: { name }, body: { pull: fresh } })
-      toast.success(t('stacks.form.started', { name }))
-      go(stackPath(name, 'deployments'))
+      await start({ pull: fresh }).catch(async (error: unknown) => {
+        if (!needsApproval(error)) {
+          throw error
+        }
+        setApproval({ check: await call('stacksCheck', { body: { name, latest: true } }), fresh })
+      })
     } catch (error) {
       toast.failure(error)
+      query.reload()
     }
     setAsking(false)
-    query.reload()
   }
   const actions: Action[] = []
   if (editable && repository && !deploying) {
@@ -371,6 +383,9 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
           }
         />
       )}
+      <Modal open={approval !== undefined} onClose={() => setApproval(undefined)} title={t('stacks.confirm.title', { name })}>
+        {approval && <Approval check={approval.check} onClose={() => setApproval(undefined)} onAccept={() => start({ pull: approval.fresh, ...acceptance(approval.check) })} />}
+      </Modal>
       <Modal open={deleting} onClose={() => setDeleting(false)} title={t('stacks.delete.title', { name })}>
         <DeleteStack name={name} onClose={() => setDeleting(false)} onDone={() => go('/stacks')} />
       </Modal>

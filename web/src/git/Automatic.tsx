@@ -16,11 +16,13 @@ import { useServer } from '../servers/ServersProvider.tsx'
 import { serverName, webhookPage } from './providers.ts'
 
 /** The address of the panel for the server of the repository, before it creates the webhook. */
-function TurnOn({ name, repository, onClose, onDone }: { name: string; repository: StackRepository; onClose: () => void; onDone: (webhook: StackWebhook) => void }) {
+function TurnOn({ name, repository, panel, onClose, onDone }: { name: string; repository: StackRepository; panel: string; onClose: () => void; onDone: (webhook: StackWebhook) => void }) {
   const i18n = useI18n()
   const { t } = i18n
-  const { call } = useServer()
-  const [address, setAddress] = useState(location.origin)
+  const { can, call } = useServer()
+  // The notices go where this says, so an administrator chooses it for everybody.
+  const chooses = can('settings.manage')
+  const [address, setAddress] = useState(panel || location.origin)
   const [anyCertificate, setAnyCertificate] = useState(false)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
@@ -31,7 +33,7 @@ function TurnOn({ name, repository, onClose, onDone }: { name: string; repositor
     setBusy(true)
     setErrors(noErrors)
     try {
-      onDone(await call('stacksSetWebhook', { path: { name }, body: { enabled: true, address: address.trim(), anyCertificate } }))
+      onDone(await call('stacksSetWebhook', { path: { name }, body: { enabled: true, address: chooses ? address.trim() : '', anyCertificate } }))
       onClose()
     } catch (error) {
       setErrors(formErrors(error, ['address'], i18n))
@@ -43,19 +45,23 @@ function TurnOn({ name, repository, onClose, onDone }: { name: string; repositor
       <ModalBody>
         <FormError message={errors.form} detail={errors.detail} />
         <p className="text-sm text-muted">{t('git.automatic.body', { branch: repository.branch, provider })}</p>
-        <TextField
-          label={t('git.automatic.address')}
-          name="address"
-          value={address}
-          onChange={(event) => setAddress(event.target.value)}
-          error={errors.fields.address && i18n.fieldProblem('panelAddress', 'invalid_format')}
-          help={isLocalAddress(address) ? <span className="text-warn">{t('git.automatic.local', { provider })}</span> : t('git.automatic.addressHelp', { provider })}
-          inputMode="url"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          data-autofocus
-        />
+        {chooses ? (
+          <TextField
+            label={t('git.automatic.address')}
+            name="address"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            error={errors.fields.address && i18n.fieldProblem('panelAddress', 'invalid_format')}
+            help={isLocalAddress(address) ? <span className="text-warn">{t('git.automatic.local', { provider })}</span> : t('git.automatic.addressHelp', { provider })}
+            inputMode="url"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-autofocus
+          />
+        ) : (
+          <p className="text-sm text-ink">{panel ? t('git.automatic.chosen', { address: panel }) : t('git.automatic.notChosen')}</p>
+        )}
         <CheckField
           label={t('git.automatic.anyCertificate')}
           help={t('git.automatic.anyCertificateHelp')}
@@ -65,7 +71,7 @@ function TurnOn({ name, repository, onClose, onDone }: { name: string; repositor
       </ModalBody>
       <ModalFooter>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button type="submit" variant="primary" disabled={busy || (!chooses && panel === '')}>
           {t(busy ? 'git.automatic.turningOn' : 'git.automatic.turnOn')}
         </Button>
       </ModalFooter>
@@ -160,6 +166,7 @@ export function Automatic({ stack, repository, reload }: { stack: StackDetail; r
         <TurnOn
           name={name}
           repository={repository}
+          panel={current?.panel ?? ''}
           onClose={() => setOpening(false)}
           onDone={(next) => {
             setAnswer(next)

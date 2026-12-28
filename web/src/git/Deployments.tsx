@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '../api/query.ts'
-import type { StackDeployment, StackDetail, StackRelease, StackRepository } from '../api/schema.ts'
+import type { StackAccess, StackDeployment, StackDetail, StackRelease, StackRepository } from '../api/schema.ts'
 import { LogsIcon, PencilIcon, RestartIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
@@ -14,8 +14,9 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { withExitCode } from '../lib/dockerWords.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
+import { Access } from '../stacks/Access.tsx'
 import { stateTones } from '../stacks/Deployment.tsx'
-import { subjectOf } from '../stacks/problems.ts'
+import { accessIn, subjectOf } from '../stacks/problems.ts'
 import { Automatic } from './Automatic.tsx'
 import { BuildLog } from './BuildLog.tsx'
 import { ChangeRepository } from './ChangeRepository.tsx'
@@ -130,6 +131,12 @@ export function Deployments({ stack, repository, deployment, reload }: Deploymen
   const [open, setOpen] = useState<number>()
   const [changing, setChanging] = useState(false)
   const [returning, setReturning] = useState<StackRelease>()
+  /** The access that the file of that deployment gives to the stack, when the panel asks about it. */
+  const [access, setAccess] = useState<readonly StackAccess[]>([])
+  const askReturn = (release: StackRelease | undefined) => {
+    setReturning(release)
+    setAccess([])
+  }
 
   // The history changes when a deployment starts and when it ends.
   const { reload: loadAgain } = list
@@ -198,7 +205,7 @@ export function Deployments({ stack, repository, deployment, reload }: Deploymen
                     open={open === release.number}
                     onLog={secrets ? () => setOpen(open === release.number ? undefined : release.number) : undefined}
                     // One that failed never worked: there is nothing to go back to.
-                    onReturn={editable && !current && !deploying && release.state === 'deployed' ? () => setReturning(release) : undefined}
+                    onReturn={editable && !current && !deploying && release.state === 'deployed' ? () => askReturn(release) : undefined}
                   />
                 )
               })}
@@ -209,7 +216,7 @@ export function Deployments({ stack, repository, deployment, reload }: Deploymen
       <Modal open={changing} onClose={() => setChanging(false)} size="lg" title={t('git.repository.changeTitle')}>
         <ChangeRepository name={name} repository={repository} onClose={() => setChanging(false)} onDone={reload} />
       </Modal>
-      <Modal open={returning !== undefined} onClose={() => setReturning(undefined)} title={t('git.history.returnTitle', { number: returning?.number ?? 0 })}>
+      <Modal open={returning !== undefined} onClose={() => askReturn(undefined)} title={t('git.history.returnTitle', { number: returning?.number ?? 0 })}>
         {returning && (
           <Confirm
             body={
@@ -220,13 +227,21 @@ export function Deployments({ stack, repository, deployment, reload }: Deploymen
             }
             submit={t('git.history.return')}
             submitting={t('stacks.form.deploying')}
-            onClose={() => setReturning(undefined)}
-            onConfirm={async () => {
-              await call('stacksRollback', { path: { name, number: returning.number } })
+            onClose={() => askReturn(undefined)}
+            insist={{ code: 'stack.needs_approval', body: t('git.history.returnAccess'), submit: t('git.deploy.accessSubmit') }}
+            onConfirm={async (acceptAccess) => {
+              try {
+                await call('stacksRollback', { path: { name, number: returning.number }, body: { acceptAccess } })
+              } catch (error) {
+                setAccess(accessIn(error))
+                throw error
+              }
               toast.success(t('stacks.form.started', { name }))
               reload()
             }}
-          />
+          >
+            {access.length > 0 && <Access access={access} />}
+          </Confirm>
         )}
       </Modal>
     </div>

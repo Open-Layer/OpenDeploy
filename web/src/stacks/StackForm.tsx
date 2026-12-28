@@ -10,6 +10,7 @@ import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
 import { OpenFile } from '../editor/OpenFile.tsx'
+import { acceptance } from '../git/Approval.tsx'
 import { short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
@@ -153,7 +154,7 @@ interface StackFormProps {
 
 /** What the person has to know before a deployment. */
 interface Warning {
-  kind: 'import' | 'removed' | 'unset' | 'changed'
+  kind: 'import' | 'removed' | 'unset' | 'changed' | 'access'
   names: readonly string[]
 }
 
@@ -286,12 +287,13 @@ export function StackForm({ mode, name = '', source, state, repository, release 
     }
   }
 
-  const deploy = async (imports: boolean) => {
+  /** What to accept is the access of a file that the person does not write here. */
+  const deploy = async (imports: boolean, accepted?: StackCheck) => {
     setWork('deploying')
     const texts = { file: outside === '' ? draft.file : '', variables: draft.variables }
     try {
       if (mode === 'edit') {
-        await call('stacksUpdate', { path: { name }, body: { ...texts, pull, recreate } })
+        await call('stacksUpdate', { path: { name }, body: { ...texts, pull, recreate, ...(accepted ? acceptance(accepted) : {}) } })
       } else {
         await call('stacksCreate', { body: { ...texts, name: draft.name, import: imports } })
       }
@@ -334,6 +336,9 @@ export function StackForm({ mode, name = '', source, state, repository, release 
     }
     if (check.unset.length > 0) {
       ask.push({ kind: 'unset', names: check.unset })
+    }
+    if (repository?.file && check.access.length > 0) {
+      ask.push({ kind: 'access', names: check.access.map(({ field }) => field) })
     }
     setReviewed(found)
     setWarnings(ask)
@@ -483,7 +488,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
           <Button onClick={() => setWarnings([])} data-autofocus>
             {t('common.cancel')}
           </Button>
-          <Button variant={removes ? 'danger' : 'primary'} disabled={work !== undefined} onClick={() => void deploy(importing)}>
+          <Button variant={removes ? 'danger' : 'primary'} disabled={work !== undefined} onClick={() => void deploy(importing, repository?.file ? reviewed?.check : undefined)}>
             {t(work === 'deploying' ? 'stacks.form.deploying' : importing && mode === 'new' ? 'stacks.confirm.submitImport' : 'stacks.confirm.submit')}
           </Button>
         </ModalFooter>

@@ -15,6 +15,7 @@ import { Access } from '../stacks/Access.tsx'
 import { stackPath } from '../stacks/controls.tsx'
 import { noStackErrors, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
 import { linesOf, Spots } from '../stacks/Spots.tsx'
+import { acceptance } from './Approval.tsx'
 import { composeFor, firstPort, freePort, languageNames, methodsOf, readPort, repositoryName, type Method } from './application.ts'
 import type { Taken } from './controls.tsx'
 import { RepositoryFields, type Found } from './RepositoryFields.tsx'
@@ -121,7 +122,7 @@ export function DeployForm({ taken }: { taken: Taken }) {
           return
         }
       }
-      await call('stacksCreate', { body: { ...body, pull: (asked?.access.length ?? 0) > 0 } })
+      await call('stacksCreate', { body: { ...body, ...(asked && ownFile ? acceptance(asked) : {}), pull: (asked?.access.length ?? 0) > 0 } })
       toast.success(t('stacks.form.started', { name }))
       go(stackPath(name, 'deployments'))
     } catch (error) {

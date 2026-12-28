@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useQuery } from '../api/query.ts'
-import type { StackRepository, StackSource } from '../api/schema.ts'
+import type { StackCheck, StackRepository, StackSource } from '../api/schema.ts'
 import { Button } from '../components/ui/Button.tsx'
 import { FormError, SelectField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
@@ -8,6 +8,7 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { noStackErrors, stackErrors } from '../stacks/problems.ts'
+import { acceptance, Approval, needsApproval } from './Approval.tsx'
 import { RepositoryFields, type Found } from './RepositoryFields.tsx'
 
 /** The file that the panel has, and not one of the repository. */
@@ -30,29 +31,43 @@ function Form({ name, repository, source, onClose, onDone }: FormProps) {
   const [file, setFile] = useState(repository.file)
   const [errors, setErrors] = useState(noStackErrors)
   const [busy, setBusy] = useState(false)
+  /** What the person has to accept before the deployment. */
+  const [asked, setAsked] = useState<StackCheck>()
   // A person can have written the path of another file.
   const files = [...new Set([ofPanel, repository.file, found?.look.compose ?? ''])]
 
-  const save = async () => {
+  const texts = source.last
+  const update = async (accepted?: StackCheck) => {
     if (!found) {
       return
     }
+    const { account, path, branch, folder } = found
+    const body = { file: file === ofPanel ? texts.file : '', variables: texts.variables, repository: { account, path, branch, folder, file, builder: repository.builder } }
+    try {
+      await call('stacksUpdate', { path: { name }, body: { ...body, ...(accepted ? acceptance(accepted) : {}) } })
+    } catch (error) {
+      if (accepted || !needsApproval(error)) {
+        throw error
+      }
+      setAsked(await call('stacksCheck', { body: { ...body, name } }))
+      return
+    }
+    toast.success(t('stacks.form.started', { name }))
+    onDone()
+    onClose()
+  }
+  const save = async () => {
     setBusy(true)
     setErrors(noStackErrors)
-    const texts = source.last
     try {
-      const { account, path, branch, folder } = found
-      await call('stacksUpdate', {
-        path: { name },
-        body: { file: file === ofPanel ? texts.file : '', variables: texts.variables, repository: { account, path, branch, folder, file, builder: repository.builder } },
-      })
-      toast.success(t('stacks.form.started', { name }))
-      onDone()
-      onClose()
+      await update()
     } catch (error) {
       setErrors(stackErrors(error, texts, i18n))
-      setBusy(false)
     }
+    setBusy(false)
+  }
+  if (asked) {
+    return <Approval check={asked} onClose={() => setAsked(undefined)} onAccept={() => update(asked)} />
   }
   const spots = [...errors.file, ...errors.variables]
   return (

@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client.ts'
-import type { StackProblem } from '../api/schema.ts'
+import type { StackAccess, StackProblem } from '../api/schema.ts'
 import { lineOfField } from '../editor/yaml.ts'
 import type { MessageKey, Params } from '../i18n/messages.ts'
 import { isExplained } from '../lib/dockerWords.ts'
@@ -49,6 +49,18 @@ export function reasonsOf(detail: string, { t }: Texts): string {
       return text === key ? reason : text
     })
     .join(', ')
+}
+
+/** The access to the server that a stack needs somebody to accept, as an error says it. */
+export function accessIn(error: unknown): readonly StackAccess[] {
+  if (!(error instanceof ApiError) || error.code !== 'stack.needs_approval') {
+    return []
+  }
+  const reasons = new Map<string, string[]>()
+  for (const { field, code } of error.problem?.errors ?? []) {
+    reasons.set(field, [...(reasons.get(field) ?? []), code])
+  }
+  return [...reasons].map(([field, codes]) => ({ field, reasons: codes }))
 }
 
 /**

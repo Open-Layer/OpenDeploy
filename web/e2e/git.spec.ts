@@ -236,6 +236,40 @@ test.describe('an application of a repository', () => {
     await expect(async () => expect(await answerOf(page)).toMatch(/version 5\s+color green/)).toPass({ timeout: 30_000 })
   })
 
+  test('a commit that asks for the server waits until an administrator accepts it', async ({ page }) => {
+    test.slow()
+    gitea.commit(
+      'acme/shop',
+      'It wants more',
+      { ...code(6), 'web/compose.yaml': `services:\n  site:\n    build: .\n    init: true\n    cap_add: [SYS_TIME]\n    environment: {PORT: "3000", COLOR: "\${COLOR}"}\n` },
+      'next',
+    )
+    await page.goto(`/stacks/${name}/deployments`)
+    await page.getByRole('button', { name: 'Deploy the last commit' }).click()
+    const question = page.getByRole('dialog', { name: `Before deploying ${name}` })
+    await expect(question).toContainText('It wants more')
+    await expect(question).toContainText('services.site')
+    await question.getByRole('button', { name: 'Cancel' }).click()
+    await expect(question).toBeHidden()
+    await expect(entry(page, 7)).toBeHidden()
+
+    await page.getByRole('button', { name: 'Deploy the last commit' }).click()
+    await question.getByRole('button', { name: 'Accept and deploy' }).click()
+    await expect(entry(page, 7)).toContainText('In use', { timeout: 90_000 })
+    expect(await answerOf(page)).toMatch(/version 6\s+color green/)
+
+    // Going back to a file without that access is not a question. The way there is.
+    await entry(page, 6).getByRole('button', { name: 'Go back to the deployment 6' }).click()
+    await page.getByRole('dialog', { name: 'Go back to the deployment 6?' }).getByRole('button', { name: 'Go back' }).click()
+    await expect(entry(page, 8)).toContainText('In use', { timeout: 60_000 })
+    await entry(page, 7).getByRole('button', { name: 'Go back to the deployment 7' }).click()
+    const again = page.getByRole('dialog', { name: 'Go back to the deployment 7?' })
+    await again.getByRole('button', { name: 'Go back' }).click()
+    await expect(again).toContainText('services.site')
+    await expect(again.getByRole('button', { name: 'Accept and deploy' })).toBeVisible()
+    await again.getByRole('button', { name: 'Cancel' }).click()
+  })
+
   test('an operator deploys, and does not see the accounts', async ({ browser }) => {
     const context = await browser.newContext({ storageState: anonymous, baseURL: origin, locale: 'en-US' })
     const page = await context.newPage()
@@ -246,6 +280,11 @@ test.describe('an application of a repository', () => {
     await expect(page.getByLabel('Account', { exact: true }).getByRole('option', { name: account })).toBeAttached()
     await page.goto(`/stacks/${name}/deployments`)
     await expect(entry(page, 1).getByRole('button', { name: 'Go back to the deployment 1' })).toBeVisible()
+    // The address of the panel is the one that the administrator wrote.
+    await page.getByRole('group', { name: 'Automatic deployment' }).getByRole('button', { name: 'Create it again' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Automatic deployment' })
+    await expect(dialog).toContainText(`The notices arrive at ${origin}`)
+    await expect(dialog.getByLabel('Address of the panel')).toBeHidden()
     await context.close()
   })
 

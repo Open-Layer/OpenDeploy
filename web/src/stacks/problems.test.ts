@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { ApiError } from '../api/client.ts'
 import type { Problem } from '../api/schema.ts'
 import { fieldProblemMessage, problemMessage, translate } from '../i18n/messages.ts'
-import { stackErrors, subjectOf, type Texts } from './problems.ts'
+import { accessIn, stackErrors, subjectOf, type Texts } from './problems.ts'
 
 const texts: Texts = {
   t: (key, params) => translate('en', key, params),
@@ -30,6 +30,20 @@ test('the problem of a field is in its line, in the language of the person', () 
     { line: 4, field: 'services.web.build', message: 'The panel does not support this field.', detail: undefined },
     { line: 5, field: 'services.db.depends_on', message: 'The file does not describe what this field uses.', detail: 'cache' },
   ])
+})
+
+test('the access that somebody has to accept has the reasons of each part', () => {
+  const error = refused(409, 'stack.needs_approval', '', [
+    { field: 'services.web', code: 'privileged' },
+    { field: 'services.db', code: 'host_paths' },
+    { field: 'services.web', code: 'host_paths' },
+  ])
+  assert.deepEqual(accessIn(error), [
+    { field: 'services.web', reasons: ['privileged', 'host_paths'] },
+    { field: 'services.db', reasons: ['host_paths'] },
+  ])
+  assert.deepEqual(accessIn(refused(409, 'stack.busy', '', [{ field: 'services.web', code: 'privileged' }])), [])
+  assert.deepEqual(accessIn(new Error('another')), [])
 })
 
 test('the problems are in the order of the file', () => {
