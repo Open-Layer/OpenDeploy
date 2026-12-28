@@ -33,10 +33,13 @@ v0.2.0 adds Docker Compose: stacks that are created,
 edited in YAML, imported, updated and deleted. See
 docs/adr/0009-docker-compose.md.
 
-Later versions add an application catalog, several
-servers, deployments from Git, a reverse proxy with
-domains and certificates, backups, monitoring and
-Podman.
+v0.3.0 adds an application catalog: templates that are
+installed as stacks, and templates of the users. See
+docs/adr/0010-application-catalog.md.
+
+Later versions add several servers, deployments from
+Git, a reverse proxy with domains and certificates,
+backups, monitoring and Podman.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -70,6 +73,12 @@ completes a feature.
   parser of Compose files, and it only gives it text. A
   field that is not in its list is an error, and never
   ignored. See docs/adr/0009-docker-compose.md.
+- The templates of the catalog are in
+  internal/catalog/templates. They have no access to
+  the server, their images have a version, and their
+  texts are in the two languages. After changing one,
+  install it with `make templates`. See
+  docs/adr/0010-application-catalog.md.
 - docs/openapi.json is the contract of the API. The
   code produces it, and a test compares them. See
   docs/adr/0005-rest-api-contract.md.
@@ -111,8 +120,10 @@ third-party software to the image, run `make notices`.
 `make integration` runs the tests that need a real
 Docker. It needs ODTEST_DOCKER_HOST, and only runs on a
 disposable machine. With the same variable, `make e2e`
-runs also the end-to-end tests that need Docker. The
-Makefile explains both.
+runs also the end-to-end tests that need Docker.
+`make templates` installs every template of the catalog,
+with about 3 GB of downloads. The Makefile explains
+them.
 
 `make dev-api` and `make dev-web` run the panel for
 development. `make image` builds the Docker image, and
@@ -123,7 +134,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 and v0.2.0 is
+Everything in the scope of v0.1.0, v0.2.0 and v0.3.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.

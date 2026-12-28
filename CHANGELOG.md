@@ -44,5 +44,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Guide of the stacks, in `docs/stacks.md`: what each role can do, and which fields of a Compose file work.
 - Sharing the processes or the memory of a container with access to the server, and writing the labels of a stack by hand, are only for administrators.
 - Deleting a container with access to the server, by itself or with its stack, is only for administrators.
+- A small Compose file cannot use all the memory or the processor of the server: there are limits for the names of the fields and for the default values of the variables, and only two files are read at the same time.
 - A viewer does not see why Docker could not start a container, because the reason can have its command.
+- Catalog: ten applications that a person installs as a stack in one step: Adminer, Gitea, Grafana, MariaDB, Metabase, PostgreSQL, Umami, Uptime Kuma, Valkey and WordPress. The form has an answer for everything: a free port, new passwords and who can reach the application.
+- Templates of the users of the panel: an administrator writes them, copies them from another one or takes them from a stack. Any Compose file is a template, and its variables are the questions of the form.
+- A stack says what to do after its installation, and has a button to open its application.
+- A template that has access to the server says it before it is installed, and an administrator has to confirm it. The review of a stack says it too.
+- Guide of the catalog, in `docs/catalog.md`: what each role can do, and how to write a template.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

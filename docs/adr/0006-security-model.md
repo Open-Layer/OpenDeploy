@@ -7,6 +7,7 @@
 - Changed on 2026-12-27 by the maintainer directly, without a decision issue: the first administrator is created without a setup token.
 - Added on 2026-12-27 with the stacks of [ADR 0009](0009-docker-compose.md), and approved by the maintainer directly on the same day, without a decision issue: the processes and the memory shared with a container that has access to the host, the labels of a stack, and the start error that a viewer does not see.
 - Changed on 2026-12-27 by the maintainer directly, without a decision issue: only an administrator deletes a container that has access to the host.
+- Added on 2026-12-27 with the catalog of [ADR 0010](0010-application-catalog.md), whose permissions the maintainer approved directly on the same day: only an administrator changes the templates, and a viewer does not see their files.
 
 ## Context
 
@@ -81,6 +82,7 @@ There are three fixed roles. The server enforces them on every request. The inte
 | Edit, delete or open a terminal in a container with access to the host | Yes | No | No |
 | Prune | Yes | No | No |
 | Registries and their credentials | Yes | No | No |
+| Create, edit and delete templates of the catalog | Yes | No | No |
 | Users and roles | Yes | No | No |
 | Settings of the system | Yes | No | No |
 
@@ -102,7 +104,7 @@ There are three fixed roles. The server enforces them on every request. The inte
   - Deploying a stack without the service that has it, or with fewer containers of it.
   - Stopping or killing one that Docker deletes when it ends, as the ones of `docker run --rm`.
 - The complete description that Docker gives of a container has the values of its environment variables, so it needs the same permission as them.
-- People also write passwords in other places. Without that permission, a user does not see the commands and the entry points, the values of the labels, or the options of the volumes and the networks that are not known to have none. The reason why Docker could not start a container repeats its command, so it is hidden too.
+- People also write passwords in other places. Without that permission, a user does not see the commands and the entry points, the values of the labels, or the options of the volumes and the networks that are not known to have none. The reason why Docker could not start a container repeats its command, so it is hidden too. So are the file of a template, which somebody may have written with a password, and what a stack says to do after its installation.
 - The file and the variables of a stack are plain text ([ADR 0009](0009-docker-compose.md)), and seeing or deploying them needs that permission.
 - The log of the panel says who logs in and from where, so it needs the permission over the users. The logs of the other containers do not: a program that writes a password in its log shows it to every user of the panel.
 - The names that a request gives reach the API of Docker in the path of a request. The panel refuses the ones that would leave their place in it, as `../containers/web` in the place of an image.

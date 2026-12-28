@@ -4,6 +4,7 @@
 - Date: 2026-12-27
 - Approval: The maintainer approved this decision, with its nine new modules, directly on 2026-12-27, without a decision issue.
 - Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: what building it settled. These are the limits of a file, `extends` refused in every form, `.env` as the only `env_file`, the options of the logs and of the kernel, the labels that only the panel writes, the fingerprint of a configuration, and the networks and volumes with other options.
+- Added on 2026-12-28 after an independent review of the security, and waiting for the review of the maintainer: the limits for the names of the fields and for the default values, two files read at the same time, and `!!binary` refused.
 
 ## Context
 
@@ -41,7 +42,8 @@ Each option with a library was added to a copy of the panel on 2026-12-27 and me
 - This needs care. With its default options, the parser opens the files that a Compose file names. In the test, `env_file` with the path of a file of the panel returned its content. The panel turns off everything that opens a file: `include`, `extends`, `env_file` and `label_file`. A test checks each one.
 - With `include` turned off the parser ignores it without an error. So the panel looks for these fields itself, and refuses the file.
 - The only file that `env_file` can name is `.env`, which means the variables of the stack. The panel gives them to the service without opening anything.
-- A file has limits, because a few lines can describe gigabytes and nothing stops the parser once it starts: 256 KB of file and as much of variables, 1,000 variables, 100 services, 200 containers and 1,000 ports. There are others for the text that the aliases and the variables repeat.
+- A file has limits, because a few lines can describe gigabytes and nothing stops the parser once it starts: 256 KB of file and as much of variables, 1,000 variables, 100 services, 200 containers and 1,000 ports. There are others for the text that the aliases and the variables repeat, for the names of the fields and for the default values of the variables. The panel reads two files at the same time, and the others wait.
+- A text with the tag `!!binary` is an error, because the parser decodes it after the limits.
 - What the panel does not support is an error that names the field. It is never ignored.
 
 **What v0.2.0 does not support**

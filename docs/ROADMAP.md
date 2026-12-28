@@ -12,7 +12,7 @@ Last update: 2026-12-27.
 |---|---|---|
 | v0.1.0 | Complete Docker administration (MVP) | In progress |
 | v0.2.0 | Docker Compose | Implemented, without a release |
-| v0.3.0 | Application catalog | Not started |
+| v0.3.0 | Application catalog | Implemented |
 | v0.4.0 | Multi-server administration | Not started |
 | v0.5.0 | Deployments from Git | Not started |
 | v0.6.0 | Reverse proxy, domains and SSL | Not started |
@@ -73,7 +73,7 @@ Each box says whether everything that is built so far meets the requirement.
 
 - [x] Native authentication, without external providers
 - [x] Role-based access control (RBAC)
-- [x] Security from the first version (independent reviews of v0.1.0 and v0.2.0; what they found is fixed)
+- [x] Security from the first version (independent reviews of v0.1.0, v0.2.0 and v0.3.0; what they found is fixed)
 - [x] Versioned database migrations
 - [x] API documented with OpenAPI
 - [x] Unit tests
@@ -168,9 +168,11 @@ Each box says whether everything that is built so far meets the requirement.
 
 ## v0.3.0 — Application catalog
 
-- [ ] Preconfigured application templates
-- [ ] One-click installation of applications
-- [ ] Custom templates
+- [x] Preconfigured application templates: Adminer, Gitea, Grafana, MariaDB, Metabase, PostgreSQL, Umami, Uptime Kuma, Valkey and WordPress
+- [x] One-click installation of applications
+- [x] Custom templates
+- [x] Each template of the project is installed on a real Docker, and answers
+- [x] Guide of the catalog, in [docs/catalog.md](catalog.md)
 
 ## v0.4.0 — Multi-server administration
 

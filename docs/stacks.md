@@ -2,6 +2,8 @@
 
 A stack is an application of several containers that a Compose file describes, as a page with its database. The panel reads the file, downloads the images, and creates the networks, the volumes and the containers in order. The decision and its reasons are in [ADR 0009](adr/0009-docker-compose.md).
 
+To install a known application without writing a file, see the [catalog](catalog.md).
+
 ## What each role can do
 
 | Action | Administrator | Operator | Viewer |

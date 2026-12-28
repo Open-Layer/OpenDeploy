@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-27
 - Approval: The maintainer approved this decision directly on 2026-12-27, without a decision issue.
+- Added on 2026-12-28 after an independent review of the security, and waiting for the review of the maintainer: an administrator confirms the access to the host of a template before it is installed, and its images are downloaded again then.
 
 ## Context
 
@@ -92,6 +93,7 @@ x-opendeploy:
 - The page asks for the name of the stack and the questions of the template, already filled: with the defaults, a port that no container uses, and new passwords. When nothing else is required, installing is one click.
 - The browser generates the passwords, with letters and digits, and sends them as variables of the stack. They are stored as the other variables, as plain text ([ADR 0009](0009-docker-compose.md)), and whoever can see the variables of the stack reads them there.
 - The page says who can reach each port before it installs anything, and lets the person change it. The databases start with only the server itself. The applications with a page start with everybody who reaches the server, because people install them to open them.
+- When the template asks for access to the host, the page says what gives it and an administrator confirms it. The file of a template can come from a stack that an operator wrote, so nobody should give that access without knowing it. The images are downloaded again then, and their names are reserved until the containers exist.
 - The stack keeps a copy of the file, with its block, and no link to the template. A newer template never changes what is installed. To update, a person edits the stack or looks for newer images, as with any other.
 
 **Custom templates**

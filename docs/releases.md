@@ -50,6 +50,7 @@ CI cannot prove what happens on every server, so each version is installed on a 
 3. Follow [deploy/README.md](../deploy/README.md) with the source code of the version and its number in `OPENDEPLOY_VERSION`. Use `--no-build` in place of `--build`, so the panel is the image that you loaded.
 4. Upgrade a panel of the previous version, and go back to it.
 5. Use the panel: create a container, read its logs, open its terminal, and delete it. Deploy a stack, update it, and delete it.
+6. Install every template of the catalog, on a disposable machine: `make templates`. Their images change on their own. If a newer version of one of them exists, change its template first.
 
 ## Publish
 

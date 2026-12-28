@@ -9,6 +9,7 @@ This directory contains project-specific documentation.
 - [API contract](openapi.json), which the code produces
 - [Deployment and operations](../deploy/README.md)
 - [Stacks and Compose files](stacks.md)
+- [Application catalog and its templates](catalog.md)
 - [Releases](releases.md)
 - [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
 - [Agent instructions](../AGENTS.md)
@@ -22,4 +23,4 @@ This directory contains project-specific documentation.
 - Do not document unapproved features as implemented or supported.
 - Never include production credentials, customer data or secrets.
 
-The scope, architecture and technology stack of v0.1.0 and v0.2.0 are approved and recorded in the [ADRs](adr/README.md).
+The scope, architecture and technology stack of v0.1.0, v0.2.0 and v0.3.0 are approved and recorded in the [ADRs](adr/README.md).

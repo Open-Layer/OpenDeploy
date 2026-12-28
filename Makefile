@@ -1,10 +1,10 @@
 # The commands of the project. Run "make" to list them.
 #
-# "make integration" and "make e2e" read two variables, for a disposable
-# machine or a CI runner:
+# "make integration", "make templates" and "make e2e" read two variables, for a
+# disposable machine or a CI runner:
 #
 #   ODTEST_DOCKER_HOST   the Docker that the tests use. Without it, the first
-#                        one uses the local socket, and the second one skips
+#                        two use the local socket, and the last one skips
 #                        the tests that need Docker.
 #   ODTEST_ALLOW_PRUNE   "1" runs also the tests of prune, which delete every
 #                        unused resource of that Docker.
@@ -63,6 +63,10 @@ check: web/node_modules ## Run everything that CI runs without Docker
 .PHONY: integration
 integration: ## Run the tests that need a real Docker, on a disposable machine
 	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/
+
+.PHONY: templates
+templates: ## Install every template of the catalog on a disposable machine (3 GB of downloads)
+	ODTEST_TEMPLATES=1 go test -count=1 -parallel 4 -timeout 30m -tags integration -run IntegrationTemplates -v ./internal/catalog/
 
 .PHONY: e2e
 e2e: build ## Run the end-to-end tests in a browser, against a panel started for them

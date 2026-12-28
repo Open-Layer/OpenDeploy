@@ -27,7 +27,7 @@ Run the commands from the root of the source code.
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.2.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.3.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -240,7 +240,7 @@ The volume `opendeploy_data` holds everything that the panel stores, in `/data`.
 
 | File | Content |
 |---|---|
-| `opendeploy.db` | The users with the hashes of their passwords, the sessions, the registries with their encrypted credentials, and the stacks with their files and variables as plain text. |
+| `opendeploy.db` | The users with the hashes of their passwords, the sessions, the registries with their encrypted credentials, the stacks with their files and variables as plain text, and the templates that somebody wrote. |
 | `secret.key` | The key that encrypts those credentials. Without it, they have to be written again, and the next deployment of each stack creates its containers again. |
 | `tls/` | The certificate that the panel created, and its key. |
 | `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
