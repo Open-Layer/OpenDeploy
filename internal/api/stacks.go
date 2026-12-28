@@ -609,7 +609,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 			return spec.None{}, err
 		}
 		// Another stack with the name does not get its domains.
-		domains, err := on(ctx).Proxy.ForgetStack(ctx, in.Name)
+		domains, err := on(ctx).Proxy.ForgetStack(context.WithoutCancel(ctx), in.Name)
 		if domains > 0 {
 			deps.audit(ctx, "domain.delete", "stack", in.Name, "domains", domains)
 		}

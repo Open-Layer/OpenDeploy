@@ -63,12 +63,14 @@ type Certificate struct {
 	Issuer string
 	// Chain is the certificate and the ones of who signed it, as PEM. Secret is
 	// its key, encrypted.
-	Chain     string
-	Secret    []byte
-	StartsAt  time.Time
-	EndsAt    time.Time
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Chain    string
+	Secret   []byte
+	StartsAt time.Time
+	EndsAt   time.Time
+	// HostAccess is as the one of a Domain.
+	HostAccess bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // parseTimes reads the dates of a row, into the places of the same order.
@@ -244,14 +246,45 @@ func (s *Store) PanelNames(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-const certificateColumns = `id, server_id, names, issuer, chain, secret, starts_at, ends_at, created_at, updated_at`
+// KeepPanelPorts writes down where the proxy receives what is for the panel.
+func (s *Store) KeepPanelPorts(ctx context.Context, ports ...int) error {
+	for _, port := range ports {
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO panel_ports (port) VALUES (?) ON CONFLICT DO NOTHING`, port); err != nil {
+			return fmt.Errorf("store: store a port of the panel: %w", err)
+		}
+	}
+	return nil
+}
+
+// PanelPorts lists the ports of KeepPanelPorts.
+func (s *Store) PanelPorts(ctx context.Context) ([]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT port FROM panel_ports ORDER BY port`)
+	if err != nil {
+		return nil, fmt.Errorf("store: list the ports of the panel: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []int
+	for rows.Next() {
+		var port int
+		if err := rows.Scan(&port); err != nil {
+			return nil, fmt.Errorf("store: list the ports of the panel: %w", err)
+		}
+		out = append(out, port)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list the ports of the panel: %w", err)
+	}
+	return out, nil
+}
+
+const certificateColumns = `id, server_id, names, issuer, chain, secret, starts_at, ends_at, host_access, created_at, updated_at`
 
 func scanCertificate(row scanner) (Certificate, error) {
 	var (
 		c                                    Certificate
 		names, starts, ends, created, update string
 	)
-	err := row.Scan(&c.ID, &c.Server, &names, &c.Issuer, &c.Chain, &c.Secret, &starts, &ends, &created, &update)
+	err := row.Scan(&c.ID, &c.Server, &names, &c.Issuer, &c.Chain, &c.Secret, &starts, &ends, &c.HostAccess, &created, &update)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Certificate{}, ErrNotFound
 	}
@@ -294,12 +327,12 @@ func (s *Store) SetCertificate(ctx context.Context, c Certificate) (Certificate,
 	}
 	now := formatTime(s.now())
 	stored, err := scanCertificate(s.db.QueryRowContext(ctx, `
-		INSERT INTO certificates (id, server_id, names, issuer, chain, secret, starts_at, ends_at, created_at, updated_at) VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO certificates (id, server_id, names, issuer, chain, secret, starts_at, ends_at, host_access, created_at, updated_at) VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET names = excluded.names, issuer = excluded.issuer, chain = excluded.chain, secret = excluded.secret,
-			starts_at = excluded.starts_at, ends_at = excluded.ends_at, updated_at = excluded.updated_at
+			starts_at = excluded.starts_at, ends_at = excluded.ends_at, host_access = excluded.host_access, updated_at = excluded.updated_at
 			WHERE server_id = excluded.server_id
 		RETURNING `+certificateColumns,
-		c.ID, c.Server, string(names), c.Issuer, c.Chain, c.Secret, formatTime(c.StartsAt), formatTime(c.EndsAt), now, now))
+		c.ID, c.Server, string(names), c.Issuer, c.Chain, c.Secret, formatTime(c.StartsAt), formatTime(c.EndsAt), c.HostAccess, now, now))
 	switch {
 	case isForeign(err):
 		return Certificate{}, ErrNoServer

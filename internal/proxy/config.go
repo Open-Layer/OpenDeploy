@@ -37,6 +37,8 @@ type route struct {
 	panel *PanelAccess
 	// to is the address where a redirection sends.
 	to string
+	// refused says that nobody who can do it wrote the domain.
+	refused bool
 }
 
 // brought is a certificate of a person, with its key.
@@ -50,8 +52,9 @@ type brought struct {
 type object = map[string]any
 
 // build writes the whole configuration of the proxy. root is the file with the
-// certificate of the authority, if it needs one.
-func build(settings store.Proxy, root string, routes []route, certificates []brought) ([]byte, error) {
+// certificate of the authority, if it needs one. closed are the names that get
+// no answer, whatever the domains with "*" say.
+func build(settings store.Proxy, root string, routes []route, certificates []brought, closed []string) ([]byte, error) {
 	routes = slices.Clone(routes)
 	// Caddy takes the first route that matches, and "*.example.com" matches the
 	// names that have their own.
@@ -59,9 +62,9 @@ func build(settings store.Proxy, root string, routes []route, certificates []bro
 		return boolOrder(strings.HasPrefix(a.Host, "*."), strings.HasPrefix(b.Host, "*."))
 	})
 	var (
-		plain, secure            []object
-		automatic, internal, own []string
-		policies                 []object
+		plain, secure       []object
+		automatic, internal []string
+		policies, stars     []object
 	)
 	for _, r := range routes {
 		match := []object{{"host": []string{r.Host}}}
@@ -78,15 +81,31 @@ func build(settings store.Proxy, root string, routes []route, certificates []bro
 		case TLSInternal:
 			internal = append(internal, r.Host)
 		case TLSOwn:
-			own = append(own, r.Host)
-			policies = append(policies, object{
+			policy := object{
 				"match":                 object{"sni": []string{r.Host}},
 				"certificate_selection": object{"any_tag": []string{tag(r.Certificate)}},
-			})
+			}
+			if strings.HasPrefix(r.Host, "*.") {
+				stars = append(stars, policy)
+			} else {
+				policies = append(policies, policy)
+			}
 		}
 	}
-	nothing := object{"handle": []object{{"handler": "static_response", "status_code": 404}}}
-	plain, secure = append(plain, nothing), append(secure, nothing)
+	// Caddy takes the first of these too. Without the one in the middle, the
+	// certificate that a person brought for "*.example.com" is also the one of
+	// the names that chose another.
+	if others := slices.Concat(automatic, internal); len(stars) > 0 && len(others) > 0 {
+		policies = append(policies, object{"match": object{"sni": others}})
+	}
+	policies = append(policies, stars...)
+	nobody := []object{{"handler": "static_response", "status_code": 404}}
+	https := len(secure) > 0
+	if len(closed) > 0 {
+		first := object{"match": []object{{"host": closed}}, "handle": nobody, "terminal": true}
+		plain, secure = slices.Insert(plain, 0, first), slices.Insert(secure, 0, first)
+	}
+	plain, secure = append(plain, object{"handle": nobody}), append(secure, object{"handle": nobody})
 
 	servers := object{
 		"http": object{"listen": []string{":80"}, "routes": plain, "automatic_https": object{"disable": true}},
@@ -105,12 +124,12 @@ func build(settings store.Proxy, root string, routes []route, certificates []bro
 	if len(internal) > 0 {
 		automation = append(automation, object{"subjects": internal, "issuers": []object{{"module": "internal"}}})
 	}
-	if len(secure) > 1 {
+	if https {
 		secured := object{
 			"listen": []string{":443"}, "routes": secure,
-			// The panel writes its own redirections, for any port. And a
-			// certificate that a person brought is not for Caddy to get.
-			"automatic_https":         object{"disable_redirects": true, "skip_certificates": append([]string{}, own...)},
+			// The panel writes its own redirections, for any port, and the list
+			// of the certificates that Caddy has to get.
+			"automatic_https":         object{"disable_redirects": true, "disable_certificates": true},
 			"tls_connection_policies": append(policies, object{}),
 		}
 		if settings.HTTPSPort != 443 {
@@ -125,14 +144,29 @@ func build(settings store.Proxy, root string, routes []route, certificates []bro
 	for _, c := range certificates {
 		loaded = append(loaded, object{"certificate": c.chain, "key": c.key, "tags": []string{tag(c.id)}})
 	}
-	tls := object{"automation": object{"policies": automation}}
+	tls, managed := object{"automation": object{"policies": automation}}, object{}
 	if len(loaded) > 0 {
-		tls["certificates"] = object{"load_pem": loaded}
+		managed["load_pem"] = loaded
+	}
+	if names := slices.Concat(automatic, internal); len(names) > 0 {
+		// Without this list, Caddy does not get the certificate of a name when it
+		// has another one for it, as one with "*" or one that a person brought for
+		// another domain.
+		managed["automate"] = names
+	}
+	if len(managed) > 0 {
+		tls["certificates"] = managed
 	}
 	config := object{
 		"admin":   object{"listen": docker.ProxyAdmin, "config": object{"persist": false}},
 		"storage": object{"module": "file_system", "root": docker.ProxyData + "/" + storage},
 		"logging": object{"logs": object{
+			// Its errors have the request, and any of its headers can be a
+			// secret, as the session of the panel. Everybody who sees the
+			// containers reads this.
+			"default": object{"encoder": object{
+				"format": "filter", "wrap": object{"format": "json"}, "fields": object{"request>headers": object{"filter": "delete"}},
+			}},
 			// The state of the certificates has its own file. The errors of the
 			// applications would push it out of any other place.
 			"tls": object{
@@ -180,10 +214,10 @@ func redirect(to string) object {
 
 // handle is what the proxy does with the requests of a domain.
 func handle(r route) object {
-	if r.Kind == KindRedirect {
+	if r.Kind == KindRedirect && !r.refused {
 		return redirect(r.to)
 	}
-	if len(r.hosts) == 0 {
+	if r.refused || len(r.hosts) == 0 {
 		return object{"handler": "static_response", "status_code": 503}
 	}
 	port, transport := r.Port, object{"protocol": "http", "dial_timeout": "3s"}

@@ -46,6 +46,9 @@ Caddy, option A and option 1.
 - The ports and the address can change, for a server that has something else there or that is behind another proxy.
 - What the panel stores is the truth. The panel writes the whole configuration each time, and puts it back if somebody changed it.
 - A change is applied before it is stored. If Caddy does not accept it, nothing changes.
+- **The ports of the proxy are its own.** Only an administrator can publish another container on them, or stop the proxy. Otherwise an operator could put an application there and receive the visits of every domain. The ports where the panel had a domain stay reserved after the proxy is off.
+- The network `opendeploy-proxy` is only for it, and nobody else enters there without access to the host.
+- The errors that Caddy writes in its log leave out the headers of the request, because they can have a session. A viewer does not read that log.
 - The panel only takes a container for its proxy when it has the label of the panel and the capability of the ports, which an operator cannot give. Another container or volume with the name `opendeploy-proxy` is never used, changed or deleted.
 - A name that no domain has gets a `404`, and an application that is not there a `503`.
 
@@ -58,6 +61,7 @@ Caddy, option A and option 1.
 - The proxy enters and leaves the networks by itself, when a domain changes and when Docker says that a container did. Before a network is deleted, the proxy leaves it.
 - A domain needs a network that is not the one of the host. An application with the network of the host already uses the ports of the server.
 - The domains of a stack are deleted with it. The ones of a container that somebody deletes stay, and say that the application does not exist: it can come back with the same name.
+- The proxy calls a container by its identifier when another network could have something else with the same name. When an application with access to the host ends, the proxy leaves its address at once.
 - A name with letters as "ñ" is stored in its form of the network, with `xn--`. The interface turns one into the other.
 
 **The certificates**
@@ -72,13 +76,17 @@ Caddy, option A and option 1.
 - With a certificate, HTTP goes to HTTPS.
 - The panel shows whether each certificate is there, when it ends, and what Let's Encrypt said if there is none.
 - An administrator can use another authority that speaks ACME, with its own root certificate.
+- Each domain has the certificate that it chose, also when somebody brought another one for all the names with `*`.
+- **A certificate for a name of the panel, or for the one of an application with access to the host, is only for administrators.** Otherwise an operator could bring one that the proxy shows there.
 - The keys that a person pastes are encrypted in the database, as the other credentials. The API never returns them.
 
 **The panel with a domain**
 
 - An administrator can give a domain to the panel itself, on its own server. The proxy speaks HTTPS with the panel inside of their network.
 - The panel limits the failed logins of each address. The proxy says which one it is, and the panel only believes it with a secret that both have. Otherwise anybody could write another address in the request.
-- **A name that was of the panel is only for administrators from then on**, also after its domain is deleted. The browsers keep the session of the panel for that name. An application of somebody else there could take it.
+- **A name that was of the panel is only for administrators from then on**, also after its domain is deleted. The browsers keep the session of the panel for that name. An application of somebody else there could take it. A domain with `*` of an operator does not receive those names either: they answer `404`.
+- The panel has one name, without `*`. Every other name under it would be of whoever writes it.
+- The panel needs its own HTTPS for this. With it, the proxy knows that it speaks with the panel, and not with a container that took its address.
 
 **Permissions**
 

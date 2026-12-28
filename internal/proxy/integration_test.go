@@ -249,8 +249,25 @@ configs:
 	if _, err := s.sync(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := ask("-o", "/dev/null", "-w", "%{http_code}", "https://"+host+"/"); got != "502" && got != "503" {
+	if got := ask("-H", "OpenDeploy-Session-Key: half of a session", "-o", "/dev/null", "-w", "%{http_code}", "https://"+host+"/"); got != "502" && got != "503" {
 		t.Errorf("the proxy spoke with a program that is not the panel: %q", got)
+	}
+	// Everybody who sees the containers reads what the proxy writes about it.
+	var log strings.Builder
+	proxy, err := engine.Container(ctx, docker.ProxyName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reading, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	_ = engine.ContainerLogs(reading, proxy.ID, docker.LogOptions{Tail: 1000}, func(lines []docker.LogLine) error {
+		for _, line := range lines {
+			log.WriteString(line.Text + "\n")
+		}
+		return nil
+	})
+	if text := log.String(); !strings.Contains(text, host) || strings.Contains(text, "half of a session") || strings.Contains(text, access.Secret) {
+		t.Errorf("the log of the proxy has no error, or it has a secret:\n%s", text)
 	}
 }
 
@@ -319,6 +336,14 @@ configs:
 	if _, err := s.Turn(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
+	// Somebody has all the names under this one, with another kind of certificate.
+	// Each name still gets its own.
+	star := draft
+	star.Host, star.TLS = "*."+host, TLSInternal
+	all, err := s.SetDomain(ctx, 0, star, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	draft.TLS = TLSAutomatic
 	if _, err := s.SetDomain(ctx, d.ID, draft, false); err != nil {
 		t.Fatal(err)
@@ -337,7 +362,7 @@ configs:
 	if _, err := s.SetDomain(ctx, 0, inside, false); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{host: SignedValid, "www." + host: SignedValid, "closed." + host: SignedFailed, "inside." + host: SignedValid}
+	want := map[string]string{"*." + host: SignedValid, host: SignedValid, "www." + host: SignedValid, "closed." + host: SignedFailed, "inside." + host: SignedValid}
 	states := map[string]Signed{}
 	for range 40 {
 		list, err := s.Domains(ctx)
@@ -359,8 +384,10 @@ configs:
 			t.Errorf("the certificate of %s is %+v, not %s", name, states[name], state)
 		}
 	}
-	// Let's Encrypt says "connection" there, and Pebble another word.
-	if got := states["closed."+host]; got.Refused != RefusedAnswer || !strings.Contains(got.Detail, "Failed to connect") {
+	// Caddy chooses in which way it is checked. In one of them, Let's Encrypt says
+	// "connection" and Pebble another word.
+	if got := states["closed."+host]; (got.Refused != RefusedConnection || !strings.Contains(got.Detail, "connection refused")) &&
+		(got.Refused != RefusedAnswer || !strings.Contains(got.Detail, "Failed to connect")) {
 		t.Errorf("a name whose server does not answer: %+v", got)
 	}
 	if t.Failed() {
@@ -388,8 +415,8 @@ configs:
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := Draft{Host: "*." + host, Kind: KindService, Stack: name, Service: "web", Port: 3000, TLS: TLSOwn, Certificate: brought.ID}
-	if _, err := s.SetDomain(ctx, 0, all, false); err != nil {
+	star.TLS, star.Certificate = TLSOwn, brought.ID
+	if _, err := s.SetDomain(ctx, all.ID, star, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := ask("-kv", "https://any."+host+"/"); !strings.Contains(got, "issuer: CN=Somebody") || !strings.Contains(got, "this is web") {
@@ -397,6 +424,9 @@ configs:
 	}
 	if got := ask("--cacert", "/tmp/root.pem", "https://"+host+"/"); got != "this is web" {
 		t.Errorf("the other domain, after that: %q", got)
+	}
+	if got := ask("--cacert", "/tmp/root.pem", "-o", "/dev/null", "-w", "%{http_code}", "https://www."+host+"/a"); got != "308" {
+		t.Errorf("a name that the certificate is also for, after that: %q", got)
 	}
 
 	// The containers of the application are others, and the domain goes on.

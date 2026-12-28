@@ -30,6 +30,8 @@ const (
 	// calm is how long the panel waits after an event of Docker, because many
 	// of them come together.
 	calm = time.Second
+	// maxCalm is how many times as long it waits when they do not end.
+	maxCalm = 5
 	// again is when it tries what failed, and always when it looks at
 	// everything in case that an event got lost.
 	again  = 30 * time.Second
@@ -77,6 +79,8 @@ type Service struct {
 	mu      sync.Mutex
 	problem *spec.Error
 	seen    map[string]seen
+	// watched are the containers that the proxy calls by their address.
+	watched map[string]bool
 }
 
 // Status is how the proxy of a server is.
@@ -114,6 +118,7 @@ var Problems = append(slices.Clone(docker.ProxyPlaceProblems), NotAllowed)
 func New(ctx context.Context, options Options) *Service {
 	options.Calm = cmp.Or(options.Calm, calm)
 	s := &Service{Options: options, wake: make(chan struct{}, 1), seen: map[string]seen{}}
+	s.reserve(ctx)
 	s.jobs.Go(func() { s.run(ctx) })
 	return s
 }
@@ -160,6 +165,8 @@ func (s *Service) follow(ctx context.Context) {
 	events, failed := s.Engine.Events(ctx, time.Time{})
 	next := time.NewTimer(0)
 	defer next.Stop()
+	// first is when the first event came that nobody attended yet.
+	var first time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -172,12 +179,19 @@ func (s *Service) follow(ctx context.Context) {
 				s.pause(ctx, again)
 				return
 			}
-			if matters(event) {
-				next.Reset(s.Calm)
+			switch {
+			case s.urgent(event):
+				next.Reset(0)
+			case matters(event):
+				if first.IsZero() {
+					first = time.Now()
+				}
+				next.Reset(max(0, min(s.Calm, time.Until(first.Add(maxCalm*s.Calm)))))
 			}
 		case <-s.wake:
 			next.Reset(0)
 		case <-next.C:
+			first = time.Time{}
 			on, err := s.sync(ctx)
 			if !on {
 				return
@@ -216,6 +230,47 @@ func matters(event docker.Event) bool {
 		return slices.Contains([]string{"connect", "disconnect", "destroy"}, event.Action)
 	}
 	return false
+}
+
+// urgent says whether a container ended that the proxy calls by its address.
+// Another one can have it from then on, and it would receive what is for an
+// application with access to the server.
+func (s *Service) urgent(event docker.Event) bool {
+	if event.Type != "container" || event.Action != "die" && event.Action != "destroy" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.watched[event.ID]
+}
+
+// reserve keeps the ports of the proxy for it. The ones where the panel was stay
+// for the panel when the proxy is off: its name still goes to this server, and
+// the browsers send its session to whoever answers there.
+func (s *Service) reserve(ctx context.Context) {
+	ports := []int{}
+	settings, err := s.Store.Proxy(ctx, s.Server)
+	switch {
+	case err == nil:
+		ports = append(ports, 80, 443, settings.HTTPPort, settings.HTTPSPort)
+	case !errors.Is(err, store.ErrNotFound):
+		ports = append(ports, 80, 443)
+	}
+	if s.Server == store.LocalServer {
+		kept, err := s.Store.PanelPorts(ctx)
+		if err != nil {
+			kept = []int{80, 443}
+		}
+		if len(kept) > 0 {
+			ports = append(append(ports, 80, 443), kept...)
+		}
+	}
+	slices.Sort(ports)
+	out := []uint16{}
+	for _, port := range slices.Compact(ports) {
+		out = append(out, uint16(port))
+	}
+	s.Engine.ReservePorts(out)
 }
 
 // sync puts the proxy as what is stored says. It says false when the server has
@@ -270,11 +325,26 @@ func visible(err error) *spec.Error {
 // apply makes the proxy be as some settings and some domains say. replaced is a
 // certificate that is not stored yet, or nil.
 func (s *Service) apply(ctx context.Context, settings store.Proxy, domains []store.Domain, replaced *store.Certificate) error {
-	places, err := s.places(ctx, domains)
+	names, err := s.Store.PanelNames(ctx)
 	if err != nil {
 		return err
 	}
-	certificates, err := s.keys(ctx, domains, replaced)
+	places, err := s.places(ctx, domains, names)
+	if err != nil {
+		return err
+	}
+	watched := map[string]bool{}
+	for _, place := range places {
+		if place.Self || len(place.Access) > 0 {
+			for _, id := range place.Containers {
+				watched[id] = true
+			}
+		}
+	}
+	s.mu.Lock()
+	s.watched = watched
+	s.mu.Unlock()
+	certificates, err := s.keys(ctx, domains, places, names, replaced)
 	if err != nil {
 		return err
 	}
@@ -289,7 +359,7 @@ func (s *Service) apply(ctx context.Context, settings store.Proxy, domains []sto
 		root = "authority-" + hex.EncodeToString(sum[:8]) + ".pem"
 		wanted.Files[root] = []byte(settings.Root)
 	}
-	if wanted.Config, err = build(settings, root, routes, certificates); err != nil {
+	if wanted.Config, err = build(settings, root, routes, certificates, closedNames(names, routes)); err != nil {
 		return err
 	}
 	return s.Explain(s.Engine.SetProxy(ctx, wanted))
@@ -299,12 +369,37 @@ func targetOf(d store.Domain) docker.ProxyTarget {
 	return docker.ProxyTarget{Stack: d.Stack, Service: d.Service, Container: d.Container, Panel: d.Kind == KindPanel}
 }
 
-// places finds the applications of some domains. A redirection has none.
-func (s *Service) places(ctx context.Context, domains []store.Domain) ([]docker.ProxyPlace, error) {
+// closedNames are the names of the panel that a domain with "*" would take: the
+// panel does not use them now, and the browsers still have its session. An
+// administrator can give them to somebody.
+func closedNames(names []string, routes []route) []string {
+	var out []string
+	for _, name := range names {
+		taken, open := false, false
+		for _, r := range routes {
+			taken = taken || r.Host == name
+			if r.Host != name && covers(r.Host, name) {
+				taken, open = taken || r.HostAccess, true
+			}
+		}
+		if open && !taken {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// places finds the applications of some domains. A redirection has none. names
+// are the ones of the panel, which nobody else gives to an application.
+func (s *Service) places(ctx context.Context, domains []store.Domain, names []string) ([]docker.ProxyPlace, error) {
 	out := make([]docker.ProxyPlace, len(domains))
 	var targets []docker.ProxyTarget
 	var which []int
 	for i, d := range domains {
+		if !d.HostAccess && slices.Contains(names, d.Host) {
+			out[i] = docker.ProxyPlace{Problem: NotAllowed}
+			continue
+		}
 		if d.Kind != KindRedirect {
 			targets, which = append(targets, targetOf(d)), append(which, i)
 		}
@@ -336,7 +431,7 @@ func (s *Service) routes(settings store.Proxy, domains []store.Domain, places []
 		known[d.Host], plain[d.Host] = true, d.TLS == TLSNone
 	}
 	for i, d := range domains {
-		r := route{Domain: d, hosts: places[i].Hosts}
+		r := route{Domain: d, hosts: places[i].Hosts, refused: places[i].Problem == NotAllowed}
 		networks = append(networks, places[i].Networks...)
 		switch d.Kind {
 		case KindRedirect:
@@ -349,7 +444,7 @@ func (s *Service) routes(settings store.Proxy, domains []store.Domain, places []
 				r.to = "https://" + d.Redirect
 			}
 		case KindPanel:
-			if s.Panel == nil {
+			if s.Panel == nil || s.Panel.Certificate == nil {
 				continue
 			}
 			r.panel = s.Panel
@@ -362,7 +457,7 @@ func (s *Service) routes(settings store.Proxy, domains []store.Domain, places []
 
 // keys opens the certificates that some domains use. One that the panel cannot
 // read is left out, and its domain says it.
-func (s *Service) keys(ctx context.Context, domains []store.Domain, replaced *store.Certificate) ([]brought, error) {
+func (s *Service) keys(ctx context.Context, domains []store.Domain, places []docker.ProxyPlace, names []string, replaced *store.Certificate) ([]brought, error) {
 	stored, err := s.Store.Certificates(ctx, s.Server)
 	if err != nil {
 		return nil, err
@@ -374,6 +469,10 @@ func (s *Service) keys(ctx context.Context, domains []store.Domain, replaced *st
 		}
 		if replaced != nil && replaced.ID == c.ID {
 			c = *replaced
+		}
+		if host := protected(c, domains, places, names); host != "" {
+			s.Log.Warn("a certificate is also for a name that only an administrator can bring one for", "certificate", c.ID, "host", host)
+			continue
 		}
 		key, err := s.Box.Open(c.Secret, keyPurpose)
 		if err != nil {
@@ -448,11 +547,17 @@ func (s *Service) Turn(ctx context.Context, wanted Settings) (Status, error) {
 	if err := s.apply(ctx, next, domains, nil); err != nil {
 		return Status{}, err
 	}
+	if slices.ContainsFunc(domains, func(d store.Domain) bool { return d.Kind == KindPanel }) {
+		if err := s.Store.KeepPanelPorts(ctx, next.HTTPPort, next.HTTPSPort); err != nil {
+			s.awake()
+			return Status{}, err
+		}
+	}
 	if _, err := s.Store.SetProxy(ctx, next); err != nil {
 		s.awake()
 		return Status{}, err
 	}
-	s.done()
+	s.done(ctx)
 	return s.Status(ctx)
 }
 
@@ -471,12 +576,13 @@ func (s *Service) Off(ctx context.Context) error {
 	if err := s.Store.DeleteProxy(ctx, s.Server); err != nil {
 		return err
 	}
-	s.done()
+	s.done(ctx)
 	return nil
 }
 
 // done says that the proxy is as it has to be, after a change of a person.
-func (s *Service) done() {
+func (s *Service) done(ctx context.Context) {
+	s.reserve(context.WithoutCancel(ctx))
 	s.note(nil)
 	s.mu.Lock()
 	clear(s.seen)
@@ -496,13 +602,28 @@ func (s *Service) Domains(ctx context.Context) ([]Domain, error) {
 }
 
 func (s *Service) describe(ctx context.Context, stored []store.Domain) ([]Domain, error) {
-	places, err := s.places(ctx, stored)
+	names, err := s.Store.PanelNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	places, err := s.places(ctx, stored, names)
 	if err != nil {
 		return nil, err
 	}
 	signed, err := s.signed(ctx, stored)
 	if err != nil {
 		return nil, err
+	}
+	certificates, err := s.Store.Certificates(ctx, s.Server)
+	if err != nil {
+		return nil, err
+	}
+	for i, d := range stored {
+		if slices.ContainsFunc(certificates, func(c store.Certificate) bool {
+			return c.ID == d.Certificate && protected(c, stored, places, names) != ""
+		}) {
+			places[i].Problem = NotAllowed
+		}
 	}
 	out := make([]Domain, len(stored))
 	for i, d := range stored {
@@ -557,12 +678,18 @@ func (s *Service) SetDomain(ctx context.Context, id int64, draft Draft, access b
 	if err := s.apply(ctx, settings, append(slices.Clone(domains), next), nil); err != nil {
 		return Domain{}, err
 	}
+	if next.Kind == KindPanel {
+		if err := s.Store.KeepPanelPorts(ctx, settings.HTTPPort, settings.HTTPSPort); err != nil {
+			s.awake()
+			return Domain{}, err
+		}
+	}
 	stored, err := s.Store.SetDomain(ctx, next)
 	if err != nil {
 		s.awake()
 		return Domain{}, explainStore(err, "domain")
 	}
-	s.done()
+	s.done(ctx)
 	described, err := s.describe(ctx, []store.Domain{stored})
 	if err != nil {
 		return Domain{}, err
@@ -581,12 +708,15 @@ func (s *Service) without(ctx context.Context, domains []store.Domain, id int64,
 		if domains[i].Kind == KindPanel {
 			return nil, noAccess(docker.HostPanel)
 		}
-		places, err := s.places(ctx, []store.Domain{{Kind: domains[i].Kind, Stack: domains[i].Stack, Service: domains[i].Service, Container: domains[i].Container, HostAccess: true}})
+		places, err := s.places(ctx, []store.Domain{{Kind: domains[i].Kind, Stack: domains[i].Stack, Service: domains[i].Service, Container: domains[i].Container, HostAccess: true}}, nil)
 		if err != nil {
 			return nil, err
 		}
 		if len(places[0].Access) > 0 {
 			return nil, noAccess(places[0].Access...)
+		}
+		if strong(domains[i], places[0]) {
+			return nil, noAccess(docker.HostUnknown)
 		}
 	}
 	return slices.Delete(slices.Clone(domains), i, i+1), nil
@@ -615,7 +745,7 @@ func (s *Service) allowed(ctx context.Context, d store.Domain, access bool) erro
 		return nil
 	}
 	d.HostAccess = true
-	places, err := s.places(ctx, []store.Domain{d})
+	places, err := s.places(ctx, []store.Domain{d}, nil)
 	if err != nil {
 		return err
 	}
@@ -664,7 +794,7 @@ func (s *Service) DeleteDomain(ctx context.Context, id int64, access bool) (stri
 		s.awake()
 		return "", explainStore(err, "domain")
 	}
-	s.done()
+	s.done(ctx)
 	return host, nil
 }
 

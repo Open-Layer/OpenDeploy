@@ -557,7 +557,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		Summary: "Follows the log of a container.",
 		Description: "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. " +
 			"A client that connects again sends the time of the last line that it has. " +
-			"The log of the panel itself says who logs in, so it needs the permission `users.manage` too.",
+			"The log of the panel itself says who logs in, so it needs the permission `users.manage` too. The one of the proxy says who visits the applications, and needs `domains.manage`.",
 	}, func(ctx context.Context, in *struct {
 		ID    string `path:"id" doc:"The identifier or the name of the container."`
 		Tail  int    `query:"tail" minimum:"0" maximum:"10000" example:"500" doc:"How many of the last lines to send first. Zero, or nothing, sends only the new ones."`
@@ -575,6 +575,9 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		}
 		if c.Self && !can(ctx, rbac.UsersManage) {
 			return nil, spec.Forbidden("auth.forbidden", "the log of the panel needs the permission users.manage")
+		}
+		if c.Name == docker.ProxyName && !can(ctx, rbac.DomainsManage) {
+			return nil, spec.Forbidden("auth.forbidden", "the log of the proxy needs the permission domains.manage")
 		}
 		return func(ctx context.Context, send func(LogBatch) error) error {
 			err := on(ctx).Engine.ContainerLogs(ctx, c.ID, options, func(lines []docker.LogLine) error {

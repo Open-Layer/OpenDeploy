@@ -306,7 +306,7 @@ func (s *Service) SetCertificate(ctx context.Context, id int64, chain, key strin
 	if err != nil {
 		return Certificate{}, err
 	}
-	next.ID, next.Server = id, s.Server
+	next.ID, next.Server, next.HostAccess = id, s.Server, access
 	if next.Secret, err = s.Box.Close(key, keyPurpose); err != nil {
 		return Certificate{}, err
 	}
@@ -315,6 +315,24 @@ func (s *Service) SetCertificate(ctx context.Context, id int64, chain, key strin
 	domains, err := s.Store.Domains(ctx, s.Server)
 	if err != nil {
 		return Certificate{}, err
+	}
+	if !access {
+		names, err := s.Store.PanelNames(ctx)
+		if err != nil {
+			return Certificate{}, err
+		}
+		for _, name := range names {
+			if coversAny(next.Names, name) {
+				return Certificate{}, spec.Forbidden("certificate.protected_name", name)
+			}
+		}
+		places, err := s.places(ctx, sameNames(next, domains), names)
+		if err != nil {
+			return Certificate{}, err
+		}
+		if host := protected(next, sameNames(next, domains), places, names); host != "" {
+			return Certificate{}, spec.Forbidden("certificate.protected_name", host)
+		}
 	}
 	used := []string{}
 	if id != 0 {
@@ -339,8 +357,42 @@ func (s *Service) SetCertificate(ctx context.Context, id int64, chain, key strin
 		s.awake()
 		return Certificate{}, explainStore(err, "certificate")
 	}
-	s.done()
+	s.done(ctx)
 	return Certificate{Certificate: stored, State: s.stateOf(stored).State, Domains: used}, nil
+}
+
+// sameNames returns the domains that a certificate names, one by one.
+func sameNames(c store.Certificate, domains []store.Domain) []store.Domain {
+	return slices.DeleteFunc(slices.Clone(domains), func(d store.Domain) bool { return !slices.Contains(c.Names, d.Host) })
+}
+
+// protected returns a name of a certificate that only an administrator can
+// bring one for, or nothing: the one of the panel, or of an application with
+// access to the server. The proxy has the certificates of all the domains
+// together, and could show this one for a domain of somebody else. One with "*"
+// goes after the one of the name.
+func protected(c store.Certificate, domains []store.Domain, places []docker.ProxyPlace, panel []string) string {
+	if c.HostAccess {
+		return ""
+	}
+	for _, name := range c.Names {
+		if slices.Contains(panel, name) {
+			return name
+		}
+		for i, d := range domains {
+			if d.Host == name && d.Certificate != c.ID && strong(d, places[i]) {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// strong says whether only an administrator can change a domain. Without its
+// containers nobody knows what they could do, and somebody can be creating them
+// again.
+func strong(d store.Domain, place docker.ProxyPlace) bool {
+	return d.HostAccess && (place.Self || len(place.Access) > 0 || place.Problem == docker.PlaceMissing)
 }
 
 // replaceable says which domains use a certificate, when somebody can change

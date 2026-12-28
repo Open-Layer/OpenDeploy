@@ -39,7 +39,9 @@ func in(network string) []docker.ContainerNetwork {
 	return []docker.ContainerNetwork{{Name: network}}
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T) *fixture { return calmFixture(t, time.Millisecond) }
+
+func calmFixture(t *testing.T, calm time.Duration) *fixture {
 	t.Helper()
 	dir := t.TempDir()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -64,7 +66,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s := New(ctx, Options{
-		Store: db, Box: box, Server: store.LocalServer, Engine: engine, Log: log, Explain: func(err error) error { return err }, Calm: time.Millisecond,
+		Store: db, Box: box, Server: store.LocalServer, Engine: engine, Log: log, Explain: func(err error) error { return err }, Calm: calm,
 		Panel: &PanelAccess{Port: 9700, Secret: "between-us", Certificate: []byte("der"), Name: "localhost"},
 	})
 	t.Cleanup(func() {
@@ -287,7 +289,7 @@ func TestWhoGivesADomain(t *testing.T) {
 	_, err = f.SetDomain(ctx, 0, web("panel.example.com"), false)
 	refused("a name that the panel had", err, "domain.panel_name")
 	chain, key := signedFor(t, time.Now().AddDate(0, 1, 0), "*.example.com")
-	c, err := f.SetCertificate(ctx, 0, chain, key, false)
+	c, err := f.SetCertificate(ctx, 0, chain, key, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,6 +300,195 @@ func TestWhoGivesADomain(t *testing.T) {
 	if _, err = f.SetDomain(ctx, 0, all, true); err != nil {
 		t.Error(err)
 	}
+}
+
+// Whoever receives the name of the panel receives the session of an
+// administrator. So nobody gets it by being there before, or after.
+func TestTheNameOfThePanel(t *testing.T) {
+	f, ctx := on(t), t.Context()
+	code := func(err error) string {
+		code, fields := problemOf(err)
+		return strings.TrimSpace(code + " " + strings.Join(fields, " "))
+	}
+	configured := func(texts ...string) func(docker.ProxySpec) bool {
+		return func(spec docker.ProxySpec) bool {
+			return !slices.ContainsFunc(texts, func(text string) bool { return !strings.Contains(string(spec.Config), text) })
+		}
+	}
+
+	// An operator has all the names of a domain, and a certificate for them.
+	chain, key := signedFor(t, time.Now().AddDate(0, 1, 0), "*.example.com")
+	c, err := f.SetCertificate(ctx, 0, chain, key, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := web("*.example.com")
+	all.TLS, all.Certificate = TLSOwn, c.ID
+	if _, err := f.SetDomain(ctx, 0, all, false); err != nil {
+		t.Fatal(err)
+	}
+	// And one that is also for the name of the panel, before there is one.
+	early, earlyKey := signedFor(t, time.Now().AddDate(0, 1, 0), "early.example.org", "panel.example.com")
+	mine, err := f.SetCertificate(ctx, 0, early, earlyKey, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := web("early.example.org")
+	own.TLS, own.Certificate = TLSOwn, mine.ID
+	if _, err := f.SetDomain(ctx, 0, own, false); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := f.SetDomain(ctx, 0, Draft{Host: "*.example.org", Kind: KindPanel, TLS: TLSInternal}, true); code(err) != "request.invalid host panel_wildcard" {
+		t.Errorf("a panel with all the names: %v", err)
+	}
+	panel, err := f.SetDomain(ctx, 0, Draft{Host: "panel.example.com", Kind: KindPanel, TLS: TLSAutomatic}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quoted, _ := json.Marshal(earlyKey)
+	if spec := f.wanted(t, configured("between-us")); strings.Contains(string(spec.Config), string(quoted)) {
+		t.Error("the proxy has a certificate of an operator for the name of the panel")
+	}
+	list, err := f.Domains(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range list {
+		if want := map[bool]string{true: NotAllowed}[d.Host == "early.example.org"]; d.Problem != want {
+			t.Errorf("%s has the problem %q, not %q", d.Host, d.Problem, want)
+		}
+	}
+	for _, names := range [][]string{{"other.example.org", "panel.example.com"}, {"*.example.com"}} {
+		chain, key := signedFor(t, time.Now().AddDate(0, 1, 0), names...)
+		if _, err := f.SetCertificate(ctx, 0, chain, key, false); code(err) != "certificate.protected_name" {
+			t.Errorf("an operator brings a certificate for %q: %v", names, err)
+		}
+		if _, err := f.SetCertificate(ctx, 0, chain, key, true); err != nil {
+			t.Errorf("an administrator brings a certificate for %q: %v", names, err)
+		}
+	}
+
+	// The panel leaves the name, and it does not go to who has all of them.
+	if _, err := f.DeleteDomain(ctx, panel.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	spec := f.wanted(t, func(spec docker.ProxySpec) bool { return !strings.Contains(string(spec.Config), "between-us") })
+	var config shape
+	if err := json.Unmarshal(spec.Config, &config); err != nil {
+		t.Fatal(err)
+	}
+	if first := config.Apps.HTTP.Servers["https"].Routes[0]; first.Match[0].Host[0] != "panel.example.com" || first.Handle[0].StatusCode != 404 {
+		t.Errorf("the name that the panel left goes to %+v", first)
+	}
+
+	// Without HTTPS, nobody can tell the panel from another program.
+	f.Panel.Certificate = nil
+	if _, err := f.SetDomain(ctx, 0, Draft{Host: "panel.example.com", Kind: KindPanel, TLS: TLSAutomatic}, true); code(err) != "proxy.panel_plain" {
+		t.Errorf("a panel that speaks HTTP: %v", err)
+	}
+}
+
+// The name of the panel goes to the server also while the proxy is off.
+func TestThePortsOfTheProxy(t *testing.T) {
+	f, ctx := newFixture(t), t.Context()
+	reserved := func(what string, want ...uint16) {
+		t.Helper()
+		if got := f.engine.ReservedPorts; !slices.Equal(got, want) {
+			t.Errorf("%s: %v, not %v", what, got, want)
+		}
+	}
+	reserved("without a proxy")
+	if _, err := f.Turn(ctx, Settings{HTTPPort: 8080, HTTPSPort: 8443}); err != nil {
+		t.Fatal(err)
+	}
+	reserved("with a proxy", 80, 443, 8080, 8443)
+	if err := f.Off(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reserved("after turning it off")
+	if _, err := f.Turn(ctx, Settings{HTTPPort: 80, HTTPSPort: 8443}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.SetDomain(ctx, 0, Draft{Host: "panel.example.com", Kind: KindPanel, TLS: TLSAutomatic}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Turn(ctx, Settings{HTTPPort: 80, HTTPSPort: 9443}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Off(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reserved("after turning off the one of the panel", 80, 443, 8443, 9443)
+}
+
+// Somebody could wait for the moment in which an administrator creates the
+// application again.
+func TestADomainWhoseApplicationIsGone(t *testing.T) {
+	f, ctx := on(t), t.Context()
+	d, err := f.SetDomain(ctx, 0, Draft{Host: "strong.example.com", Kind: KindContainer, Container: "strong", Port: 80, TLS: TLSAutomatic}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.engine.RemoveContainer(ctx, "strong", docker.RemoveOptions{Force: true, AllowHostAccess: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.SetDomain(ctx, d.ID, web("strong.example.com"), false); err == nil {
+		t.Error("an operator took the domain of an application with access")
+	}
+	if _, err := f.DeleteDomain(ctx, d.ID, false); err == nil {
+		t.Error("an operator deleted the domain of an application with access")
+	}
+}
+
+// Events that do not end cannot keep the proxy as it was. And the address of an
+// application with access can be of another container at once.
+func TestTheProxyDoesNotWaitForever(t *testing.T) {
+	f, ctx := on(t), t.Context()
+	if _, err := f.SetDomain(ctx, 0, Draft{Host: "strong.example.com", Kind: KindContainer, Container: "strong", Port: 80, TLS: TLSAutomatic}, true); err != nil {
+		t.Fatal(err)
+	}
+	f.wanted(t, func(spec docker.ProxySpec) bool { return strings.Contains(string(spec.Config), "strong:80") })
+	strong, err := f.engine.Container(ctx, "strong")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		event docker.Event
+		want  bool
+	}{
+		{docker.Event{Type: "container", Action: "die", ID: strong.ID}, true},
+		{docker.Event{Type: "container", Action: "destroy", ID: strong.ID}, true},
+		{docker.Event{Type: "container", Action: "start", ID: strong.ID}, false},
+		{docker.Event{Type: "container", Action: "die", ID: "another"}, false},
+		{docker.Event{Type: "network", Action: "die", ID: strong.ID}, false},
+	} {
+		if got := f.urgent(test.event); got != test.want {
+			t.Errorf("%+v is urgent: %v", test.event, got)
+		}
+	}
+
+	f = calmFixture(t, 40*time.Millisecond)
+	if _, err := f.Turn(ctx, Settings{HTTPPort: 80, HTTPSPort: 443}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.SetDomain(ctx, 0, web("shop.example.com"), true); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"shop-web-1", "shop-web-2"} {
+		if err := f.engine.RemoveContainer(ctx, name, docker.RemoveOptions{Force: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		for events.Err() == nil {
+			f.engine.Emit(docker.Event{Type: "container", Action: "start"})
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+	f.wanted(t, func(spec docker.ProxySpec) bool { return !strings.Contains(string(spec.Config), "shop-web-1") })
 }
 
 // An operator cannot write a domain for something that does not exist yet and

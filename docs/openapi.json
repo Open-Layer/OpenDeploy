@@ -6429,7 +6429,7 @@
     },
     "/servers/{server}/containers/{id}/logs": {
       "get": {
-        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has. The log of the panel itself says who logs in, so it needs the permission `users.manage` too.",
+        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has. The log of the panel itself says who logs in, so it needs the permission `users.manage` too. The one of the proxy says who visits the applications, and needs `domains.manage`.",
         "operationId": "containersLogs",
         "parameters": [
           {

@@ -31,7 +31,7 @@ type shape struct {
 				}
 				Automatic struct {
 					Disable bool
-					Skip    []string `json:"skip_certificates"`
+					Listed  bool `json:"disable_certificates"`
 				} `json:"automatic_https"`
 				Policies []struct {
 					Match     struct{ SNI []string }
@@ -47,6 +47,7 @@ type shape struct {
 					Certificate, Key string
 					Tags             []string
 				} `json:"load_pem"`
+				Automate []string
 			}
 			Automation struct {
 				Policies []struct {
@@ -58,13 +59,13 @@ type shape struct {
 	}
 }
 
-func built(t *testing.T, settings store.Proxy, routes []route, certificates []brought) (shape, string) {
+func built(t *testing.T, settings store.Proxy, routes []route, certificates []brought, closed ...string) (shape, string) {
 	t.Helper()
-	text, err := build(settings, "", routes, certificates)
+	text, err := build(settings, "", routes, certificates, closed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := build(settings, "", routes, certificates); !bytes.Equal(text, again) {
+	if again, _ := build(settings, "", routes, certificates, closed); !bytes.Equal(text, again) {
 		t.Error("the same domains give another configuration")
 	}
 	var out shape
@@ -72,6 +73,65 @@ func built(t *testing.T, settings store.Proxy, routes []route, certificates []br
 		t.Fatal(err)
 	}
 	return out, string(text)
+}
+
+// The errors of the proxy have the request, with the session of the panel. And a
+// certificate is only for the domains that say so.
+func TestWhatTheProxyKeepsApart(t *testing.T) {
+	routes := []route{
+		{Domain: store.Domain{Host: "*.example.com", Kind: KindContainer, Port: 80, TLS: TLSOwn, Certificate: 7}, hosts: []string{"all"}},
+		{Domain: store.Domain{Host: "a.example.com", Kind: KindContainer, Port: 80, TLS: TLSAutomatic}, hosts: []string{"a"}},
+		{Domain: store.Domain{Host: "b.lan", Kind: KindContainer, Port: 80, TLS: TLSInternal}, hosts: []string{"b"}},
+		{Domain: store.Domain{Host: "taken.example.com", Kind: KindRedirect, TLS: TLSAutomatic}, to: "https://elsewhere.example.org", refused: true},
+	}
+	config, text := built(t, usual, routes, []brought{{id: 7, chain: "CHAIN", key: "KEY"}}, "panel.example.com")
+	if !config.Apps.HTTP.Servers["https"].Automatic.Listed || !slices.Equal(config.Apps.TLS.Certificates.Automate, []string{"a.example.com", "taken.example.com", "b.lan"}) {
+		t.Errorf("the certificates: %+v, %q", config.Apps.HTTP.Servers["https"].Automatic, config.Apps.TLS.Certificates.Automate)
+	}
+	for name, server := range config.Apps.HTTP.Servers {
+		if first := server.Routes[0]; !slices.Equal(first.Match[0].Host, []string{"panel.example.com"}) || first.Handle[0].StatusCode != 404 {
+			t.Errorf("%s answers a name that is closed with %+v", name, first)
+		}
+	}
+	if strings.Contains(text, "elsewhere") {
+		t.Error("the proxy sends to where somebody who cannot says")
+	}
+	var logging struct {
+		Logging struct {
+			Logs map[string]struct {
+				Encoder struct {
+					Format string
+					Fields map[string]struct{ Filter string }
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(text), &logging); err != nil {
+		t.Fatal(err)
+	}
+	if e := logging.Logging.Logs["default"].Encoder; e.Format != "filter" || e.Fields["request>headers"].Filter != "delete" {
+		t.Errorf("the log has the headers: %+v", e)
+	}
+}
+
+func TestClosedNames(t *testing.T) {
+	at := func(host string, access bool) route {
+		return route{Domain: store.Domain{Host: host, HostAccess: access}}
+	}
+	names := []string{"panel.example.com", "old.example.com", "panel.example.org"}
+	for name, test := range map[string]struct {
+		routes []route
+		want   []string
+	}{
+		"nothing covers them":        {[]route{at("shop.example.com", false)}, nil},
+		"an operator has all":        {[]route{at("*.example.com", false)}, []string{"panel.example.com", "old.example.com"}},
+		"the panel has its own":      {[]route{at("*.example.com", false), at("panel.example.com", true)}, []string{"old.example.com"}},
+		"an administrator gave them": {[]route{at("*.example.com", true)}, nil},
+	} {
+		if got := closedNames(names, test.routes); !slices.Equal(got, test.want) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
 }
 
 var usual = store.Proxy{HTTPPort: 80, HTTPSPort: 443}
@@ -121,10 +181,12 @@ func TestTheConfigurationOfTheProxy(t *testing.T) {
 	if got := plain.Routes[0].Handle[0]; got.StatusCode != 308 || !strings.Contains(string(got.Headers), "https://{http.request.host}{http.request.uri}") {
 		t.Errorf("HTTP does not go to HTTPS: %+v", got)
 	}
-	if !plain.Automatic.Disable || !slices.Equal(secure.Automatic.Skip, []string{"*.example.com"}) || secure.Protocols != nil {
+	if !plain.Automatic.Disable || !secure.Automatic.Listed || slices.Contains(config.Apps.TLS.Certificates.Automate, "*.example.com") || secure.Protocols != nil {
 		t.Errorf("%+v, %+v, %v", plain.Automatic, secure.Automatic, secure.Protocols)
 	}
-	if p := secure.Policies; len(p) != 2 || p[0].Match.SNI[0] != "*.example.com" || p[0].Selection.AnyTag[0] != "certificate-7" || p[1].Match.SNI != nil {
+	// The names go before the certificate that somebody brought for all of them.
+	if p := secure.Policies; len(p) != 3 || !slices.Equal(p[0].Match.SNI, []string{"a.example.com", "www.example.com", "b.lan"}) || p[0].Selection.AnyTag != nil ||
+		p[1].Match.SNI[0] != "*.example.com" || p[1].Selection.AnyTag[0] != "certificate-7" || p[2].Match.SNI != nil {
 		t.Errorf("the certificates are chosen with %+v", p)
 	}
 	if load := config.Apps.TLS.Certificates.Load; len(load) != 1 || load[0].Key != "KEY" || load[0].Tags[0] != "certificate-7" {

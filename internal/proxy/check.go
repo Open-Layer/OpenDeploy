@@ -123,8 +123,17 @@ func (s *Service) check(ctx context.Context, settings store.Proxy, domains []sto
 		}
 		out.Redirect = target
 	case KindPanel:
-		if s.Panel == nil {
+		switch {
+		case s.Panel == nil:
 			return out, spec.Conflict("proxy.panel_outside", "the panel is on another server")
+		case s.Panel.Certificate == nil:
+			// The proxy could not tell it from another program that has its
+			// address while it does not run.
+			return out, spec.Conflict("proxy.panel_plain", "the panel speaks HTTP")
+		}
+		if problem == "" && strings.HasPrefix(host, "*.") {
+			// Its other names would be of whoever writes them.
+			wrong("host", "panel_wildcard", "the panel has one name, without *")
 		}
 	default:
 		wrong("kind", "not_allowed", "it is service, container, panel or redirect")
@@ -240,11 +249,16 @@ func checkCertificate(chainText, keyText string, now time.Time) (out store.Certi
 	case err != nil || block == nil:
 		return out, "", invalid(spec.FieldError{Field: "key", Code: "invalid_format", Detail: "it is a private key in PEM"})
 	}
-	out.Chain, key = writePEM(chain), string(pem.EncodeToMemory(block))
-	pair, err := tls.X509KeyPair([]byte(out.Chain), []byte(key))
+	out.Chain = writePEM(chain)
+	pair, err := tls.X509KeyPair([]byte(out.Chain), pem.EncodeToMemory(block))
 	if err != nil {
 		return out, "", invalid(spec.FieldError{Field: "key", Code: "other_certificate", Detail: "the key is not the one of the first certificate"})
 	}
+	der, err := x509.MarshalPKCS8PrivateKey(pair.PrivateKey)
+	if err != nil {
+		return out, "", err
+	}
+	key = string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 	leaf, err := x509.ParseCertificate(pair.Certificate[0])
 	if err != nil {
 		return out, "", err

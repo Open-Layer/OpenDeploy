@@ -20,17 +20,19 @@ CREATE TABLE proxies (
 -- The certificates that people bring. The key is encrypted with a key that is
 -- not in the database.
 CREATE TABLE certificates (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    server_id  INTEGER NOT NULL REFERENCES servers (id) ON DELETE CASCADE,
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id   INTEGER NOT NULL REFERENCES servers (id) ON DELETE CASCADE,
     -- The names that it is good for, as JSON.
-    names      TEXT NOT NULL,
-    issuer     TEXT NOT NULL DEFAULT '',
-    chain      TEXT NOT NULL,
-    secret     BLOB NOT NULL,
-    starts_at  TEXT NOT NULL,
-    ends_at    TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    names       TEXT NOT NULL,
+    issuer      TEXT NOT NULL DEFAULT '',
+    chain       TEXT NOT NULL,
+    secret      BLOB NOT NULL,
+    starts_at   TEXT NOT NULL,
+    ends_at     TEXT NOT NULL,
+    -- As the one of a domain.
+    host_access INTEGER NOT NULL DEFAULT 0 CHECK (host_access IN (0, 1)),
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
 ) STRICT;
 
 CREATE INDEX certificates_by_server ON certificates (server_id);
@@ -69,3 +71,9 @@ CREATE TABLE panel_names (
     host       TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
+
+-- The ports where the proxy received them. An operator cannot publish an
+-- application there either, also when the proxy is off.
+CREATE TABLE panel_ports (
+    port INTEGER PRIMARY KEY CHECK (port BETWEEN 1 AND 65535)
+) STRICT;

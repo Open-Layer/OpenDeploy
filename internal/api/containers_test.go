@@ -703,3 +703,22 @@ func TestWhoReadsTheLogOfThePanel(t *testing.T) {
 		}
 	}
 }
+
+// It says the addresses that the visitors of every application open.
+func TestWhoReadsTheLogOfTheProxy(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	p.engine.Add(docker.Container{Name: docker.ProxyName, State: docker.StateExited})
+	p.engine.LogLines = []docker.LogLine{{Time: time.Now(), Stream: "stderr", Text: "/reset?token=secret"}}
+	for name, tc := range map[string]struct {
+		as     *caller
+		status int
+	}{"an administrator": {admin, http.StatusOK}, "an operator": {operator, http.StatusOK}, "a viewer": {viewer, http.StatusForbidden}} {
+		got := p.do("GET", here+"/containers/"+docker.ProxyName+"/logs?tail=10", nil, tc.as)
+		if got.Code != tc.status || strings.Contains(got.Body.String(), "token=secret") != (tc.status == http.StatusOK) {
+			t.Errorf("%s: %d %s", name, got.Code, got.Body)
+		}
+	}
+}

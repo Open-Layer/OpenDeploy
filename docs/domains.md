@@ -9,7 +9,9 @@ An application answers with a name, as `https://shop.example.com`, in the place 
 | Turn the proxy of a server on and off, and change its settings | Yes | No | No |
 | Add, change and delete domains and certificates | Yes | Yes | No |
 | Give a domain to the panel, or to an application with access to the server | Yes | No | No |
-| Give an application a name that the panel has, or had | Yes | No | No |
+| Give an application a name that the panel has, or had, or bring a certificate for it | Yes | No | No |
+| Publish another container on the ports of the proxy, or stop the proxy | Yes | No | No |
+| Read the log of the proxy | Yes | Yes | No |
 | See the domains and the state of their certificates | Yes | Yes | Yes |
 
 ## Turn on the domains of a server
@@ -55,7 +57,7 @@ An administrator can choose **This panel** in **Where it goes**, on the server o
 
 - The panel still answers at its own port. To leave only the domain, set `OPENDEPLOY_BIND=127.0.0.1` in `deploy/.env` and start the panel again.
 - Everybody on the Internet reaches the login page then. Use long passwords.
-- From then on, only an administrator can give that name to an application, also after you delete the domain. The browsers of your users keep their session for it.
+- From then on, only an administrator can give that name to an application, or use the ports of the proxy for something else, also after you delete the domain. The browsers of your users keep their session for it.
 
 ## Other ports, or another proxy in front
 
