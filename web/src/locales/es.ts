@@ -1,8 +1,8 @@
 // The texts of the interface in Spanish. See en.ts.
 
-import type { Messages } from '../i18n/messages.ts'
+import type { Messages, Texts } from '../i18n/messages.ts'
 
-export const es: Messages = {
+const es: Messages = {
   app: {
     name: 'OpenDeploy',
     skipToContent: 'Saltar al contenido',
@@ -77,6 +77,11 @@ export const es: Messages = {
     usedByTitle: 'En uso por',
     yes: 'Sí',
     no: 'No',
+  },
+  brokenPage: {
+    title: 'No se pudo mostrar esta página',
+    body: 'Puede que el panel tenga una versión nueva o que haya dejado de responder. Lo que no guardaste se pierde al recargar.',
+    reload: 'Recargar la página',
   },
   unreachable: {
     title: 'El panel no responde',
@@ -2170,7 +2175,7 @@ export const es: Messages = {
   },
 }
 
-export const esProblems: Record<string, string> = {
+const esProblems: Record<string, string> = {
   internal: 'El panel no pudo completar la solicitud. Sus logs tienen los detalles.',
   network: 'El panel no responde. Revisa tu conexión.',
   unknown: 'Algo salió mal.',
@@ -2390,7 +2395,7 @@ export const esProblems: Record<string, string> = {
   'notification.connection': 'No acepta la conexión. Revisa la dirección y el puerto.',
 }
 
-export const esFieldProblems: Record<string, string> = {
+const esFieldProblems: Record<string, string> = {
   required: 'Este campo es obligatorio.',
   too_short: 'Es demasiado corto.',
   too_long: 'Es demasiado largo.',
@@ -2587,7 +2592,7 @@ export const esFieldProblems: Record<string, string> = {
   'channelSecret.lost': 'El panel perdió la llave que lo abre. Escríbelo de nuevo.',
 }
 
-export const esPermissions: Record<string, string> = {
+const esPermissions: Record<string, string> = {
   'resources.read': 'Ver recursos, logs y estadísticas',
   'secrets.read': 'Ver los valores de las variables de entorno y los archivos de los stacks y de las plantillas',
   'resources.write': 'Crear, editar y eliminar stacks, contenedores, imágenes, volúmenes y redes',
@@ -2609,7 +2614,7 @@ export const esPermissions: Record<string, string> = {
   'settings.manage': 'Cambiar los ajustes del sistema',
 }
 
-export const esAudit: Record<'actions' | 'areas' | 'facts', Record<string, string>> = {
+const esAudit: Record<'actions' | 'areas' | 'facts', Record<string, string>> = {
   actions: {
     'access.read': 'Ver algo sin permiso',
     'access.recover': 'Dar una nueva contraseña desde el servidor',
@@ -2791,3 +2796,5 @@ export const esAudit: Record<'actions' | 'areas' | 'facts', Record<string, strin
     found: 'Encontradas',
   },
 }
+
+export const texts: Texts = { messages: es, problems: esProblems, fieldProblems: esFieldProblems, permissions: esPermissions, audit: esAudit }

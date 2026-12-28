@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ApiError } from '../api/client.ts'
 import type { Problem } from '../api/schema.ts'
-import { fieldProblemMessage, problemMessage, translate } from '../i18n/messages.ts'
+import { fieldProblemMessage, loadTexts, problemMessage, translate } from '../i18n/messages.ts'
 import { accessIn, stackErrors, subjectOf, type Texts } from './problems.ts'
+
+await loadTexts('en')
 
 const texts: Texts = {
   t: (key, params) => translate('en', key, params),

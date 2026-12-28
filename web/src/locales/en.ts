@@ -4,6 +4,8 @@
 // A text can have values between braces, as {name}. A text that depends on a
 // number has two forms, "one" and "other", and receives {count}.
 
+import type { Texts } from '../i18n/messages.ts'
+
 export const en = {
   app: {
     name: 'OpenDeploy',
@@ -79,6 +81,11 @@ export const en = {
     usedByTitle: 'Used by',
     yes: 'Yes',
     no: 'No',
+  },
+  brokenPage: {
+    title: 'This page could not be shown',
+    body: 'The panel may have a new version, or it may have stopped answering. What you did not save is lost when you reload.',
+    reload: 'Reload the page',
   },
   unreachable: {
     title: 'The panel does not answer',
@@ -2174,7 +2181,7 @@ export const en = {
 
 // The messages of the errors of the API, by their code. The API explains
 // each error in English, and the interface shows these texts instead.
-export const enProblems: Record<string, string> = {
+const enProblems: Record<string, string> = {
   internal: 'The panel could not complete the request. Its log has the details.',
   network: 'The panel does not answer. Check your connection.',
   unknown: 'Something went wrong.',
@@ -2397,7 +2404,7 @@ export const enProblems: Record<string, string> = {
 // The messages of the fields that the API refuses, by the code of what is
 // wrong. A key with the name of a field, as "password.too_short", is used
 // for that field. The others are for any field.
-export const enFieldProblems: Record<string, string> = {
+const enFieldProblems: Record<string, string> = {
   required: 'This field is required.',
   too_short: 'It is too short.',
   too_long: 'It is too long.',
@@ -2595,7 +2602,7 @@ export const enFieldProblems: Record<string, string> = {
 }
 
 // What each permission of the roles allows, by its name in the API.
-export const enPermissions: Record<string, string> = {
+const enPermissions: Record<string, string> = {
   'resources.read': 'See resources, logs and statistics',
   'secrets.read': 'See the values of environment variables and the files of the stacks and the templates',
   'resources.write': 'Create, edit and delete stacks, containers, images, volumes and networks',
@@ -2618,7 +2625,7 @@ export const enPermissions: Record<string, string> = {
 }
 
 /** The names of the audit log. The API sends the ones of the operations, and the interface shows these. */
-export const enAudit: Record<'actions' | 'areas' | 'facts', Record<string, string>> = {
+const enAudit: Record<'actions' | 'areas' | 'facts', Record<string, string>> = {
   actions: {
     'access.read': 'See something without permission',
     'access.recover': 'Give a new password from the server',
@@ -2800,3 +2807,5 @@ export const enAudit: Record<'actions' | 'areas' | 'facts', Record<string, strin
     found: 'Found',
   },
 }
+
+export const texts: Texts = { messages: en, problems: enProblems, fieldProblems: enFieldProblems, permissions: enPermissions, audit: enAudit }

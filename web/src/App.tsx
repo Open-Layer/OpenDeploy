@@ -8,34 +8,11 @@ import { EngineEventsProvider } from './docker/EngineEvents.tsx'
 import { gitPath, newFromGitPath } from './git/controls.tsx'
 import { rulesPath } from './monitoring/channels.ts'
 import { OpenAlertsProvider } from './monitoring/OpenAlerts.tsx'
-import { AlertsPage } from './pages/AlertsPage.tsx'
-import { ApiPage } from './pages/ApiPage.tsx'
-import { AuditPage } from './pages/AuditPage.tsx'
-import { BackupsPage } from './pages/BackupsPage.tsx'
-import { CatalogPage } from './pages/CatalogPage.tsx'
-import { ChecksPage } from './pages/ChecksPage.tsx'
-import { ContainerPage } from './pages/ContainerPage.tsx'
-import { ContainersPage } from './pages/ContainersPage.tsx'
-import { DashboardPage } from './pages/DashboardPage.tsx'
-import { DomainsPage } from './pages/DomainsPage.tsx'
-import { GitPage } from './pages/GitPage.tsx'
-import { ImagesPage } from './pages/ImagesPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
-import { NetworksPage } from './pages/NetworksPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
-import { NotificationsPage } from './pages/NotificationsPage.tsx'
-import { PodsPage } from './pages/PodsPage.tsx'
-import { RegistriesPage } from './pages/RegistriesPage.tsx'
-import { SettingsPage } from './pages/SettingsPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
-import { ServersPage } from './pages/ServersPage.tsx'
-import { NewFromGitPage, NewStackPage, StackPage } from './pages/StackPage.tsx'
-import { StacksPage } from './pages/StacksPage.tsx'
 import { LoadingPage, NoAccessPage, NoServerPage, UnreachablePage } from './pages/StatusPages.tsx'
-import { SystemPage } from './pages/SystemPage.tsx'
-import { EditTemplatePage, InstallPage, NewTemplatePage } from './pages/TemplatePage.tsx'
-import { UsersPage } from './pages/UsersPage.tsx'
-import { VolumesPage } from './pages/VolumesPage.tsx'
+import { loadPages, page, PageFrame } from './router/pages.tsx'
 import { navigate, Routes, usePathname, type Route } from './router/router.tsx'
 import { addressOf, placeOf, sectionOf, serversPath } from './servers/address.ts'
 import { ServerTrouble } from './servers/DockerUnavailable.tsx'
@@ -43,6 +20,36 @@ import { ServerProvider, ServersProvider, useServer, useServers } from './server
 import { useSession } from './session/SessionProvider.tsx'
 import { newStackPath } from './stacks/controls.tsx'
 import { DraftsProvider } from './stacks/drafts.tsx'
+
+// A browser downloads each page the first time that it needs it.
+const AlertsPage = page(() => import('./pages/AlertsPage.tsx').then((file) => file.AlertsPage))
+const ApiPage = page(() => import('./pages/ApiPage.tsx').then((file) => file.ApiPage))
+const AuditPage = page(() => import('./pages/AuditPage.tsx').then((file) => file.AuditPage))
+const BackupsPage = page(() => import('./pages/BackupsPage.tsx').then((file) => file.BackupsPage))
+const CatalogPage = page(() => import('./pages/CatalogPage.tsx').then((file) => file.CatalogPage))
+const ChecksPage = page(() => import('./pages/ChecksPage.tsx').then((file) => file.ChecksPage))
+const ContainerPage = page(() => import('./pages/ContainerPage.tsx').then((file) => file.ContainerPage))
+const ContainersPage = page(() => import('./pages/ContainersPage.tsx').then((file) => file.ContainersPage))
+const DashboardPage = page(() => import('./pages/DashboardPage.tsx').then((file) => file.DashboardPage))
+const DomainsPage = page(() => import('./pages/DomainsPage.tsx').then((file) => file.DomainsPage))
+const GitPage = page(() => import('./pages/GitPage.tsx').then((file) => file.GitPage))
+const ImagesPage = page(() => import('./pages/ImagesPage.tsx').then((file) => file.ImagesPage))
+const NetworksPage = page(() => import('./pages/NetworksPage.tsx').then((file) => file.NetworksPage))
+const NotificationsPage = page(() => import('./pages/NotificationsPage.tsx').then((file) => file.NotificationsPage))
+const PodsPage = page(() => import('./pages/PodsPage.tsx').then((file) => file.PodsPage))
+const RegistriesPage = page(() => import('./pages/RegistriesPage.tsx').then((file) => file.RegistriesPage))
+const SettingsPage = page(() => import('./pages/SettingsPage.tsx').then((file) => file.SettingsPage))
+const ServersPage = page(() => import('./pages/ServersPage.tsx').then((file) => file.ServersPage))
+const NewFromGitPage = page(() => import('./pages/StackPage.tsx').then((file) => file.NewFromGitPage))
+const NewStackPage = page(() => import('./pages/StackPage.tsx').then((file) => file.NewStackPage))
+const StackPage = page(() => import('./pages/StackPage.tsx').then((file) => file.StackPage))
+const StacksPage = page(() => import('./pages/StacksPage.tsx').then((file) => file.StacksPage))
+const SystemPage = page(() => import('./pages/SystemPage.tsx').then((file) => file.SystemPage))
+const EditTemplatePage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.EditTemplatePage))
+const InstallPage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.InstallPage))
+const NewTemplatePage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.NewTemplatePage))
+const UsersPage = page(() => import('./pages/UsersPage.tsx').then((file) => file.UsersPage))
+const VolumesPage = page(() => import('./pages/VolumesPage.tsx').then((file) => file.VolumesPage))
 
 /** The pages of the sections of a server, by their path without the server. */
 const serverPages: Record<string, () => ReactNode> = {
@@ -158,12 +165,15 @@ function Pages() {
 
 /** The panel of a user that is logged in. */
 function Panel() {
+  useEffect(loadPages, [])
   return (
     <ServersProvider pending={(failed) => (failed ? <UnreachablePage /> : <LoadingPage />)}>
       <DraftsProvider>
         <OpenAlertsProvider>
           <AppShell>
-            <Pages />
+            <PageFrame>
+              <Pages />
+            </PageFrame>
           </AppShell>
         </OpenAlertsProvider>
       </DraftsProvider>

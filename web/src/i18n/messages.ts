@@ -1,8 +1,7 @@
 // The translations of the interface, without a library: a tree of texts for
 // each language, values between braces, and the plural rules of the browser.
 
-import { en, enAudit, enFieldProblems, enPermissions, enProblems } from '../locales/en.ts'
-import { es, esAudit, esFieldProblems, esPermissions, esProblems } from '../locales/es.ts'
+import type { en } from '../locales/en.ts'
 
 /** A text with a form for one and a form for the other numbers. */
 export interface Plural {
@@ -29,14 +28,41 @@ export type Locale = (typeof locales)[number]
 /** The name of each language, in that language. */
 export const localeNames: Record<Locale, string> = { en: 'English', es: 'Español' }
 
-export const catalog: Record<Locale, Messages> = { en, es }
-export const problems: Record<Locale, Record<string, string>> = { en: enProblems, es: esProblems }
-export const fieldProblems: Record<Locale, Record<string, string>> = { en: enFieldProblems, es: esFieldProblems }
-export const permissionNames: Record<Locale, Record<string, string>> = { en: enPermissions, es: esPermissions }
-
 /** The groups of names of the audit log: what somebody did, its kind, and what it was about. */
 export type AuditGroup = 'actions' | 'areas' | 'facts'
-export const auditNames: Record<Locale, Record<AuditGroup, Record<string, string>>> = { en: enAudit, es: esAudit }
+
+/** Everything that a language says. */
+export interface Texts {
+  messages: Messages
+  /** The errors of the API, by their code. */
+  problems: Record<string, string>
+  /** What is wrong with a field, by its code. */
+  fieldProblems: Record<string, string>
+  permissions: Record<string, string>
+  audit: Record<AuditGroup, Record<string, string>>
+}
+
+// A browser only downloads the language that somebody uses.
+const files: Record<Locale, () => Promise<{ texts: Texts }>> = {
+  en: () => import('../locales/en.ts'),
+  es: () => import('../locales/es.ts'),
+}
+const loaded = new Map<Locale, Texts>()
+
+/** Brings a language. Nothing can be said in it before. */
+export async function loadTexts(locale: Locale): Promise<Texts> {
+  const texts = loaded.get(locale) ?? (await files[locale]()).texts
+  loaded.set(locale, texts)
+  return texts
+}
+
+function textsOf(locale: Locale): Texts {
+  const texts = loaded.get(locale)
+  if (!texts) {
+    throw new Error(`the texts of "${locale}" are not loaded`)
+  }
+  return texts
+}
 
 export const localeKey = 'opendeploy.locale'
 
@@ -80,7 +106,7 @@ function fill(text: string, params: Params | undefined): string {
 
 /** Returns a text in a language, with its values. */
 export function translate(locale: Locale, key: MessageKey, params?: Params): string {
-  const found = lookup(catalog[locale], key) ?? lookup(catalog.en, key)
+  const found = lookup(textsOf(locale).messages, key)
   if (found === undefined) {
     return key
   }
@@ -98,8 +124,8 @@ export function translate(locale: Locale, key: MessageKey, params?: Params): str
 
 /** Returns the message of an error of the API, by its code. */
 export function problemMessage(locale: Locale, code: string, params?: Params): string {
-  const own = problems[locale]
-  return fill(own[code] ?? problems.en[code] ?? own.unknown ?? code, params)
+  const { problems } = textsOf(locale)
+  return fill(problems[code] ?? problems.unknown ?? code, params)
 }
 
 /**
@@ -110,8 +136,9 @@ export function problemMessage(locale: Locale, code: string, params?: Params): s
 export function fieldProblemMessage(locale: Locale, field: string, code: string, params?: Params): string {
   const name = (field.split('.').at(-1) ?? field).replace(/\[\d+\]$/, '')
   const keys = [`${name}.${code}`, ...(/password$/i.test(name) ? [`password.${code}`] : []), code, 'unknown']
+  const { fieldProblems } = textsOf(locale)
   for (const key of keys) {
-    const found = fieldProblems[locale][key] ?? fieldProblems.en[key]
+    const found = fieldProblems[key]
     if (found !== undefined) {
       return fill(found, params)
     }
@@ -121,12 +148,12 @@ export function fieldProblemMessage(locale: Locale, field: string, code: string,
 
 /** Returns what a permission of the roles allows. */
 export function permissionName(locale: Locale, permission: string): string {
-  return permissionNames[locale][permission] ?? permissionNames.en[permission] ?? permission
+  return textsOf(locale).permissions[permission] ?? permission
 }
 
 /** Returns the text for a name of the audit log, as the operation that somebody did. */
 export function auditName(locale: Locale, group: AuditGroup, name: string): string {
-  return auditNames[locale][group][name] ?? auditNames.en[group][name] ?? name
+  return textsOf(locale).audit[group][name] ?? name
 }
 
 /**
@@ -134,7 +161,7 @@ export function auditName(locale: Locale, group: AuditGroup, name: string): stri
  * the one of an error, or the one of a field after its name, as "days.too_large".
  */
 export function reasonMessage(locale: Locale, code: string): string {
-  const found = problems[locale][code] ?? problems.en[code]
+  const found = textsOf(locale).problems[code]
   if (found !== undefined) {
     return fill(found, undefined)
   }
@@ -154,7 +181,7 @@ export function nameMessage(locale: Locale, group: NameGroup, name: string): str
   if (name.includes('.')) {
     return name
   }
-  const found = lookup(catalog[locale], `${group}.${name}`) ?? lookup(catalog.en, `${group}.${name}`)
+  const found = lookup(textsOf(locale).messages, `${group}.${name}`)
   return typeof found === 'string' ? found : name
 }
 

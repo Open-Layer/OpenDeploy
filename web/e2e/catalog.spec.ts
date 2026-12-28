@@ -208,6 +208,7 @@ test('an administrator writes, copies and deletes a template', async ({ page }) 
     await file.fill((await file.inputValue()).replace('in one sentence', 'in other words'))
     // Looking at another page does not lose what is written.
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Settings' }).click()
+    await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
     await page.goBack()
     await expect(page.getByText('These are the changes that you did not save.')).toBeVisible()
     await page.getByRole('button', { name: 'Save' }).click()

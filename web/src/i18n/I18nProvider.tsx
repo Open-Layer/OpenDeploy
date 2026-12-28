@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { readStored, removeStored, writeStored } from '../lib/storage.ts'
 import {
   auditName,
   detectLocale,
   fieldProblemMessage,
+  loadTexts,
   localeKey,
   nameMessage,
   permissionName,
@@ -40,22 +41,45 @@ interface I18nState {
 
 const I18nContext = createContext<I18nState | null>(null)
 
-export function I18nProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => detectLocale(readStored(localeKey), navigator.languages))
+/** The language of this browser: the one that somebody chose here, or its own. */
+export function browserLocale(): Locale {
+  return detectLocale(readStored(localeKey), navigator.languages)
+}
+
+/** Gives the texts to the panel. The ones of the first language have to be loaded. */
+export function I18nProvider({ first, children }: { first: Locale; children: ReactNode }) {
+  const [locale, setLocaleState] = useState<Locale>(first)
+  const wanted = useRef<Locale>(first)
 
   useEffect(() => {
     document.documentElement.lang = locale
   }, [locale])
 
-  const setLocale = useCallback((next: Locale) => {
-    writeStored(localeKey, next)
-    setLocaleState(next)
+  // The panel stays in the language that it has until the other one is here.
+  const change = useCallback(async (next: Locale) => {
+    wanted.current = next
+    try {
+      await loadTexts(next)
+    } catch {
+      return
+    }
+    if (wanted.current === next) {
+      setLocaleState(next)
+    }
   }, [])
+
+  const setLocale = useCallback(
+    (next: Locale) => {
+      writeStored(localeKey, next)
+      void change(next)
+    },
+    [change],
+  )
 
   const followBrowser = useCallback(() => {
     removeStored(localeKey)
-    setLocaleState(detectLocale(null, navigator.languages))
-  }, [])
+    void change(browserLocale())
+  }, [change])
 
   const state = useMemo<I18nState>(
     () => ({

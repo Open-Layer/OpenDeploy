@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { translate } from '../i18n/messages.ts'
+import { loadTexts, translate } from '../i18n/messages.ts'
 import { withExitCode } from './dockerWords.ts'
+
+await loadTexts('es')
 
 const es = (...args: Parameters<typeof translate> extends [unknown, ...infer Rest] ? Rest : never) => translate('es', ...args)
 
