@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ApiError, call } from '../api/client.ts'
 import type { StackCheck, StackSource, StackText } from '../api/schema.ts'
-import { AlertIcon, CheckIcon, FileIcon } from '../components/icons.tsx'
+import { AlertIcon, CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
@@ -9,16 +9,16 @@ import { CheckField, FormError, TextField } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
+import { OpenFile } from '../editor/OpenFile.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
-import { formatBytes, formatDateTime } from '../lib/format.ts'
+import { formatDateTime } from '../lib/format.ts'
 import { navigate } from '../router/router.tsx'
+import { Access } from './Access.tsx'
 import { stackPath } from './controls.tsx'
 import { useDraft, type StackDraft } from './drafts.tsx'
-import { noStackErrors, stackErrors, stackName, type Spot, type StackErrors } from './problems.ts'
-
-/** The most that the API accepts for each text. */
-const largest = 256 * 1024
+import { noStackErrors, stackErrors, stackName, type StackErrors } from './problems.ts'
+import { linesOf, Spots } from './Spots.tsx'
 
 const example = `services:
   web:
@@ -32,39 +32,6 @@ const example = `services:
 volumes:
   site:
 `
-
-/** What is wrong in a text. A click goes to the line. */
-function Spots({ id, spots, editor }: { id: string; spots: readonly Spot[]; editor: RefObject<EditorHandle | null> }) {
-  const { t } = useI18n()
-  if (spots.length === 0) {
-    return null
-  }
-  return (
-    <ul id={id} role="alert" className="flex max-h-60 scroll-mb-20 flex-col gap-2 overflow-y-auto rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
-      {spots.map((spot, index) => (
-        <li key={index} className="flex items-start gap-2">
-          <AlertIcon className="mt-0.5 size-4 shrink-0" />
-          <div className="min-w-0">
-            <p>
-              {spot.line !== undefined && (
-                <>
-                  <button type="button" onClick={() => editor.current?.goTo(spot.line ?? 1)} className="cursor-pointer rounded font-medium underline underline-offset-2">
-                    {t('editor.line', { line: spot.line })}
-                  </button>
-                  {' · '}
-                </>
-              )}
-              {spot.message}
-            </p>
-            {(spot.field !== '' || spot.detail) && (
-              <p className="mt-0.5 font-mono text-xs break-words whitespace-pre-wrap">{[spot.field, spot.detail].filter(Boolean).join(': ')}</p>
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 function Names({ title, names, tone }: { title: string; names: readonly string[]; tone?: 'warn' }) {
   if (names.length === 0) {
@@ -111,6 +78,12 @@ function Review({ reviewed: { check, outside } }: { reviewed: Reviewed }) {
           ))}
         </ul>
         {outside && <p className="text-[13px] text-warn">{t('stacks.confirm.import')}</p>}
+        {check.access.length > 0 && (
+          <div>
+            <h3 className="mb-1 text-[13px] font-medium text-warn">{t('stacks.review.access')}</h3>
+            <Access access={check.access} />
+          </div>
+        )}
         <Names title={t('stacks.review.removed')} names={check.removed} tone="warn" />
         <Names title={t('stacks.review.unset')} names={check.unset} tone="warn" />
         <Names title={t('stacks.review.missing')} names={check.missing} />
@@ -182,7 +155,7 @@ interface Warning {
 /** The file and the variables of a stack, to review them and to deploy them. */
 export function StackForm({ mode, name = '', source, state }: StackFormProps) {
   const i18n = useI18n()
-  const { t, locale } = i18n
+  const { t } = i18n
   const toast = useToast()
   const initial: StackDraft = { name, file: source?.last.file ?? '', variables: source?.last.variables ?? '', base: source?.last.at ?? '' }
   const { draft, restored, change, reset } = useDraft(mode === 'new' ? '' : `${mode}/${name}`, initial)
@@ -195,7 +168,6 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
   const [replacement, setReplacement] = useState<StackText>()
   const fileEditor = useRef<EditorHandle>(null)
   const variablesEditor = useRef<EditorHandle>(null)
-  const chooser = useRef<HTMLInputElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const result = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -360,28 +332,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
     await deploy(mode === 'import')
   }
 
-  const open = async (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = event.target.files?.[0]
-    // So that the same file can be chosen again.
-    event.target.value = ''
-    if (!chosen) {
-      return
-    }
-    const refuse = (message: string) => setErrors({ ...noStackErrors, file: [{ line: undefined, field: '', message, detail: undefined }] })
-    if (chosen.size > largest) {
-      refuse(t('stacks.form.tooLarge', { size: formatBytes(locale, largest) }))
-      return
-    }
-    try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await chosen.arrayBuffer())
-      edit({ file: text.replaceAll('\r\n', '\n') })
-    } catch {
-      refuse(t('stacks.form.unreadable'))
-    }
-  }
-
   const load = (text: StackText) => edit({ file: text.file, variables: text.variables, base: source?.last.at ?? '' })
-  const lines = (spots: readonly Spot[]) => spots.flatMap((spot) => (spot.line === undefined ? [] : [spot.line]))
   const importing = mode === 'import' || warnings.some((warning) => warning.kind === 'import')
   const removes = warnings.some((warning) => warning.kind === 'removed')
 
@@ -430,7 +381,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
               language="yaml"
               value={draft.file}
               onChange={(file) => edit({ file })}
-              marked={lines(errors.file)}
+              marked={linesOf(errors.file)}
               invalid={errors.file.length > 0}
               describedBy={errors.file.length > 0 ? `${id}-file` : undefined}
               // The rest of the page and the buttons fit in the screen with it.
@@ -443,11 +394,10 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
                       {t('stacks.form.example')}
                     </Button>
                   )}
-                  <Button variant="ghost" size="sm" onClick={() => chooser.current?.click()}>
-                    <FileIcon className="size-4" />
-                    {t('stacks.form.open')}
-                  </Button>
-                  <input ref={chooser} type="file" accept=".yml,.yaml,application/yaml,text/yaml,text/plain" onChange={(event) => void open(event)} hidden />
+                  <OpenFile
+                    onOpen={(file) => edit({ file })}
+                    onRefuse={(message) => setErrors({ ...noStackErrors, file: [{ line: undefined, field: '', message, detail: undefined }] })}
+                  />
                 </>
               }
             />
@@ -461,7 +411,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
               language="env"
               value={draft.variables}
               onChange={(variables) => edit({ variables })}
-              marked={lines(errors.variables)}
+              marked={linesOf(errors.variables)}
               invalid={errors.variables.length > 0}
               describedBy={errors.variables.length > 0 ? `${id}-variables` : undefined}
               className="h-40"

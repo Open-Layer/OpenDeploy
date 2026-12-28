@@ -29,6 +29,16 @@ export function Button({ variant = 'secondary', size = 'md', type = 'button', cl
   return <button type={type} className={cx(base, variants[variant], sizes[size], className)} {...props} />
 }
 
+interface LinkButtonProps extends Omit<ComponentProps<'a'>, 'target' | 'rel'> {
+  variant?: Variant
+  size?: Size
+}
+
+/** A link to another site or application, with the look of a button. */
+export function LinkButton({ variant = 'secondary', size = 'md', className, ...props }: LinkButtonProps) {
+  return <a target="_blank" rel="noreferrer" className={cx(base, variants[variant], sizes[size], className)} {...props} />
+}
+
 interface IconButtonProps extends Omit<ComponentProps<'button'>, 'aria-label'> {
   /** What the button does. Its icon says nothing to a screen reader. */
   label: string

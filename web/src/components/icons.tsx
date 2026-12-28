@@ -36,6 +36,14 @@ export const DashboardIcon = icon(
   </>,
 )
 
+export const CatalogIcon = icon(
+  <>
+    <path d="M4.5 9.5V18A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5" />
+    <path d="M5.4 3.5h13.2l1.9 4.6a2.8 2.8 0 0 1-5.6 0 2.8 2.8 0 0 1-5.7 0 2.8 2.8 0 0 1-5.7 0l1.9-4.6Z" />
+    <path d="M9.75 20.5v-5h4.5v5" />
+  </>,
+)
+
 export const StacksIcon = icon(
   <>
     <rect x="8.25" y="3.5" width="7.5" height="7.5" rx="1.5" />

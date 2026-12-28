@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
+import { newTemplatePath } from './catalog/controls.tsx'
 import { AppShell } from './components/layout/AppShell.tsx'
 import { navigation, type Section } from './components/layout/navigation.ts'
 import { EngineEventsProvider } from './docker/EngineEvents.tsx'
 import { ApiPage } from './pages/ApiPage.tsx'
+import { CatalogPage } from './pages/CatalogPage.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
 import { ContainersPage } from './pages/ContainersPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
@@ -18,6 +20,7 @@ import { NewStackPage, StackPage } from './pages/StackPage.tsx'
 import { StacksPage } from './pages/StacksPage.tsx'
 import { LoadingPage, NoAccessPage, UnreachablePage } from './pages/StatusPages.tsx'
 import { SystemPage } from './pages/SystemPage.tsx'
+import { EditTemplatePage, InstallPage, NewTemplatePage } from './pages/TemplatePage.tsx'
 import { UsersPage } from './pages/UsersPage.tsx'
 import { VolumesPage } from './pages/VolumesPage.tsx'
 import { Routes, type Route } from './router/router.tsx'
@@ -29,6 +32,7 @@ import { DraftsProvider } from './stacks/drafts.tsx'
 // says that it is in development.
 const pages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
+  '/catalog': () => <CatalogPage />,
   '/stacks': () => <StacksPage />,
   '/containers': () => <ContainersPage />,
   '/images': () => <ImagesPage />,
@@ -59,6 +63,10 @@ function Panel() {
   }))
   // The pages inside a section. The server lists what each role can see.
   routes.push(
+    { path: newTemplatePath, render: () => <NewTemplatePage /> },
+    { path: `${newTemplatePath}/:from/:id`, render: ({ from, id }) => <NewTemplatePage key={`${from}/${id}`} from={from} id={id} /> },
+    { path: '/catalog/:id', render: ({ id = '' }) => <InstallPage key={id} id={id} /> },
+    { path: '/catalog/:id/edit', render: ({ id = '' }) => <EditTemplatePage key={id} id={id} /> },
     { path: newStackPath, render: () => <NewStackPage /> },
     { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
     { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },

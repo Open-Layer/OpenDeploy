@@ -3,6 +3,7 @@ import type { Permission } from '../../api/schema.ts'
 import type { MessageKey } from '../../i18n/messages.ts'
 import {
   ApiIcon,
+  CatalogIcon,
   ContainersIcon,
   DashboardIcon,
   ImagesIcon,
@@ -37,6 +38,7 @@ export const navigation: readonly SectionGroup[] = [
   {
     label: 'nav.groups.docker',
     sections: [
+      { path: '/catalog', label: 'nav.catalog', icon: CatalogIcon, permission: 'resources.read' },
       { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
       { path: '/containers', label: 'nav.containers', icon: ContainersIcon, permission: 'resources.read' },
       { path: '/images', label: 'nav.images', icon: ImagesIcon, permission: 'resources.read' },

@@ -2,9 +2,11 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerSummary, StackDetail } from '../api/schema.ts'
-import { AlertIcon, ArrowLeftIcon, FileIcon, LogsIcon, MoreIcon, TrashIcon } from '../components/icons.tsx'
+import { copyPath } from '../catalog/controls.tsx'
+import { onlyServer, textIn } from '../catalog/install.ts'
+import { AlertIcon, ArrowLeftIcon, CopyIcon, FileIcon, LinkIcon, LogsIcon, MoreIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
-import { Button, IconButton } from '../components/ui/Button.tsx'
+import { Button, IconButton, LinkButton } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Code } from '../components/ui/Facts.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
@@ -72,6 +74,52 @@ function Member({ container }: { container: ContainerSummary }) {
   )
 }
 
+/** Whether only the server itself reaches an address. */
+function isLocal(address: string): boolean {
+  return address.startsWith('127.') || address === '::1' || address === 'localhost'
+}
+
+/** What the file of the stack says about its application, and how to open it. */
+function About({ stack }: { stack: StackDetail }) {
+  const { t, locale } = useI18n()
+  if (!stack.about || stack.deployedAt === null) {
+    return null
+  }
+  const { title, after, pages } = stack.about
+  const published = stack.members.flatMap((container) => container.ports).filter((port) => port.protocol === 'tcp')
+  const shown = pages.flatMap((page) => {
+    const ports = published.filter((port) => port.hostPort === page.port)
+    // A server that stopped its containers has nothing to open.
+    return ports.length === 0 ? [] : [{ ...page, local: ports.every((port) => isLocal(port.hostIp)) }]
+  })
+  const text = textIn(locale, after)
+  if (text === '' && shown.length === 0) {
+    return null
+  }
+  const here = isLocal(location.hostname.replace(/^\[|\]$/g, ''))
+  return (
+    <Section title={title || t('stacks.about.title')}>
+      <div className="flex flex-col gap-3">
+        {text !== '' && <p className="text-sm break-words text-ink">{text}</p>}
+        {shown.map(({ scheme, port, local }) =>
+          local && !here ? (
+            <p key={port} className="text-[13px] text-muted">
+              {t('stacks.about.onlyServer', { port })}
+            </p>
+          ) : (
+            <div key={port}>
+              <LinkButton variant="primary" size="sm" href={`${scheme}://${local ? onlyServer : location.hostname}:${port}`}>
+                <LinkIcon className="size-4" />
+                {shown.length > 1 ? t('stacks.about.openPort', { port }) : t('stacks.about.open')}
+              </LinkButton>
+            </div>
+          ),
+        )}
+      </div>
+    </Section>
+  )
+}
+
 function NameList({ names, empty }: { names: readonly string[]; empty: string }) {
   if (names.length === 0) {
     return <p className="text-sm text-muted">{empty}</p>
@@ -93,6 +141,7 @@ function Overview({ stack, deployment }: { stack: StackDetail; deployment: React
   return (
     <div className="flex flex-col gap-4">
       {deployment}
+      <About stack={stack} />
       <Section title={t('stacks.members')}>
         {members.length === 0 ? (
           <p className="text-sm text-muted">{t('stacks.noMembers')}</p>
@@ -161,8 +210,13 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   const deploying = shown.state === 'deploying'
   const controls = can('containers.run') && !stack.self ? stackControls(stack) : []
   const waiting = busy.has(name) || deploying
-  const actions: Action[] =
-    editable && stack.managed ? [{ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDeleting(true) }] : []
+  const actions: Action[] = []
+  if (stack.managed && !stack.self && can('templates.manage')) {
+    actions.push({ label: t('catalog.saveAs'), icon: <CopyIcon className="size-4" />, onSelect: () => navigate(copyPath('stack', name)) })
+  }
+  if (editable && stack.managed) {
+    actions.push({ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDeleting(true) })
+  }
   const current = tab === 'file' && editable && stack.managed ? 'file' : 'overview'
 
   if (tab === 'import' && editable && !stack.managed) {

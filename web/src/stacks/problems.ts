@@ -40,7 +40,7 @@ const precise = new Set(['invalid', 'unsupported_value', 'undefined', 'too_many'
 export const stackName = /^[a-z0-9][a-z0-9_-]{0,62}$/
 
 /** The reasons of an option that gives access to the server, in words. */
-function reasonsOf(detail: string, { t }: Texts): string {
+export function reasonsOf(detail: string, { t }: Texts): string {
   return detail
     .split(', ')
     .map((reason) => {

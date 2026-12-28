@@ -120,7 +120,12 @@ export function StacksPage() {
         </div>
       ) : all.length === 0 ? (
         <Notice icon={<StacksIcon />} title={t('stacks.empty.title')} body={t('stacks.empty.body')}>
-          {can('resources.write') && <div className="mt-1">{create}</div>}
+          {can('resources.write') && (
+            <div className="mt-1 flex flex-wrap justify-center gap-2">
+              <Button onClick={() => navigate('/catalog')}>{t('stacks.openCatalog')}</Button>
+              {create}
+            </div>
+          )}
         </Notice>
       ) : (
         <>
