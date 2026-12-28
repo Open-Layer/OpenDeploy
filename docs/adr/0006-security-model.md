@@ -130,6 +130,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - The proxy of a server counts as a container with access to the host, with its volume and its network namespace. It has the private keys of all the domains ([ADR 0013](0013-domains-and-certificates.md)).
 - A name that the panel has, or had, is only for administrators on every server. The browsers keep the session of the panel for that name, and send it to whoever has it.
 - The containers of a backup count as ones with access to the host while they exist: they reach the destination, and they can read the files of any user. Whoever writes in a volume could make an rsync follow a link out of it. So each volume has its own container, with no other volume, no folder of the server and no file with a key, and they have a network where nobody else is. They never have the socket of Docker, nor the volumes of the panel and of its proxy ([ADR 0014](0014-backups.md)).
+- Podman gives in more ways what is of the server, to a container and to the build of a Dockerfile. They need the same permission ([ADR 0017](0017-podman.md)).
 - What the panel does not know counts as access to the host. An unknown option, driver or container is never a reason to allow something.
 - The panel looks at the final configuration of the container, and not only at the request. So an operator cannot edit a container that already has access to the host, and cannot open a terminal in it.
 - Only an administrator deletes a container with access to the host. While it exists, it protects its volumes and the name of its image. Without it, an operator could change them, and wait for an administrator to create the container again: it would run with what the operator left. So the same rule covers every way in which such a container goes:
@@ -162,7 +163,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 
 **Command execution**
 
-- The backend never runs a shell or an external program. It reaches Docker only through the official SDK.
+- The backend never runs a shell or an external program. It reaches Docker only through the official SDK. With Podman, seven requests to its own API are the exception ([ADR 0017](0017-podman.md)).
 - On the other servers it runs two commands with a fixed text, which only read: one says what the system is and whether it has Docker, and the other one how much processor, memory and disk it uses. Nothing that a person writes is part of them. One package has them, and a test fails if another one uses SSH or runs programs.
 - The interactive terminal is the only way to run commands. It runs them inside a container that already exists, and it needs its permission. The log records who opened each terminal and in which container.
 

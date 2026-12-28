@@ -90,7 +90,7 @@ Whoever writes in a volume can change one of its folders for a link while rsync 
 - For a folder of the server, only the container without volumes has the folder. It offers it with the daemon of rsync, with a password that lasts one copy, on an address that only the containers of that copy reach.
 - The ones that reach another server have their own network, `opendeploy-copies`, where the containers do not see each other. In the network of Docker, a container of anybody could answer in the place of the other server.
 - They have the capability to read the files of any user. To restore, also the ones to write them with their owner. The daemon also has the ones to close itself in its folder.
-- For the rules of the panel they are containers with access to the host: only an administrator can enter one or delete one, and nobody can share the network of one, use its name or enter its network.
+- For the rules of the panel they are containers with access to the host: only an administrator can enter, stop, restart, pause or delete one, and nobody can share the network of one, use its name or enter its network.
 - They exist while the copy runs. What a person writes is an argument of rsync or a file, and never part of a command of a shell.
 - The panel calls their image by its identifier, and not by its name, so nobody can put another program there. It builds it again when it is a month old, to have the corrections of rsync and of SSH. Without the Internet, it goes on with the one that it has.
 - What comes from a place has limits: 8 MB for each `opendeploy.json`, and 2,000 of them in one search.
@@ -113,6 +113,7 @@ An operator only restores what the history of their server has. A place can have
 - No new dependency in the panel. Each server that makes copies with rsync builds one image, of about 25 MB, and needs the Internet for it the first time.
 - **The copies are not encrypted.** Whoever reads the place reads everything: the databases, the variables of the stacks, and with the copy of the panel also the key that opens its credentials. The form says it.
 - With S3, the data goes through the panel. For another server, it goes from that server to the panel and from there to the storage.
+- With S3, a file that becomes smaller while the engine reads it can end the archive too early, and Docker does not say it. The panel looks for the end of each archive, and the copy fails without it.
 - With SSH, a user that is not root cannot give a file to another owner. rsync writes the owner next to the file then, and reads it from there when it restores.
 - The disk of the place has to know owners and links. A disk with the format of Windows does not, and the test says it.
 - A copy does not check that the data of an application is good. Restore one from time to time, with another name.

@@ -212,4 +212,4 @@ An independent review of the security found these, which are fixed:
 - The backup of the panel has the key. After restoring it, the servers connect by themselves. If only `secret.key` is lost, the panel creates another key, and each server needs the new line.
 - Every operation of a server changes its path, and the database gets the server of each stack and the role of each user on each server. Going back to v0.3.0 needs the copy of the database from before.
 - [ADR 0006](0006-security-model.md) changes with this decision: the roles for each server, the key of SSH, the two commands that only read and the new permission.
-- Podman (v0.9.0) can use the same way, because it also has a socket.
+- Podman uses the same way, because it also has a socket. The command that detects Docker looks for it too: see [ADR 0017](0017-podman.md).

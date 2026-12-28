@@ -72,7 +72,7 @@ The backend is split in packages by responsibility, in `internal/`:
 | `stacks` | Keeps the stacks of each server, and builds and deploys them |
 | `store` | The database and its migrations |
 
-- The rest of the code reaches Docker through an interface that `docker` implements. The tests replace it. Each server has its own ([ADR 0011](0011-several-servers.md)), and Podman (v0.9.0) can implement it later. A check fails if another package talks to Docker.
+- The rest of the code reaches Docker through an interface that `docker` implements. The tests replace it. Each server has its own ([ADR 0011](0011-several-servers.md)), and Podman uses the same one ([ADR 0017](0017-podman.md)). A check fails if another package talks to Docker.
 - The permission of each operation is part of its declaration, so the access control is in one place ([ADR 0006](0006-security-model.md)).
 
 **Real time**
