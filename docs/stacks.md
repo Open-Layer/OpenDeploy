@@ -70,6 +70,8 @@ The panel never ignores a field. What it does not support is an error with the n
 | Drivers of `logging` other than `json-file`, `local` and `none` | Use one of them. |
 | Labels that start with `com.docker.compose.` | They are for the panel. |
 
+When a service has access to the server, the panel downloads its image again, unless nobody else could have left the one that the server has. For an image that you made there, write `pull_policy: never`.
+
 `secrets` arrive in the container as files in `/run/secrets`. Docker cannot put a file in a container with `read_only: true`, so the two do not work together.
 
 A stack can have 100 services, 200 containers, 1,000 ports and 1,000 variables, and its file 256 KB.

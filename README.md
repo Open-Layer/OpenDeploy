@@ -2,7 +2,7 @@
 
 Lightweight, self-hosted panel to manage Docker and Podman, on its way to a complete platform to deploy applications.
 
-> **Status:** in development. Everything of v0.1.0 to v0.9.0 is implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md).
+> **Status:** the features of v1.0.0 are implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md), and follow [the first steps](docs/first-steps.md).
 
 ## What it does
 
@@ -20,13 +20,13 @@ Lightweight, self-hosted panel to manage Docker and Podman, on its way to a comp
 - **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
 - **Access:** native authentication, users, and three roles: administrator, operator and viewer. The last two are for each server. With a [second factor, access tokens and an audit log](docs/access.md).
 - **Interface:** English and Spanish, light and dark themes, on a computer or a phone.
-- **API:** a REST API documented with OpenAPI, which the panel also shows.
+- **API:** [a stable REST API](docs/api.md) documented with OpenAPI, which the panel also shows.
 
-The next version is the first stable one. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
+The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
 
 ## Know before you use it
 
-OpenDeploy controls Docker through its socket. Whoever manages the panel as an administrator has the power of the root user of the server, and of the other servers that it manages. See the [security model](docs/adr/0006-security-model.md).
+OpenDeploy controls Docker through its socket. Whoever manages the panel as an administrator has the power of the root user of the server, and of the other servers that it manages. See the [security model](docs/adr/0006-security-model.md) and [the record of the security audit](docs/security-audit.md), which the project did by itself.
 
 The Compose files of the stacks and their variables are stored as plain text, with the passwords that you write in them. Protect the data of the panel and its backups.
 
@@ -48,8 +48,9 @@ make build
 
 - [Roadmap and progress](docs/ROADMAP.md)
 - [Architecture decisions](docs/adr/README.md)
-- [API contract](docs/openapi.json)
 - [Installation, upgrades and backups](deploy/README.md)
+- [First steps](docs/first-steps.md)
+- [The API](docs/api.md), and [its contract](docs/openapi.json)
 - [Stacks and Compose files](docs/stacks.md)
 - [Application catalog](docs/catalog.md)
 - [Several servers](docs/servers.md)
@@ -59,6 +60,7 @@ make build
 - [Monitoring and notifications](docs/monitoring.md)
 - [Second factor, access tokens and audit log](docs/access.md)
 - [Podman](docs/podman.md)
+- [Security audit](docs/security-audit.md)
 - [Releases](docs/releases.md)
 - [Agent instructions](AGENTS.md)
 - [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)

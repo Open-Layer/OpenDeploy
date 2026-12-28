@@ -3,6 +3,7 @@ package spec
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strconv"
 	"strings"
@@ -35,8 +36,20 @@ func (reg *Registry) OpenAPI() []byte {
 		item[strings.ToLower(op.Method)] = reg.operationDoc(op)
 	}
 
+	// A request has nothing more than its fields. An answer can have new ones in
+	// a later version, and a client ignores the ones that it does not know.
+	sent := map[string]bool{}
+	for _, item := range paths {
+		for _, operation := range item.(map[string]any) {
+			reg.schemas.inside(operation.(map[string]any)["requestBody"], sent)
+		}
+	}
 	schemas := map[string]any{}
 	for name, schema := range reg.schemas.defs {
+		if schema["additionalProperties"] == false && !sent[name] {
+			schema = maps.Clone(schema)
+			delete(schema, "additionalProperties")
+		}
 		schemas[name] = schema
 	}
 	components := map[string]any{

@@ -6,8 +6,9 @@ This directory contains project-specific documentation.
 
 - [Roadmap and progress checklist](ROADMAP.md)
 - [Architecture decisions](adr/README.md)
-- [API contract](openapi.json), which the code produces
 - [Deployment and operations](../deploy/README.md)
+- [First steps](first-steps.md)
+- [The API](api.md), and [its contract](openapi.json), which the code produces
 - [Stacks and Compose files](stacks.md)
 - [Application catalog and its templates](catalog.md)
 - [Several servers](servers.md)
@@ -17,6 +18,7 @@ This directory contains project-specific documentation.
 - [Monitoring and notifications](monitoring.md)
 - [Second factor, access tokens and audit log](access.md)
 - [Podman](podman.md)
+- [Security audit](security-audit.md)
 - [Releases](releases.md)
 - [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
 - [Agent instructions](../AGENTS.md)
@@ -30,4 +32,4 @@ This directory contains project-specific documentation.
 - Do not document unapproved features as implemented or supported.
 - Never include production credentials, customer data or secrets.
 
-The scope, architecture and technology stack of v0.1.0 to v0.9.0 are recorded in the [ADRs](adr/README.md). Each one says what the maintainer approved, and what waits for a review.
+The scope, architecture and technology stack of v0.1.0 to v1.0.0 are recorded in the [ADRs](adr/README.md). Each one says what the maintainer approved, and what waits for a review.

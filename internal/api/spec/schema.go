@@ -104,6 +104,28 @@ func (s *schemaSet) define(t reflect.Type) string {
 	return name
 }
 
+// inside adds to found the names of the schemas that a part of the contract uses,
+// and the ones that these use.
+func (s *schemaSet) inside(part any, found map[string]bool) {
+	switch part := part.(type) {
+	case map[string]any:
+		if reference, ok := part["$ref"].(string); ok {
+			name := strings.TrimPrefix(reference, schemaRefPrefix)
+			if !found[name] {
+				found[name] = true
+				s.inside(s.defs[name], found)
+			}
+		}
+		for _, value := range part {
+			s.inside(value, found)
+		}
+	case []any:
+		for _, value := range part {
+			s.inside(value, found)
+		}
+	}
+}
+
 // schemaName is the name of a struct in the contract: the name of its Go
 // type, without the package. A generic type has its parameters in the name,
 // as "Page[pkg.Item]", which is not a valid name for the contract.

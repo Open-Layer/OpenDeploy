@@ -36,7 +36,7 @@ const (
 	HooksPath = BasePath + "/hooks/git/"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.9.0"
+	ContractVersion = "1.0.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -133,7 +133,8 @@ func New(deps Dependencies) *spec.Registry {
 			"Some operations answer with server-sent events (`text/event-stream`) until the client goes away. " +
 			"Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. " +
 			"An event named `end` says that the stream is over, and that connecting again brings nothing.\n\n" +
-			"The API can change between minor versions until v1.0.0.",
+			"A program that works with v1.0.0 works with every later version that has the same address. " +
+			"An answer can have new fields, a list of values can have new ones, and an operation can have new optional parameters: ignore what you do not know.",
 	}, BasePath)
 	reg.Session(SessionCookie, auth.KeyHeader)
 	reg.Tokens()

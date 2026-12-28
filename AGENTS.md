@@ -60,6 +60,10 @@ docs/adr/0016-second-factor-tokens-and-audit.md.
 v0.9.0 adds Podman, with root and without it, and its pods.
 See docs/adr/0017-podman.md.
 
+v1.0.0 adds no feature. The API is stable from it. See
+docs/adr/0018-first-stable-version.md and
+docs/security-audit.md.
+
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
 done. Update docs/ROADMAP.md in the same change that
@@ -142,6 +146,10 @@ completes a feature.
 - docs/openapi.json is the contract of the API. The
   code produces it, and a test compares them. See
   docs/adr/0005-rest-api-contract.md.
+- A client of v1.0.0 works with every version 1.x. Nobody
+  edits internal/api/testdata/v1.0.0.json: an operation
+  that has to change in another way needs a new path. See
+  docs/adr/0018-first-stable-version.md.
 - Every text of the interface exists in English and in
   Spanish. The texts are in web/src/locales, and a test
   compares the two languages.
@@ -198,7 +206,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v0.9.0 is
+Everything in the scope of v0.1.0 to v1.0.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.

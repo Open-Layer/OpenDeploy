@@ -8,7 +8,7 @@ After=podman.socket
 
 [Container]
 ContainerName=opendeploy
-Image=localhost/opendeploy:0.9.0
+Image=localhost/opendeploy:1.0.0
 
 # The socket of Podman is only for its own user, which is number 0 in here. It
 # has no privilege of root: neither its capabilities nor new ones. The panel only

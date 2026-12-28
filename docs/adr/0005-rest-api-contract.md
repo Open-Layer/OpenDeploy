@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer asked to replace the third-party code generator and to use as few dependencies as possible.
+- Completed by: [ADR 0018](0018-first-stable-version.md), which says what is stable from v1.0.0.
 
 ## Context
 

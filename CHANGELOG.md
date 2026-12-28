@@ -89,3 +89,28 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Only an administrator can stop, restart or pause the container of a copy that runs. A restoration that somebody cuts leaves its applications stopped.
 - A copy to a storage of S3 fails when the archive of a volume is not complete. Before, Docker could cut it without a word when a file became smaller.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.
+- The API is stable from v1.0.0: a program that works with it works with every version 1.x. A test compares the contract with the first one. See `docs/adr/0018-first-stable-version.md`.
+- Guide of the API, in `docs/api.md`, the first steps with the panel, in `docs/first-steps.md`, and the record of the security audit, in `docs/security-audit.md`.
+
+### Changed
+
+These changes break a program that used the API of an earlier version from the source code:
+
+- The moments end in `At`, as `createdAt` and `finishedAt`, and were `created` and `endedAt`. The one of a line of a log, an event or a point of a series is `at`, and was `time`.
+- `engineState` says how the engine of a server is, and `resources` has the counts of the dashboard. Both were `docker`.
+- The codes of the errors of the engine start with `engine.`, and not with `docker.`.
+
+What people notice:
+
+- The interface downloads first the page that somebody opens, and only one language. The login needs 140 kB, and it was 260 kB.
+- A container with access to the server only starts from an image that nobody else could have left there. The panel downloads the others again.
+- Who does not have access to the server cannot share the network of a container that has it, nor delete the volumes of the panel.
+
+### Security
+
+An audit of the whole panel, before v1.0.0, found and corrected 14 problems. The first one is of a high severity, and nobody could install a version with it from a release. `docs/security-audit.md` has all of them, and what the panel accepts.
+
+- A container could get the labels of the stack of others, from an image that somebody changed while it was created.
+- A terminal and a stream end when their user loses the permission, and not only the session.
+- The audit log only has what the panel knows, so a stranger cannot write in it.
+- The secret of a webhook does not go to the log of the panel.

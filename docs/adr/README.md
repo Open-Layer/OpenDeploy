@@ -63,3 +63,4 @@ Link related ADRs when applicable.
 | [0015](0015-monitoring-and-notifications.md) | Monitoring and notifications | Accepted, with details that wait for a review |
 | [0016](0016-second-factor-tokens-and-audit.md) | Second factor, access tokens and audit log | Accepted, with details that wait for a review |
 | [0017](0017-podman.md) | Podman | Accepted, with details that wait for a review |
+| [0018](0018-first-stable-version.md) | First stable version | Accepted, with details that wait for a review |

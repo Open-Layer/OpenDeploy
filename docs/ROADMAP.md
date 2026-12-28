@@ -19,7 +19,7 @@ Last update: 2026-12-28.
 | v0.7.0 | Backups and restoration | Implemented |
 | v0.8.0 | Monitoring and advanced security | Implemented |
 | v0.9.0 | Podman compatibility | Implemented |
-| v1.0.0 | First stable version | Not started |
+| v1.0.0 | First stable version | Implemented, without a release |
 
 ## Done before v0.1.0
 
@@ -52,6 +52,7 @@ Last update: 2026-12-28.
 - [x] Notifications by email, Telegram and webhook, in their own section — [ADR 0015](adr/0015-monitoring-and-notifications.md). The rest of that document waits for a review
 - [x] Second factor, access tokens and audit log, as parts of v0.8.0 — [ADR 0016](adr/0016-second-factor-tokens-and-audit.md). How each one works waits for a review
 - [x] Podman, with root and without it, and its pods — [ADR 0017](adr/0017-podman.md). How it works waits for a review
+- [x] What the first stable version is — [ADR 0018](adr/0018-first-stable-version.md). What exactly is stable waits for a review
 
 **Pending.** Each one needs an ADR before its version starts.
 
@@ -259,7 +260,9 @@ Each box says whether everything that is built so far meets the requirement.
 
 ## v1.0.0 — First stable version
 
-- [ ] Performance optimization
-- [ ] Stabilization of the API
-- [ ] Security audit
-- [ ] Complete documentation
+- [x] Performance optimization: the interface downloads first the page that somebody opens, and the database was measured with a lot of data
+- [x] Stabilization of the API, with a test that fails when a change breaks its clients
+- [x] Security audit by the project itself, in [docs/security-audit.md](security-audit.md)
+- [ ] Security audit by somebody outside of the project
+- [x] Complete documentation, with [the first steps](first-steps.md) and [the guide of the API](api.md)
+- [ ] The release: it needs a registry for the image, and a maintainer

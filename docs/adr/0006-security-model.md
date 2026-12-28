@@ -14,6 +14,7 @@
 - Added on 2026-12-28 with the backups of [ADR 0014](0014-backups.md): the containers that copy, the destinations, and the permissions to manage both. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with the second factor, the access tokens and the audit log of [ADR 0016](0016-second-factor-tokens-and-audit.md): how each one works, and the permission to read the audit log. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with the monitoring of [ADR 0015](0015-monitoring-and-notifications.md): the addresses that the panel visits, the secrets of the ways to notify, and the permissions to manage both. **This part waits for the review of the maintainer.**
+- Added on 2026-12-28 with [the audit of v1.0.0](../security-audit.md): the network shared with a container that has access to the host, the images and the labels of a new container, the volumes of the panel, the log of a build, the limit of the current password from any address, the streams that end when a permission does, and what a build can ask the server for. **This part waits for the review of the maintainer.**
 
 ## Context
 
@@ -59,7 +60,7 @@ The audit log, two-factor authentication and API keys arrived with v0.8.0 ([ADR 
 - Accounts are local: a user name and a password. There are no external identity providers.
 - There are no default credentials. While the panel has no users, its first page creates the first administrator. The database accepts only one, also when several requests arrive together, and from then on the setup is closed. The log warns on each start while the panel has no users.
 - Passwords are stored with Argon2id, with the second cost that RFC 9106 recommends: 64 MiB of memory, 3 passes and 4 threads. They have 12 to 128 characters and no composition rules.
-- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. For IPv6, an address is its network of 64 bits, because whoever has one address of it has them all. The answer does not say whether the user exists.
+- After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. For IPv6, an address is its network of 64 bits, because whoever has one address of it has them all. The answer does not say whether the user exists. The operations of a session that ask for the current password have one limit for each user, from any address.
 - The panel checks one password at a time. Otherwise many logins at once would try more passwords than these limits, before the first failure counts.
 - A command of the binary resets a password from inside the container, to recover access.
 
@@ -120,12 +121,14 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
   - A volume that is, or could be, a path or a device of the host. The local driver gives its options to `mount`, and with `bind` the kernel ignores the type of the file system. So only the options that are known to be safe are free: a size, memory, and a folder of another server. The options of any other driver count as access.
   - The volumes and the namespaces of the container of the panel, and the volumes of its builds ([ADR 0012](0012-deployments-from-git.md)). What somebody leaves in one is part of the next image, also when no container uses it now.
   - The namespaces of another container that uses the ones of the host, or of one that the panel cannot identify, because it does not exist or only its name is known. Docker receives the identifier of the other container, because a name can pass to another one.
-  - The processes or the memory of another container that has access to the host. Who sees the processes of a container opens its files through them, and with them the paths of the host that it mounts.
-  - A volume of another container that has access to the host, or that shares the processes or the memory of one, because its files can decide what that container does.
+  - The processes, the memory or the network of another container that has access to the host. Who sees the processes of a container opens its files through them, and with them the paths of the host that it mounts. Who shares its network reaches what it only shows to itself, and reads what others tell it.
+  - A volume of another container that has access to the host, or that shares the processes, the memory or the network of one, because its files can decide what that container does.
   - The labels that say which stack a container, a network or a volume belongs to. With them, somebody could put a volume of their own in the place of the one of a stack that has access to the host. Only the panel and an administrator write them, and the ones that come inside an image do not count.
   - A new network that reaches the one of the host (macvlan and ipvlan).
   - A range of addresses that somebody chooses for a new network. The host sends to that network what it had for those addresses, as the questions to its DNS server. Without a range, Docker chooses one that the host does not use.
 - Only an administrator changes the networks of a container with access to the host, or gives an image the name that such a container uses, with a tag or with a download. The container would run that image the next time that something creates it again, as an upgrade of the panel does.
+- A container with access to the host only starts from an image that nobody else could have left there with that name: one that an administrator downloaded since the panel started, one whose name such a container already protects, or one with its identifier. The panel downloads the others again. In a stack, `pull_policy: never` says that the one of the server is good.
+- The panel looks at a new container before it starts. One with a label that says whose it is, and that nobody asked for, is deleted: its image got the name after the panel looked at it.
 - An image that the panel builds for a container with access to the host starts from nothing that the server already has. When the file that asks for that access comes from a repository, an administrator has to accept it for that commit ([ADR 0012](0012-deployments-from-git.md)).
 - The proxy of a server counts as a container with access to the host, with its volume and its network namespace. It has the private keys of all the domains ([ADR 0013](0013-domains-and-certificates.md)).
 - A name that the panel has, or had, is only for administrators on every server. The browsers keep the session of the panel for that name, and send it to whoever has it.
@@ -197,6 +200,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 
 - An administrator has the power of root on the server of the panel, and on every other server that it manages. The role must go only to people who would have that access anyway.
 - An operator can run any image and any command inside containers, but cannot reach the host through the options of Docker. A flaw in the kernel or in the container runtime could still allow it.
+- An operator can make the engine ask for an address from the server itself, with the instruction `ADD` of a Dockerfile, or of an image that it starts from. What listens only at `127.0.0.1` without a password is not protected from who can build. [The audit of v1.0.0](../security-audit.md#what-the-panel-accepts) explains why the panel does not try to prevent it.
 - An operator can connect containers to any network. A container that offers the API of Docker in a network, without asking who calls, gives the host to all the containers of that network. The panel cannot see that. Such a proxy needs an administrator that trusts every operator.
 - The browser shows a warning until the operator installs a trusted certificate. Automatic certificates arrive with the reverse proxy in v0.6.0.
 - Until the first administrator exists, whoever reaches the panel can become it, and has the power of root on the server. So the installation guide publishes the panel only on the server itself, and asks to create the administrator as soon as the panel starts.

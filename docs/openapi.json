@@ -14,7 +14,6 @@
     },
     "schemas": {
       "AccessModel": {
-        "additionalProperties": false,
         "properties": {
           "permissions": {
             "description": "Every permission, in the order of the table of the security model.",
@@ -65,7 +64,6 @@
         "type": "object"
       },
       "Alert": {
-        "additionalProperties": false,
         "properties": {
           "endedAt": {
             "description": "Null while the problem is there.",
@@ -131,7 +129,6 @@
         "type": "object"
       },
       "AlertPage": {
-        "additionalProperties": false,
         "properties": {
           "next": {
             "description": "What before needs for the part that follows, or zero when there is no more.",
@@ -232,7 +229,6 @@
         "type": "object"
       },
       "AuditDetail": {
-        "additionalProperties": false,
         "properties": {
           "name": {
             "examples": [
@@ -254,7 +250,6 @@
         "type": "object"
       },
       "AuditEntry": {
-        "additionalProperties": false,
         "properties": {
           "action": {
             "description": "The operation of the API. \"access.read\" is seeing something without permission, and \"access.recover\" the command that gives a new password on the server.",
@@ -344,7 +339,6 @@
         "type": "object"
       },
       "AuditPage": {
-        "additionalProperties": false,
         "properties": {
           "entries": {
             "items": {
@@ -365,7 +359,6 @@
         "type": "object"
       },
       "AuditPeople": {
-        "additionalProperties": false,
         "properties": {
           "usernames": {
             "description": "Also the ones of users that do not exist anymore.",
@@ -381,7 +374,6 @@
         "type": "object"
       },
       "Backup": {
-        "additionalProperties": false,
         "properties": {
           "bandwidth": {
             "description": "How fast it goes at most, in KiB each second. Zero is without a limit.",
@@ -698,7 +690,6 @@
         "type": "object"
       },
       "BackupPlace": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "description": "The other server, or the address of the storage.",
@@ -975,7 +966,6 @@
         "type": "object"
       },
       "BackupPlaceFound": {
-        "additionalProperties": false,
         "properties": {
           "fingerprint": {
             "description": "The one of the other server. Only for SSH.",
@@ -997,7 +987,6 @@
         "type": "object"
       },
       "BackupPlaceKey": {
-        "additionalProperties": false,
         "properties": {
           "key": {
             "description": "Its name, for the place. The panel keeps it for two hours.",
@@ -1015,7 +1004,6 @@
         "type": "object"
       },
       "BackupPlaceName": {
-        "additionalProperties": false,
         "properties": {
           "id": {
             "format": "int64",
@@ -1051,7 +1039,6 @@
         "type": "object"
       },
       "BackupProgress": {
-        "additionalProperties": false,
         "properties": {
           "done": {
             "description": "The bytes that are ready.",
@@ -1106,7 +1093,6 @@
         "type": "object"
       },
       "BackupRun": {
-        "additionalProperties": false,
         "properties": {
           "action": {
             "enum": [
@@ -1294,7 +1280,6 @@
         "type": "object"
       },
       "BackupState": {
-        "additionalProperties": false,
         "properties": {
           "moved": {
             "description": "Whether the Docker of the server is not the one of the last copies, as when somebody brings the panel back in a new server. No copy runs until somebody says that the server has its data.",
@@ -1326,7 +1311,6 @@
         "type": "object"
       },
       "BackupVolume": {
-        "additionalProperties": false,
         "properties": {
           "name": {
             "type": "string"
@@ -1343,7 +1327,6 @@
         "type": "object"
       },
       "BackupsFound": {
-        "additionalProperties": false,
         "properties": {
           "found": {
             "description": "The ones that the panel did not know. They are in the history.",
@@ -1356,7 +1339,6 @@
         "type": "object"
       },
       "Certificate": {
-        "additionalProperties": false,
         "properties": {
           "createdAt": {
             "format": "date-time",
@@ -1441,7 +1423,6 @@
         "type": "object"
       },
       "Commit": {
-        "additionalProperties": false,
         "properties": {
           "at": {
             "format": "date-time",
@@ -1470,7 +1451,6 @@
         "type": "object"
       },
       "ContainerChange": {
-        "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string"
@@ -1675,7 +1655,6 @@
         "type": "object"
       },
       "ContainerDetail": {
-        "additionalProperties": false,
         "properties": {
           "autoRemove": {
             "description": "Whether it deletes itself when it stops.",
@@ -1835,7 +1814,6 @@
         "type": "object"
       },
       "ContainerLoad": {
-        "additionalProperties": false,
         "properties": {
           "cpuPercent": {
             "description": "100 is one processor, so it can be more.",
@@ -1857,7 +1835,6 @@
         "type": "object"
       },
       "ContainerMount": {
-        "additionalProperties": false,
         "properties": {
           "driver": {
             "type": "string"
@@ -1892,7 +1869,6 @@
         "type": "object"
       },
       "ContainerNetwork": {
-        "additionalProperties": false,
         "properties": {
           "aliases": {
             "description": "The names that other containers of the network can use for it.",
@@ -1933,7 +1909,6 @@
         "type": "object"
       },
       "ContainerSummary": {
-        "additionalProperties": false,
         "properties": {
           "createdAt": {
             "format": "date-time",
@@ -2019,7 +1994,6 @@
         "type": "object"
       },
       "ContainerUsage": {
-        "additionalProperties": false,
         "properties": {
           "at": {
             "format": "date-time",
@@ -2078,7 +2052,6 @@
         "type": "object"
       },
       "ContainersUsage": {
-        "additionalProperties": false,
         "properties": {
           "containers": {
             "description": "The containers that run. One that just started is in the next sample.",
@@ -2100,7 +2073,6 @@
         "type": "object"
       },
       "CreatedToken": {
-        "additionalProperties": false,
         "properties": {
           "text": {
             "description": "What goes in the header Authorization, after Bearer. The panel does not show it again.",
@@ -2142,7 +2114,6 @@
         "type": "object"
       },
       "DiskUsage": {
-        "additionalProperties": false,
         "properties": {
           "buildCache": {
             "$ref": "#/components/schemas/ResourceUsage"
@@ -2166,7 +2137,6 @@
         "type": "object"
       },
       "Domain": {
-        "additionalProperties": false,
         "properties": {
           "certificate": {
             "$ref": "#/components/schemas/DomainCertificate"
@@ -2265,7 +2235,6 @@
         "type": "object"
       },
       "DomainCertificate": {
-        "additionalProperties": false,
         "properties": {
           "detail": {
             "description": "What the authority said.",
@@ -2391,7 +2360,6 @@
         "type": "object"
       },
       "EngineComponent": {
-        "additionalProperties": false,
         "properties": {
           "name": {
             "type": "string"
@@ -2407,7 +2375,6 @@
         "type": "object"
       },
       "EngineEvent": {
-        "additionalProperties": false,
         "properties": {
           "action": {
             "description": "What happened: create, start, die, pull, destroy... The action of an exec comes without its command, which can hold a secret.",
@@ -2449,7 +2416,6 @@
         "type": "object"
       },
       "EngineInfo": {
-        "additionalProperties": false,
         "properties": {
           "apiVersion": {
             "type": "string"
@@ -2604,7 +2570,6 @@
         "type": "object"
       },
       "FieldError": {
-        "additionalProperties": false,
         "properties": {
           "code": {
             "description": "A stable identifier of what is wrong, as \"required\" or \"too_long\".",
@@ -2626,7 +2591,6 @@
         "type": "object"
       },
       "GitAccount": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "examples": [
@@ -2679,7 +2643,6 @@
         "type": "object"
       },
       "GitAccountChoice": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "type": "string"
@@ -2726,7 +2689,6 @@
         "type": "object"
       },
       "Health": {
-        "additionalProperties": false,
         "properties": {
           "status": {
             "description": "Always \"ok\". A panel that does not work answers with a problem.",
@@ -2742,7 +2704,6 @@
         "type": "object"
       },
       "HealthCheck": {
-        "additionalProperties": false,
         "properties": {
           "answered": {
             "description": "The status of the last answer, or zero.",
@@ -3052,7 +3013,6 @@
         "type": "object"
       },
       "HealthHistory": {
-        "additionalProperties": false,
         "properties": {
           "from": {
             "format": "date-time",
@@ -3083,7 +3043,6 @@
         "type": "object"
       },
       "HealthHistoryPoint": {
-        "additionalProperties": false,
         "properties": {
           "at": {
             "format": "date-time",
@@ -3109,7 +3068,6 @@
         "type": "object"
       },
       "HealthVisit": {
-        "additionalProperties": false,
         "properties": {
           "certificateAt": {
             "format": "date-time",
@@ -3140,7 +3098,6 @@
         "type": "object"
       },
       "HostCPU": {
-        "additionalProperties": false,
         "properties": {
           "cores": {
             "type": "integer"
@@ -3157,7 +3114,6 @@
         "type": "object"
       },
       "HostLoad": {
-        "additionalProperties": false,
         "properties": {
           "fifteen": {
             "type": "number"
@@ -3177,7 +3133,6 @@
         "type": "object"
       },
       "HostMemory": {
-        "additionalProperties": false,
         "properties": {
           "available": {
             "format": "int64",
@@ -3211,7 +3166,6 @@
         "type": "object"
       },
       "HostSample": {
-        "additionalProperties": false,
         "properties": {
           "at": {
             "format": "date-time",
@@ -3278,7 +3232,6 @@
         "type": "object"
       },
       "HostStorage": {
-        "additionalProperties": false,
         "properties": {
           "available": {
             "format": "int64",
@@ -3301,7 +3254,6 @@
         "type": "object"
       },
       "ImageDetail": {
-        "additionalProperties": false,
         "properties": {
           "author": {
             "type": "string"
@@ -3419,7 +3371,6 @@
         "type": "object"
       },
       "ImageLayer": {
-        "additionalProperties": false,
         "properties": {
           "command": {
             "description": "What made the layer.",
@@ -3443,7 +3394,6 @@
         "type": "object"
       },
       "ImageRemoval": {
-        "additionalProperties": false,
         "properties": {
           "deleted": {
             "description": "Whether the image itself is gone. It stays while it has other names.",
@@ -3464,7 +3414,6 @@
         "type": "object"
       },
       "ImageSummary": {
-        "additionalProperties": false,
         "properties": {
           "createdAt": {
             "format": "date-time",
@@ -3530,7 +3479,6 @@
         "type": "object"
       },
       "LogBatch": {
-        "additionalProperties": false,
         "properties": {
           "lines": {
             "items": {
@@ -3545,7 +3493,6 @@
         "type": "object"
       },
       "LogLine": {
-        "additionalProperties": false,
         "properties": {
           "at": {
             "format": "date-time",
@@ -3665,7 +3612,6 @@
         "type": "object"
       },
       "NetworkDetail": {
-        "additionalProperties": false,
         "properties": {
           "attachable": {
             "type": "boolean"
@@ -3756,7 +3702,6 @@
         "type": "object"
       },
       "NetworkMember": {
-        "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string"
@@ -3789,7 +3734,6 @@
         "type": "object"
       },
       "NetworkSummary": {
-        "additionalProperties": false,
         "properties": {
           "createdAt": {
             "format": "date-time",
@@ -4116,7 +4060,6 @@
         "type": "object"
       },
       "NewSession": {
-        "additionalProperties": false,
         "properties": {
           "key": {
             "description": "The second half of the session, next to the cookie. Each request sends it in the header OpenDeploy-Session-Key.",
@@ -4252,7 +4195,6 @@
         "type": "object"
       },
       "NotificationChannel": {
-        "additionalProperties": false,
         "properties": {
           "allServers": {
             "type": "boolean"
@@ -4586,7 +4528,6 @@
         "type": "object"
       },
       "Overview": {
-        "additionalProperties": false,
         "properties": {
           "host": {
             "$ref": "#/components/schemas/HostSample",
@@ -4632,7 +4573,6 @@
         "type": "object"
       },
       "Pod": {
-        "additionalProperties": false,
         "properties": {
           "containers": {
             "description": "Without the one of Podman itself, which holds what the others share.",
@@ -4695,7 +4635,6 @@
         "type": "object"
       },
       "PodContainer": {
-        "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string"
@@ -4750,7 +4689,6 @@
         "type": "object"
       },
       "Problem": {
-        "additionalProperties": false,
         "properties": {
           "code": {
             "description": "A stable identifier of the error. Clients use it to translate the message.",
@@ -4793,7 +4731,6 @@
         "type": "object"
       },
       "Proxy": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "description": "The address of the server where it listens. Empty is all of them.",
@@ -4855,7 +4792,6 @@
         "type": "object"
       },
       "ProxyProblem": {
-        "additionalProperties": false,
         "properties": {
           "code": {
             "type": "string"
@@ -4909,7 +4845,6 @@
         "type": "object"
       },
       "PruneReport": {
-        "additionalProperties": false,
         "properties": {
           "buildCache": {
             "type": "integer"
@@ -4973,7 +4908,6 @@
         "type": "object"
       },
       "PublishedPort": {
-        "additionalProperties": false,
         "properties": {
           "containerPort": {
             "type": "integer"
@@ -5000,7 +4934,6 @@
         "type": "object"
       },
       "PullProgress": {
-        "additionalProperties": false,
         "properties": {
           "current": {
             "description": "The bytes that are done in this step. Zero when it does not say.",
@@ -5054,7 +4987,6 @@
         "type": "object"
       },
       "RecoveryCodes": {
-        "additionalProperties": false,
         "properties": {
           "codes": {
             "description": "Each one works once. The panel does not show them again.",
@@ -5070,7 +5002,6 @@
         "type": "object"
       },
       "Registry": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "description": "A host, with its port if it has one. Docker Hub is docker.io.",
@@ -5189,7 +5120,6 @@
         "type": "object"
       },
       "Repository": {
-        "additionalProperties": false,
         "properties": {
           "branch": {
             "description": "The main one. Empty for a repository without a commit.",
@@ -5226,7 +5156,6 @@
         "type": "object"
       },
       "RepositoryLook": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "description": "The one of its server.",
@@ -5337,7 +5266,6 @@
         "type": "object"
       },
       "ResourceCounts": {
-        "additionalProperties": false,
         "properties": {
           "containers": {
             "type": "integer"
@@ -5373,7 +5301,6 @@
         "type": "object"
       },
       "ResourceUsage": {
-        "additionalProperties": false,
         "properties": {
           "active": {
             "description": "How many are in use.",
@@ -5403,7 +5330,6 @@
         "type": "object"
       },
       "RoleInfo": {
-        "additionalProperties": false,
         "properties": {
           "name": {
             "enum": [
@@ -5427,7 +5353,6 @@
         "type": "object"
       },
       "SecondFactor": {
-        "additionalProperties": false,
         "properties": {
           "codes": {
             "description": "How many codes to recover the access are left.",
@@ -5460,7 +5385,6 @@
         "type": "object"
       },
       "SecondFactorPairing": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "description": "What the QR code has, as an address otpauth.",
@@ -5517,7 +5441,6 @@
         "type": "object"
       },
       "Server": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "description": "A name or an IP address. Empty for the server of the panel.",
@@ -5636,7 +5559,6 @@
         "type": "object"
       },
       "ServerCheck": {
-        "additionalProperties": false,
         "properties": {
           "engine": {
             "description": "The engine that the panel would use there. Empty when there is none.",
@@ -5693,7 +5615,6 @@
         "type": "object"
       },
       "ServerConnection": {
-        "additionalProperties": false,
         "properties": {
           "fingerprint": {
             "description": "The one of the key of the server, as ssh-keygen shows it.",
@@ -5718,7 +5639,6 @@
         "type": "object"
       },
       "ServerCounts": {
-        "additionalProperties": false,
         "properties": {
           "containers": {
             "type": "integer"
@@ -5739,7 +5659,6 @@
         "type": "object"
       },
       "ServerOverview": {
-        "additionalProperties": false,
         "properties": {
           "counts": {
             "anyOf": [
@@ -5890,7 +5809,6 @@
         "type": "object"
       },
       "ServersKey": {
-        "additionalProperties": false,
         "properties": {
           "createdAt": {
             "format": "date-time",
@@ -5908,7 +5826,6 @@
         "type": "object"
       },
       "Session": {
-        "additionalProperties": false,
         "properties": {
           "locale": {
             "description": "The language that the user chose. Empty means the one of the browser.",
@@ -5972,7 +5889,6 @@
         "type": "object"
       },
       "StackAbout": {
-        "additionalProperties": false,
         "properties": {
           "after": {
             "$ref": "#/components/schemas/TemplateText",
@@ -6012,7 +5928,6 @@
         "type": "object"
       },
       "StackAccess": {
-        "additionalProperties": false,
         "properties": {
           "field": {
             "description": "As \"services.web\" or \"volumes.data\".",
@@ -6033,7 +5948,6 @@
         "type": "object"
       },
       "StackCheck": {
-        "additionalProperties": false,
         "properties": {
           "access": {
             "description": "What gives the stack access to the server. Whoever does not have the permission host.access gets an error in place of this.",
@@ -6100,7 +6014,6 @@
         "type": "object"
       },
       "StackCheckService": {
-        "additionalProperties": false,
         "properties": {
           "built": {
             "description": "Whether the panel builds its image from the repository.",
@@ -6146,7 +6059,6 @@
         "type": "object"
       },
       "StackDeployment": {
-        "additionalProperties": false,
         "properties": {
           "finishedAt": {
             "description": "Null while it runs.",
@@ -6204,7 +6116,6 @@
         "type": "object"
       },
       "StackDetail": {
-        "additionalProperties": false,
         "properties": {
           "about": {
             "anyOf": [
@@ -6335,7 +6246,6 @@
         "type": "object"
       },
       "StackLog": {
-        "additionalProperties": false,
         "properties": {
           "text": {
             "description": "What comes after the events of before.",
@@ -6348,7 +6258,6 @@
         "type": "object"
       },
       "StackProblem": {
-        "additionalProperties": false,
         "properties": {
           "code": {
             "description": "A code as the ones of the errors, as \"stack.start_failed\".",
@@ -6416,7 +6325,6 @@
         "type": "object"
       },
       "StackRelease": {
-        "additionalProperties": false,
         "properties": {
           "branch": {
             "type": "string"
@@ -6503,7 +6411,6 @@
         "type": "object"
       },
       "StackRepository": {
-        "additionalProperties": false,
         "properties": {
           "account": {
             "description": "The account of Git that enters it. Zero for a public repository, and when somebody deleted the account.",
@@ -6610,7 +6517,6 @@
         "type": "object"
       },
       "StackSource": {
-        "additionalProperties": false,
         "properties": {
           "deployed": {
             "anyOf": [
@@ -6647,7 +6553,6 @@
         "type": "object"
       },
       "StackStep": {
-        "additionalProperties": false,
         "properties": {
           "current": {
             "description": "The bytes of its image that are here, while it is downloaded.",
@@ -6690,7 +6595,6 @@
         "type": "object"
       },
       "StackSummary": {
-        "additionalProperties": false,
         "properties": {
           "containers": {
             "type": "integer"
@@ -6761,7 +6665,6 @@
         "type": "object"
       },
       "StackText": {
-        "additionalProperties": false,
         "properties": {
           "at": {
             "description": "When it was written or deployed.",
@@ -6822,7 +6725,6 @@
         "type": "object"
       },
       "StackWebPage": {
-        "additionalProperties": false,
         "properties": {
           "port": {
             "description": "The port of the server.",
@@ -6843,7 +6745,6 @@
         "type": "object"
       },
       "StackWebhook": {
-        "additionalProperties": false,
         "properties": {
           "address": {
             "type": "string"
@@ -6903,7 +6804,6 @@
         "type": "object"
       },
       "Status": {
-        "additionalProperties": false,
         "properties": {
           "setupRequired": {
             "description": "True while the panel has no users. Whoever opens it then creates the first administrator.",
@@ -6942,7 +6842,6 @@
         "type": "object"
       },
       "TelegramChat": {
-        "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string"
@@ -6963,7 +6862,6 @@
         "type": "object"
       },
       "TelegramChats": {
-        "additionalProperties": false,
         "properties": {
           "bot": {
             "description": "The name of the bot.",
@@ -7000,7 +6898,6 @@
         "type": "object"
       },
       "TemplateDetail": {
-        "additionalProperties": false,
         "properties": {
           "after": {
             "$ref": "#/components/schemas/TemplateText",
@@ -7090,7 +6987,6 @@
         "type": "object"
       },
       "TemplateQuestion": {
-        "additionalProperties": false,
         "properties": {
           "choices": {
             "description": "The answers of a question of the type \"choice\".",
@@ -7154,7 +7050,6 @@
         "type": "object"
       },
       "TemplateSummary": {
-        "additionalProperties": false,
         "properties": {
           "category": {
             "enum": [
@@ -7206,7 +7101,6 @@
         "type": "object"
       },
       "TemplateText": {
-        "additionalProperties": false,
         "properties": {
           "en": {
             "type": "string"
@@ -7223,7 +7117,6 @@
         "type": "object"
       },
       "Token": {
-        "additionalProperties": false,
         "properties": {
           "createdAt": {
             "format": "date-time",
@@ -7296,7 +7189,6 @@
         "type": "object"
       },
       "UsageHistory": {
-        "additionalProperties": false,
         "properties": {
           "diskTotal": {
             "description": "The bytes of the disk where Docker keeps its data, or zero for a container.",
@@ -7339,7 +7231,6 @@
         "type": "object"
       },
       "UsageHistoryPoint": {
-        "additionalProperties": false,
         "properties": {
           "at": {
             "format": "date-time",
@@ -7393,7 +7284,6 @@
         "type": "object"
       },
       "User": {
-        "additionalProperties": false,
         "properties": {
           "admin": {
             "description": "Whether it can do everything, on every server.",
@@ -7481,7 +7371,6 @@
         "type": "object"
       },
       "Volume": {
-        "additionalProperties": false,
         "properties": {
           "anonymous": {
             "description": "Whether nobody gave it a name. Then its name is a long number.",
@@ -7564,7 +7453,6 @@
         "type": "object"
       },
       "VolumeSizes": {
-        "additionalProperties": false,
         "properties": {
           "sizes": {
             "additionalProperties": {
@@ -7602,9 +7490,9 @@
     }
   },
   "info": {
-    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nA program uses a token instead, in the header `Authorization: Bearer`. A user creates it in the settings of the panel. It does what its user can, or less, and never the operations about who enters the panel: those have no `token` in their security, and answer `auth.session_only`.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
+    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nA program uses a token instead, in the header `Authorization: Bearer`. A user creates it in the settings of the panel. It does what its user can, or less, and never the operations about who enters the panel: those have no `token` in their security, and answer `auth.session_only`.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nA program that works with v1.0.0 works with every later version that has the same address. An answer can have new fields, a list of values can have new ones, and an operation can have new optional parameters: ignore what you do not know.",
     "title": "OpenDeploy API",
-    "version": "0.9.0"
+    "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
