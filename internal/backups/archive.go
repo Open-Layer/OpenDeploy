@@ -1,10 +1,14 @@
 package backups
 
 import (
+	"archive/tar"
+	"bufio"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"path"
 	"strings"
@@ -170,13 +174,38 @@ func (b *bucket) fetch(ctx context.Context, folder, stamp string, p part, into d
 		return sent{}, err
 	}
 	whole := &counter{from: plain, each: func(n int64) { progress(n, percentOf(n, p.size)) }}
-	if err := into.Extract(ctx, path, whole); err != nil {
+	archive := bufio.NewReaderSize(whole, topSize)
+	top := topOf(archive)
+	if err := into.Extract(ctx, path, archive); err != nil {
 		return sent{size: whole.n, moved: moved.n}, err
+	}
+	if top != nil {
+		// Docker writes everything that is inside of the folder, and not its own
+		// owner and mode. Without them, an application that is not root could not
+		// write in its volume.
+		err := (&rsync{}).run(ctx, into, how{}, "-dpog", "--numeric-ids", fmt.Sprintf("--chown=%d:%d", top.Uid, top.Gid), fmt.Sprintf("--chmod=D%04o", top.Mode&0o7777), emptyFolder, path+"/")
+		if err != nil {
+			return sent{size: whole.n, moved: moved.n}, err
+		}
 	}
 	// Docker stops at the end of the archive, and the sum of the file is after
 	// it.
 	_, err = io.Copy(io.Discard, whole)
 	return sent{size: whole.n, moved: moved.n}, err
+}
+
+// topSize is where the description of the main folder has to be.
+const topSize = 64 << 10
+
+// topOf reads what an archive says about its main folder, which goes first, and
+// leaves the archive as it was. It is nil when the archive does not say it.
+func topOf(archive *bufio.Reader) *tar.Header {
+	start, _ := archive.Peek(topSize)
+	header, err := tar.NewReader(bytes.NewReader(start)).Next()
+	if err != nil || header.Typeflag != tar.TypeDir || path.Clean(header.Name) != "." || header.Uid < 0 || header.Gid < 0 {
+		return nil
+	}
+	return header
 }
 
 func (b *bucket) remove(ctx context.Context, folder string, stamps []string) error {

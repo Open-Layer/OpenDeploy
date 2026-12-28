@@ -114,6 +114,7 @@ An operator only restores what the history of their server has. A place can have
 - **The copies are not encrypted.** Whoever reads the place reads everything: the databases, the variables of the stacks, and with the copy of the panel also the key that opens its credentials. The form says it.
 - With S3, the data goes through the panel. For another server, it goes from that server to the panel and from there to the storage.
 - With S3, a file that becomes smaller while the engine reads it can end the archive too early, and Docker does not say it. The panel looks for the end of each archive, and the copy fails without it.
+- Docker does not write the owner and the mode of the main folder of an archive when it extracts it. The panel reads them in the archive, and rsync writes them.
 - With SSH, a user that is not root cannot give a file to another owner. rsync writes the owner next to the file then, and reads it from there when it restores.
 - The disk of the place has to know owners and links. A disk with the format of Windows does not, and the test says it.
 - A copy does not check that the data of an application is good. Restore one from time to time, with another name.

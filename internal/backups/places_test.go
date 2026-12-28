@@ -2,6 +2,7 @@ package backups
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
@@ -377,3 +379,36 @@ func TestPackedPassesTheFailures(t *testing.T) {
 type failing struct{}
 
 func (*failing) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+// Docker does not write the owner and the mode of the main folder of an archive,
+// so the panel reads them.
+func TestTheMainFolderOfAnArchive(t *testing.T) {
+	archive := func(headers ...tar.Header) *bufio.Reader {
+		var out bytes.Buffer
+		w := tar.NewWriter(&out)
+		for _, h := range headers {
+			if err := w.WriteHeader(&h); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_ = w.Close()
+		return bufio.NewReaderSize(&out, topSize)
+	}
+	// A moment with a part of a second makes the description longer.
+	folder := tar.Header{Typeflag: tar.TypeDir, Name: "./", Uid: 999, Gid: 998, Mode: 0o2751, ModTime: time.Unix(1, 5), Format: tar.FormatPAX}
+	file := tar.Header{Typeflag: tar.TypeReg, Name: "a"}
+	whole := archive(folder, file)
+	if top := topOf(whole); top == nil || top.Uid != 999 || top.Gid != 998 || top.Mode != 0o2751 {
+		t.Errorf("%+v", top)
+	}
+	if first, err := tar.NewReader(whole).Next(); err != nil || first.Name != "./" {
+		t.Errorf("the archive lost its start: %+v, %v", first, err)
+	}
+	inside := folder
+	inside.Name = "a/"
+	for name, other := range map[string]*bufio.Reader{"a folder inside": archive(inside), "a file": archive(file), "nothing": archive(), "another thing": bufio.NewReader(strings.NewReader("no"))} {
+		if top := topOf(other); top != nil {
+			t.Errorf("%s: %+v", name, top)
+		}
+	}
+}
