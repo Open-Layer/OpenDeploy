@@ -112,6 +112,7 @@ test('an image that somebody left on the server does not get access to it', asyn
     expect((await docker('GET', `/containers/${name}/json`)).status).toBe(404)
 
     // Whoever knows that it is the good one says which one it is.
+    await form.getByRole('button', { name: 'General' }).click()
     await form.getByLabel('Image', { exact: true }).fill(id)
     await form.getByRole('button', { name: 'Create and start' }).click()
     await expect(form).toBeHidden({ timeout: 30_000 })
