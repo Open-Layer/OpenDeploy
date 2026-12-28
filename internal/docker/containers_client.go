@@ -17,6 +17,8 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 )
 
 // The labels that Docker Compose gives to its containers.
@@ -325,10 +327,15 @@ func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec, option
 	return change, nil
 }
 
+// serverPatience is how long a change waits for a server whose connection was
+// lost in the middle, to finish or to leave things as they were.
+var serverPatience = time.Minute
+
 // detached returns a context that does not end when the request does, with a
-// limit of its own.
+// limit of its own. It is for a change that must not stop in the middle, so it
+// also waits for a server that is not connected for a moment.
 func detached(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(ctx), limit)
+	return context.WithTimeout(remote.WithPatience(context.WithoutCancel(ctx), serverPatience), limit)
 }
 
 // create creates a container with all its networks, and does not start it. If

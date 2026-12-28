@@ -66,6 +66,9 @@ type daemon struct {
 	// unexpected receives a request that the daemon does not know, and every
 	// one that names something that it does not have.
 	unexpected func(r *http.Request)
+	// before runs before each request. When it returns false, the daemon does
+	// nothing for that one.
+	before func(r *http.Request) bool
 }
 
 type failure struct {
@@ -96,6 +99,17 @@ func newDaemon(t *testing.T) *daemon {
 // client starts the daemon and returns a client of it.
 func (d *daemon) client(self string) *Client {
 	d.t.Helper()
+	c, err := New("unix://"+d.listen(), "opendeploy/test", self)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	d.t.Cleanup(func() { _ = c.Close() })
+	return c
+}
+
+// listen starts the daemon, and returns its socket.
+func (d *daemon) listen() string {
+	d.t.Helper()
 	socket := filepath.Join(shortDir(d.t), "d.sock")
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -105,12 +119,7 @@ func (d *daemon) client(self string) *Client {
 	server.Listener = listener
 	server.Start()
 	d.t.Cleanup(server.Close)
-	c, err := New("unix://"+socket, "opendeploy/test", self)
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	d.t.Cleanup(func() { _ = c.Close() })
-	return c
+	return socket
 }
 
 func (d *daemon) image(name string, config map[string]any) {
@@ -177,6 +186,10 @@ func (d *daemon) refuse(w http.ResponseWriter, status int, message string) {
 func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.before != nil && !d.before(r) {
+		d.refuse(w, http.StatusInternalServerError, "the server is off")
+		return
+	}
 	w.Header().Set("Api-Version", "1.57")
 	w.Header().Set("Ostype", "linux")
 	path := r.URL.Path

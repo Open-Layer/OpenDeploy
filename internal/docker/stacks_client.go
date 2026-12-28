@@ -18,6 +18,8 @@ import (
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
+
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 )
 
 // How long a deployment waits. The tests make them shorter.
@@ -443,6 +445,7 @@ func (c *Client) DeployStack(ctx context.Context, spec StackSpec, options Change
 		return ErrBusy
 	}
 	defer unlock()
+	ctx = remote.WithPatience(ctx, serverPatience)
 	d, err := c.survey(ctx, spec, options, report)
 	if err != nil {
 		return err

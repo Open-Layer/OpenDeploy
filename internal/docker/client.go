@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 	"sync"
@@ -12,14 +13,19 @@ import (
 	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/events"
 	"github.com/moby/moby/client"
+
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 )
 
 // Client is the Engine of a Docker daemon, through the official SDK.
 type Client struct {
-	api guarded
+	api steady
 	// self is the identifier of the container of the panel, or empty when
 	// the panel does not run in one.
 	self string
+	// elsewhere says that it is the Docker of another server. The panel does
+	// not run there, unless somebody adds its own server again.
+	elsewhere bool
 
 	// own has the volumes of the panel, or nil until somebody asks.
 	ownMu sync.Mutex
@@ -48,7 +54,27 @@ func New(host, userAgent, self string) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("docker: %w", err)
 	}
-	return &Client{api: guarded{api}, self: self, changing: map[string]bool{}, reserved: map[string]int{}}, nil
+	return newClient(api, self), nil
+}
+
+// NewRemote returns the Engine of the Docker of another server. The link says
+// how to reach it.
+func NewRemote(link *remote.Link, userAgent, self string) (*Client, error) {
+	api, err := client.New(
+		client.WithHost("unix://"+remote.Socket),
+		client.WithDialContext(func(ctx context.Context, _, _ string) (net.Conn, error) { return link.DialDocker(ctx) }),
+		client.WithUserAgent(userAgent),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("docker: %w", err)
+	}
+	c := newClient(api, self)
+	c.elsewhere = true
+	return c, nil
+}
+
+func newClient(api *client.Client, self string) *Client {
+	return &Client{api: steady{guarded{api}}, self: self, changing: map[string]bool{}, reserved: map[string]int{}}
 }
 
 // Close releases the connections to the daemon.
@@ -63,6 +89,9 @@ func translate(err error) error {
 		return nil
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
+	case remote.ProblemOf(err) != "":
+		// Who shows it needs to know what happened to the server.
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	case client.IsErrConnectionFailed(err), errdefs.IsUnavailable(err), isSocketError(err):
 		return fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}

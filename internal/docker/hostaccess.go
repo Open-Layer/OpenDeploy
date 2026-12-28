@@ -556,8 +556,8 @@ func (c *Client) panelVolumes(ctx context.Context) ([]string, error) {
 		return c.own, nil
 	}
 	result, err := c.api.ContainerInspect(ctx, c.self, client.ContainerInspectOptions{})
-	if err != nil {
-		return nil, translate(err)
+	if err = translate(err); err != nil && (!c.elsewhere || !errors.Is(err, ErrNotFound)) {
+		return nil, err
 	}
 	own := []string{}
 	for _, m := range result.Container.Mounts {
