@@ -48,7 +48,11 @@ v0.6.0 adds domains and certificates: the panel installs
 Caddy on each server, and gives names to the
 applications. See docs/adr/0013-domains-and-certificates.md.
 
-Later versions add backups, monitoring and Podman.
+v0.7.0 adds backups: rsync copies the volumes, the
+stacks and the panel to other places, and S3 too. See
+docs/adr/0014-backups.md.
+
+Later versions add monitoring and Podman.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -88,6 +92,11 @@ completes a feature.
   domains, so it is a container with access to the host.
   A name that the panel had is only for administrators.
   See docs/adr/0013-domains-and-certificates.md.
+- A copy of a volume has its secrets. What a person
+  writes is an argument of rsync or a file, and never a
+  command. A copy only deletes the folders of its own
+  plan, and a restoration that did not end leaves its
+  applications stopped. See docs/adr/0014-backups.md.
 - An operation about a server has it in its path, and
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
@@ -165,7 +174,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v0.6.0 is
+Everything in the scope of v0.1.0 to v0.7.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.

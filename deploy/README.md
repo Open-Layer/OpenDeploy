@@ -27,7 +27,7 @@ Run the commands from the root of the source code.
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.6.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.7.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -103,6 +103,8 @@ tar -tf opendeploy-backup.tar
 Whoever has this file can take control of the panel, read the passwords in the files and the variables of the stacks, and enter the [other servers](../docs/servers.md) of the panel. Protect it like the password of root of all of them, and keep a copy outside the server. `deploy/.env` is not in it.
 
 The backup only has the data of the panel. The files of the stacks are in it, and the images, the volumes and the rest of Docker are not.
+
+The panel can also do it by itself, with a schedule, and copy the volumes of your applications: see [Backups](../docs/backups.md).
 
 ## Restore
 

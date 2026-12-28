@@ -1,0 +1,141 @@
+# Backups
+
+The panel copies the data of your applications to another place, by hand or with a schedule, and brings it back. It uses [rsync](https://rsync.samba.org), and it can also send the copies to a storage of S3. The decision and its reasons are in [ADR 0014](adr/0014-backups.md).
+
+**The copies are not encrypted.** Whoever can read a destination reads the databases of your applications, and the variables of your stacks. With the copy of the panel, also its keys.
+
+## What each role can do
+
+| Action | Administrator | Operator | Viewer |
+|---|---|---|---|
+| Add, change and delete destinations, and search for copies in them | Yes | No | No |
+| Create plans, run them, and restore and delete copies | Yes | Yes | No |
+| Copy or restore a volume of an application with access to the server | Yes | No | No |
+| Copy the whole server, or the panel | Yes | No | No |
+| See the plans and the history | Yes | Yes | Yes |
+
+## Add a destination
+
+In **Backups**, **Destinations**, choose **New destination** and its type. The panel tests it before it adds it: it writes a small file, reads it and deletes it. The first time, the server builds the program that copies, and it needs the Internet for that.
+
+**A server with SSH.** Any server with Linux, or a NAS, that has rsync.
+
+1. In the other server, create a user for the copies, and install rsync if it is not there: `apt install rsync`, or `dnf install rsync`.
+
+2. In the form, write the address of the server, the user, and a folder that only has copies. The panel creates the folder.
+
+3. Copy the line of **SSH key**, and add it to `~/.ssh/authorized_keys` of that user. Each destination has its own key.
+
+4. Choose **Test**. Compare the fingerprint that the panel shows with the one of the server, which this command writes there:
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+
+5. Choose **Add**.
+
+**A server of rsync.** Many NAS have one, as an option of their shared folders. The module is the name of the shared folder. What goes through the network is not encrypted, so use it only in a private network.
+
+**A folder of the server.** As another disk, or a shared folder that is already mounted. It has to exist: when the disk is not mounted, the copy fails, and does not fill the main disk. In the same disk, a copy helps with a mistake, and not when the disk breaks.
+
+**A storage of S3.** Amazon S3, Cloudflare R2, Backblaze B2 and others. Create the bucket and its keys there first. The address is the one of the storage, as `https://s3.eu-west-1.amazonaws.com`, without the bucket.
+
+### What a destination keeps of each file
+
+The files of a database belong to the user of that database. If a copy loses the owner, the database cannot read its files after a restoration. The test says which one of these is yours:
+
+| Destination | Owners |
+|---|---|
+| With the user root, a folder of the server with a format of Linux, or S3 | Each file keeps its owner |
+| With another user | That user cannot give files to others. rsync writes the owner next to each file, and reads it from there when you restore |
+| A disk with the format of Windows, and some NAS | **The owners are lost.** Use another destination for databases |
+
+## Create a plan
+
+In **Plans**, choose **New plan**.
+
+- **What to copy.** A stack is the usual one: it has its volumes, its file and its variables, so it can come back also when the stack does not exist anymore. **The whole server** has every volume and every stack, also the ones that you create later.
+- **Destinations.** Each one gets its own copy. If one fails, the others go on.
+- **When.** Every hour, day, week or month, at the time of your time zone. If the panel was off at that time, it copies when it comes back.
+- **How many copies to keep.** With rsync, each copy is a complete folder, but a file that did not change is only once in the disk. In S3, each copy uses all its space.
+- **Stop the applications for a moment.** A database that writes while somebody copies it can give a copy that does not work. With rsync, the panel copies everything first while the applications run. Then it stops them, copies what changed, and starts them again: almost always it is some seconds. With S3 they stay stopped during the whole copy.
+
+In **More options**, a plan can keep only the last copy, leave files out, use less of the connection and compress what it sends.
+
+A copy that fails does not delete the ones of before. The history says why it failed.
+
+## Restore a copy
+
+1. In **History**, open the copy and choose **Restore**.
+
+2. Choose the volumes that come back.
+
+3. To look at the data first, choose **Restore them in new volumes**. Without it, **the copy replaces what the volumes have now**, and their applications stop until it ends.
+
+4. If the stack of the copy does not exist anymore, choose it in **Create the stack again**. For a stack from Git, create it again from its repository: the copy only has its data.
+
+If a restoration ends in the middle, a volume can have only a part of its data. Its applications stay stopped, so they do not write on it. Restore a copy again.
+
+A copy that nobody restored is only a hope. Restore one from time to time in new volumes, and look at it.
+
+## Restore on a new server
+
+When a server is lost, another panel can use its copies:
+
+1. [Install](../deploy/README.md#install) the panel on the new server.
+
+2. Add the same destination: the same address, and the same folder.
+
+3. In the menu of the destination, choose **Search for copies**. The ones that are there appear in the history of the server that you are looking at. Only an administrator can restore them.
+
+4. Restore each stack with its volumes.
+
+## Restore the panel
+
+A plan of the type **This panel** copies its users, its settings, its stacks, and the keys that read its credentials. The panel cannot replace itself while it runs, so this is by hand. In the destination, each copy is a folder with the name of the plan and the date in UTC, as `panel-ab12cd34/20261228T030000Z`, and the files are in its folder `panel`.
+
+1. Bring that folder `panel` to the server, in the folder of the source code of OpenDeploy. For example, from a server with SSH:
+
+   ```bash
+   rsync -a copies@backups.example.com:/backups/panel-ab12cd34/20261228T030000Z/panel/ opendeploy-data/
+   ```
+
+   From S3, download `panel.tar.gz` of that copy, and extract it: `mkdir opendeploy-data && tar -C opendeploy-data --strip-components 1 -xzf panel.tar.gz`.
+
+2. Check that it has `opendeploy.db` and `secret.key`:
+
+   ```bash
+   ls opendeploy-data
+   ```
+
+3. Put them in one file, which only you can read:
+
+   ```bash
+   (umask 077 && tar -C opendeploy-data -cf opendeploy-backup.tar .)
+   ```
+
+4. Follow [Restore](../deploy/README.md#restore) in the guide of the installation, and then delete `opendeploy-data` and `opendeploy-backup.tar`.
+
+## Read a copy without the panel
+
+With rsync, a copy is a normal folder:
+
+| In the folder of a copy | What it is |
+|---|---|
+| `volumes/NAME/` | The files of a volume |
+| `opendeploy.json` | What the copy has, with the files and the variables of its stacks. The panel writes it at the end: a copy without it is not complete |
+
+With a user that is not root, the owner of each file is in an attribute of the file. `rsync -aHAX --numeric-ids -M--fake-super`, from another server, brings them back. In S3, each volume is `volumes/NAME.tar.gz`, with the owners inside.
+
+## When something does not work
+
+| The panel says | What to do |
+|---|---|
+| The destination does not accept the user, or its key or password | Check that the line of the key is complete, in the file of the correct user. SSH also refuses the file when others can write in the folder of that user |
+| The server of the destination is not the one that you accepted | Somebody installed that server again, or another one answers with its address. Check it before you test the destination again |
+| The other server does not have rsync | Install it there |
+| The folder of the destination does not exist | The disk is not mounted, or somebody moved the folder. Copies do not create it. To create it again, edit the destination and save it |
+| The destination has no space left | Keep fewer copies, or use a larger disk |
+| The panel cannot stop one of the applications | A container that Docker deletes when it stops uses the volume. Stop it, or create the plan without stopping the applications |
+| It has now data of who has access to the server | A volume of the plan is used now by an application with access to the server. An administrator has to open the plan and save it |
+| Complete, with a warning | The copy is good. Its detail says what happened after it |

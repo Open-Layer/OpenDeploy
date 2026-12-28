@@ -68,4 +68,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Certificates from Let's Encrypt, or from another authority that speaks ACME, which renew themselves. When one does not come, the panel says why and what to do. People can also bring their own, whose keys are stored encrypted.
 - A domain can send to another one, as `www.example.com` to `example.com`, and the panel can have its own.
 - Guide of the domains, in `docs/domains.md`.
+- Backups: plans that copy some volumes, a stack, the whole server or the panel, by hand or every hour, day, week or month. rsync does it, in a container that only exists while a copy runs.
+- Destinations of the copies: another server with SSH, a server of rsync, a folder of the server, or a storage that speaks S3. The panel tests each one, and says whether it keeps the owner of the files.
+- Each copy with rsync is a complete folder, and what did not change uses no more space. The applications only stop while the last changes are copied.
+- Restoration of the volumes, in their place or in new ones, and of the stack that had them. Another panel can search for the copies of one that was lost.
+- Guide of the backups, in `docs/backups.md`.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

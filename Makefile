@@ -9,8 +9,8 @@
 #   ODTEST_ALLOW_PRUNE   "1" runs also the tests of prune, which delete every
 #                        unused resource of that Docker.
 #
-# "make integration" starts a server of Git on a port of that machine, and reaches
-# it at 127.0.0.1: ODTEST_SERVER_PORT, or 19822. web/playwright.config.ts has
+# "make integration" starts a server of Git, and one of S3, on a port of that
+# machine, and reaches them at 127.0.0.1: ODTEST_SERVER_PORT, or 19822. web/playwright.config.ts has
 # more variables, for the end-to-end tests.
 
 VERSION ?= dev
@@ -67,6 +67,8 @@ integration: ## Run the tests that need a real Docker, on a disposable machine
 	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/remote/ ./internal/repositories/
 	# There is one proxy on each server, and the tests of the first line use it.
 	go test -race -count=1 -tags integration -run Integration ./internal/proxy/
+	# Its server of S3 uses the port of the server of Git.
+	go test -race -count=1 -tags integration -run Integration ./internal/backups/
 
 .PHONY: integration-ssh
 integration-ssh: ## Run the same tests as if that Docker were the one of another server, through SSH

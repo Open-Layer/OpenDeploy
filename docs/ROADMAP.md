@@ -16,7 +16,7 @@ Last update: 2026-12-28.
 | v0.4.0 | Multi-server administration | Implemented |
 | v0.5.0 | Deployments from Git | Implemented |
 | v0.6.0 | Reverse proxy, domains and SSL | Implemented |
-| v0.7.0 | Backups and restoration | Not started |
+| v0.7.0 | Backups and restoration | Implemented |
 | v0.8.0 | Monitoring and advanced security | Not started |
 | v0.9.0 | Podman compatibility | Not started |
 | v1.0.0 | First stable version | Not started |
@@ -48,11 +48,11 @@ Last update: 2026-12-28.
 - [x] Several servers, over SSH — [ADR 0011](adr/0011-several-servers.md)
 - [x] Access to Git providers with a token — [ADR 0012](adr/0012-deployments-from-git.md). The rest of that document waits for a review
 - [x] Caddy as the reverse proxy — [ADR 0013](adr/0013-domains-and-certificates.md). The rest of that document waits for a review
+- [x] Backups with rsync, to several destinations, and without encryption — [ADR 0014](adr/0014-backups.md). The rest of that document waits for a review
 
 **Pending.** Each one needs an ADR before its version starts.
 
 - [ ] Registry where the image is published (first release)
-- [ ] Format and storage of the backups (v0.7.0)
 - [ ] Notification channels (v0.8.0)
 - [ ] Podman support (v0.9.0)
 
@@ -217,10 +217,14 @@ Each box says whether everything that is built so far meets the requirement.
 
 ## v0.7.0 — Backups and restoration
 
-- [ ] Backups of volumes
-- [ ] Scheduled backups
-- [ ] S3-compatible storage
-- [ ] Restoration of backups
+- [x] Backups of volumes, with rsync
+- [x] Scheduled backups
+- [x] Several destinations: a server with SSH, a server of rsync, a folder and S3
+- [x] S3-compatible storage
+- [x] Restoration of backups
+- [x] Backups of a stack, of the whole server and of the panel itself
+- [x] Guide of the backups, in [docs/backups.md](backups.md)
+- [ ] A copy to a storage of Amazon, Cloudflare or Backblaze (S3 was verified with versitygw, a server of S3 that runs in the tests)
 
 ## v0.8.0 — Monitoring and advanced security
 
