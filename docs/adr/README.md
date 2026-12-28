@@ -60,3 +60,5 @@ Link related ADRs when applicable.
 | [0012](0012-deployments-from-git.md) | Deployments from Git | Accepted, with details that wait for a review |
 | [0013](0013-domains-and-certificates.md) | Domains and certificates | Accepted, with details that wait for a review |
 | [0014](0014-backups.md) | Backups | Accepted, with details that wait for a review |
+| [0015](0015-monitoring-and-notifications.md) | Monitoring and notifications | Accepted, with details that wait for a review |
+| [0016](0016-second-factor-tokens-and-audit.md) | Second factor, access tokens and audit log | Accepted, with details that wait for a review |
