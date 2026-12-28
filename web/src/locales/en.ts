@@ -16,8 +16,9 @@ export const en = {
     open: 'Open the menu',
     close: 'Close the menu',
     groups: {
-      overview: 'Overview',
-      docker: '{engine}',
+      applications: 'Applications',
+      engine: '{engine}',
+      connections: 'Connections',
       administration: 'Administration',
     },
     dashboard: 'Dashboard',

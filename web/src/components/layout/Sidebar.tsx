@@ -1,5 +1,7 @@
+import { useId, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { cx } from '../../lib/cx.ts'
+import { readStored, writeStored } from '../../lib/storage.ts'
 import { alertsPath, useOpenAlerts } from '../../monitoring/OpenAlerts.tsx'
 import { isWithin } from '../../router/match.ts'
 import { Link, navigate, usePathname } from '../../router/router.tsx'
@@ -11,6 +13,9 @@ import { useSession } from '../../session/SessionProvider.tsx'
 import { ChevronDownIcon, Logo } from '../icons.tsx'
 import { ChoiceMenu } from '../ui/Menu.tsx'
 import { menuOf } from './navigation.ts'
+
+/** The groups of the menu that somebody closed in this browser. */
+const closedKey = 'opendeploy.menu.closed'
 
 /**
  * The name of the panel with its mark. It leads to the dashboard. In the bar
@@ -64,6 +69,15 @@ export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { several, current } = useServers()
   const pathname = usePathname()
   const place = placeOf(pathname)
+  const [closed, setClosed] = useState(() => readStored(closedKey)?.split(' ') ?? [])
+  const listId = useId()
+  const toggle = (group: string) => {
+    const next = closed.includes(group) ? closed.filter((one) => one !== group) : [...closed, group]
+    setClosed(next)
+    writeStored(closedKey, next.join(' '))
+  }
+  const isOpen = (path: string) =>
+    sectionOf(path) === undefined ? place.server === undefined && isWithin(path, pathname) : isWithin(path, place.path)
   // Who silenced a problem knows about it.
   const problems = useOpenAlerts().open.filter(({ silencedBy }) => silencedBy === '').length
   const hasDocker = !(current?.state === 'connected' && current.engineState === 'missing')
@@ -80,27 +94,42 @@ export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
     }))
     .filter((group) => group.sections.length > 0)
   return (
-    <nav aria-label={t('nav.label')} className="flex flex-col gap-6">
-      {groups.map((group) => (
-        <div key={group.sections[0]?.path}>
-          {group.label ? <p className="px-3 pb-1.5 text-xs font-medium text-faint">{t(group.label, { engine: engineName(current?.engine ?? '') })}</p> : <ServerSwitch />}
-          <ul className="flex flex-col gap-0.5">
-            {group.sections.map(({ path, label, icon: Icon }) => {
-              const ofPanel = sectionOf(path) === undefined
-              const open = ofPanel ? place.server === undefined && isWithin(path, pathname) : isWithin(path, place.path)
-              return (
+    <nav aria-label={t('nav.label')} className="flex flex-col gap-4">
+      {groups.map(({ id, label, ofServer, sections }, index) => {
+        const isClosed = label !== undefined && closed.includes(id)
+        // A closed group still says where the person is.
+        const shown = isClosed ? sections.filter(({ path }) => isOpen(path)) : sections
+        // With several servers, a line ends what is about the one of the list.
+        const endsServer = several && !ofServer && groups[index - 1]?.ofServer
+        return (
+          <div key={id} className={cx(endsServer && 'border-t border-line pt-4')}>
+            {id === 'server' && <ServerSwitch />}
+            {label && (
+              <button
+                type="button"
+                aria-expanded={!isClosed}
+                aria-controls={`${listId}-${id}`}
+                onClick={() => toggle(id)}
+                className="mb-0.5 flex h-7 w-full cursor-pointer items-center justify-between rounded-lg px-3 text-xs font-medium text-faint transition-colors hover:text-ink"
+              >
+                {t(label, { engine: engineName(current?.engine ?? '') })}
+                <ChevronDownIcon className={cx('size-3.5 shrink-0 transition-transform', isClosed && '-rotate-90')} />
+              </button>
+            )}
+            <ul id={`${listId}-${id}`} className="flex flex-col gap-0.5">
+              {shown.map(({ path, label: name, icon: Icon }) => (
                 <li key={path}>
                   <Link
-                    to={ofPanel || !current ? path : addressOf(current.id, path, several)}
+                    to={sectionOf(path) === undefined || !current ? path : addressOf(current.id, path, several)}
                     onClick={onNavigate}
-                    aria-current={open ? 'page' : undefined}
+                    aria-current={isOpen(path) ? 'page' : undefined}
                     className={cx(
-                      'flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors',
-                      open ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-raised hover:text-ink',
+                      'flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors lg:h-8',
+                      isOpen(path) ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-raised hover:text-ink',
                     )}
                   >
                     <Icon className="size-[18px] shrink-0" />
-                    {t(label)}
+                    {t(name)}
                     {path === alertsPath && problems > 0 && (
                       <span className="ml-auto min-w-5 rounded-full bg-danger-soft px-1.5 py-0.5 text-center text-xs font-medium text-danger tabular-nums">
                         <span aria-hidden="true">{problems}</span>
@@ -109,11 +138,11 @@ export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
                     )}
                   </Link>
                 </li>
-              )
-            })}
-          </ul>
-        </div>
-      ))}
+              ))}
+            </ul>
+          </div>
+        )
+      })}
     </nav>
   )
 }

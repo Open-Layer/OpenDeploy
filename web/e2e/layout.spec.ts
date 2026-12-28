@@ -37,6 +37,34 @@ test('the sections are in a side menu, or in a drawer on a narrow screen', async
   await expect(drawer).toBeHidden()
 })
 
+test('a person closes the groups of the menu, and the browser remembers it', async ({ page, isMobile }) => {
+  const menu = isMobile ? page.getByRole('dialog', { name: 'Sections' }) : page.getByRole('navigation', { name: 'Sections' })
+  const open = async () => {
+    if (isMobile) {
+      await page.getByRole('button', { name: 'Open the menu' }).click()
+    }
+  }
+  await page.goto('/images')
+  await open()
+  await expect(menu.getByRole('button', { expanded: true })).toHaveText(['Applications', 'Docker', 'Connections', 'Administration'])
+  await expect(menu.getByRole('link', { name: 'Containers' })).toBeVisible()
+  await menu.getByRole('button', { name: 'Docker' }).click()
+  await menu.getByRole('button', { name: 'Connections' }).click()
+  for (const again of [false, true]) {
+    if (again) {
+      await page.reload()
+      await open()
+    }
+    await expect(menu.getByRole('button', { expanded: false })).toHaveText(['Docker', 'Connections'])
+    await expect(menu.getByRole('link', { name: 'Containers' })).toHaveCount(0)
+    await expect(menu.getByRole('link', { name: 'Git' })).toHaveCount(0)
+    // It still says where the person is.
+    await expect(menu.getByRole('link', { name: 'Images' })).toHaveAttribute('aria-current', 'page')
+  }
+  await menu.getByRole('button', { name: 'Docker' }).click()
+  await expect(menu.getByRole('link', { name: 'Containers' })).toBeVisible()
+})
+
 test('no page is wider than the screen', async ({ page }) => {
   for (const path of pages) {
     await page.goto(path)

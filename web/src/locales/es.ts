@@ -12,8 +12,9 @@ const es: Messages = {
     open: 'Abrir el menú',
     close: 'Cerrar el menú',
     groups: {
-      overview: 'General',
-      docker: '{engine}',
+      applications: 'Aplicaciones',
+      engine: '{engine}',
+      connections: 'Conexiones',
       administration: 'Administración',
     },
     dashboard: 'Resumen',

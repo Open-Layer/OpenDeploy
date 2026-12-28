@@ -15,7 +15,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Skeleton of the panel: one binary that serves the API and the embedded interface over HTTPS, with a certificate that it creates.
 - SQLite database with versioned migrations. The panel copies the database before an upgrade changes it.
 - API contract in `docs/openapi.json`, produced by the code together with the TypeScript types of the interface.
-- Interface with a side menu, light and dark themes, English and Spanish, and a layout for phones.
+- Interface with a side menu, whose groups a person can close, light and dark themes, English and Spanish, and a layout for phones.
 - Docker image and `deploy/compose.yaml`, with the installation guide in `deploy/README.md`.
 - CI jobs for the binary, the interface and the image.
 - First-run setup: the first page creates the first administrator, with an email and a password.
