@@ -64,6 +64,964 @@
         },
         "type": "object"
       },
+      "Backup": {
+        "additionalProperties": false,
+        "properties": {
+          "bandwidth": {
+            "description": "How fast it goes at most, in KiB each second. Zero is without a limit.",
+            "maximum": 10485760,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "compress": {
+            "description": "Compresses what goes through the network. The copies of S3 are always compressed.",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "day": {
+            "description": "The one of the month. A month without it uses its last one.",
+            "maximum": 31,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Whether it runs alone.",
+            "type": "boolean"
+          },
+          "every": {
+            "description": "Empty is only by hand.",
+            "enum": [
+              "",
+              "hour",
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "exclude": {
+            "description": "What is not copied, with the patterns of rsync. Not for S3.",
+            "examples": [
+              "*.log"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "folder": {
+            "description": "The one of its copies, in every place.",
+            "type": "string"
+          },
+          "hour": {
+            "maximum": 23,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keep": {
+            "description": "How many copies stay. Only for versions.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Some volumes, a stack with its volumes and its file, everything that the server has, or the panel itself. The last two need the permission host.access.",
+            "enum": [
+              "volumes",
+              "stack",
+              "server",
+              "panel"
+            ],
+            "type": "string"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its last copy, or nothing."
+          },
+          "minute": {
+            "maximum": 59,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one.",
+            "enum": [
+              "versions",
+              "mirror"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Every night"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "nextAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "places": {
+            "description": "Where the copies go. Each one has its own copy.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
+          "protected": {
+            "description": "Whether it has something of who has access to the server. Then it needs the permission host.access.",
+            "type": "boolean"
+          },
+          "stack": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "stop": {
+            "description": "Stops the containers that use the volumes while the last part of the copy runs. A database needs it.",
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "volumes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "weekday": {
+            "description": "Zero is Sunday.",
+            "maximum": 6,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zone": {
+            "description": "The time zone of the hour. Without it, UTC.",
+            "examples": [
+              "America/Mexico_City"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "enabled",
+          "folder",
+          "id",
+          "kind",
+          "last",
+          "mode",
+          "name",
+          "nextAt",
+          "places",
+          "protected",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BackupFields": {
+        "additionalProperties": false,
+        "properties": {
+          "bandwidth": {
+            "description": "How fast it goes at most, in KiB each second. Zero is without a limit.",
+            "maximum": 10485760,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "compress": {
+            "description": "Compresses what goes through the network. The copies of S3 are always compressed.",
+            "type": "boolean"
+          },
+          "day": {
+            "description": "The one of the month. A month without it uses its last one.",
+            "maximum": 31,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "enabled": {
+            "description": "Whether it runs alone.",
+            "type": "boolean"
+          },
+          "every": {
+            "description": "Empty is only by hand.",
+            "enum": [
+              "",
+              "hour",
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "exclude": {
+            "description": "What is not copied, with the patterns of rsync. Not for S3.",
+            "examples": [
+              "*.log"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "hour": {
+            "maximum": 23,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "keep": {
+            "description": "How many copies stay. Only for versions.",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Some volumes, a stack with its volumes and its file, everything that the server has, or the panel itself. The last two need the permission host.access.",
+            "enum": [
+              "volumes",
+              "stack",
+              "server",
+              "panel"
+            ],
+            "type": "string"
+          },
+          "minute": {
+            "maximum": 59,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one.",
+            "enum": [
+              "versions",
+              "mirror"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Every night"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "places": {
+            "description": "Where the copies go. Each one has its own copy.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": "array"
+          },
+          "stack": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "stop": {
+            "description": "Stops the containers that use the volumes while the last part of the copy runs. A database needs it.",
+            "type": "boolean"
+          },
+          "volumes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "weekday": {
+            "description": "Zero is Sunday.",
+            "maximum": 6,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zone": {
+            "description": "The time zone of the hour. Without it, UTC.",
+            "examples": [
+              "America/Mexico_City"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "kind",
+          "mode",
+          "name",
+          "places"
+        ],
+        "type": "object"
+      },
+      "BackupPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The other server, or the address of the storage.",
+            "type": "string"
+          },
+          "area": {
+            "description": "The module of rsync, or the bucket.",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The one of the other server. Only for SSH.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "Another server over SSH, a service of rsync, a folder of the server, or a storage that speaks S3.",
+            "enum": [
+              "ssh",
+              "rsync",
+              "folder",
+              "s3"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owners": {
+            "description": "How it keeps the owner of each file. With lost, a file that comes back is of another user.",
+            "enum": [
+              "real",
+              "saved",
+              "lost"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "publicKey": {
+            "description": "The line that the other server has in ~/.ssh/authorized_keys. Only for SSH.",
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "server": {
+            "description": "The only server that can use it, or zero when all of them can.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "username": {
+            "description": "The user, or the public one of the two keys of the storage. The API never returns the password.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "area",
+          "createdAt",
+          "fingerprint",
+          "id",
+          "kind",
+          "name",
+          "owners",
+          "path",
+          "port",
+          "publicKey",
+          "region",
+          "server",
+          "updatedAt",
+          "username"
+        ],
+        "type": "object"
+      },
+      "BackupPlaceCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "For S3, as https://s3.eu-west-1.amazonaws.com.",
+            "examples": [
+              "backups.example.com"
+            ],
+            "maxLength": 255,
+            "type": "string"
+          },
+          "area": {
+            "description": "The module of rsync, or the bucket.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "id": {
+            "description": "A stored place, to try it with these changes.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "key": {
+            "description": "The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "kind": {
+            "description": "It cannot change later, nor the module, the bucket and the folder: the copies are there.",
+            "enum": [
+              "ssh",
+              "rsync",
+              "folder",
+              "s3"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "NAS"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "The folder. In another server, one that does not start with / is inside of the one of the user.",
+            "examples": [
+              "/backups"
+            ],
+            "maxLength": 512,
+            "type": "string"
+          },
+          "port": {
+            "description": "Without it, 22 for SSH and 873 for rsync.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "region": {
+            "description": "Only for S3. Without it, us-east-1.",
+            "examples": [
+              "eu-west-1"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The password of rsync, or the secret one of the two keys of the storage. Without it, a place that exists keeps its own, if it is for the same address and user.",
+            "format": "password",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "server": {
+            "description": "The only server that can use it. Zero is every server. A folder needs one.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "username": {
+            "description": "The user, or the public one of the two keys of the storage.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "BackupPlaceFields": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "For S3, as https://s3.eu-west-1.amazonaws.com.",
+            "examples": [
+              "backups.example.com"
+            ],
+            "maxLength": 255,
+            "type": "string"
+          },
+          "area": {
+            "description": "The module of rsync, or the bucket.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "key": {
+            "description": "The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "kind": {
+            "description": "It cannot change later, nor the module, the bucket and the folder: the copies are there.",
+            "enum": [
+              "ssh",
+              "rsync",
+              "folder",
+              "s3"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "NAS"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "The folder. In another server, one that does not start with / is inside of the one of the user.",
+            "examples": [
+              "/backups"
+            ],
+            "maxLength": 512,
+            "type": "string"
+          },
+          "port": {
+            "description": "Without it, 22 for SSH and 873 for rsync.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "region": {
+            "description": "Only for S3. Without it, us-east-1.",
+            "examples": [
+              "eu-west-1"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The password of rsync, or the secret one of the two keys of the storage. Without it, a place that exists keeps its own, if it is for the same address and user.",
+            "format": "password",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "server": {
+            "description": "The only server that can use it. Zero is every server. A folder needs one.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "username": {
+            "description": "The user, or the public one of the two keys of the storage.",
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "BackupPlaceFound": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "description": "The one of the other server. Only for SSH.",
+            "type": "string"
+          },
+          "owners": {
+            "enum": [
+              "real",
+              "saved",
+              "lost"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint",
+          "owners"
+        ],
+        "type": "object"
+      },
+      "BackupPlaceKey": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "Its name, for the place. The panel keeps it for two hours.",
+            "type": "string"
+          },
+          "line": {
+            "description": "What the other server needs in the file ~/.ssh/authorized_keys of the user.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "line"
+        ],
+        "type": "object"
+      },
+      "BackupPlaceName": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "ssh",
+              "rsync",
+              "folder",
+              "s3"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owners": {
+            "enum": [
+              "real",
+              "saved",
+              "lost"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "owners"
+        ],
+        "type": "object"
+      },
+      "BackupProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "description": "The bytes that are ready.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "percent": {
+            "description": "From 0 to 100, or -1 when nobody knows.",
+            "type": "integer"
+          },
+          "phase": {
+            "description": "With stopped, the applications are stopped while it copies.",
+            "enum": [
+              "preparing",
+              "copying",
+              "stopped",
+              "finishing",
+              "restoring",
+              "deploying"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "done",
+          "percent",
+          "phase"
+        ],
+        "type": "object"
+      },
+      "BackupRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "stack": {
+            "description": "The stack to create again, with the file of the copy. It cannot exist.",
+            "maxLength": 63,
+            "type": "string"
+          },
+          "volumes": {
+            "description": "The panel stops the containers that use them, and starts them again.",
+            "items": {
+              "$ref": "#/components/schemas/BackupTarget"
+            },
+            "maxItems": 200,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "BackupRun": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "copy",
+              "restore"
+            ],
+            "type": "string"
+          },
+          "backup": {
+            "description": "Zero when somebody deleted it, or when the copy is one that somebody found in a place.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "backupName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What rsync or the storage said. Only for who has the permission backups.manage.",
+            "type": "string"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "folder": {
+            "description": "Where the place has it: the folder of the backup, and the one of the copy.",
+            "type": "string"
+          },
+          "fromGit": {
+            "description": "The stacks whose code is in Git: they are created again from there.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "incomplete": {
+            "description": "Whether a restoration ended in the middle. Its volumes have a part of the copy, and their applications stay stopped.",
+            "type": "boolean"
+          },
+          "kept": {
+            "description": "Whether the place still has it. It can be restored when it also ended well.",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "volumes",
+              "stack",
+              "server",
+              "panel"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "description": "With search, somebody found it in the place.",
+            "enum": [
+              "person",
+              "schedule",
+              "search"
+            ],
+            "type": "string"
+          },
+          "place": {
+            "description": "Zero when somebody deleted it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "placeName": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it failed. A copy that ended well can also have one, about what came after it.",
+            "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BackupProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protected": {
+            "description": "Whether it needs the permission host.access.",
+            "type": "boolean"
+          },
+          "sent": {
+            "description": "The bytes that had to be copied.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "description": "The bytes of the data.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stack": {
+            "description": "The stack that a restoration creates again.",
+            "type": "string"
+          },
+          "stacks": {
+            "description": "The stacks that the copy can create again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "failed",
+              "canceled"
+            ],
+            "type": "string"
+          },
+          "targets": {
+            "description": "What a restoration writes.",
+            "items": {
+              "$ref": "#/components/schemas/BackupTarget"
+            },
+            "type": "array"
+          },
+          "username": {
+            "description": "Who asked for it.",
+            "type": "string"
+          },
+          "volumes": {
+            "description": "What the copy has.",
+            "items": {
+              "$ref": "#/components/schemas/BackupVolume"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "backup",
+          "backupName",
+          "createdAt",
+          "detail",
+          "endedAt",
+          "folder",
+          "fromGit",
+          "id",
+          "incomplete",
+          "kept",
+          "kind",
+          "origin",
+          "place",
+          "placeName",
+          "problem",
+          "progress",
+          "protected",
+          "sent",
+          "size",
+          "stack",
+          "stacks",
+          "startedAt",
+          "state",
+          "targets",
+          "username",
+          "volumes"
+        ],
+        "type": "object"
+      },
+      "BackupTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "as": {
+            "description": "Another name for it. Without it, the copy takes the place of what the volume has.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "volume": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "volume"
+        ],
+        "type": "object"
+      },
+      "BackupVolume": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "protected": {
+            "description": "Whether only who has the permission host.access can restore it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "protected"
+        ],
+        "type": "object"
+      },
+      "BackupsFound": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "description": "The ones that the panel did not know. They are in the history.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "found"
+        ],
+        "type": "object"
+      },
       "Certificate": {
         "additionalProperties": false,
         "properties": {
@@ -4895,6 +5853,10 @@
           "driver": {
             "type": "string"
           },
+          "internal": {
+            "description": "Whether it is of the panel or of its proxy. No backup of volumes can have it.",
+            "type": "boolean"
+          },
           "labels": {
             "additionalProperties": {
               "type": "string"
@@ -4943,6 +5905,7 @@
           "anonymous",
           "created",
           "driver",
+          "internal",
           "labels",
           "mountpoint",
           "name",
@@ -4991,7 +5954,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5144,6 +6107,204 @@
           "Access"
         ],
         "x-permission": "authenticated"
+      }
+    },
+    "/backup-places": {
+      "get": {
+        "operationId": "backupPlacesList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupPlace"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the places where the backups of every server go.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "destinations.manage"
+      },
+      "post": {
+        "description": "The copies are not encrypted: whoever reads the place reads everything that they have.",
+        "operationId": "backupPlacesCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPlaceFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlace"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds a place for the backups, after trying it.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "destinations.manage"
+      }
+    },
+    "/backup-places/check": {
+      "post": {
+        "description": "The server of the place, or the one of the panel, writes a small file there, reads it and deletes it. The first time, the server builds the image of rsync, which takes about a minute.",
+        "operationId": "backupPlacesCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPlaceCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlaceFound"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Tries a place, and stores nothing.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "destinations.manage"
+      }
+    },
+    "/backup-places/keys": {
+      "post": {
+        "operationId": "backupPlacesCreateKey",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlaceKey"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates the key of a place of SSH that does not exist yet.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "destinations.manage"
+      }
+    },
+    "/backup-places/{id}": {
+      "delete": {
+        "operationId": "backupPlacesDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the place.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Forgets a place that no backup uses. The copies that it has stay there.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "destinations.manage"
+      },
+      "put": {
+        "operationId": "backupPlacesUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the place.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupPlaceFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupPlace"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a place, after trying it.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "destinations.manage"
       }
     },
     "/git/accounts": {
@@ -5868,6 +7029,549 @@
           "Servers"
         ],
         "x-permission": "servers.manage"
+      }
+    },
+    "/servers/{server}/backup-places": {
+      "get": {
+        "operationId": "backupsPlaces",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupPlaceName"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the places that a backup of the server can use.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
+      }
+    },
+    "/servers/{server}/backup-places/{id}/search": {
+      "post": {
+        "description": "They can be of another server, or of a panel that does not exist anymore. The history of this server has them after it, and only who has the permission `host.access` can restore them.",
+        "operationId": "backupsSearch",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the place.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupsFound"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Looks for copies in a place that the panel does not know.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "destinations.manage"
+      }
+    },
+    "/servers/{server}/backup-runs": {
+      "get": {
+        "operationId": "backupRunsList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupRun"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the last copies and restorations of the server, the new ones first.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/backup-runs/{id}": {
+      "delete": {
+        "operationId": "backupRunsDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the copy or of the restoration.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a copy from its place and from the history.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
+      },
+      "get": {
+        "operationId": "backupRunsGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the copy or of the restoration.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRun"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a copy or a restoration.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/backup-runs/{id}/cancel": {
+      "post": {
+        "operationId": "backupRunsCancel",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the copy or of the restoration.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops a copy or a restoration that runs, or that waits.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
+      }
+    },
+    "/servers/{server}/backup-runs/{id}/restore": {
+      "post": {
+        "description": "The copy takes the place of what each volume has, or goes to a volume with another name. If it ends in the middle, the volume has only a part of it, and its applications stay stopped: restore it again. The copy of the panel itself is restored by hand.",
+        "operationId": "backupRunsRestore",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the copy.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupRestore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupRun"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Brings a copy back.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
+      }
+    },
+    "/servers/{server}/backups": {
+      "get": {
+        "operationId": "backupsList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Backup"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the backups of the server, with the last copy of each one.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "description": "A backup with a volume of a container that has access to the server, or with everything that the server has, needs the permission `host.access` too.",
+        "operationId": "backupsCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds a backup.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
+      }
+    },
+    "/servers/{server}/backups/{id}": {
+      "delete": {
+        "operationId": "backupsDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the backup.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a backup. Its copies stay in their places and in the history.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
+      },
+      "put": {
+        "operationId": "backupsUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the backup.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BackupFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a backup. Its copies stay.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
+      }
+    },
+    "/servers/{server}/backups/{id}/run": {
+      "post": {
+        "description": "One runs at a time on each server, and the others wait. `backupRuns.list` says how they go.",
+        "operationId": "backupsRun",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the backup.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BackupRun"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Runs a backup now, once for each of its places.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "backups.manage"
       }
     },
     "/servers/{server}/certificates": {
@@ -9735,6 +11439,10 @@
     {
       "description": "The proxy of a server, the domains of its applications, and their certificates.",
       "name": "Domains"
+    },
+    {
+      "description": "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted.",
+      "name": "Backups"
     },
     {
       "description": "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources.",

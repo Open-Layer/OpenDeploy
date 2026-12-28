@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/proxy"
@@ -75,6 +76,11 @@ type Options struct {
 	// the panel speaks with the panel, or nil when it cannot.
 	ExplainProxy func(err error) error
 	Panel        *proxy.PanelAccess
+	// Places are where the backups of every server go. PanelFiles is what a copy
+	// of the panel has.
+	Places        *backups.Places
+	PanelFiles    *backups.PanelFiles
+	ExplainBackup func(err error) error
 	// Timing is only for the tests, which cannot wait as much.
 	Timing remote.Timing
 }
@@ -100,7 +106,9 @@ type Server struct {
 	Engine docker.Engine
 	Stacks *stacks.Service
 	Proxy  *proxy.Service
-	Host   *hostinfo.Sampler
+	// Backups are nil without places for them, as in some tests.
+	Backups *backups.Service
+	Host    *hostinfo.Sampler
 
 	log *slog.Logger
 	// link is nil for the server of the panel. unlink ends it.
@@ -252,6 +260,15 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 		options.Panel = s.Panel
 	}
 	server.Proxy = proxy.New(server.ctx, options)
+	if s.Places != nil {
+		options := backups.Options{
+			Store: s.Store, Places: s.Places, Server: stored.ID, Engine: server.Engine, Stacks: server.Stacks, Log: server.log, Change: server.Change, Explain: s.ExplainBackup,
+		}
+		if stored.ID == store.LocalServer {
+			options.Panel = s.PanelFiles
+		}
+		server.Backups = backups.New(server.ctx, options)
+	}
 	if server.link != nil {
 		server.jobs.Go(func() { server.link.Run(linked) })
 		server.jobs.Go(func() { server.Host.Run(server.ctx) })
@@ -271,8 +288,7 @@ func (s *Server) close(limit time.Duration) {
 	s.closed = true
 	s.changesMu.Unlock()
 	s.stop()
-	s.Stacks.Wait(limit)
-	s.Proxy.Wait(limit)
+	s.wait(limit)
 	for s.changing() && time.Since(started) < limit {
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -280,9 +296,16 @@ func (s *Server) close(limit time.Duration) {
 	if s.link != nil {
 		s.jobs.Wait()
 		// Without the link, what did not end fails at once.
-		s.Stacks.Wait(limit)
-		s.Proxy.Wait(limit)
+		s.wait(limit)
 		_ = s.Engine.Close()
+	}
+}
+
+func (s *Server) wait(limit time.Duration) {
+	s.Stacks.Wait(limit)
+	s.Proxy.Wait(limit)
+	if s.Backups != nil {
+		s.Backups.Wait(limit)
 	}
 }
 

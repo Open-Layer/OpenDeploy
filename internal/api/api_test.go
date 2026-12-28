@@ -21,6 +21,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
@@ -86,9 +87,10 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	audit := slog.New(slog.NewTextHandler(logs, nil))
 	images := registries.NewService(db, box)
 	code := repositories.NewService(db, box, git.NewClient(nil))
+	places := backups.NewPlaces(db, box)
 	away := &dockertest.Fake{InfoValue: docker.Info{Version: "29.1.0"}}
 	machines, err := servers.New(ctx, servers.Options{
-		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Log: audit, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy,
+		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Log: audit, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy, Places: places, ExplainBackup: ExplainBackup,
 		Open: func(func(context.Context) (net.Conn, error)) (docker.Engine, error) { return away, nil },
 	})
 	if err != nil {
@@ -102,7 +104,7 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Catalog: templates, Log: audit}
+	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: audit}
 	for _, apply := range change {
 		apply(&deps)
 	}

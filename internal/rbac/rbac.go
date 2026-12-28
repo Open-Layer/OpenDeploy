@@ -48,6 +48,9 @@ const (
 	// DomainsManage gives domains to the applications, and brings their
 	// certificates. The proxy itself needs HostAccess.
 	DomainsManage Permission = "domains.manage"
+	// BackupsManage makes copies of the data of the applications, and brings
+	// them back.
+	BackupsManage Permission = "backups.manage"
 	// SystemPrune deletes every unused resource at once.
 	SystemPrune Permission = "system.prune"
 	// ServersManage adds, edits and deletes the servers that the panel
@@ -57,6 +60,9 @@ const (
 	RegistriesManage Permission = "registries.manage"
 	// GitManage manages the accounts of Git and their tokens.
 	GitManage Permission = "git.manage"
+	// DestinationsManage manages the places where the backups go, with their
+	// passwords, and looks for copies in them.
+	DestinationsManage Permission = "destinations.manage"
 	// TemplatesManage creates, edits and deletes the custom templates of the
 	// catalog. Whoever can change a template chooses what an administrator
 	// installs with it.
@@ -76,10 +82,12 @@ var Permissions = []Permission{
 	ContainersExec,
 	HostAccess,
 	DomainsManage,
+	BackupsManage,
 	SystemPrune,
 	ServersManage,
 	RegistriesManage,
 	GitManage,
+	DestinationsManage,
 	TemplatesManage,
 	UsersManage,
 	SettingsManage,
@@ -99,6 +107,7 @@ var granted = map[Role][]Permission{
 		ContainersRun,
 		ContainersExec,
 		DomainsManage,
+		BackupsManage,
 	},
 	Viewer: {
 		ResourcesRead,

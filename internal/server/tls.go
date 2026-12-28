@@ -45,6 +45,15 @@ func certificatePaths(cfg config.Config) (cert, key string) {
 	return "", ""
 }
 
+// Files are the ones of the certificate, by their name in a copy of the panel.
+func Files(cfg config.Config) map[string]string {
+	cert, key := certificatePaths(cfg)
+	if cert == "" {
+		return nil
+	}
+	return map[string]string{tlsDirName + "/" + certFileName: cert, tlsDirName + "/" + keyFileName: key}
+}
+
 // loadCertificate returns the certificate of the server. With the automatic
 // mode it creates one when there is none, when it is about to end or when it
 // does not cover the configured names.

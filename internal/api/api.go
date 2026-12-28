@@ -15,6 +15,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
@@ -29,7 +30,7 @@ const (
 	HealthPath = BasePath + "/health"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.6.0"
+	ContractVersion = "0.7.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -53,6 +54,7 @@ const (
 	tagRegistries = "Registries"
 	tagGit        = "Git"
 	tagDomains    = "Domains"
+	tagBackups    = "Backups"
 )
 
 // Pinger says whether something answers.
@@ -74,6 +76,8 @@ type Dependencies struct {
 	Registries *registries.Service
 	// Repositories keeps the accounts of Git, and finds their repositories.
 	Repositories *repositories.Service
+	// Places are where the backups go. The backups are of each server.
+	Places *backups.Places
 	// Catalog has the templates of applications.
 	Catalog *catalog.Service
 	// Log receives the security events of the operations.
@@ -128,6 +132,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
 		{Name: tagDomains, Description: "The proxy of a server, the domains of its applications, and their certificates."},
+		{Name: tagBackups, Description: "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted."},
 		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
 	roles := make([]string, len(rbac.Roles))
@@ -161,6 +166,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)
 	registerDomains(reg, deps)
+	registerBackups(reg, deps)
 	registerTerminal(reg, deps)
 	return reg
 }

@@ -15,6 +15,264 @@ export interface AccountUpdate {
   theme?: "light" | "dark" | "system";
 }
 
+export interface Backup {
+  /** How fast it goes at most, in KiB each second. Zero is without a limit. */
+  bandwidth?: number;
+  /** Compresses what goes through the network. The copies of S3 are always compressed. */
+  compress?: boolean;
+  createdAt: string;
+  /** The one of the month. A month without it uses its last one. */
+  day?: number;
+  /** Whether it runs alone. */
+  enabled: boolean;
+  /** Empty is only by hand. */
+  every?: "" | "hour" | "day" | "week" | "month";
+  /** What is not copied, with the patterns of rsync. Not for S3. */
+  exclude?: string[];
+  /** The one of its copies, in every place. */
+  folder: string;
+  hour?: number;
+  id: number;
+  /** How many copies stay. Only for versions. */
+  keep?: number;
+  /** Some volumes, a stack with its volumes and its file, everything that the server has, or the panel itself. The last two need the permission host.access. */
+  kind: "volumes" | "stack" | "server" | "panel";
+  /** Its last copy, or nothing. */
+  last: BackupRun | null;
+  minute?: number;
+  /** With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one. */
+  mode: "versions" | "mirror";
+  name: string;
+  nextAt: string | null;
+  /** Where the copies go. Each one has its own copy. */
+  places: number[];
+  /** Whether it has something of who has access to the server. Then it needs the permission host.access. */
+  protected: boolean;
+  stack?: string;
+  /** Stops the containers that use the volumes while the last part of the copy runs. A database needs it. */
+  stop?: boolean;
+  updatedAt: string;
+  volumes?: string[];
+  /** Zero is Sunday. */
+  weekday?: number;
+  /** The time zone of the hour. Without it, UTC. */
+  zone?: string;
+}
+
+export interface BackupFields {
+  /** How fast it goes at most, in KiB each second. Zero is without a limit. */
+  bandwidth?: number;
+  /** Compresses what goes through the network. The copies of S3 are always compressed. */
+  compress?: boolean;
+  /** The one of the month. A month without it uses its last one. */
+  day?: number;
+  /** Whether it runs alone. */
+  enabled: boolean;
+  /** Empty is only by hand. */
+  every?: "" | "hour" | "day" | "week" | "month";
+  /** What is not copied, with the patterns of rsync. Not for S3. */
+  exclude?: string[];
+  hour?: number;
+  /** How many copies stay. Only for versions. */
+  keep?: number;
+  /** Some volumes, a stack with its volumes and its file, everything that the server has, or the panel itself. The last two need the permission host.access. */
+  kind: "volumes" | "stack" | "server" | "panel";
+  minute?: number;
+  /** With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one. */
+  mode: "versions" | "mirror";
+  name: string;
+  /** Where the copies go. Each one has its own copy. */
+  places: number[];
+  stack?: string;
+  /** Stops the containers that use the volumes while the last part of the copy runs. A database needs it. */
+  stop?: boolean;
+  volumes?: string[];
+  /** Zero is Sunday. */
+  weekday?: number;
+  /** The time zone of the hour. Without it, UTC. */
+  zone?: string;
+}
+
+export interface BackupPlace {
+  /** The other server, or the address of the storage. */
+  address: string;
+  /** The module of rsync, or the bucket. */
+  area: string;
+  createdAt: string;
+  /** The one of the other server. Only for SSH. */
+  fingerprint: string;
+  id: number;
+  /** Another server over SSH, a service of rsync, a folder of the server, or a storage that speaks S3. */
+  kind: "ssh" | "rsync" | "folder" | "s3";
+  name: string;
+  /** How it keeps the owner of each file. With lost, a file that comes back is of another user. */
+  owners: "real" | "saved" | "lost";
+  path: string;
+  port: number;
+  /** The line that the other server has in ~/.ssh/authorized_keys. Only for SSH. */
+  publicKey: string;
+  region: string;
+  /** The only server that can use it, or zero when all of them can. */
+  server: number;
+  updatedAt: string;
+  /** The user, or the public one of the two keys of the storage. The API never returns the password. */
+  username: string;
+}
+
+export interface BackupPlaceCheck {
+  /** For S3, as https://s3.eu-west-1.amazonaws.com. */
+  address?: string;
+  /** The module of rsync, or the bucket. */
+  area?: string;
+  /** The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored. */
+  fingerprint?: string;
+  /** A stored place, to try it with these changes. */
+  id?: number;
+  /** The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key. */
+  key?: string;
+  /** It cannot change later, nor the module, the bucket and the folder: the copies are there. */
+  kind: "ssh" | "rsync" | "folder" | "s3";
+  name: string;
+  /** The folder. In another server, one that does not start with / is inside of the one of the user. */
+  path?: string;
+  /** Without it, 22 for SSH and 873 for rsync. */
+  port?: number;
+  /** Only for S3. Without it, us-east-1. */
+  region?: string;
+  /** The password of rsync, or the secret one of the two keys of the storage. Without it, a place that exists keeps its own, if it is for the same address and user. */
+  secret?: string;
+  /** The only server that can use it. Zero is every server. A folder needs one. */
+  server?: number;
+  /** The user, or the public one of the two keys of the storage. */
+  username?: string;
+}
+
+export interface BackupPlaceFields {
+  /** For S3, as https://s3.eu-west-1.amazonaws.com. */
+  address?: string;
+  /** The module of rsync, or the bucket. */
+  area?: string;
+  /** The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored. */
+  fingerprint?: string;
+  /** The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key. */
+  key?: string;
+  /** It cannot change later, nor the module, the bucket and the folder: the copies are there. */
+  kind: "ssh" | "rsync" | "folder" | "s3";
+  name: string;
+  /** The folder. In another server, one that does not start with / is inside of the one of the user. */
+  path?: string;
+  /** Without it, 22 for SSH and 873 for rsync. */
+  port?: number;
+  /** Only for S3. Without it, us-east-1. */
+  region?: string;
+  /** The password of rsync, or the secret one of the two keys of the storage. Without it, a place that exists keeps its own, if it is for the same address and user. */
+  secret?: string;
+  /** The only server that can use it. Zero is every server. A folder needs one. */
+  server?: number;
+  /** The user, or the public one of the two keys of the storage. */
+  username?: string;
+}
+
+export interface BackupPlaceFound {
+  /** The one of the other server. Only for SSH. */
+  fingerprint: string;
+  owners: "real" | "saved" | "lost";
+}
+
+export interface BackupPlaceKey {
+  /** Its name, for the place. The panel keeps it for two hours. */
+  key: string;
+  /** What the other server needs in the file ~/.ssh/authorized_keys of the user. */
+  line: string;
+}
+
+export interface BackupPlaceName {
+  id: number;
+  kind: "ssh" | "rsync" | "folder" | "s3";
+  name: string;
+  owners: "real" | "saved" | "lost";
+}
+
+export interface BackupProgress {
+  /** The bytes that are ready. */
+  done: number;
+  /** From 0 to 100, or -1 when nobody knows. */
+  percent: number;
+  /** With stopped, the applications are stopped while it copies. */
+  phase: "preparing" | "copying" | "stopped" | "finishing" | "restoring" | "deploying";
+}
+
+export interface BackupRestore {
+  /** The stack to create again, with the file of the copy. It cannot exist. */
+  stack?: string;
+  /** The panel stops the containers that use them, and starts them again. */
+  volumes?: BackupTarget[];
+}
+
+export interface BackupRun {
+  action: "copy" | "restore";
+  /** Zero when somebody deleted it, or when the copy is one that somebody found in a place. */
+  backup: number;
+  backupName: string;
+  createdAt: string;
+  /** What rsync or the storage said. Only for who has the permission backups.manage. */
+  detail: string;
+  endedAt: string | null;
+  /** Where the place has it: the folder of the backup, and the one of the copy. */
+  folder: string;
+  /** The stacks whose code is in Git: they are created again from there. */
+  fromGit: string[];
+  id: number;
+  /** Whether a restoration ended in the middle. Its volumes have a part of the copy, and their applications stay stopped. */
+  incomplete: boolean;
+  /** Whether the place still has it. It can be restored when it also ended well. */
+  kept: boolean;
+  kind: "volumes" | "stack" | "server" | "panel";
+  /** With search, somebody found it in the place. */
+  origin: "person" | "schedule" | "search";
+  /** Zero when somebody deleted it. */
+  place: number;
+  placeName: string;
+  /** Why it failed. A copy that ended well can also have one, about what came after it. */
+  problem: string;
+  progress: BackupProgress | null;
+  /** Whether it needs the permission host.access. */
+  protected: boolean;
+  /** The bytes that had to be copied. */
+  sent: number;
+  /** The bytes of the data. */
+  size: number;
+  /** The stack that a restoration creates again. */
+  stack: string;
+  /** The stacks that the copy can create again. */
+  stacks: string[];
+  startedAt: string | null;
+  state: "waiting" | "running" | "done" | "failed" | "canceled";
+  /** What a restoration writes. */
+  targets: BackupTarget[];
+  /** Who asked for it. */
+  username: string;
+  /** What the copy has. */
+  volumes: BackupVolume[];
+}
+
+export interface BackupTarget {
+  /** Another name for it. Without it, the copy takes the place of what the volume has. */
+  as?: string;
+  volume: string;
+}
+
+export interface BackupVolume {
+  name: string;
+  /** Whether only who has the permission host.access can restore it. */
+  protected: boolean;
+}
+
+export interface BackupsFound {
+  /** The ones that the panel did not know. They are in the history. */
+  found: number;
+}
+
 export interface Certificate {
   createdAt: string;
   /** The domains of the server that use it. */
@@ -1392,6 +1650,8 @@ export interface Volume {
   /** Null when its driver does not say. */
   created: string | null;
   driver: string;
+  /** Whether it is of the panel or of its proxy. No backup of volumes can have it. */
+  internal: boolean;
   /** Their values are empty for a user without the permission secrets.read. */
   labels: Record<string, string>;
   /** Where it is in the server. */
@@ -1451,6 +1711,190 @@ export interface Operations {
     query: Record<string, never>;
     body: undefined;
     result: Session;
+  };
+  /** Tries a place, and stores nothing. */
+  backupPlacesCheck: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: BackupPlaceCheck;
+    result: BackupPlaceFound;
+  };
+  /** Adds a place for the backups, after trying it. */
+  backupPlacesCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: BackupPlaceFields;
+    result: BackupPlace;
+  };
+  /** Creates the key of a place of SSH that does not exist yet. */
+  backupPlacesCreateKey: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupPlaceKey;
+  };
+  /** Forgets a place that no backup uses. The copies that it has stay there. */
+  backupPlacesDelete: {
+    path: {
+      /** The identifier of the place. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the places where the backups of every server go. */
+  backupPlacesList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupPlace[];
+  };
+  /** Changes a place, after trying it. */
+  backupPlacesUpdate: {
+    path: {
+      /** The identifier of the place. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: BackupPlaceFields;
+    result: BackupPlace;
+  };
+  /** Stops a copy or a restoration that runs, or that waits. */
+  backupRunsCancel: {
+    path: {
+      /** The identifier of the copy or of the restoration. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Deletes a copy from its place and from the history. */
+  backupRunsDelete: {
+    path: {
+      /** The identifier of the copy or of the restoration. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Describes a copy or a restoration. */
+  backupRunsGet: {
+    path: {
+      /** The identifier of the copy or of the restoration. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupRun;
+  };
+  /** Lists the last copies and restorations of the server, the new ones first. */
+  backupRunsList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupRun[];
+  };
+  /** Brings a copy back. */
+  backupRunsRestore: {
+    path: {
+      /** The identifier of the copy. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: BackupRestore;
+    result: BackupRun;
+  };
+  /** Adds a backup. */
+  backupsCreate: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: BackupFields;
+    result: Backup;
+  };
+  /** Deletes a backup. Its copies stay in their places and in the history. */
+  backupsDelete: {
+    path: {
+      /** The identifier of the backup. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the backups of the server, with the last copy of each one. */
+  backupsList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Backup[];
+  };
+  /** Lists the places that a backup of the server can use. */
+  backupsPlaces: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupPlaceName[];
+  };
+  /** Runs a backup now, once for each of its places. */
+  backupsRun: {
+    path: {
+      /** The identifier of the backup. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupRun[];
+  };
+  /** Looks for copies in a place that the panel does not know. */
+  backupsSearch: {
+    path: {
+      /** The identifier of the place. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupsFound;
+  };
+  /** Changes a backup. Its copies stay. */
+  backupsUpdate: {
+    path: {
+      /** The identifier of the backup. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: BackupFields;
+    result: Backup;
   };
   /** Adds a certificate with its key, for the domains of the server. */
   certificatesCreate: {
@@ -2598,10 +3042,10 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "domains.manage" | "git.manage" | "host.access" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "authenticated" | "backups.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "templates.manage", "users.manage", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "backups.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "templates.manage", "users.manage", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -2615,6 +3059,24 @@ export const operations = {
   authLogin: { id: "auth.login", method: "POST", path: "/auth/login", permission: "public", kind: "json" },
   authLogout: { id: "auth.logout", method: "POST", path: "/auth/logout", permission: "authenticated", kind: "json" },
   authSession: { id: "auth.session", method: "GET", path: "/auth/session", permission: "authenticated", kind: "json" },
+  backupPlacesCheck: { id: "backupPlaces.check", method: "POST", path: "/backup-places/check", permission: "destinations.manage", kind: "json" },
+  backupPlacesCreate: { id: "backupPlaces.create", method: "POST", path: "/backup-places", permission: "destinations.manage", kind: "json" },
+  backupPlacesCreateKey: { id: "backupPlaces.createKey", method: "POST", path: "/backup-places/keys", permission: "destinations.manage", kind: "json" },
+  backupPlacesDelete: { id: "backupPlaces.delete", method: "DELETE", path: "/backup-places/{id}", permission: "destinations.manage", kind: "json" },
+  backupPlacesList: { id: "backupPlaces.list", method: "GET", path: "/backup-places", permission: "destinations.manage", kind: "json" },
+  backupPlacesUpdate: { id: "backupPlaces.update", method: "PUT", path: "/backup-places/{id}", permission: "destinations.manage", kind: "json" },
+  backupRunsCancel: { id: "backupRuns.cancel", method: "POST", path: "/servers/{server}/backup-runs/{id}/cancel", permission: "backups.manage", kind: "json" },
+  backupRunsDelete: { id: "backupRuns.delete", method: "DELETE", path: "/servers/{server}/backup-runs/{id}", permission: "backups.manage", kind: "json" },
+  backupRunsGet: { id: "backupRuns.get", method: "GET", path: "/servers/{server}/backup-runs/{id}", permission: "resources.read", kind: "json" },
+  backupRunsList: { id: "backupRuns.list", method: "GET", path: "/servers/{server}/backup-runs", permission: "resources.read", kind: "json" },
+  backupRunsRestore: { id: "backupRuns.restore", method: "POST", path: "/servers/{server}/backup-runs/{id}/restore", permission: "backups.manage", kind: "json" },
+  backupsCreate: { id: "backups.create", method: "POST", path: "/servers/{server}/backups", permission: "backups.manage", kind: "json" },
+  backupsDelete: { id: "backups.delete", method: "DELETE", path: "/servers/{server}/backups/{id}", permission: "backups.manage", kind: "json" },
+  backupsList: { id: "backups.list", method: "GET", path: "/servers/{server}/backups", permission: "resources.read", kind: "json" },
+  backupsPlaces: { id: "backups.places", method: "GET", path: "/servers/{server}/backup-places", permission: "backups.manage", kind: "json" },
+  backupsRun: { id: "backups.run", method: "POST", path: "/servers/{server}/backups/{id}/run", permission: "backups.manage", kind: "json" },
+  backupsSearch: { id: "backups.search", method: "POST", path: "/servers/{server}/backup-places/{id}/search", permission: "destinations.manage", kind: "json" },
+  backupsUpdate: { id: "backups.update", method: "PUT", path: "/servers/{server}/backups/{id}", permission: "backups.manage", kind: "json" },
   certificatesCreate: { id: "certificates.create", method: "POST", path: "/servers/{server}/certificates", permission: "domains.manage", kind: "json" },
   certificatesDelete: { id: "certificates.delete", method: "DELETE", path: "/servers/{server}/certificates/{id}", permission: "domains.manage", kind: "json" },
   certificatesList: { id: "certificates.list", method: "GET", path: "/servers/{server}/certificates", permission: "resources.read", kind: "json" },

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"os/signal"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/config"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
@@ -140,8 +142,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 			logger.Error("could not read the certificates", "error", err)
 			return 1
 		}
-		if lost > 0 || tokens > 0 || keys > 0 {
-			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys)
+		places, err := db.CountBackupSecrets(ctx)
+		if err != nil {
+			logger.Error("could not read the places of the backups", "error", err)
+			return 1
+		}
+		if lost > 0 || tokens > 0 || keys > 0 || places > 0 {
+			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys, "backup_places", places)
 		}
 	}
 
@@ -182,6 +189,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	host := hostinfo.NewSampler(hostinfo.NewReader(cfg.DataDir), 2*time.Second, 150)
 	go host.Run(ctx)
 
+	places := backups.NewPlaces(db, box)
+	copied := &backups.PanelFiles{Folder: cfg.DataDir, Files: map[string]string{secrets.KeyFile: filepath.Join(cfg.DataDir, secrets.KeyFile)}}
+	maps.Copy(copied.Files, server.Files(cfg))
+	if err := backups.CleanPanel(copied.Folder); err != nil {
+		logger.Warn("a copy of the panel that did not end stays in the disk", "error", err)
+	}
+
 	inside, err := panelAccess(cfg, box)
 	if err != nil {
 		// The panel works, and it cannot have a domain of its proxy.
@@ -189,7 +203,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	}
 	machines, err := servers.New(ctx, servers.Options{
 		Store: db, Box: box, Registries: images, Repositories: code, Builds: builds, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
-		ExplainProxy: api.ExplainProxy, Panel: inside,
+		ExplainProxy: api.ExplainProxy, Panel: inside, Places: places, PanelFiles: copied, ExplainBackup: api.ExplainBackup,
 		Open: func(dial func(ctx context.Context) (net.Conn, error)) (docker.Engine, error) {
 			return docker.NewRemote(dial, userAgent, self)
 		},
@@ -210,7 +224,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Catalog: templates, Log: logger}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: logger}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 

@@ -24,6 +24,7 @@ type Volume struct {
 	UsedBy     []string          `json:"usedBy" doc:"The names of the containers that use it."`
 	OnHost     bool              `json:"onHost" doc:"Whether it is a path or a device of the server, or could be one. A container that uses it needs the permission host.access."`
 	Panel      bool              `json:"panel" doc:"Whether it holds the data of the panel."`
+	Internal   bool              `json:"internal" doc:"Whether it is of the panel or of its proxy. No backup of volumes can have it."`
 }
 
 // NewVolume is what a person decides about a volume.
@@ -42,7 +43,7 @@ type VolumeSizes struct {
 func volumeFrom(v docker.Volume, secrets bool) Volume {
 	out := Volume{
 		Name: v.Name, Anonymous: v.Anonymous, Driver: v.Driver, Mountpoint: v.Mountpoint, Scope: v.Scope, Created: moment(v.Created),
-		Labels: labels(v.Labels, secrets), Project: v.Project, UsedBy: list(v.UsedBy), OnHost: v.OnHost, Panel: v.Panel,
+		Labels: labels(v.Labels, secrets), Project: v.Project, UsedBy: list(v.UsedBy), OnHost: v.OnHost, Panel: v.Panel, Internal: v.Internal,
 	}
 	out.Options = pairs(v.Options, func(name string) bool {
 		return secrets || name == "type" || name == "device" || name == "size"
