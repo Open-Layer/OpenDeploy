@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// ErrStackName says that the panel has another stack with the name.
+// ErrStackName says that the server has another stack with the name.
 var ErrStackName = errors.New("store: another stack has the name")
 
 // The states of the last deployment of a stack.
@@ -17,7 +17,7 @@ const (
 	StackDeployed  = "deployed"
 	StackFailed    = "failed"
 	// StackInterrupted is one that the panel did not finish, because it
-	// stopped.
+	// stopped or because it lost the connection with the server.
 	StackInterrupted = "interrupted"
 )
 
@@ -92,9 +92,9 @@ func scanStack(row scanner) (Stack, error) {
 	return s, nil
 }
 
-// Stacks lists the stacks, by name.
-func (s *Store) Stacks(ctx context.Context) ([]Stack, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+stackColumns+` FROM stacks ORDER BY name`)
+// Stacks lists the stacks of a server, by name.
+func (s *Store) Stacks(ctx context.Context, server int64) ([]Stack, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+stackColumns+` FROM stacks WHERE server_id = ? ORDER BY name`, server)
 	if err != nil {
 		return nil, fmt.Errorf("store: list the stacks: %w", err)
 	}
@@ -113,9 +113,9 @@ func (s *Store) Stacks(ctx context.Context) ([]Stack, error) {
 	return stacks, nil
 }
 
-// Stack returns a stack by its name, or ErrNotFound.
-func (s *Store) Stack(ctx context.Context, name string) (Stack, error) {
-	stack, err := scanStack(s.db.QueryRowContext(ctx, `SELECT `+stackColumns+` FROM stacks WHERE name = ?`, name))
+// Stack returns a stack of a server by its name, or ErrNotFound.
+func (s *Store) Stack(ctx context.Context, server int64, name string) (Stack, error) {
+	stack, err := scanStack(s.db.QueryRowContext(ctx, `SELECT `+stackColumns+` FROM stacks WHERE server_id = ? AND name = ?`, server, name))
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return Stack{}, fmt.Errorf("store: read the stack %s: %w", name, err)
 	}
@@ -123,7 +123,7 @@ func (s *Store) Stack(ctx context.Context, name string) (Stack, error) {
 }
 
 // StackTexts returns the texts of a stack, or ErrNotFound.
-func (s *Store) StackTexts(ctx context.Context, name string) (StackTexts, error) {
+func (s *Store) StackTexts(ctx context.Context, server int64, name string) (StackTexts, error) {
 	var (
 		texts                  StackTexts
 		files, variables       [2]sql.NullString
@@ -133,7 +133,7 @@ func (s *Store) StackTexts(ctx context.Context, name string) (StackTexts, error)
 	)
 	err := s.db.QueryRowContext(ctx, `
 		SELECT file, variables, updated_at, deployed_file, deployed_variables, deployed_at, previous_file, previous_variables, previous_at
-		FROM stacks WHERE name = ?`, name).
+		FROM stacks WHERE server_id = ? AND name = ?`, server, name).
 		Scan(&texts.Last.File, &texts.Last.Variables, &updated, &files[0], &variables[0], &deployedAt, &files[1], &variables[1], &previousAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return StackTexts{}, ErrNotFound
@@ -158,41 +158,41 @@ func (s *Store) StackTexts(ctx context.Context, name string) (StackTexts, error)
 }
 
 // CreateStack stores a new stack, whose first deployment starts now.
-func (s *Store) CreateStack(ctx context.Context, name, file, variables string) (Stack, error) {
+func (s *Store) CreateStack(ctx context.Context, server int64, name, file, variables string) (Stack, error) {
 	now := formatTime(s.now())
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO stacks (name, file, variables, state, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		name, file, variables, StackDeploying, now, now, now)
+		INSERT INTO stacks (server_id, name, file, variables, state, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		server, name, file, variables, StackDeploying, now, now, now)
 	if isUnique(err) {
 		return Stack{}, ErrStackName
 	}
 	if err != nil {
 		return Stack{}, fmt.Errorf("store: create the stack %s: %w", name, err)
 	}
-	return s.Stack(ctx, name)
+	return s.Stack(ctx, server, name)
 }
 
 // UpdateStack stores another text for a stack, whose deployment starts now.
-func (s *Store) UpdateStack(ctx context.Context, name, file, variables string) (Stack, error) {
+func (s *Store) UpdateStack(ctx context.Context, server int64, name, file, variables string) (Stack, error) {
 	now := formatTime(s.now())
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE stacks SET file = ?, variables = ?, state = ?, problem = '', started_at = ?, finished_at = NULL, updated_at = ? WHERE name = ?`,
-		file, variables, StackDeploying, now, now, name)
+		UPDATE stacks SET file = ?, variables = ?, state = ?, problem = '', started_at = ?, finished_at = NULL, updated_at = ? WHERE server_id = ? AND name = ?`,
+		file, variables, StackDeploying, now, now, server, name)
 	if err != nil {
 		return Stack{}, fmt.Errorf("store: update the stack %s: %w", name, err)
 	}
 	if changed, err := result.RowsAffected(); err == nil && changed == 0 {
 		return Stack{}, ErrNotFound
 	}
-	return s.Stack(ctx, name)
+	return s.Stack(ctx, server, name)
 }
 
 // FinishStack stores how a deployment ended. When it worked, its text is the
 // deployed one, and the one of before stays as the previous. Deploying the
 // same text again does not lose the previous one.
-func (s *Store) FinishStack(ctx context.Context, name, state, problem string) (Stack, error) {
+func (s *Store) FinishStack(ctx context.Context, server int64, name, state, problem string) (Stack, error) {
 	now := formatTime(s.now())
-	query, args := `UPDATE stacks SET state = ?, problem = ?, finished_at = ? WHERE name = ?`, []any{state, problem, now, name}
+	query, args := `UPDATE stacks SET state = ?, problem = ?, finished_at = ? WHERE server_id = ? AND name = ?`, []any{state, problem, now, server, name}
 	if state == StackDeployed {
 		// SQLite reads every column before it writes any.
 		const changed = `CASE WHEN deployed_file IS NOT NULL AND (deployed_file <> file OR deployed_variables <> variables)`
@@ -201,8 +201,8 @@ func (s *Store) FinishStack(ctx context.Context, name, state, problem string) (S
 			previous_variables = ` + changed + ` THEN deployed_variables ELSE previous_variables END,
 			previous_at = ` + changed + ` THEN deployed_at ELSE previous_at END,
 			deployed_file = file, deployed_variables = variables, deployed_at = ?
-			WHERE name = ?`
-		args = []any{state, problem, now, now, name}
+			WHERE server_id = ? AND name = ?`
+		args = []any{state, problem, now, now, server, name}
 	}
 	result, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -211,14 +211,14 @@ func (s *Store) FinishStack(ctx context.Context, name, state, problem string) (S
 	if changed, err := result.RowsAffected(); err == nil && changed == 0 {
 		return Stack{}, ErrNotFound
 	}
-	return s.Stack(ctx, name)
+	return s.Stack(ctx, server, name)
 }
 
-// InterruptStacks marks the deployments that were running when the panel
-// stopped, and returns how many there were.
-func (s *Store) InterruptStacks(ctx context.Context) (int64, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE stacks SET state = ?, finished_at = ? WHERE state = ?`,
-		StackInterrupted, formatTime(s.now()), StackDeploying)
+// InterruptStacks marks the deployments of a server that were running when the
+// panel stopped, and returns how many there were.
+func (s *Store) InterruptStacks(ctx context.Context, server int64) (int64, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE stacks SET state = ?, finished_at = ? WHERE server_id = ? AND state = ?`,
+		StackInterrupted, formatTime(s.now()), server, StackDeploying)
 	if err != nil {
 		return 0, fmt.Errorf("store: mark the deployments that did not end: %w", err)
 	}
@@ -230,8 +230,8 @@ func (s *Store) InterruptStacks(ctx context.Context) (int64, error) {
 }
 
 // DeleteStack deletes a stack and its texts.
-func (s *Store) DeleteStack(ctx context.Context, name string) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM stacks WHERE name = ?`, name)
+func (s *Store) DeleteStack(ctx context.Context, server int64, name string) error {
+	result, err := s.db.ExecContext(ctx, `DELETE FROM stacks WHERE server_id = ? AND name = ?`, server, name)
 	if err != nil {
 		return fmt.Errorf("store: delete the stack %s: %w", name, err)
 	}

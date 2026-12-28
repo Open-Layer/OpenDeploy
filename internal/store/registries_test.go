@@ -32,7 +32,7 @@ func TestRegistries(t *testing.T) {
 	if count, err := s.CountRegistrySecrets(ctx); err != nil || count != 1 {
 		t.Errorf("CountRegistrySecrets = %d, %v", count, err)
 	}
-	if found, err := s.RegistryAt(ctx, "ghcr.io"); err != nil || found.ID != private.ID {
+	if found, err := s.RegistryAt(ctx, LocalServer, "ghcr.io"); err != nil || found.ID != private.ID {
 		t.Errorf("RegistryAt = %+v, %v", found, err)
 	}
 
@@ -67,7 +67,7 @@ func TestRegistries(t *testing.T) {
 	}
 	for name, err := range map[string]error{
 		"Registry":       func() error { _, err := s.Registry(ctx, private.ID); return err }(),
-		"RegistryAt":     func() error { _, err := s.RegistryAt(ctx, "ghcr.io"); return err }(),
+		"RegistryAt":     func() error { _, err := s.RegistryAt(ctx, LocalServer, "ghcr.io"); return err }(),
 		"UpdateRegistry": func() error { _, err := s.UpdateRegistry(ctx, private); return err }(),
 		"DeleteRegistry": s.DeleteRegistry(ctx, private.ID),
 	} {

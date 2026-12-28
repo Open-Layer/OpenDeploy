@@ -9,24 +9,24 @@ import (
 func TestStacks(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
-	if list, err := s.Stacks(ctx); err != nil || list == nil || len(list) != 0 {
+	if list, err := s.Stacks(ctx, LocalServer); err != nil || list == nil || len(list) != 0 {
 		t.Fatalf("a new database has the stacks %v, %v", list, err)
 	}
 
-	created, err := s.CreateStack(ctx, "shop", "file 1", "A=1")
+	created, err := s.CreateStack(ctx, LocalServer, "shop", "file 1", "A=1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if created.ID == 0 || created.State != StackDeploying || created.StartedAt.IsZero() || !created.FinishedAt.IsZero() || !created.DeployedAt.IsZero() {
 		t.Errorf("created %+v", created)
 	}
-	if _, err := s.CreateStack(ctx, "shop", "", ""); !errors.Is(err, ErrStackName) {
+	if _, err := s.CreateStack(ctx, LocalServer, "shop", "", ""); !errors.Is(err, ErrStackName) {
 		t.Errorf("another one with the name: %v", err)
 	}
-	if _, err := s.CreateStack(ctx, "blog", "", ""); err != nil {
+	if _, err := s.CreateStack(ctx, LocalServer, "blog", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if list, err := s.Stacks(ctx); err != nil || len(list) != 2 || list[0].Name != "blog" {
+	if list, err := s.Stacks(ctx, LocalServer); err != nil || len(list) != 2 || list[0].Name != "blog" {
 		t.Errorf("the list is %+v, %v", list, err)
 	}
 
@@ -34,7 +34,7 @@ func TestStacks(t *testing.T) {
 	// there.
 	check := func(when, last, deployed, previous string) {
 		t.Helper()
-		texts, err := s.StackTexts(ctx, "shop")
+		texts, err := s.StackTexts(ctx, LocalServer, "shop")
 		if err != nil {
 			t.Fatalf("%s: %v", when, err)
 		}
@@ -53,7 +53,7 @@ func TestStacks(t *testing.T) {
 	}
 	finish := func(state, problem string) Stack {
 		t.Helper()
-		stack, err := s.FinishStack(ctx, "shop", state, problem)
+		stack, err := s.FinishStack(ctx, LocalServer, "shop", state, problem)
 		if err != nil || stack.State != state || stack.Problem != problem || stack.FinishedAt.IsZero() {
 			t.Fatalf("finish: %+v, %v", stack, err)
 		}
@@ -61,7 +61,7 @@ func TestStacks(t *testing.T) {
 	}
 	update := func(file, variables string) {
 		t.Helper()
-		stack, err := s.UpdateStack(ctx, "shop", file, variables)
+		stack, err := s.UpdateStack(ctx, LocalServer, "shop", file, variables)
 		if err != nil || stack.State != StackDeploying || stack.Problem != "" || !stack.FinishedAt.IsZero() {
 			t.Fatalf("update: %+v, %v", stack, err)
 		}
@@ -91,23 +91,23 @@ func TestStacks(t *testing.T) {
 
 	// The panel stops while it deploys.
 	update("file 5", "A=5")
-	if count, err := s.InterruptStacks(ctx); err != nil || count != 2 {
+	if count, err := s.InterruptStacks(ctx, LocalServer); err != nil || count != 2 {
 		t.Errorf("InterruptStacks = %d, %v", count, err)
 	}
-	if stack, err := s.Stack(ctx, "shop"); err != nil || stack.State != StackInterrupted || stack.FinishedAt.IsZero() {
+	if stack, err := s.Stack(ctx, LocalServer, "shop"); err != nil || stack.State != StackInterrupted || stack.FinishedAt.IsZero() {
 		t.Errorf("interrupted %+v, %v", stack, err)
 	}
 	check("interrupted", "file 5", "file 2", "file 4")
 
-	if err := s.DeleteStack(ctx, "shop"); err != nil {
+	if err := s.DeleteStack(ctx, LocalServer, "shop"); err != nil {
 		t.Error(err)
 	}
 	for name, err := range map[string]error{
-		"Stack":       func() error { _, err := s.Stack(ctx, "shop"); return err }(),
-		"StackTexts":  func() error { _, err := s.StackTexts(ctx, "shop"); return err }(),
-		"UpdateStack": func() error { _, err := s.UpdateStack(ctx, "shop", "", ""); return err }(),
-		"FinishStack": func() error { _, err := s.FinishStack(ctx, "shop", StackDeployed, ""); return err }(),
-		"DeleteStack": s.DeleteStack(ctx, "shop"),
+		"Stack":       func() error { _, err := s.Stack(ctx, LocalServer, "shop"); return err }(),
+		"StackTexts":  func() error { _, err := s.StackTexts(ctx, LocalServer, "shop"); return err }(),
+		"UpdateStack": func() error { _, err := s.UpdateStack(ctx, LocalServer, "shop", "", ""); return err }(),
+		"FinishStack": func() error { _, err := s.FinishStack(ctx, LocalServer, "shop", StackDeployed, ""); return err }(),
+		"DeleteStack": s.DeleteStack(ctx, LocalServer, "shop"),
 	} {
 		if !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s of a stack that is not there: %v", name, err)

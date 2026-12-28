@@ -3,15 +3,13 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 )
-
-// The role that can do everything. The database guarantees that one active
-// user always has it.
-const adminRole = "admin"
 
 var (
 	// ErrUsernameTaken says that another user has the username.
@@ -29,13 +27,18 @@ type User struct {
 	Username     string
 	DisplayName  string
 	PasswordHash string
-	Role         string
-	Disabled     bool
-	Locale       string
-	Theme        string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	LastLoginAt  *time.Time
+	// Admin says that the user can do everything, on every server. The
+	// database guarantees that one active user always can.
+	Admin bool
+	// Roles is the role on each server, by its identifier. It is empty for an
+	// administrator.
+	Roles       map[int64]string
+	Disabled    bool
+	Locale      string
+	Theme       string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	LastLoginAt *time.Time
 }
 
 // NewUser is what creating a user needs.
@@ -43,19 +46,24 @@ type NewUser struct {
 	Username     string
 	DisplayName  string
 	PasswordHash string
-	Role         string
+	Admin        bool
+	// Roles is not for an administrator.
+	Roles map[int64]string
 }
 
 // UserChange is what can change in a user. A nil field stays as it is.
 type UserChange struct {
 	DisplayName *string
-	Role        *string
-	Disabled    *bool
-	Locale      *string
-	Theme       *string
+	Admin       *bool
+	// Roles replaces the role on every server when it is not nil.
+	Roles    map[int64]string
+	Disabled *bool
+	Locale   *string
+	Theme    *string
 }
 
-const userColumns = `id, username, display_name, password_hash, role, disabled, locale, theme, created_at, updated_at, last_login_at`
+const userColumns = `id, username, display_name, password_hash, admin, disabled, locale, theme, created_at, updated_at, last_login_at,
+	(SELECT json_group_object(server_id, role) FROM server_roles WHERE user_id = users.id)`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -66,16 +74,20 @@ func scanUser(row scanner) (User, error) {
 		u                User
 		created, updated string
 		lastLogin        sql.NullString
-		disabled         int
+		admin, disabled  int
+		roles            string
 	)
-	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.Role, &disabled, &u.Locale, &u.Theme, &created, &updated, &lastLogin)
+	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &admin, &disabled, &u.Locale, &u.Theme, &created, &updated, &lastLogin, &roles)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
 	if err != nil {
 		return User{}, err
 	}
-	u.Disabled = disabled != 0
+	u.Admin, u.Disabled = admin != 0, disabled != 0
+	if err := json.Unmarshal([]byte(roles), &u.Roles); err != nil {
+		return User{}, fmt.Errorf("store: the roles of the user %d cannot be read: %w", u.ID, err)
+	}
 
 	var errCreated, errUpdated, errLogin error
 	u.CreatedAt, errCreated = parseTime(created)
@@ -96,6 +108,12 @@ func isUnique(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
 }
 
+// isForeign says whether an error is about something that names a thing that
+// does not exist.
+func isForeign(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "FOREIGN KEY constraint failed")
+}
+
 // CountUsers returns how many users exist.
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	var count int
@@ -106,14 +124,15 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 }
 
 // CreateFirstUser creates the first user of the panel. It fails with
-// ErrAlreadySetUp when a user exists, also if two requests arrive together.
+// ErrAlreadySetUp when a user exists, also if two requests arrive together. It
+// is always an administrator.
 func (s *Store) CreateFirstUser(ctx context.Context, u NewUser) (User, error) {
 	now := formatTime(s.now())
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at)
-		SELECT ?, ?, ?, ?, ?, ?
+		INSERT INTO users (username, display_name, password_hash, admin, created_at, updated_at)
+		SELECT ?, ?, ?, 1, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM users)`,
-		u.Username, u.DisplayName, u.PasswordHash, u.Role, now, now)
+		u.Username, u.DisplayName, u.PasswordHash, now, now)
 	if err != nil {
 		return User{}, fmt.Errorf("store: create the first user: %w", err)
 	}
@@ -128,24 +147,64 @@ func (s *Store) CreateFirstUser(ctx context.Context, u NewUser) (User, error) {
 }
 
 // CreateUser creates a user. It fails with ErrUsernameTaken when another
-// user has the username, whatever its case.
+// user has the username, whatever its case, and with ErrNoServer when it has a
+// role on a server that does not exist.
 func (s *Store) CreateUser(ctx context.Context, u NewUser) (User, error) {
+	fail := func(err error) (User, error) { return User{}, fmt.Errorf("store: create the user: %w", err) }
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fail(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	now := formatTime(s.now())
-	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at)
+	result, err := tx.ExecContext(ctx, `
+		INSERT INTO users (username, display_name, password_hash, admin, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
-		u.Username, u.DisplayName, u.PasswordHash, u.Role, now, now)
+		u.Username, u.DisplayName, u.PasswordHash, bit(u.Admin), now, now)
 	if isUnique(err) {
 		return User{}, ErrUsernameTaken
 	}
 	if err != nil {
-		return User{}, fmt.Errorf("store: create the user: %w", err)
+		return fail(err)
 	}
 	id, err := result.LastInsertId()
 	if err != nil {
-		return User{}, fmt.Errorf("store: create the user: %w", err)
+		return fail(err)
+	}
+	if err := setRoles(ctx, tx, id, u.Roles); errors.Is(err, ErrNoServer) {
+		return User{}, err
+	} else if err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fail(err)
 	}
 	return s.User(ctx, id)
+}
+
+func bit(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}
+
+// setRoles replaces the role of a user on every server.
+func setRoles(ctx context.Context, tx *sql.Tx, user int64, roles map[int64]string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM server_roles WHERE user_id = ?`, user); err != nil {
+		return err
+	}
+	for server, role := range roles {
+		_, err := tx.ExecContext(ctx, `INSERT INTO server_roles (user_id, server_id, role) VALUES (?, ?, ?)`, user, server, role)
+		if isForeign(err) {
+			return ErrNoServer
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // User returns a user by its identifier, or ErrNotFound.
@@ -192,7 +251,7 @@ func (s *Store) Users(ctx context.Context) ([]User, error) {
 func activeAdmins(ctx context.Context, tx *sql.Tx, except int64) (int, error) {
 	var count int
 	err := tx.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM users WHERE role = ? AND disabled = 0 AND id <> ?`, adminRole, except).Scan(&count)
+		`SELECT COUNT(*) FROM users WHERE admin = 1 AND disabled = 0 AND id <> ?`, except).Scan(&count)
 	return count, err
 }
 
@@ -219,8 +278,14 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, change UserChange) (Us
 	if change.DisplayName != nil {
 		next.DisplayName = *change.DisplayName
 	}
-	if change.Role != nil {
-		next.Role = *change.Role
+	if change.Admin != nil {
+		next.Admin = *change.Admin
+	}
+	if change.Roles != nil {
+		next.Roles = change.Roles
+	}
+	if next.Admin {
+		next.Roles = nil
 	}
 	if change.Disabled != nil {
 		next.Disabled = *change.Disabled
@@ -232,8 +297,8 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, change UserChange) (Us
 		next.Theme = *change.Theme
 	}
 
-	wasAdmin := current.Role == adminRole && !current.Disabled
-	staysAdmin := next.Role == adminRole && !next.Disabled
+	wasAdmin := current.Admin && !current.Disabled
+	staysAdmin := next.Admin && !next.Disabled
 	if wasAdmin && !staysAdmin {
 		others, err := activeAdmins(ctx, tx, id)
 		if err != nil {
@@ -244,15 +309,18 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, change UserChange) (Us
 		}
 	}
 
-	disabled := 0
-	if next.Disabled {
-		disabled = 1
-	}
 	_, err = tx.ExecContext(ctx, `
-		UPDATE users SET display_name = ?, role = ?, disabled = ?, locale = ?, theme = ?, updated_at = ? WHERE id = ?`,
-		next.DisplayName, next.Role, disabled, next.Locale, next.Theme, formatTime(s.now()), id)
+		UPDATE users SET display_name = ?, admin = ?, disabled = ?, locale = ?, theme = ?, updated_at = ? WHERE id = ?`,
+		next.DisplayName, bit(next.Admin), bit(next.Disabled), next.Locale, next.Theme, formatTime(s.now()), id)
 	if err != nil {
 		return User{}, fmt.Errorf("store: update the user %d: %w", id, err)
+	}
+	if !maps.Equal(current.Roles, next.Roles) {
+		if err := setRoles(ctx, tx, id, next.Roles); errors.Is(err, ErrNoServer) {
+			return User{}, err
+		} else if err != nil {
+			return User{}, fmt.Errorf("store: update the user %d: %w", id, err)
+		}
 	}
 	updated, err := scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = ?`, id))
 	if err != nil {
@@ -321,7 +389,7 @@ func (s *Store) DeleteUser(ctx context.Context, id int64) error {
 	if err != nil {
 		return fmt.Errorf("store: delete the user %d: %w", id, err)
 	}
-	if current.Role == adminRole && !current.Disabled {
+	if current.Admin && !current.Disabled {
 		others, err := activeAdmins(ctx, tx, id)
 		if err != nil {
 			return fmt.Errorf("store: delete the user %d: %w", id, err)

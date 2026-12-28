@@ -103,10 +103,10 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 	read, write := string(rbac.ResourcesRead), string(rbac.ResourcesWrite)
 
 	spec.Handle(reg, spec.Operation{
-		ID: "images.list", Method: http.MethodGet, Path: "/images", Tag: tagImages, Permission: read,
+		ID: "images.list", Method: http.MethodGet, Path: onServer + "/images", Tag: tagImages, Permission: read,
 		Summary: "Lists the images.",
 	}, func(ctx context.Context, _ *struct{}) ([]ImageSummary, error) {
-		images, err := deps.Engine.Images(ctx)
+		images, err := on(ctx).Engine.Images(ctx)
 		if err != nil {
 			return nil, dockerError(err, kindImage)
 		}
@@ -118,10 +118,10 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "images.get", Method: http.MethodGet, Path: "/images/{id}", Tag: tagImages, Permission: read,
+		ID: "images.get", Method: http.MethodGet, Path: onServer + "/images/{id}", Tag: tagImages, Permission: read,
 		Summary: "Describes an image.",
 	}, func(ctx context.Context, in *imageInput) (ImageDetail, error) {
-		i, err := deps.Engine.Image(ctx, in.ID)
+		i, err := on(ctx).Engine.Image(ctx, in.ID)
 		if err != nil {
 			return ImageDetail{}, dockerError(err, kindImage)
 		}
@@ -141,21 +141,21 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 	})
 
 	stream(reg, deps, spec.Operation{
-		ID: "images.pull", Method: http.MethodPost, Path: "/images/pull", Tag: tagImages, Permission: write,
+		ID: "images.pull", Method: http.MethodPost, Path: onServer + "/images/pull", Tag: tagImages, Permission: write,
 		Summary: "Downloads an image and follows its progress.",
 		Description: "The stream ends when the image is in the engine. Closing it stops the download. " +
 			"An image of a registry of the panel is downloaded with the credentials of that registry.",
 	}, func(ctx context.Context, in *struct{ Body PullRequest }) (func(context.Context, func(PullProgress) error) error, error) {
 		// Fail with a normal answer when Docker does not answer at all.
-		if err := deps.Engine.Ping(ctx); err != nil {
+		if err := on(ctx).Engine.Ping(ctx); err != nil {
 			return nil, dockerError(err, kindImage)
 		}
-		credentials, err := deps.Registries.For(ctx, in.Body.Image)
+		credentials, err := deps.Registries.For(ctx, on(ctx).ID, in.Body.Image)
 		if err != nil {
 			return nil, err
 		}
 		return func(ctx context.Context, send func(PullProgress) error) error {
-			err := deps.Engine.PullImage(ctx, in.Body.Image, credentials, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)}, func(p docker.PullProgress) error {
+			err := on(ctx).Engine.PullImage(ctx, in.Body.Image, credentials, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)}, func(p docker.PullProgress) error {
 				return send(PullProgress{Layer: p.Layer, Step: p.Step, Current: p.Current, Total: p.Total})
 			})
 			deps.audit(ctx, "image.pull", "image", in.Body.Image, "credentials", credentials != nil, "failed", err != nil)
@@ -164,7 +164,7 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "images.tag", Method: http.MethodPost, Path: "/images/{id}/tags", Tag: tagImages, Permission: write,
+		ID: "images.tag", Method: http.MethodPost, Path: onServer + "/images/{id}/tags", Tag: tagImages, Permission: write,
 		Summary: "Gives an image another name.",
 		Description: "If another image has the name, it loses it. " +
 			"A name that a container with access to the server uses, as the one of the panel, needs the permission `host.access` too: " +
@@ -173,13 +173,13 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 		ID   string `path:"id" doc:"The identifier of the image, or one of its names."`
 		Body ImageTag
 	}) (spec.None, error) {
-		err := deps.Engine.TagImage(ctx, in.ID, in.Body.Name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		err := on(ctx).Engine.TagImage(ctx, in.ID, in.Body.Name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "image.tag", "image", in.ID, "name", in.Body.Name, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindImage)
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "images.delete", Method: http.MethodDelete, Path: "/images/{id}", Tag: tagImages, Permission: write,
+		ID: "images.delete", Method: http.MethodDelete, Path: onServer + "/images/{id}", Tag: tagImages, Permission: write,
 		Timeout: 2 * time.Minute,
 		Summary: "Deletes an image, or one of its names.",
 		Description: "With a name, the image loses it, and it is only deleted when it has no other. " +
@@ -188,7 +188,7 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 		ID    string `path:"id" doc:"The identifier of the image, or one of its names."`
 		Force bool   `query:"force" doc:"Deletes it also if it has several names, or if stopped containers use it."`
 	}) (ImageRemoval, error) {
-		removal, err := deps.Engine.RemoveImage(ctx, in.ID, in.Force)
+		removal, err := on(ctx).Engine.RemoveImage(ctx, in.ID, in.Force)
 		deps.audit(ctx, "image.delete", "image", in.ID, "failed", err != nil)
 		if err != nil {
 			return ImageRemoval{}, dockerError(err, kindImage)

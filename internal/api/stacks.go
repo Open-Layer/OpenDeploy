@@ -197,10 +197,10 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	read, write, run := string(rbac.ResourcesRead), string(rbac.ResourcesWrite), string(rbac.ContainersRun)
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.list", Method: http.MethodGet, Path: "/stacks", Tag: tagStacks, Permission: read,
+		ID: "stacks.list", Method: http.MethodGet, Path: onServer + "/stacks", Tag: tagStacks, Permission: read,
 		Summary: "Lists the stacks, and the projects of Docker Compose that the panel does not have.",
 	}, func(ctx context.Context, _ *struct{}) ([]StackSummary, error) {
-		found, err := deps.Stacks.List(ctx)
+		found, err := on(ctx).Stacks.List(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -212,12 +212,12 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.check", Method: http.MethodPost, Path: "/stacks/check", Tag: tagStacks, Permission: write,
+		ID: "stacks.check", Method: http.MethodPost, Path: onServer + "/stacks/check", Tag: tagStacks, Permission: write,
 		Summary: "Says what deploying a file would do, and changes nothing.",
 		Description: "It answers with the same errors as a deployment, for what can be known before. " +
 			"A file that the panel cannot use has the code `stack.invalid_file`, and the errors name each field, as `services.web.build`.",
 	}, func(ctx context.Context, in *struct{ Body StackDraft }) (StackCheck, error) {
-		check, err := deps.Stacks.Check(ctx, stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables},
+		check, err := on(ctx).Stacks.Check(ctx, stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables},
 			docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		if err != nil {
 			return StackCheck{}, err
@@ -239,17 +239,17 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		if !can(ctx, rbac.SecretsRead) {
 			return StackDetail{}, spec.Forbidden("auth.forbidden", "deploying a stack needs the permission secrets.read")
 		}
-		err := deps.Stacks.Deploy(ctx, request, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: recreate})
+		err := on(ctx).Stacks.Deploy(ctx, request, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: recreate})
 		deps.audit(ctx, event, "stack", request.Name, "import", request.Import, "failed", err != nil)
 		if err != nil {
 			return StackDetail{}, err
 		}
-		s, err := deps.Stacks.Get(ctx, request.Name)
+		s, err := on(ctx).Stacks.Get(ctx, request.Name)
 		return stackOf(s, true), err
 	}
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.create", Method: http.MethodPost, Path: "/stacks", Tag: tagStacks, Permission: write, Status: http.StatusAccepted,
+		ID: "stacks.create", Method: http.MethodPost, Path: onServer + "/stacks", Tag: tagStacks, Permission: write, Status: http.StatusAccepted,
 		Timeout: time.Minute,
 		Summary: "Stores a new stack and starts to deploy it.",
 		Description: "The answer comes when the deployment starts: `stacks.progress` says how it goes. It downloads the images that are missing. " +
@@ -262,10 +262,10 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.get", Method: http.MethodGet, Path: "/stacks/{name}", Tag: tagStacks, Permission: read,
+		ID: "stacks.get", Method: http.MethodGet, Path: onServer + "/stacks/{name}", Tag: tagStacks, Permission: read,
 		Summary: "Describes a stack.",
 	}, func(ctx context.Context, in *stackInput) (StackDetail, error) {
-		s, err := deps.Stacks.Get(ctx, in.Name)
+		s, err := on(ctx).Stacks.Get(ctx, in.Name)
 		if err != nil {
 			return StackDetail{}, err
 		}
@@ -273,7 +273,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.update", Method: http.MethodPut, Path: "/stacks/{name}", Tag: tagStacks, Permission: write, Status: http.StatusAccepted,
+		ID: "stacks.update", Method: http.MethodPut, Path: onServer + "/stacks/{name}", Tag: tagStacks, Permission: write, Status: http.StatusAccepted,
 		Timeout: time.Minute,
 		Summary: "Stores another text for a stack and starts to deploy it.",
 		Description: "Only the services that changed get a new container. If a new one does not work, the previous one comes back. " +
@@ -289,11 +289,11 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.source", Method: http.MethodGet, Path: "/stacks/{name}/source", Tag: tagStacks, Permission: string(rbac.SecretsRead),
+		ID: "stacks.source", Method: http.MethodGet, Path: onServer + "/stacks/{name}/source", Tag: tagStacks, Permission: string(rbac.SecretsRead),
 		Summary:     "Returns the file and the variables of a stack.",
 		Description: "People write passwords in both, so it needs the permission to see the values of the environment variables.",
 	}, func(ctx context.Context, in *stackInput) (StackSource, error) {
-		texts, err := deps.Stacks.Texts(ctx, in.Name)
+		texts, err := on(ctx).Stacks.Texts(ctx, in.Name)
 		if err != nil {
 			return StackSource{}, err
 		}
@@ -301,18 +301,18 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	stream(reg, deps, spec.Operation{
-		ID: "stacks.progress", Method: http.MethodGet, Path: "/stacks/{name}/progress", Tag: tagStacks, Permission: read,
+		ID: "stacks.progress", Method: http.MethodGet, Path: onServer + "/stacks/{name}/progress", Tag: tagStacks, Permission: read,
 		Summary: "Follows the last deployment of a stack.",
 		Description: "Each event has the whole state of the deployment, so a client that connects again misses nothing. " +
 			"The stream ends when the deployment does. Closing it does not stop the deployment.",
 	}, func(ctx context.Context, in *stackInput) (func(context.Context, func(StackDeployment) error) error, error) {
 		// Fail with a normal answer when the stack does not exist.
-		if err := deps.Stacks.Require(ctx, in.Name); err != nil {
+		if err := on(ctx).Stacks.Require(ctx, in.Name); err != nil {
 			return nil, err
 		}
 		secrets := can(ctx, rbac.SecretsRead)
 		return func(ctx context.Context, send func(StackDeployment) error) error {
-			return deps.Stacks.Follow(ctx, in.Name, func(d stacks.Deployment) error { return send(deploymentOf(d, secrets)) })
+			return on(ctx).Stacks.Follow(ctx, in.Name, func(d stacks.Deployment) error { return send(deploymentOf(d, secrets)) })
 		}, nil
 	})
 
@@ -325,16 +325,16 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		{docker.ActionRestart, "Restarts the containers of a stack."},
 	} {
 		spec.Handle(reg, spec.Operation{
-			ID: "stacks." + string(action.name), Method: http.MethodPost, Path: "/stacks/{name}/" + string(action.name),
+			ID: "stacks." + string(action.name), Method: http.MethodPost, Path: onServer + "/stacks/{name}/" + string(action.name),
 			Tag: tagStacks, Permission: run, Timeout: stackTime, Summary: action.summary,
 			Description: "It works also for a project that the panel does not have.",
 		}, func(ctx context.Context, in *stackInput) (spec.None, error) {
-			return spec.None{}, deps.Stacks.Control(ctx, in.Name, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+			return spec.None{}, on(ctx).Stacks.Control(ctx, in.Name, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		})
 	}
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.delete", Method: http.MethodDelete, Path: "/stacks/{name}", Tag: tagStacks, Permission: write,
+		ID: "stacks.delete", Method: http.MethodDelete, Path: onServer + "/stacks/{name}", Tag: tagStacks, Permission: write,
 		Timeout: stackTime,
 		Summary: "Deletes a stack, with its containers and its networks.",
 		Description: "Its volumes stay, with their data, unless the request says otherwise. " +
@@ -344,7 +344,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Name    string `path:"name" doc:"The name of the stack."`
 		Volumes bool   `query:"volumes" doc:"Deletes also its volumes, and the data in them. Nobody can bring it back."`
 	}) (spec.None, error) {
-		err := deps.Stacks.Remove(ctx, in.Name, in.Volumes, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		err := on(ctx).Stacks.Remove(ctx, in.Name, in.Volumes, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "stack.delete", "stack", in.Name, "volumes", in.Volumes, "failed", err != nil)
 		return spec.None{}, err
 	})

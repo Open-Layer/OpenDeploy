@@ -59,7 +59,7 @@ type terminalMessage struct {
 
 func registerTerminal(reg *spec.Registry, deps Dependencies) {
 	spec.Raw(reg, spec.Operation{
-		ID: "containers.terminal", Method: http.MethodGet, Path: "/containers/{id}/terminal", Tag: tagContainers,
+		ID: "containers.terminal", Method: http.MethodGet, Path: onServer + "/containers/{id}/terminal", Tag: tagContainers,
 		Permission: string(rbac.ContainersExec),
 		Summary:    "Opens a terminal inside a container.",
 		Description: "The connection is a WebSocket, and it only accepts the pages of the panel itself. " +
@@ -128,7 +128,7 @@ func (t *terminalSession) run(ctx context.Context) {
 	defer func() { _ = t.conn.CloseNow() }()
 
 	opening, cancel := context.WithTimeout(ctx, terminalOpen)
-	term, err := t.deps.Engine.OpenTerminal(opening, t.in.ID, docker.TerminalOptions{
+	term, err := on(ctx).Engine.OpenTerminal(opening, t.in.ID, docker.TerminalOptions{
 		Command:         t.in.Shell,
 		User:            t.in.User,
 		Cols:            uint(max(t.in.Cols, 0)),

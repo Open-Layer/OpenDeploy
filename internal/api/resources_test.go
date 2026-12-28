@@ -29,7 +29,7 @@ func TestImages(t *testing.T) {
 	}
 
 	var images []ImageSummary
-	got := p.do("GET", "/images", nil, viewer)
+	got := p.do("GET", here+"/images", nil, viewer)
 	got.decode(t, &images)
 	if got.Code != http.StatusOK || len(images) != 2 || images[0].UsedBy[0] != "web" || !strings.Contains(got.Body.String(), `"tags":[]`) {
 		t.Fatalf("list: %d %s", got.Code, got.Body)
@@ -37,7 +37,7 @@ func TestImages(t *testing.T) {
 
 	// A name with slashes is one part of the address. The commands of the
 	// layers can have the values of the environment too.
-	named := "/images/" + url.PathEscape("registry.example.com/team/web:1")
+	named := here + "/images/" + url.PathEscape("registry.example.com/team/web:1")
 	for name, tc := range map[string]struct {
 		as   *caller
 		sees bool
@@ -53,16 +53,16 @@ func TestImages(t *testing.T) {
 		}
 	}
 
-	if refused := p.do("POST", "/images/sha256:bbb/tags", ImageTag{Name: "old:1"}, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("POST", here+"/images/sha256:bbb/tags", ImageTag{Name: "old:1"}, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer tagged an image: %d", refused.Code)
 	}
-	if tagged := p.do("POST", "/images/sha256:bbb/tags", ImageTag{Name: "old:1"}, operator); tagged.Code != http.StatusNoContent || !slices.Equal(p.engine.StoredImages[1].Tags, []string{"old:1"}) {
+	if tagged := p.do("POST", here+"/images/sha256:bbb/tags", ImageTag{Name: "old:1"}, operator); tagged.Code != http.StatusNoContent || !slices.Equal(p.engine.StoredImages[1].Tags, []string{"old:1"}) {
 		t.Errorf("tag: %d %s", tagged.Code, tagged.Body)
 	}
 
 	// The name that a container with access to the server uses.
 	p.engine.Add(docker.Container{Name: "agent", Spec: docker.ContainerSpec{Image: "team/agent:1"}, HostAccess: []string{docker.HostPaths}})
-	if refused := p.do("POST", "/images/sha256:aaa/tags", ImageTag{Name: "team/agent:1"}, operator); refused.Code != http.StatusForbidden || refused.code(t) != "image.name_reserved" {
+	if refused := p.do("POST", here+"/images/sha256:aaa/tags", ImageTag{Name: "team/agent:1"}, operator); refused.Code != http.StatusForbidden || refused.code(t) != "image.name_reserved" {
 		t.Errorf("an operator chose the image of a container with access to the server: %d %s", refused.Code, refused.Body)
 	}
 
@@ -72,15 +72,15 @@ func TestImages(t *testing.T) {
 	if got.Code != http.StatusOK || removal.Deleted || !slices.Equal(removal.Untagged, []string{"registry.example.com/team/web:1"}) {
 		t.Errorf("delete a name: %d %s", got.Code, got.Body)
 	}
-	if used := p.do("DELETE", "/images/sha256:aaa", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
+	if used := p.do("DELETE", here+"/images/sha256:aaa", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
 		t.Errorf("delete an image in use: %d %s", used.Code, used.Body)
 	}
-	got = p.do("DELETE", "/images/sha256:aaa?force=true", nil, operator)
+	got = p.do("DELETE", here+"/images/sha256:aaa?force=true", nil, operator)
 	got.decode(t, &removal)
 	if got.Code != http.StatusOK || !removal.Deleted {
 		t.Errorf("force: %d %s", got.Code, got.Body)
 	}
-	if missing := p.do("GET", "/images/nothing", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "image.not_found" {
+	if missing := p.do("GET", here+"/images/nothing", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "image.not_found" {
 		t.Errorf("an image that does not exist: %d %s", missing.Code, missing.Body)
 	}
 	if !strings.Contains(p.logs.String(), "event=image.delete user=operator image=sha256:aaa") {
@@ -100,7 +100,7 @@ func TestVolumes(t *testing.T) {
 	p.engine.Sizes = map[string]int64{"used": 4096}
 
 	var volumes []Volume
-	got := p.do("GET", "/volumes", nil, viewer)
+	got := p.do("GET", here+"/volumes", nil, viewer)
 	got.decode(t, &volumes)
 	if got.Code != http.StatusOK || len(volumes) != 2 || volumes[0].Created == nil || volumes[1].Created != nil || volumes[1].UsedBy == nil {
 		t.Fatalf("list: %d %s", got.Code, got.Body)
@@ -110,49 +110,49 @@ func TestVolumes(t *testing.T) {
 	}
 	// Nobody sees the password, whatever the role is.
 	for name, as := range map[string]*caller{"operator": operator, "administrator": admin} {
-		got := p.do("GET", "/volumes", nil, as)
+		got := p.do("GET", here+"/volumes", nil, as)
 		got.decode(t, &volumes)
 		if volumes[1].Options["o"] != "username=ana,password=***,vers=3" || strings.Contains(got.Body.String(), "hunter2") {
 			t.Errorf("the password of a shared folder is in the answer for an %s: %s", name, got.Body)
 		}
 	}
 	var sizes VolumeSizes
-	p.do("GET", "/system/volume-sizes", nil, viewer).decode(t, &sizes)
+	p.do("GET", here+"/system/volume-sizes", nil, viewer).decode(t, &sizes)
 	if sizes.Sizes["used"] != 4096 {
 		t.Errorf("sizes = %+v", sizes)
 	}
 
-	if refused := p.do("POST", "/volumes", NewVolume{Name: "mine"}, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("POST", here+"/volumes", NewVolume{Name: "mine"}, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer created a volume: %d", refused.Code)
 	}
-	created := p.do("POST", "/volumes", NewVolume{Name: "mine", Labels: map[string]string{"team": "core"}}, operator)
+	created := p.do("POST", here+"/volumes", NewVolume{Name: "mine", Labels: map[string]string{"team": "core"}}, operator)
 	var volume Volume
 	created.decode(t, &volume)
 	if created.Code != http.StatusCreated || volume.Name != "mine" || volume.Labels["team"] != "core" {
 		t.Errorf("create: %d %s", created.Code, created.Body)
 	}
-	if again := p.do("POST", "/volumes", NewVolume{Name: "mine"}, operator); again.Code != http.StatusConflict || again.code(t) != "volume.name_taken" {
+	if again := p.do("POST", here+"/volumes", NewVolume{Name: "mine"}, operator); again.Code != http.StatusConflict || again.code(t) != "volume.name_taken" {
 		t.Errorf("the same name twice: %d %s", again.Code, again.Body)
 	}
-	if bad := p.do("POST", "/volumes", NewVolume{Name: "/etc"}, operator); bad.Code != http.StatusUnprocessableEntity {
+	if bad := p.do("POST", here+"/volumes", NewVolume{Name: "/etc"}, operator); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a path as a name: %d %s", bad.Code, bad.Body)
 	}
 	// A volume can be a path of the server.
 	path := NewVolume{Name: "root", Options: map[string]string{"type": "none", "o": "bind", "device": "/"}}
-	if refused := p.do("POST", "/volumes", path, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
+	if refused := p.do("POST", here+"/volumes", path, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
 		t.Errorf("an operator created a volume that is a path of the server: %d %s", refused.Code, refused.Body)
 	}
-	if allowed := p.do("POST", "/volumes", path, admin); allowed.Code != http.StatusCreated {
+	if allowed := p.do("POST", here+"/volumes", path, admin); allowed.Code != http.StatusCreated {
 		t.Errorf("an administrator cannot: %d %s", allowed.Code, allowed.Body)
 	}
 
-	if used := p.do("DELETE", "/volumes/used", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
+	if used := p.do("DELETE", here+"/volumes/used", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
 		t.Errorf("delete a volume in use: %d %s", used.Code, used.Body)
 	}
-	if deleted := p.do("DELETE", "/volumes/mine", nil, operator); deleted.Code != http.StatusNoContent {
+	if deleted := p.do("DELETE", here+"/volumes/mine", nil, operator); deleted.Code != http.StatusNoContent {
 		t.Errorf("delete: %d %s", deleted.Code, deleted.Body)
 	}
-	if missing := p.do("GET", "/volumes/mine", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "volume.not_found" {
+	if missing := p.do("GET", here+"/volumes/mine", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "volume.not_found" {
 		t.Errorf("a volume that does not exist: %d %s", missing.Code, missing.Body)
 	}
 }
@@ -169,36 +169,36 @@ func TestNetworks(t *testing.T) {
 	}
 
 	var networks []NetworkSummary
-	got := p.do("GET", "/networks", nil, viewer)
+	got := p.do("GET", here+"/networks", nil, viewer)
 	got.decode(t, &networks)
 	if got.Code != http.StatusOK || len(networks) != 1 || !networks[0].Predefined || networks[0].Subnets[0].Gateway != "172.17.0.1" {
 		t.Fatalf("list: %d %s", got.Code, got.Body)
 	}
 
-	if refused := p.do("POST", "/networks", NewNetwork{Name: "back"}, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("POST", here+"/networks", NewNetwork{Name: "back"}, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer created a network: %d", refused.Code)
 	}
-	if created := p.do("POST", "/networks", NewNetwork{Name: "plain"}, operator); created.Code != http.StatusCreated {
+	if created := p.do("POST", here+"/networks", NewNetwork{Name: "plain"}, operator); created.Code != http.StatusCreated {
 		t.Errorf("an operator cannot create a network: %d %s", created.Code, created.Body)
 	}
 	back := NewNetwork{Name: "back", Internal: true, Subnets: []Subnet{{Range: "172.28.0.0/16", Gateway: "172.28.0.1", IPRange: "172.28.5.0/24"}}}
-	if refused := p.do("POST", "/networks", back, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
+	if refused := p.do("POST", here+"/networks", back, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
 		t.Errorf("an operator chose the addresses of a network: %d %s", refused.Code, refused.Body)
 	}
-	created := p.do("POST", "/networks", back, admin)
+	created := p.do("POST", here+"/networks", back, admin)
 	var network NetworkDetail
 	created.decode(t, &network)
 	if created.Code != http.StatusCreated || network.Name != "back" || !network.Internal || network.Subnets[0].IPRange != "172.28.5.0/24" || network.Members == nil {
 		t.Errorf("create: %d %s", created.Code, created.Body)
 	}
-	if again := p.do("POST", "/networks", NewNetwork{Name: "back"}, operator); again.Code != http.StatusConflict || again.code(t) != "network.name_taken" {
+	if again := p.do("POST", here+"/networks", NewNetwork{Name: "back"}, operator); again.Code != http.StatusConflict || again.code(t) != "network.name_taken" {
 		t.Errorf("the same name twice: %d %s", again.Code, again.Body)
 	}
 	lan := NewNetwork{Name: "lan", Driver: "macvlan", Parent: "eth0"}
-	if refused := p.do("POST", "/networks", lan, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
+	if refused := p.do("POST", here+"/networks", lan, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
 		t.Errorf("an operator created a network on a card of the server: %d %s", refused.Code, refused.Body)
 	}
-	if allowed := p.do("POST", "/networks", lan, admin); allowed.Code != http.StatusCreated {
+	if allowed := p.do("POST", here+"/networks", lan, admin); allowed.Code != http.StatusCreated {
 		t.Errorf("an administrator cannot: %d %s", allowed.Code, allowed.Body)
 	}
 
@@ -212,7 +212,7 @@ func TestNetworks(t *testing.T) {
 		"a bridge with a network card":   {NewNetwork{Name: "x1", Parent: "eth0"}, "parent"},
 		"a driver that is not offered":   {NewNetwork{Name: "x1", Driver: "host"}, "driver"},
 	} {
-		got := p.do("POST", "/networks", tc.body, admin)
+		got := p.do("POST", here+"/networks", tc.body, admin)
 		var problem struct{ Errors []struct{ Field string } }
 		got.decode(t, &problem)
 		if got.Code != http.StatusUnprocessableEntity || len(problem.Errors) != 1 || problem.Errors[0].Field != tc.wrong {
@@ -220,25 +220,25 @@ func TestNetworks(t *testing.T) {
 		}
 	}
 
-	if refused := p.do("POST", "/networks/back/containers", NetworkConnection{Container: "web"}, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("POST", here+"/networks/back/containers", NetworkConnection{Container: "web"}, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer connected a container: %d", refused.Code)
 	}
 	connection := NetworkConnection{Container: "web", Aliases: []string{"site"}, IPv4: "172.28.5.9"}
-	if connected := p.do("POST", "/networks/back/containers", connection, operator); connected.Code != http.StatusNoContent {
+	if connected := p.do("POST", here+"/networks/back/containers", connection, operator); connected.Code != http.StatusNoContent {
 		t.Errorf("connect: %d %s", connected.Code, connected.Body)
 	}
 	if asked, _ := p.engine.LastChange().Detail.(docker.NetworkConnection); asked.Container != "web" || !slices.Equal(asked.Aliases, []string{"site"}) || asked.IPv4 != "172.28.5.9" {
 		t.Errorf("Docker received %+v", asked)
 	}
-	if again := p.do("POST", "/networks/back/containers", connection, operator); again.Code != http.StatusConflict {
+	if again := p.do("POST", here+"/networks/back/containers", connection, operator); again.Code != http.StatusConflict {
 		t.Errorf("connect it again: %d %s", again.Code, again.Body)
 	}
-	if bad := p.do("POST", "/networks/back/containers", NetworkConnection{Container: "web", IPv4: "fe80::1"}, operator); bad.Code != http.StatusUnprocessableEntity {
+	if bad := p.do("POST", here+"/networks/back/containers", NetworkConnection{Container: "web", IPv4: "fe80::1"}, operator); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("an address of another kind: %d %s", bad.Code, bad.Body)
 	}
 	for _, attempt := range []answer{
-		p.do("POST", "/networks/back/containers", NetworkConnection{Container: "panel"}, admin),
-		p.do("DELETE", "/networks/bridge/containers/panel", nil, admin),
+		p.do("POST", here+"/networks/back/containers", NetworkConnection{Container: "panel"}, admin),
+		p.do("DELETE", here+"/networks/bridge/containers/panel", nil, admin),
 	} {
 		if attempt.Code != http.StatusConflict || attempt.code(t) != "container.is_panel" {
 			t.Errorf("the networks of the panel changed: %d %s", attempt.Code, attempt.Body)
@@ -247,35 +247,35 @@ func TestNetworks(t *testing.T) {
 
 	p.engine.Add(docker.Container{Name: "agent", HostAccess: []string{docker.HostPaths}})
 	for _, attempt := range []answer{
-		p.do("POST", "/networks/back/containers", NetworkConnection{Container: "agent"}, operator),
-		p.do("DELETE", "/networks/back/containers/agent", nil, operator),
+		p.do("POST", here+"/networks/back/containers", NetworkConnection{Container: "agent"}, operator),
+		p.do("DELETE", here+"/networks/back/containers/agent", nil, operator),
 	} {
 		if attempt.Code != http.StatusForbidden || attempt.code(t) != "container.host_access" {
 			t.Errorf("an operator changed the networks of a container with access to the server: %d %s", attempt.Code, attempt.Body)
 		}
 	}
 	for _, allowed := range []answer{
-		p.do("POST", "/networks/back/containers", NetworkConnection{Container: "agent"}, admin),
-		p.do("DELETE", "/networks/back/containers/agent", nil, admin),
+		p.do("POST", here+"/networks/back/containers", NetworkConnection{Container: "agent"}, admin),
+		p.do("DELETE", here+"/networks/back/containers/agent", nil, admin),
 	} {
 		if allowed.Code != http.StatusNoContent {
 			t.Errorf("an administrator cannot: %d %s", allowed.Code, allowed.Body)
 		}
 	}
 
-	if used := p.do("DELETE", "/networks/back", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
+	if used := p.do("DELETE", here+"/networks/back", nil, operator); used.Code != http.StatusConflict || used.code(t) != "docker.conflict" {
 		t.Errorf("delete a network in use: %d %s", used.Code, used.Body)
 	}
-	if gone := p.do("DELETE", "/networks/back/containers/web", nil, operator); gone.Code != http.StatusNoContent {
+	if gone := p.do("DELETE", here+"/networks/back/containers/web", nil, operator); gone.Code != http.StatusNoContent {
 		t.Errorf("disconnect: %d %s", gone.Code, gone.Body)
 	}
-	if deleted := p.do("DELETE", "/networks/back", nil, operator); deleted.Code != http.StatusNoContent {
+	if deleted := p.do("DELETE", here+"/networks/back", nil, operator); deleted.Code != http.StatusNoContent {
 		t.Errorf("delete: %d %s", deleted.Code, deleted.Body)
 	}
-	if own := p.do("DELETE", "/networks/bridge", nil, admin); own.Code != http.StatusConflict || own.code(t) != "network.predefined" {
+	if own := p.do("DELETE", here+"/networks/bridge", nil, admin); own.Code != http.StatusConflict || own.code(t) != "network.predefined" {
 		t.Errorf("delete a network of Docker: %d %s", own.Code, own.Body)
 	}
-	if missing := p.do("GET", "/networks/back", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "network.not_found" {
+	if missing := p.do("GET", here+"/networks/back", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "network.not_found" {
 		t.Errorf("a network that does not exist: %d %s", missing.Code, missing.Body)
 	}
 }
@@ -283,7 +283,7 @@ func TestNetworks(t *testing.T) {
 func TestListsAreNeverNull(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	for _, path := range []string{"/containers", "/images", "/volumes", "/networks"} {
+	for _, path := range []string{here + "/containers", here + "/images", here + "/volumes", here + "/networks"} {
 		got := p.do("GET", path, nil, admin)
 		var values []json.RawMessage
 		got.decode(t, &values)
@@ -292,7 +292,7 @@ func TestListsAreNeverNull(t *testing.T) {
 		}
 	}
 	p.engine.Fail(docker.ErrUnavailable)
-	for _, path := range []string{"/containers", "/images", "/volumes", "/networks", "/system/volume-sizes", "/containers/x", "/images/x", "/volumes/x", "/networks/x"} {
+	for _, path := range []string{here + "/containers", here + "/images", here + "/volumes", here + "/networks", here + "/system/volume-sizes", here + "/containers/x", here + "/images/x", here + "/volumes/x", here + "/networks/x"} {
 		if got := p.do("GET", path, nil, admin); got.Code != http.StatusServiceUnavailable || got.code(t) != "docker.unavailable" {
 			t.Errorf("%s without Docker: %d %s", path, got.Code, got.Body)
 		}
@@ -335,13 +335,13 @@ func TestAViewerSeesNoSecrets(t *testing.T) {
 		{ID: "n1", Name: "mesh", Driver: "mesh", Options: map[string]string{"key": secret, "com.docker.network.driver.mtu": "1400"}, Labels: secrets},
 	}
 
-	for _, path := range []string{"/containers", "/containers/cache", "/images", "/images/sha256:aaa", "/volumes", "/volumes/bucket", "/networks", "/networks/n1"} {
+	for _, path := range []string{here + "/containers", here + "/containers/cache", here + "/images", here + "/images/sha256:aaa", here + "/volumes", here + "/volumes/bucket", here + "/networks", here + "/networks/n1"} {
 		got := p.do("GET", path, nil, viewer)
 		if got.Code != http.StatusOK || strings.Contains(got.Body.String(), secret) {
 			t.Errorf("a viewer in %s: %d %s", path, got.Code, got.Body)
 		}
 	}
-	for _, path := range []string{"/containers/cache", "/images/sha256:aaa", "/volumes/bucket", "/networks/n1"} {
+	for _, path := range []string{here + "/containers/cache", here + "/images/sha256:aaa", here + "/volumes/bucket", here + "/networks/n1"} {
 		if got := p.do("GET", path, nil, viewer); !strings.Contains(got.Body.String(), "proxy.users") {
 			t.Errorf("a viewer does not see the names of the labels in %s: %s", path, got.Body)
 		}
@@ -350,16 +350,16 @@ func TestAViewerSeesNoSecrets(t *testing.T) {
 		}
 	}
 	var cache ContainerDetail
-	if p.do("GET", "/containers/cache", nil, operator).decode(t, &cache); !strings.Contains(cache.Error, secret) {
+	if p.do("GET", here+"/containers/cache", nil, operator).decode(t, &cache); !strings.Contains(cache.Error, secret) {
 		t.Errorf("an operator does not see why it did not start: %q", cache.Error)
 	}
 	var volume Volume
-	p.do("GET", "/volumes/share", nil, viewer).decode(t, &volume)
+	p.do("GET", here+"/volumes/share", nil, viewer).decode(t, &volume)
 	if want := map[string]string{"type": "cifs", "device": "//nas/files", "o": ""}; !maps.Equal(volume.Options, want) {
 		t.Errorf("the options of a volume are %v, want %v", volume.Options, want)
 	}
 	var network NetworkDetail
-	p.do("GET", "/networks/n1", nil, viewer).decode(t, &network)
+	p.do("GET", here+"/networks/n1", nil, viewer).decode(t, &network)
 	if want := map[string]string{"key": "", "com.docker.network.driver.mtu": "1400"}; !maps.Equal(network.Options, want) {
 		t.Errorf("the options of a network are %v, want %v", network.Options, want)
 	}

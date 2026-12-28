@@ -23,22 +23,39 @@ type AccessModel struct {
 
 // NewUser creates a user.
 type NewUser struct {
-	Username    string `json:"username" maxLength:"64" doc:"3 to 32 characters: lower case letters, digits, dots, dashes and underscores."`
-	DisplayName string `json:"displayName,omitempty" maxLength:"64"`
-	Password    string `json:"password" maxLength:"512" format:"password" doc:"12 to 128 characters."`
-	Role        string `json:"role" enum:"admin,operator,viewer"`
+	Username    string       `json:"username" maxLength:"64" doc:"3 to 32 characters: lower case letters, digits, dots, dashes and underscores."`
+	DisplayName string       `json:"displayName,omitempty" maxLength:"64"`
+	Password    string       `json:"password" maxLength:"512" format:"password" doc:"12 to 128 characters."`
+	Admin       bool         `json:"admin,omitempty" doc:"Whether it can do everything, on every server."`
+	Roles       []ServerRole `json:"roles,omitempty" doc:"The role on each server of who is not an administrator."`
 }
 
 // UserUpdate changes a user. A field that is left out stays as it is.
 type UserUpdate struct {
-	DisplayName *string `json:"displayName,omitempty" maxLength:"64"`
-	Role        *string `json:"role,omitempty" enum:"admin,operator,viewer"`
-	Disabled    *bool   `json:"disabled,omitempty"`
+	DisplayName *string      `json:"displayName,omitempty" maxLength:"64"`
+	Admin       *bool        `json:"admin,omitempty"`
+	Roles       []ServerRole `json:"roles,omitempty" doc:"The role on every server: the ones that are not here are lost. An administrator has none."`
+	Disabled    *bool        `json:"disabled,omitempty"`
 }
 
 // NewPassword gives a user a new password.
 type NewPassword struct {
 	Password string `json:"password" maxLength:"512" format:"password" doc:"12 to 128 characters."`
+}
+
+// serverRoles reads the role on each server. nil stays as nil.
+func serverRoles(in []ServerRole) (map[int64]rbac.Role, error) {
+	if in == nil {
+		return nil, nil
+	}
+	out := map[int64]rbac.Role{}
+	for _, role := range in {
+		if _, twice := out[role.Server]; twice {
+			return nil, spec.Invalid("roles", "not_allowed", "a server has two roles")
+		}
+		out[role.Server] = rbac.Role(role.Role)
+	}
+	return out, nil
 }
 
 type userInput struct {
@@ -47,12 +64,13 @@ type userInput struct {
 
 func registerUsers(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
-		ID:         "roles.list",
-		Method:     http.MethodGet,
-		Path:       "/roles",
-		Tag:        tagAccess,
-		Summary:    "Returns the roles of the panel and what each one can do.",
-		Permission: spec.Authenticated,
+		ID:          "roles.list",
+		Method:      http.MethodGet,
+		Path:        "/roles",
+		Tag:         tagAccess,
+		Summary:     "Returns the roles of the panel and what each one can do.",
+		Description: "An administrator is one of the whole panel. The other two are roles on a server, and a user can have another one on each.",
+		Permission:  spec.Authenticated,
 	}, func(context.Context, *struct{}) (AccessModel, error) {
 		model := AccessModel{Permissions: []string{}, Roles: []RoleInfo{}}
 		for _, permission := range rbac.Permissions {
@@ -98,11 +116,16 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 		Permission: manage,
 		Status:     http.StatusCreated,
 	}, func(ctx context.Context, in *struct{ Body NewUser }) (User, error) {
+		roles, err := serverRoles(in.Body.Roles)
+		if err != nil {
+			return User{}, err
+		}
 		user, err := deps.Auth.CreateUser(ctx, auth.NewUser{
 			Username:    in.Body.Username,
 			DisplayName: in.Body.DisplayName,
 			Password:    in.Body.Password,
-			Role:        rbac.Role(in.Body.Role),
+			Admin:       in.Body.Admin,
+			Roles:       roles,
 		})
 		if err != nil {
 			return User{}, err
@@ -130,20 +153,19 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 		Method:  http.MethodPatch,
 		Path:    "/users/{id}",
 		Tag:     tagUsers,
-		Summary: "Changes the name, the role or the state of a user.",
-		Description: "A change of role, or disabling the user, ends its sessions. Nobody changes its own role or disables itself, " +
+		Summary: "Changes the name, the roles or the state of a user.",
+		Description: "A change of its roles, or disabling the user, ends its sessions. Nobody changes its own roles or disables itself, " +
 			"and the panel always keeps an administrator that can log in.",
 		Permission: manage,
 	}, func(ctx context.Context, in *struct {
 		ID   int64 `path:"id" doc:"The identifier of the user."`
 		Body UserUpdate
 	}) (User, error) {
-		change := auth.UserChange{DisplayName: in.Body.DisplayName, Disabled: in.Body.Disabled}
-		if in.Body.Role != nil {
-			role := rbac.Role(*in.Body.Role)
-			change.Role = &role
+		roles, err := serverRoles(in.Body.Roles)
+		if err != nil {
+			return User{}, err
 		}
-		user, err := deps.Auth.UpdateUser(ctx, in.ID, change)
+		user, err := deps.Auth.UpdateUser(ctx, in.ID, auth.UserChange{DisplayName: in.Body.DisplayName, Admin: in.Body.Admin, Roles: roles, Disabled: in.Body.Disabled})
 		if err != nil {
 			return User{}, err
 		}

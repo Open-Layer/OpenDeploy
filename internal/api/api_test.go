@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,16 +21,20 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
-	"github.com/Open-Layer/OpenDeploy/internal/stacks"
+	"github.com/Open-Layer/OpenDeploy/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
 const testPassword = "correct horse battery staple"
+
+// here is the start of the paths about the server of the panel.
+const here = "/servers/1"
 
 // panel is the API of a panel with its own database, as a start creates it.
 type panel struct {
@@ -37,9 +43,12 @@ type panel struct {
 	reg     *spec.Registry
 	access  *auth.Service
 	store   *store.Store
-	engine  *dockertest.Fake
-	host    *hostinfo.Sampler
-	logs    *logBuffer
+	// engine is the Docker of the server of the panel, and away the one of
+	// every other server.
+	engine *dockertest.Fake
+	away   *dockertest.Fake
+	host   *hostinfo.Sampler
+	logs   *logBuffer
 }
 
 func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
@@ -72,25 +81,29 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 
 	logs := &logBuffer{}
 	audit := slog.New(slog.NewTextHandler(logs, nil))
-	images := registries.NewService(db, box, engine)
-	applications, err := stacks.New(ctx, stacks.Options{Store: db, Engine: engine, Registries: images, Key: []byte("a key"), Log: audit, Explain: ExplainStack})
+	images := registries.NewService(db, box)
+	away := &dockertest.Fake{InfoValue: docker.Info{Version: "29.1.0"}}
+	machines, err := servers.New(ctx, servers.Options{
+		Store: db, Box: box, Registries: images, Log: audit, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack,
+		Open: func(func(context.Context) (net.Conn, error)) (docker.Engine, error) { return away, nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		stop()
-		applications.Wait(5 * time.Second)
+		machines.Wait(5 * time.Second)
 	})
 	templates, err := catalog.New(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := Dependencies{Store: db, Auth: access, Engine: engine, Registries: images, Catalog: templates, Stacks: applications, Host: host, Log: audit}
+	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Catalog: templates, Log: audit}
 	for _, apply := range change {
 		apply(&deps)
 	}
 	reg := New(deps)
-	return &panel{t: t, handler: reg.Handler(), reg: reg, access: access, store: db, engine: engine, host: host, logs: logs}
+	return &panel{t: t, handler: reg.Handler(), reg: reg, access: access, store: db, engine: engine, away: away, host: host, logs: logs}
 }
 
 // fakeEngine is the engine of the tests.
@@ -208,10 +221,12 @@ func (p *panel) setup() *caller {
 	return created.caller(p.t)
 }
 
-// member creates a user with a role and returns its session.
-func (p *panel) member(admin *caller, username string, role rbac.Role) (User, *caller) {
+// member creates a user with a role on the server of the panel, or on the one of
+// the call, and returns its session.
+func (p *panel) member(admin *caller, username string, role rbac.Role, server ...int64) (User, *caller) {
 	p.t.Helper()
-	created := p.do("POST", "/users", NewUser{Username: username, Password: testPassword, Role: string(role)}, admin)
+	server = append(server, 1)
+	created := p.do("POST", "/users", NewUser{Username: username, Password: testPassword, Roles: []ServerRole{{Server: server[0], Role: string(role)}}}, admin)
 	if created.Code != http.StatusCreated {
 		p.t.Fatalf("create %s: %d %s", username, created.Code, created.Body)
 	}
@@ -245,7 +260,7 @@ func TestSetupLoginAndLogout(t *testing.T) {
 	var session Session
 	current := p.do("GET", "/auth/session", nil, root)
 	current.decode(t, &session)
-	if current.Code != http.StatusOK || session.User.Username != "root" || session.User.DisplayName != "Root" || session.User.Role != "admin" {
+	if current.Code != http.StatusOK || session.User.Username != "root" || session.User.DisplayName != "Root" || !session.User.Admin || len(session.User.Roles) != 0 {
 		t.Fatalf("unexpected session: %d %+v", current.Code, session)
 	}
 	if len(session.Permissions) != len(rbac.Permissions) || session.Theme != "system" || session.Locale != "" {
@@ -297,7 +312,7 @@ func TestTheSessionCookieIsProtected(t *testing.T) {
 // send calls an operation with placeholders in its path and an empty body.
 // The request is good enough to reach the access control, which runs first.
 func (p *panel) send(op *spec.Operation, as *caller) answer {
-	path := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(op.Path, "999999")
+	path := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(strings.Replace(op.Path, onServer, here, 1), "999999")
 	var body any
 	if op.Method == http.MethodPost || op.Method == http.MethodPut || op.Method == http.MethodPatch {
 		body = map[string]any{}
@@ -386,22 +401,21 @@ func TestUsers(t *testing.T) {
 		}
 	}
 
-	if taken := p.do("POST", "/users", NewUser{Username: "BOB", Password: testPassword, Role: "viewer"}, admin); taken.Code != http.StatusConflict || taken.code(t) != "user.username_taken" {
+	if taken := p.do("POST", "/users", NewUser{Username: "BOB", Password: testPassword, Roles: []ServerRole{{Server: 1, Role: "viewer"}}}, admin); taken.Code != http.StatusConflict || taken.code(t) != "user.username_taken" {
 		t.Errorf("a taken username: %d %s", taken.Code, taken.Body)
 	}
-	if weak := p.do("POST", "/users", NewUser{Username: "carol", Password: "short", Role: "viewer"}, admin); weak.Code != http.StatusUnprocessableEntity {
+	if weak := p.do("POST", "/users", NewUser{Username: "carol", Password: "short", Roles: []ServerRole{{Server: 1, Role: "viewer"}}}, admin); weak.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a short password: %d %s", weak.Code, weak.Body)
 	}
-	if unknown := p.do("POST", "/users", map[string]any{"username": "carol", "password": testPassword, "role": "viewer", "admin": true}, admin); unknown.Code != http.StatusUnprocessableEntity {
+	if unknown := p.do("POST", "/users", map[string]any{"username": "carol", "password": testPassword, "role": "viewer"}, admin); unknown.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a field that does not exist was accepted: %d %s", unknown.Code, unknown.Body)
 	}
 
 	// A change of role applies at once, and it ends the sessions of the user.
-	operator := "operator"
-	changed := p.do("PATCH", "/users/"+itoa(bob.ID), UserUpdate{Role: &operator}, admin)
+	changed := p.do("PATCH", "/users/"+itoa(bob.ID), UserUpdate{Roles: []ServerRole{{Server: 1, Role: "operator"}}}, admin)
 	var updated User
 	changed.decode(t, &updated)
-	if changed.Code != http.StatusOK || updated.Role != "operator" || updated.Username != "bob" {
+	if changed.Code != http.StatusOK || !slices.Equal(updated.Roles, []ServerRole{{Server: 1, Role: "operator"}}) || updated.Username != "bob" {
 		t.Fatalf("update: %d %s", changed.Code, changed.Body)
 	}
 	if stale := p.do("GET", "/auth/session", nil, asBob); stale.Code != http.StatusUnauthorized {
@@ -440,7 +454,7 @@ func TestAccount(t *testing.T) {
 	changed := p.do("PATCH", "/account", AccountUpdate{DisplayName: &name, Locale: &locale, Theme: &theme}, ana)
 	var session Session
 	changed.decode(t, &session)
-	if changed.Code != http.StatusOK || session.User.DisplayName != "Ana" || session.Locale != "es" || session.Theme != "dark" || session.User.Role != "viewer" {
+	if changed.Code != http.StatusOK || session.User.DisplayName != "Ana" || session.Locale != "es" || session.Theme != "dark" || session.User.Admin {
 		t.Fatalf("account: %d %s", changed.Code, changed.Body)
 	}
 	if escalate := p.do("PATCH", "/account", map[string]any{"role": "admin"}, ana); escalate.Code != http.StatusUnprocessableEntity {

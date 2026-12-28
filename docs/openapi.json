@@ -1772,6 +1772,12 @@
             "maxLength": 16384,
             "type": "string"
           },
+          "server": {
+            "description": "The only server that uses it. Zero, or nothing, is every server. An address as localhost is another registry on each server, so it needs one.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "username": {
             "description": "Without it, the registry has no credentials.",
             "maxLength": 255,
@@ -1781,6 +1787,65 @@
         "required": [
           "address",
           "name"
+        ],
+        "type": "object"
+      },
+      "NewServer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "A name or an IP address.",
+            "examples": [
+              "shop.example.com"
+            ],
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The one that the server has to have, as servers.check returned it. Without it, any is good.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Shop"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "port": {
+            "examples": [
+              "22"
+            ],
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "maxLength": 32,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "username": {
+            "description": "The user of SSH. It needs to be root, or one of the group docker.",
+            "examples": [
+              "root"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "name",
+          "port",
+          "username"
         ],
         "type": "object"
       },
@@ -1841,6 +1906,10 @@
       "NewUser": {
         "additionalProperties": false,
         "properties": {
+          "admin": {
+            "description": "Whether it can do everything, on every server.",
+            "type": "boolean"
+          },
           "displayName": {
             "maxLength": 64,
             "type": "string"
@@ -1851,13 +1920,12 @@
             "maxLength": 512,
             "type": "string"
           },
-          "role": {
-            "enum": [
-              "admin",
-              "operator",
-              "viewer"
-            ],
-            "type": "string"
+          "roles": {
+            "description": "The role on each server of who is not an administrator.",
+            "items": {
+              "$ref": "#/components/schemas/ServerRole"
+            },
+            "type": "array"
           },
           "username": {
             "description": "3 to 32 characters: lower case letters, digits, dots, dashes and underscores.",
@@ -1867,7 +1935,6 @@
         },
         "required": [
           "password",
-          "role",
           "username"
         ],
         "type": "object"
@@ -2193,6 +2260,11 @@
           "name": {
             "type": "string"
           },
+          "server": {
+            "description": "The only server that uses it, or zero when all of them do.",
+            "format": "int64",
+            "type": "integer"
+          },
           "unreadable": {
             "description": "Whether the panel cannot read the stored password, as after losing its key. Then it has to be written again.",
             "type": "boolean"
@@ -2211,6 +2283,7 @@
           "createdAt",
           "id",
           "name",
+          "server",
           "unreadable",
           "updatedAt",
           "username"
@@ -2237,6 +2310,12 @@
             "format": "password",
             "maxLength": 16384,
             "type": "string"
+          },
+          "server": {
+            "description": "The server that tries it. Zero, or nothing, is the one of the panel.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "username": {
             "maxLength": 255,
@@ -2267,6 +2346,12 @@
             "format": "password",
             "maxLength": 16384,
             "type": "string"
+          },
+          "server": {
+            "description": "Zero is every server.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "username": {
             "description": "An empty one deletes the credentials.",
@@ -2366,6 +2451,337 @@
         ],
         "type": "object"
       },
+      "Server": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerConnection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the server of the panel, and for who cannot manage the servers."
+          },
+          "docker": {
+            "description": "What the panel found the last time that it looked. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": it is not installed. \"blocked\": SSH does not let the panel reach its socket.",
+            "enum": [
+              "ready",
+              "denied",
+              "stopped",
+              "missing",
+              "blocked",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "local": {
+            "description": "Whether it is the server of the panel, which is always there.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Empty for the server of the panel until somebody names it.",
+            "type": "string"
+          },
+          "permissions": {
+            "description": "What the user of the session can do on this server.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "description": "Why it is not connected. With \"refused\" and \"changed\" the panel does not try again until somebody asks for it.",
+            "enum": [
+              "",
+              "unreachable",
+              "not_ssh",
+              "refused",
+              "changed",
+              "lost"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "description": "When it connected, or when it stopped being connected.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "connecting",
+              "connected",
+              "disconnected"
+            ],
+            "type": "string"
+          },
+          "system": {
+            "description": "What the server says that it is. It can be empty.",
+            "examples": [
+              "Ubuntu 26.10"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "connection",
+          "docker",
+          "id",
+          "local",
+          "name",
+          "permissions",
+          "problem",
+          "since",
+          "state",
+          "system",
+          "tags"
+        ],
+        "type": "object"
+      },
+      "ServerCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "docker": {
+            "enum": [
+              "ready",
+              "denied",
+              "stopped",
+              "missing",
+              "blocked",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "dockerVersion": {
+            "description": "Empty when its Docker does not answer.",
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "docker",
+          "dockerVersion",
+          "fingerprint",
+          "system"
+        ],
+        "type": "object"
+      },
+      "ServerConnection": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The one of the key of the server, as ssh-keygen shows it.",
+            "examples": [
+              "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8"
+            ],
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "username": {
+            "description": "The user of SSH.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "fingerprint",
+          "port",
+          "username"
+        ],
+        "type": "object"
+      },
+      "ServerCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "type": "integer"
+          },
+          "problems": {
+            "description": "The ones that restart again and again, that Docker could not delete, or whose health check fails.",
+            "type": "integer"
+          },
+          "running": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "containers",
+          "problems",
+          "running"
+        ],
+        "type": "object"
+      },
+      "ServerOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServerCounts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when its Docker does not answer."
+          },
+          "host": {
+            "$ref": "#/components/schemas/HostSample",
+            "description": "The last sample of the server. Its values are null while it is not connected."
+          },
+          "server": {
+            "$ref": "#/components/schemas/Server"
+          }
+        },
+        "required": [
+          "counts",
+          "host",
+          "server"
+        ],
+        "type": "object"
+      },
+      "ServerRole": {
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "enum": [
+              "operator",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "server": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "server"
+        ],
+        "type": "object"
+      },
+      "ServerTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "A name or an IP address.",
+            "examples": [
+              "shop.example.com"
+            ],
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "The one that the server has to have. Without it, any is good.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "port": {
+            "examples": [
+              "22"
+            ],
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "username": {
+            "description": "The user of SSH. It needs to be root, or one of the group docker.",
+            "examples": [
+              "root"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "port",
+          "username"
+        ],
+        "type": "object"
+      },
+      "ServerUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "Accepts that the server has this fingerprint now, as after installing it again.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "name": {
+            "description": "Only the server of the panel can have an empty one.",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tags": {
+            "items": {
+              "maxLength": 32,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "type": "array"
+          },
+          "username": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ServersKey": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "publicKey": {
+            "description": "The line for ~/.ssh/authorized_keys of the user of each server.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "publicKey"
+        ],
+        "type": "object"
+      },
       "Session": {
         "additionalProperties": false,
         "properties": {
@@ -2379,7 +2795,7 @@
             "type": "string"
           },
           "permissions": {
-            "description": "What the role of the user can do. The interface uses it to hide what the user cannot use, and the server checks every request anyway.",
+            "description": "What the user can do in the panel, or on some server: servers.list says what it can do on each one. The interface uses it to hide what the user cannot use, and the server checks every request anyway.",
             "items": {
               "type": "string"
             },
@@ -3248,6 +3664,10 @@
       "User": {
         "additionalProperties": false,
         "properties": {
+          "admin": {
+            "description": "Whether it can do everything, on every server.",
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -3272,13 +3692,12 @@
               "null"
             ]
           },
-          "role": {
-            "enum": [
-              "admin",
-              "operator",
-              "viewer"
-            ],
-            "type": "string"
+          "roles": {
+            "description": "The role on each server of who is not an administrator. A server that is not here does not exist for the user.",
+            "items": {
+              "$ref": "#/components/schemas/ServerRole"
+            },
+            "type": "array"
           },
           "username": {
             "description": "The name to log in with. It is unique, in lower case.",
@@ -3286,12 +3705,13 @@
           }
         },
         "required": [
+          "admin",
           "createdAt",
           "disabled",
           "displayName",
           "id",
           "lastLoginAt",
-          "role",
+          "roles",
           "username"
         ],
         "type": "object"
@@ -3299,6 +3719,9 @@
       "UserUpdate": {
         "additionalProperties": false,
         "properties": {
+          "admin": {
+            "type": "boolean"
+          },
           "disabled": {
             "type": "boolean"
           },
@@ -3306,13 +3729,12 @@
             "maxLength": 64,
             "type": "string"
           },
-          "role": {
-            "enum": [
-              "admin",
-              "operator",
-              "viewer"
-            ],
-            "type": "string"
+          "roles": {
+            "description": "The role on every server: the ones that are not here are lost. An administrator has none.",
+            "items": {
+              "$ref": "#/components/schemas/ServerRole"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -3429,9 +3851,9 @@
     }
   },
   "info": {
-    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
+    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3586,602 +4008,6 @@
         "x-permission": "authenticated"
       }
     },
-    "/containers": {
-      "get": {
-        "operationId": "containersList",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ContainerSummary"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Lists the containers, also the stopped ones.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "resources.read"
-      },
-      "post": {
-        "description": "The image has to be in the engine: without it, the answer has the code `image.missing`. A container that cannot start is deleted again. The options that give access to the server need the permission `host.access` too.",
-        "operationId": "containersCreate",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContainerConfig"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContainerChange"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Creates a container and starts it.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "resources.write"
-      }
-    },
-    "/containers/{id}": {
-      "delete": {
-        "description": "One that has access to the server needs the permission `host.access` too.",
-        "operationId": "containersDelete",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Deletes it also if it runs.",
-            "in": "query",
-            "name": "force",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Deletes also its volumes without a name.",
-            "in": "query",
-            "name": "volumes",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Deletes a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "resources.write"
-      },
-      "get": {
-        "description": "The values of the environment variables are only there for users with the permission `secrets.read`.",
-        "operationId": "containersGet",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContainerDetail"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Describes a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "resources.read"
-      },
-      "put": {
-        "description": "The body is the whole configuration, as `config` in the description of the container. A new name, new limits or another restart policy apply to the container that exists. Any other change needs a new one: it takes the name, the networks and the volumes of the old one, which is deleted when the new one works. If the new one does not start, or ends with an error in its first seconds, the old one comes back. The containers of a stack of the panel change with their stack: here the answer has the code `container.in_stack`.",
-        "operationId": "containersUpdate",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Makes a new container also when nothing changed, as to use a newer image with the same name.",
-            "in": "query",
-            "name": "recreate",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ContainerConfig"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContainerChange"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Changes a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "resources.write"
-      }
-    },
-    "/containers/{id}/inspect": {
-      "get": {
-        "description": "It has the values of the environment variables, so it needs the permission to see them.",
-        "operationId": "containersInspect",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Returns the description of a container as Docker writes it.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "secrets.read"
-      }
-    },
-    "/containers/{id}/kill": {
-      "post": {
-        "description": "If Docker deletes the container when it stops, and the container has access to the server, this needs the permission `host.access` too.",
-        "operationId": "containersKill",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Ends a container at once, without time to finish.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "containers.run"
-      }
-    },
-    "/containers/{id}/logs": {
-      "get": {
-        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has. The log of the panel itself says who logs in, so it needs the permission `users.manage` too.",
-        "operationId": "containersLogs",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "How many of the last lines to send first. Zero, or nothing, sends only the new ones.",
-            "in": "query",
-            "name": "tail",
-            "required": false,
-            "schema": {
-              "examples": [
-                "500"
-              ],
-              "maximum": 10000,
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Sends the lines after this moment. tail has no effect then.",
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Follows the log of a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-event": {
-          "$ref": "#/components/schemas/LogBatch"
-        },
-        "x-permission": "resources.read"
-      }
-    },
-    "/containers/{id}/pause": {
-      "post": {
-        "operationId": "containersPause",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Freezes the processes of a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "containers.run"
-      }
-    },
-    "/containers/{id}/restart": {
-      "post": {
-        "operationId": "containersRestart",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Stops a container and starts it again.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "containers.run"
-      }
-    },
-    "/containers/{id}/start": {
-      "post": {
-        "operationId": "containersStart",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Starts a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "containers.run"
-      }
-    },
-    "/containers/{id}/stats": {
-      "get": {
-        "description": "It sends about one sample per second. The stream ends when the container stops.",
-        "operationId": "containersStats",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Follows the use of resources of a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-event": {
-          "$ref": "#/components/schemas/ContainerUsage"
-        },
-        "x-permission": "resources.read"
-      }
-    },
-    "/containers/{id}/stop": {
-      "post": {
-        "description": "If Docker deletes the container when it stops, and the container has access to the server, this needs the permission `host.access` too.",
-        "operationId": "containersStop",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Stops a container, and gives it time to end.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "containers.run"
-      }
-    },
-    "/containers/{id}/terminal": {
-      "get": {
-        "description": "The connection is a WebSocket, and it only accepts the pages of the panel itself. A page cannot add headers to it, so it offers the key of the session as a protocol: `opendeploy.terminal`, and `opendeploy.key.` followed by the key.\n\nBinary messages carry what the terminal shows, from the server, and what a person types, from the client. Text messages are JSON objects with a `type`:\n\n- `{\"type\":\"resize\",\"cols\":120,\"rows\":40}`, from the client, changes the size of the terminal.\n- `{\"type\":\"ready\"}`, from the server, says that the command runs.\n- `{\"type\":\"exit\",\"exitCode\":0}`, from the server, says that the command ended. Then the connection closes.\n- `{\"type\":\"problem\",\"problem\":{...}}`, from the server, has a problem, as the ones of the other operations. Then the connection closes.\n\nA container with access to the server needs the permission `host.access` too.",
-        "operationId": "containersTerminal",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The width of the terminal, in characters.",
-            "in": "query",
-            "name": "cols",
-            "required": false,
-            "schema": {
-              "examples": [
-                "80"
-              ],
-              "maximum": 1000,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The height of the terminal, in characters.",
-            "in": "query",
-            "name": "rows",
-            "required": false,
-            "schema": {
-              "examples": [
-                "24"
-              ],
-              "maximum": 1000,
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "What to run, one word in each parameter. Without it, bash or sh.",
-            "in": "query",
-            "name": "command",
-            "required": false,
-            "schema": {
-              "items": {
-                "maxLength": 4096,
-                "type": "string"
-              },
-              "maxItems": 100,
-              "type": "array"
-            }
-          },
-          {
-            "description": "The user inside the container. Without it, the one of the container.",
-            "in": "query",
-            "name": "user",
-            "required": false,
-            "schema": {
-              "maxLength": 128,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "101": {
-            "description": "The connection changes protocol. The description of the operation explains its messages."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Opens a terminal inside a container.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "containers.exec"
-      }
-    },
-    "/containers/{id}/unpause": {
-      "post": {
-        "operationId": "containersUnpause",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Lets the processes of a paused container go on.",
-        "tags": [
-          "Containers"
-        ],
-        "x-permission": "containers.run"
-      }
-    },
     "/health": {
       "get": {
         "description": "The health check of the image uses it. It answers 503 when the panel cannot reach its database.",
@@ -4207,397 +4033,6 @@
           "Meta"
         ],
         "x-permission": "public"
-      }
-    },
-    "/images": {
-      "get": {
-        "operationId": "imagesList",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ImageSummary"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Lists the images.",
-        "tags": [
-          "Images"
-        ],
-        "x-permission": "resources.read"
-      }
-    },
-    "/images/pull": {
-      "post": {
-        "description": "The stream ends when the image is in the engine. Closing it stops the download. An image of a registry of the panel is downloaded with the credentials of that registry.",
-        "operationId": "imagesPull",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PullRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Downloads an image and follows its progress.",
-        "tags": [
-          "Images"
-        ],
-        "x-event": {
-          "$ref": "#/components/schemas/PullProgress"
-        },
-        "x-permission": "resources.write"
-      }
-    },
-    "/images/{id}": {
-      "delete": {
-        "description": "With a name, the image loses it, and it is only deleted when it has no other. Docker refuses to delete an image that a container uses.",
-        "operationId": "imagesDelete",
-        "parameters": [
-          {
-            "description": "The identifier of the image, or one of its names.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Deletes it also if it has several names, or if stopped containers use it.",
-            "in": "query",
-            "name": "force",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImageRemoval"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Deletes an image, or one of its names.",
-        "tags": [
-          "Images"
-        ],
-        "x-permission": "resources.write"
-      },
-      "get": {
-        "operationId": "imagesGet",
-        "parameters": [
-          {
-            "description": "The identifier of the image, or one of its names.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImageDetail"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Describes an image.",
-        "tags": [
-          "Images"
-        ],
-        "x-permission": "resources.read"
-      }
-    },
-    "/images/{id}/tags": {
-      "post": {
-        "description": "If another image has the name, it loses it. A name that a container with access to the server uses, as the one of the panel, needs the permission `host.access` too: without it, the answer has the code `image.name_reserved`.",
-        "operationId": "imagesTag",
-        "parameters": [
-          {
-            "description": "The identifier of the image, or one of its names.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ImageTag"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Gives an image another name.",
-        "tags": [
-          "Images"
-        ],
-        "x-permission": "resources.write"
-      }
-    },
-    "/networks": {
-      "get": {
-        "operationId": "networksList",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/NetworkSummary"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Lists the networks.",
-        "tags": [
-          "Networks"
-        ],
-        "x-permission": "resources.read"
-      },
-      "post": {
-        "operationId": "networksCreate",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewNetwork"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NetworkDetail"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Creates a network.",
-        "tags": [
-          "Networks"
-        ],
-        "x-permission": "resources.write"
-      }
-    },
-    "/networks/{id}": {
-      "delete": {
-        "description": "Docker refuses to delete a network that a container uses.",
-        "operationId": "networksDelete",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the network.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Deletes a network.",
-        "tags": [
-          "Networks"
-        ],
-        "x-permission": "resources.write"
-      },
-      "get": {
-        "operationId": "networksGet",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the network.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NetworkDetail"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Describes a network, with the containers that are in it.",
-        "tags": [
-          "Networks"
-        ],
-        "x-permission": "resources.read"
-      }
-    },
-    "/networks/{id}/containers": {
-      "post": {
-        "description": "A container with access to the server needs the permission `host.access` too.",
-        "operationId": "networksConnect",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the network.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NetworkConnection"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Puts a container in a network.",
-        "tags": [
-          "Networks"
-        ],
-        "x-permission": "resources.write"
-      }
-    },
-    "/networks/{id}/containers/{container}": {
-      "delete": {
-        "description": "A container with access to the server needs the permission `host.access` too.",
-        "operationId": "networksDisconnect",
-        "parameters": [
-          {
-            "description": "The identifier or the name of the network.",
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The identifier or the name of the container.",
-            "in": "path",
-            "name": "container",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Takes a container out of a network.",
-        "tags": [
-          "Networks"
-        ],
-        "x-permission": "resources.write"
       }
     },
     "/openapi.json": {
@@ -4793,6 +4228,7 @@
     },
     "/roles": {
       "get": {
+        "description": "An administrator is one of the whole panel. The other two are roles on a server, and a user can have another one on each.",
         "operationId": "rolesList",
         "responses": {
           "200": {
@@ -4816,15 +4252,42 @@
         "x-permission": "authenticated"
       }
     },
-    "/setup": {
+    "/servers": {
+      "get": {
+        "description": "The first one is the server of the panel, and the others come by name. An administrator has all of them.",
+        "operationId": "serversList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Server"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the servers that the user has a role on.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "authenticated"
+      },
       "post": {
-        "description": "It only works while the panel has no users. The answer starts the session of the new administrator, as a login does.",
-        "operationId": "setupCreate",
+        "description": "The panel tries it first, as `servers.check`, and only adds one that it can enter. It can have no Docker: then the panel shows how the server is, and looks again each time that it connects. Only the administrators see it, until they give somebody a role there.",
+        "operationId": "serversCreate",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetupRequest"
+                "$ref": "#/components/schemas/NewServer"
               }
             }
           },
@@ -4835,7 +4298,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NewSession"
+                  "$ref": "#/components/schemas/Server"
                 }
               }
             },
@@ -4845,17 +4308,1552 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "security": [],
-        "summary": "Creates the first administrator.",
+        "summary": "Adds a server.",
         "tags": [
-          "Access"
+          "Servers"
         ],
-        "x-permission": "public"
+        "x-permission": "servers.manage"
       }
     },
-    "/stacks": {
+    "/servers/check": {
+      "post": {
+        "description": "It changes nothing, in the server or in the panel. When the panel cannot enter, the code says why: `server.unreachable`, `server.not_ssh`, `server.refused` when the server does not accept the key, or `server.changed` when it has another fingerprint.",
+        "operationId": "serversCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerCheck"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Tries to enter a server, and says whether it has Docker.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "servers.manage"
+      }
+    },
+    "/servers/key": {
+      "get": {
+        "description": "The panel enters every server with the same key, and creates it the first time that somebody asks for it. Whoever adds a server first writes this line in `~/.ssh/authorized_keys` there. Nothing returns the private half.",
+        "operationId": "serversKey",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServersKey"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the public key of the panel for the servers.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "servers.manage"
+      },
+      "post": {
+        "description": "No server is connected until it has the new line. The one of before stays there, and it is good to delete it.",
+        "operationId": "serversRenewKey",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServersKey"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates another key for the servers, in the place of the one of now.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "servers.manage"
+      }
+    },
+    "/servers/overview": {
+      "get": {
+        "description": "It is the dashboard of all the servers. One that does not answer does not make the others wait for more than a few seconds.",
+        "operationId": "serversOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerOverview"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the state of every server that the user has a role on.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/servers/{server}": {
+      "delete": {
+        "description": "Nothing changes on the server: its containers stay, and so does the line of the key of the panel. The panel forgets the files of its stacks, the roles that people have there and the registries that are only for it.",
+        "operationId": "serversDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a server from the panel.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "servers.manage"
+      },
+      "get": {
+        "operationId": "serversGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Server"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a server.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "resources.read"
+      },
+      "patch": {
+        "description": "For another address, port or user, the panel tries it first. It has to be the same server: one with another fingerprint has the code `server.changed`, until the request says that it is the right one.",
+        "operationId": "serversUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Server"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a server.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "servers.manage"
+      }
+    },
+    "/servers/{server}/connect": {
+      "post": {
+        "description": "It answers when it knows how the server is.",
+        "operationId": "serversConnect",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Server"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Tries again to connect to a server, and looks again for its Docker.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "servers.manage"
+      }
+    },
+    "/servers/{server}/containers": {
+      "get": {
+        "operationId": "containersList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ContainerSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the containers, also the stopped ones.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "description": "The image has to be in the engine: without it, the answer has the code `image.missing`. A container that cannot start is deleted again. The options that give access to the server need the permission `host.access` too.",
+        "operationId": "containersCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerChange"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a container and starts it.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/containers/{id}": {
+      "delete": {
+        "description": "One that has access to the server needs the permission `host.access` too.",
+        "operationId": "containersDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deletes it also if it runs.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Deletes also its volumes without a name.",
+            "in": "query",
+            "name": "volumes",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "description": "The values of the environment variables are only there for users with the permission `secrets.read`.",
+        "operationId": "containersGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "resources.read"
+      },
+      "put": {
+        "description": "The body is the whole configuration, as `config` in the description of the container. A new name, new limits or another restart policy apply to the container that exists. Any other change needs a new one: it takes the name, the networks and the volumes of the old one, which is deleted when the new one works. If the new one does not start, or ends with an error in its first seconds, the old one comes back. The containers of a stack of the panel change with their stack: here the answer has the code `container.in_stack`.",
+        "operationId": "containersUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Makes a new container also when nothing changed, as to use a newer image with the same name.",
+            "in": "query",
+            "name": "recreate",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContainerConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContainerChange"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/containers/{id}/inspect": {
+      "get": {
+        "description": "It has the values of the environment variables, so it needs the permission to see them.",
+        "operationId": "containersInspect",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the description of a container as Docker writes it.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "secrets.read"
+      }
+    },
+    "/servers/{server}/containers/{id}/kill": {
+      "post": {
+        "description": "If Docker deletes the container when it stops, and the container has access to the server, this needs the permission `host.access` too.",
+        "operationId": "containersKill",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Ends a container at once, without time to finish.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/containers/{id}/logs": {
+      "get": {
+        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has. The log of the panel itself says who logs in, so it needs the permission `users.manage` too.",
+        "operationId": "containersLogs",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many of the last lines to send first. Zero, or nothing, sends only the new ones.",
+            "in": "query",
+            "name": "tail",
+            "required": false,
+            "schema": {
+              "examples": [
+                "500"
+              ],
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Sends the lines after this moment. tail has no effect then.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Follows the log of a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/LogBatch"
+        },
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/containers/{id}/pause": {
+      "post": {
+        "operationId": "containersPause",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Freezes the processes of a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/containers/{id}/restart": {
+      "post": {
+        "operationId": "containersRestart",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops a container and starts it again.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/containers/{id}/start": {
+      "post": {
+        "operationId": "containersStart",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Starts a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/containers/{id}/stats": {
+      "get": {
+        "description": "It sends about one sample per second. The stream ends when the container stops.",
+        "operationId": "containersStats",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Follows the use of resources of a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/ContainerUsage"
+        },
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/containers/{id}/stop": {
+      "post": {
+        "description": "If Docker deletes the container when it stops, and the container has access to the server, this needs the permission `host.access` too.",
+        "operationId": "containersStop",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops a container, and gives it time to end.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/containers/{id}/terminal": {
+      "get": {
+        "description": "The connection is a WebSocket, and it only accepts the pages of the panel itself. A page cannot add headers to it, so it offers the key of the session as a protocol: `opendeploy.terminal`, and `opendeploy.key.` followed by the key.\n\nBinary messages carry what the terminal shows, from the server, and what a person types, from the client. Text messages are JSON objects with a `type`:\n\n- `{\"type\":\"resize\",\"cols\":120,\"rows\":40}`, from the client, changes the size of the terminal.\n- `{\"type\":\"ready\"}`, from the server, says that the command runs.\n- `{\"type\":\"exit\",\"exitCode\":0}`, from the server, says that the command ended. Then the connection closes.\n- `{\"type\":\"problem\",\"problem\":{...}}`, from the server, has a problem, as the ones of the other operations. Then the connection closes.\n\nA container with access to the server needs the permission `host.access` too.",
+        "operationId": "containersTerminal",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The width of the terminal, in characters.",
+            "in": "query",
+            "name": "cols",
+            "required": false,
+            "schema": {
+              "examples": [
+                "80"
+              ],
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The height of the terminal, in characters.",
+            "in": "query",
+            "name": "rows",
+            "required": false,
+            "schema": {
+              "examples": [
+                "24"
+              ],
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "What to run, one word in each parameter. Without it, bash or sh.",
+            "in": "query",
+            "name": "command",
+            "required": false,
+            "schema": {
+              "items": {
+                "maxLength": 4096,
+                "type": "string"
+              },
+              "maxItems": 100,
+              "type": "array"
+            }
+          },
+          {
+            "description": "The user inside the container. Without it, the one of the container.",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "The connection changes protocol. The description of the operation explains its messages."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Opens a terminal inside a container.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "containers.exec"
+      }
+    },
+    "/servers/{server}/containers/{id}/unpause": {
+      "post": {
+        "operationId": "containersUnpause",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lets the processes of a paused container go on.",
+        "tags": [
+          "Containers"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/images": {
+      "get": {
+        "operationId": "imagesList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImageSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the images.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/images/pull": {
+      "post": {
+        "description": "The stream ends when the image is in the engine. Closing it stops the download. An image of a registry of the panel is downloaded with the credentials of that registry.",
+        "operationId": "imagesPull",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PullRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Downloads an image and follows its progress.",
+        "tags": [
+          "Images"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/PullProgress"
+        },
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/images/{id}": {
+      "delete": {
+        "description": "With a name, the image loses it, and it is only deleted when it has no other. Docker refuses to delete an image that a container uses.",
+        "operationId": "imagesDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the image, or one of its names.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deletes it also if it has several names, or if stopped containers use it.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageRemoval"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes an image, or one of its names.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "imagesGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the image, or one of its names.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes an image.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/images/{id}/tags": {
+      "post": {
+        "description": "If another image has the name, it loses it. A name that a container with access to the server uses, as the one of the panel, needs the permission `host.access` too: without it, the answer has the code `image.name_reserved`.",
+        "operationId": "imagesTag",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the image, or one of its names.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageTag"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Gives an image another name.",
+        "tags": [
+          "Images"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/networks": {
+      "get": {
+        "operationId": "networksList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NetworkSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the networks.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "operationId": "networksCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNetwork"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a network.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/networks/{id}": {
+      "delete": {
+        "description": "Docker refuses to delete a network that a container uses.",
+        "operationId": "networksDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a network.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "networksGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a network, with the containers that are in it.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/networks/{id}/containers": {
+      "post": {
+        "description": "A container with access to the server needs the permission `host.access` too.",
+        "operationId": "networksConnect",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NetworkConnection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Puts a container in a network.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/networks/{id}/containers/{container}": {
+      "delete": {
+        "description": "A container with access to the server needs the permission `host.access` too.",
+        "operationId": "networksDisconnect",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier or the name of the network.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The identifier or the name of the container.",
+            "in": "path",
+            "name": "container",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Takes a container out of a network.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/stacks": {
       "get": {
         "operationId": "stacksList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4883,6 +5881,18 @@
       "post": {
         "description": "The answer comes when the deployment starts: `stacks.progress` says how it goes. It downloads the images that are missing. A file that cannot be deployed is not stored. The options that give access to the server need the permission `host.access` too. When a project of Docker Compose has the name, the answer has the code `stack.exists_outside`, unless the request imports it.",
         "operationId": "stacksCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4915,10 +5925,22 @@
         "x-permission": "resources.write"
       }
     },
-    "/stacks/check": {
+    "/servers/{server}/stacks/check": {
       "post": {
         "description": "It answers with the same errors as a deployment, for what can be known before. A file that the panel cannot use has the code `stack.invalid_file`, and the errors name each field, as `services.web.build`.",
         "operationId": "stacksCheck",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4951,11 +5973,21 @@
         "x-permission": "resources.write"
       }
     },
-    "/stacks/{name}": {
+    "/servers/{server}/stacks/{name}": {
       "delete": {
         "description": "Its volumes stay, with their data, unless the request says otherwise. If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`. A stack with a container that has access to the server needs the permission `host.access` too.",
         "operationId": "stacksDelete",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "The name of the stack.",
             "in": "path",
@@ -4993,6 +6025,16 @@
         "operationId": "stacksGet",
         "parameters": [
           {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
             "description": "The name of the stack.",
             "in": "path",
             "name": "name",
@@ -5027,6 +6069,16 @@
         "description": "Only the services that changed get a new container. If a new one does not work, the previous one comes back. The services that the file does not have anymore are deleted, and the volumes stay. To go back to the text of before, send the previous one of `stacks.source`.",
         "operationId": "stacksUpdate",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "The name of the stack.",
             "in": "path",
@@ -5069,11 +6121,21 @@
         "x-permission": "resources.write"
       }
     },
-    "/stacks/{name}/progress": {
+    "/servers/{server}/stacks/{name}/progress": {
       "get": {
         "description": "Each event has the whole state of the deployment, so a client that connects again misses nothing. The stream ends when the deployment does. Closing it does not stop the deployment.",
         "operationId": "stacksProgress",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "The name of the stack.",
             "in": "path",
@@ -5109,11 +6171,21 @@
         "x-permission": "resources.read"
       }
     },
-    "/stacks/{name}/restart": {
+    "/servers/{server}/stacks/{name}/restart": {
       "post": {
         "description": "It works also for a project that the panel does not have.",
         "operationId": "stacksRestart",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "The name of the stack.",
             "in": "path",
@@ -5139,11 +6211,21 @@
         "x-permission": "containers.run"
       }
     },
-    "/stacks/{name}/source": {
+    "/servers/{server}/stacks/{name}/source": {
       "get": {
         "description": "People write passwords in both, so it needs the permission to see the values of the environment variables.",
         "operationId": "stacksSource",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "The name of the stack.",
             "in": "path",
@@ -5176,11 +6258,21 @@
         "x-permission": "secrets.read"
       }
     },
-    "/stacks/{name}/start": {
+    "/servers/{server}/stacks/{name}/start": {
       "post": {
         "description": "It works also for a project that the panel does not have.",
         "operationId": "stacksStart",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "The name of the stack.",
             "in": "path",
@@ -5206,11 +6298,21 @@
         "x-permission": "containers.run"
       }
     },
-    "/stacks/{name}/stop": {
+    "/servers/{server}/stacks/{name}/stop": {
       "post": {
         "description": "It works also for a project that the panel does not have.",
         "operationId": "stacksStop",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "The name of the stack.",
             "in": "path",
@@ -5236,37 +6338,22 @@
         "x-permission": "containers.run"
       }
     },
-    "/status": {
-      "get": {
-        "description": "The interface asks it before showing the login.",
-        "operationId": "metaStatus",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Status"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "security": [],
-        "summary": "Says whether the panel still needs its first administrator.",
-        "tags": [
-          "Meta"
-        ],
-        "x-permission": "public"
-      }
-    },
-    "/system/container-usage": {
+    "/servers/{server}/system/container-usage": {
       "get": {
         "description": "It sends one sample of all the containers that run every few seconds, for comparing them. The stream of one container has more details.",
         "operationId": "containersUsage",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5292,10 +6379,22 @@
         "x-permission": "resources.read"
       }
     },
-    "/system/disk-usage": {
+    "/servers/{server}/system/disk-usage": {
       "get": {
         "description": "Docker measures it when it is asked, which can take a moment on a server with many resources.",
         "operationId": "systemDiskUsage",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5318,11 +6417,21 @@
         "x-permission": "resources.read"
       }
     },
-    "/system/events": {
+    "/servers/{server}/system/events": {
       "get": {
         "description": "It sends the events as they happen: containers that start or stop, images that are pulled, and so on. Docker remembers its last events, and `since` brings them back. A client that connects again sends the time of the last event that it has.",
         "operationId": "systemEvents",
         "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
           {
             "description": "Sends first the events after this moment that Docker still remembers. Without it, the stream only has the new events.",
             "in": "query",
@@ -5362,9 +6471,21 @@
         "x-permission": "resources.read"
       }
     },
-    "/system/info": {
+    "/servers/{server}/system/info": {
       "get": {
         "operationId": "systemInfo",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5387,10 +6508,22 @@
         "x-permission": "resources.read"
       }
     },
-    "/system/metrics": {
+    "/servers/{server}/system/metrics": {
       "get": {
         "description": "It sends first the samples of the last minutes, from the oldest one, and then a new one every few seconds. A client that connects again gets samples that it already has, and tells them apart by their time.",
         "operationId": "systemMetrics",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5416,10 +6549,22 @@
         "x-permission": "resources.read"
       }
     },
-    "/system/overview": {
+    "/servers/{server}/system/overview": {
       "get": {
         "description": "It is what the dashboard shows first. It answers also when Docker does not: then `docker` is null, and the state of the server is still there.",
         "operationId": "systemOverview",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5442,10 +6587,22 @@
         "x-permission": "resources.read"
       }
     },
-    "/system/prune": {
+    "/servers/{server}/system/prune": {
       "post": {
         "description": "It deletes what the request names: stopped containers, networks, volumes, images and build cache that nothing uses. It cannot be undone. Deleting volumes deletes their data.",
         "operationId": "systemPrune",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -5478,10 +6635,22 @@
         "x-permission": "system.prune"
       }
     },
-    "/system/volume-sizes": {
+    "/servers/{server}/system/volume-sizes": {
       "get": {
         "description": "Docker goes through their files each time, so it can take a while.",
         "operationId": "volumesSizes",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5502,6 +6671,239 @@
           "Volumes"
         ],
         "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/volumes": {
+      "get": {
+        "operationId": "volumesList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Volume"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the volumes.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "operationId": "volumesCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewVolume"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Volume"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Creates a volume.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/volumes/{name}": {
+      "delete": {
+        "description": "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped.",
+        "operationId": "volumesDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the volume.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a volume and its data.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "volumesGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the volume.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Volume"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a volume.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/setup": {
+      "post": {
+        "description": "It only works while the panel has no users. The answer starts the session of the new administrator, as a login does.",
+        "operationId": "setupCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSession"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Creates the first administrator.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "public"
+      }
+    },
+    "/status": {
+      "get": {
+        "description": "The interface asks it before showing the login.",
+        "operationId": "metaStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Says whether the panel still needs its first administrator.",
+        "tags": [
+          "Meta"
+        ],
+        "x-permission": "public"
       }
     },
     "/templates": {
@@ -5803,7 +7205,7 @@
         "x-permission": "users.manage"
       },
       "patch": {
-        "description": "A change of role, or disabling the user, ends its sessions. Nobody changes its own role or disables itself, and the panel always keeps an administrator that can log in.",
+        "description": "A change of its roles, or disabling the user, ends its sessions. Nobody changes its own roles or disables itself, and the panel always keeps an administrator that can log in.",
         "operationId": "usersUpdate",
         "parameters": [
           {
@@ -5842,7 +7244,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Changes the name, the role or the state of a user.",
+        "summary": "Changes the name, the roles or the state of a user.",
         "tags": [
           "Users"
         ],
@@ -5889,131 +7291,6 @@
         ],
         "x-permission": "users.manage"
       }
-    },
-    "/volumes": {
-      "get": {
-        "operationId": "volumesList",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Volume"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Lists the volumes.",
-        "tags": [
-          "Volumes"
-        ],
-        "x-permission": "resources.read"
-      },
-      "post": {
-        "operationId": "volumesCreate",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewVolume"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Volume"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Creates a volume.",
-        "tags": [
-          "Volumes"
-        ],
-        "x-permission": "resources.write"
-      }
-    },
-    "/volumes/{name}": {
-      "delete": {
-        "description": "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped.",
-        "operationId": "volumesDelete",
-        "parameters": [
-          {
-            "description": "The name of the volume.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Done. The answer has no body."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Deletes a volume and its data.",
-        "tags": [
-          "Volumes"
-        ],
-        "x-permission": "resources.write"
-      },
-      "get": {
-        "operationId": "volumesGet",
-        "parameters": [
-          {
-            "description": "The name of the volume.",
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Volume"
-                }
-              }
-            },
-            "description": "Success."
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "summary": "Describes a volume.",
-        "tags": [
-          "Volumes"
-        ],
-        "x-permission": "resources.read"
-      }
     }
   },
   "security": [
@@ -6037,8 +7314,12 @@
       "name": "Access"
     },
     {
-      "description": "The users and their roles, for administrators.",
+      "description": "The users and their role on each server, for administrators.",
       "name": "Users"
+    },
+    {
+      "description": "The servers that the panel manages. The first one is its own, and it enters the others through SSH.",
+      "name": "Servers"
     },
     {
       "description": "The catalog of applications. Installing one is creating a stack with its file.",

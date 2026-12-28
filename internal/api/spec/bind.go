@@ -27,8 +27,9 @@ import (
 // field of the body is required unless its JSON tag has omitempty.
 
 type param struct {
-	name     string
-	in       string // "path" or "query"
+	name string
+	in   string // "path" or "query"
+	// index is the field of the input, or -1 for a parameter of DeclareParam.
 	index    int
 	typ      reflect.Type
 	rules    rules
@@ -146,6 +147,10 @@ func (reg *Registry) bind(w http.ResponseWriter, r *http.Request, in *inputSpec,
 	var query url.Values
 
 	for _, p := range in.params {
+		if p.index < 0 {
+			// The authorizer read it.
+			continue
+		}
 		field := target.Field(p.index)
 		switch p.in {
 		case "path":

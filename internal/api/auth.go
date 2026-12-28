@@ -2,24 +2,40 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
-	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
 // User is a user of the panel. The API never returns a password or its hash.
 type User struct {
-	ID          int64      `json:"id"`
-	Username    string     `json:"username" doc:"The name to log in with. It is unique, in lower case."`
-	DisplayName string     `json:"displayName" doc:"The name that the interface shows. It can be empty."`
-	Role        string     `json:"role" enum:"admin,operator,viewer"`
-	Disabled    bool       `json:"disabled" doc:"A disabled user cannot log in."`
-	CreatedAt   time.Time  `json:"createdAt"`
-	LastLoginAt *time.Time `json:"lastLoginAt" doc:"Null when the user never logged in."`
+	ID          int64        `json:"id"`
+	Username    string       `json:"username" doc:"The name to log in with. It is unique, in lower case."`
+	DisplayName string       `json:"displayName" doc:"The name that the interface shows. It can be empty."`
+	Admin       bool         `json:"admin" doc:"Whether it can do everything, on every server."`
+	Roles       []ServerRole `json:"roles" doc:"The role on each server of who is not an administrator. A server that is not here does not exist for the user."`
+	Disabled    bool         `json:"disabled" doc:"A disabled user cannot log in."`
+	CreatedAt   time.Time    `json:"createdAt"`
+	LastLoginAt *time.Time   `json:"lastLoginAt" doc:"Null when the user never logged in."`
+}
+
+// ServerRole is what a user can do on a server.
+type ServerRole struct {
+	Server int64  `json:"server"`
+	Role   string `json:"role" enum:"operator,viewer"`
+}
+
+func rolesOf(roles map[int64]string) []ServerRole {
+	out := []ServerRole{}
+	for _, server := range slices.Sorted(maps.Keys(roles)) {
+		out = append(out, ServerRole{Server: server, Role: roles[server]})
+	}
+	return out
 }
 
 func userOf(u store.User) User {
@@ -27,7 +43,8 @@ func userOf(u store.User) User {
 		ID:          u.ID,
 		Username:    u.Username,
 		DisplayName: u.DisplayName,
-		Role:        u.Role,
+		Admin:       u.Admin,
+		Roles:       rolesOf(u.Roles),
 		Disabled:    u.Disabled,
 		CreatedAt:   u.CreatedAt,
 		LastLoginAt: u.LastLoginAt,
@@ -37,14 +54,14 @@ func userOf(u store.User) User {
 // Session says who the browser is logged in as, and what that user can do.
 type Session struct {
 	User        User     `json:"user"`
-	Permissions []string `json:"permissions" doc:"What the role of the user can do. The interface uses it to hide what the user cannot use, and the server checks every request anyway."`
+	Permissions []string `json:"permissions" doc:"What the user can do in the panel, or on some server: servers.list says what it can do on each one. The interface uses it to hide what the user cannot use, and the server checks every request anyway."`
 	Locale      string   `json:"locale" enum:",en,es" doc:"The language that the user chose. Empty means the one of the browser."`
 	Theme       string   `json:"theme" enum:"light,dark,system"`
 }
 
 func sessionOf(u store.User) Session {
 	permissions := []string{}
-	for _, permission := range rbac.Of(rbac.Role(u.Role)) {
+	for _, permission := range auth.PrincipalOf(u).Permissions() {
 		permissions = append(permissions, string(permission))
 	}
 	return Session{User: userOf(u), Permissions: permissions, Locale: u.Locale, Theme: u.Theme}

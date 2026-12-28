@@ -63,10 +63,10 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 	read, write := string(rbac.ResourcesRead), string(rbac.ResourcesWrite)
 
 	spec.Handle(reg, spec.Operation{
-		ID: "volumes.list", Method: http.MethodGet, Path: "/volumes", Tag: tagVolumes, Permission: read,
+		ID: "volumes.list", Method: http.MethodGet, Path: onServer + "/volumes", Tag: tagVolumes, Permission: read,
 		Summary: "Lists the volumes.",
 	}, func(ctx context.Context, _ *struct{}) ([]Volume, error) {
-		volumes, err := deps.Engine.Volumes(ctx)
+		volumes, err := on(ctx).Engine.Volumes(ctx)
 		if err != nil {
 			return nil, dockerError(err, kindVolume)
 		}
@@ -78,12 +78,12 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "volumes.sizes", Method: http.MethodGet, Path: "/system/volume-sizes", Tag: tagVolumes, Permission: read,
+		ID: "volumes.sizes", Method: http.MethodGet, Path: onServer + "/system/volume-sizes", Tag: tagVolumes, Permission: read,
 		Timeout:     2 * time.Minute,
 		Summary:     "Measures the volumes.",
 		Description: "Docker goes through their files each time, so it can take a while.",
 	}, func(ctx context.Context, _ *struct{}) (VolumeSizes, error) {
-		sizes, err := deps.Engine.VolumeSizes(ctx)
+		sizes, err := on(ctx).Engine.VolumeSizes(ctx)
 		if err != nil {
 			return VolumeSizes{}, dockerError(err, kindVolume)
 		}
@@ -94,10 +94,10 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "volumes.get", Method: http.MethodGet, Path: "/volumes/{name}", Tag: tagVolumes, Permission: read,
+		ID: "volumes.get", Method: http.MethodGet, Path: onServer + "/volumes/{name}", Tag: tagVolumes, Permission: read,
 		Summary: "Describes a volume.",
 	}, func(ctx context.Context, in *volumeInput) (Volume, error) {
-		v, err := deps.Engine.Volume(ctx, in.Name)
+		v, err := on(ctx).Engine.Volume(ctx, in.Name)
 		if err != nil {
 			return Volume{}, dockerError(err, kindVolume)
 		}
@@ -105,16 +105,16 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "volumes.create", Method: http.MethodPost, Path: "/volumes", Tag: tagVolumes, Permission: write, Status: http.StatusCreated,
+		ID: "volumes.create", Method: http.MethodPost, Path: onServer + "/volumes", Tag: tagVolumes, Permission: write, Status: http.StatusCreated,
 		Summary: "Creates a volume.",
 	}, func(ctx context.Context, in *struct{ Body NewVolume }) (Volume, error) {
 		wanted := docker.VolumeSpec{Name: in.Body.Name, Driver: in.Body.Driver, Options: in.Body.Options, Labels: in.Body.Labels}
-		err := deps.Engine.CreateVolume(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		err := on(ctx).Engine.CreateVolume(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "volume.create", "volume", wanted.Name, "failed", err != nil)
 		if err != nil {
 			return Volume{}, dockerError(err, kindVolume)
 		}
-		v, err := deps.Engine.Volume(ctx, wanted.Name)
+		v, err := on(ctx).Engine.Volume(ctx, wanted.Name)
 		if err != nil {
 			return Volume{}, dockerError(err, kindVolume)
 		}
@@ -122,12 +122,12 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "volumes.delete", Method: http.MethodDelete, Path: "/volumes/{name}", Tag: tagVolumes, Permission: write,
+		ID: "volumes.delete", Method: http.MethodDelete, Path: onServer + "/volumes/{name}", Tag: tagVolumes, Permission: write,
 		Timeout:     2 * time.Minute,
 		Summary:     "Deletes a volume and its data.",
 		Description: "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped.",
 	}, func(ctx context.Context, in *volumeInput) (spec.None, error) {
-		err := deps.Engine.RemoveVolume(ctx, in.Name)
+		err := on(ctx).Engine.RemoveVolume(ctx, in.Name)
 		deps.audit(ctx, "volume.delete", "volume", in.Name, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindVolume)
 	})

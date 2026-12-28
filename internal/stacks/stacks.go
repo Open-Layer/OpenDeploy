@@ -27,7 +27,9 @@ import (
 
 // Options is what the service needs.
 type Options struct {
-	Store      *store.Store
+	Store *store.Store
+	// Server is the server of the stacks, and Engine its Docker.
+	Server     int64
 	Engine     docker.Engine
 	Registries *registries.Service
 	// Key is a secret of the panel, for the labels that say which
@@ -38,7 +40,7 @@ type Options struct {
 	Explain func(err error) error
 }
 
-// Service keeps and deploys the stacks.
+// Service keeps and deploys the stacks of one server.
 type Service struct {
 	Options
 	// ctx ends when the panel stops, and with it the deployments.
@@ -57,12 +59,12 @@ type Service struct {
 
 // New creates the service. The deployments end when ctx does: call Wait then.
 func New(ctx context.Context, options Options) (*Service, error) {
-	count, err := options.Store.InterruptStacks(ctx)
+	count, err := options.Store.InterruptStacks(ctx, options.Server)
 	if err != nil {
 		return nil, err
 	}
 	if count > 0 {
-		options.Log.Warn("the panel stopped while it deployed some stacks: deploy them again", "stacks", count)
+		options.Log.Warn("the panel stopped while it deployed some stacks: deploy them again", "server", options.Server, "stacks", count)
 	}
 	return &Service{Options: options, ctx: ctx, busy: map[string]bool{}, last: map[string]*deployment{}}, nil
 }
@@ -173,12 +175,19 @@ func (s *Service) reserve(name string) (release func(), err error) {
 	}, nil
 }
 
+// Busy says whether something is changing a stack.
+func (s *Service) Busy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.busy) > 0
+}
+
 // Manages says whether the panel has a stack.
 func (s *Service) Manages(ctx context.Context, name string) (bool, error) {
 	if name == "" {
 		return false, nil
 	}
-	_, err := s.Store.Stack(ctx, name)
+	_, err := s.Store.Stack(ctx, s.Server, name)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
 	}
@@ -208,7 +217,7 @@ func summaryOf(stored store.Stack) Summary {
 // List returns the stacks of the panel and the projects of Docker Compose that
 // it does not have, by name.
 func (s *Service) List(ctx context.Context) ([]Summary, error) {
-	stored, err := s.Store.Stacks(ctx)
+	stored, err := s.Store.Stacks(ctx, s.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +311,7 @@ func (s *Service) Get(ctx context.Context, name string) (Detail, error) {
 // about reads what the file of a stack says about itself. The one that is
 // deployed says it: another one that failed is not what runs.
 func (s *Service) about(ctx context.Context, name string) (*compose.Installed, error) {
-	texts, err := s.Store.StackTexts(ctx, name)
+	texts, err := s.Store.StackTexts(ctx, s.Server, name)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, notFound()
 	}
@@ -323,7 +332,7 @@ func (s *Service) about(ctx context.Context, name string) (*compose.Installed, e
 
 // Texts returns what people wrote for a stack.
 func (s *Service) Texts(ctx context.Context, name string) (store.StackTexts, error) {
-	texts, err := s.Store.StackTexts(ctx, name)
+	texts, err := s.Store.StackTexts(ctx, s.Server, name)
 	if errors.Is(err, store.ErrNotFound) {
 		return store.StackTexts{}, s.unmanaged(ctx, name)
 	}
@@ -455,9 +464,9 @@ func (s *Service) Deploy(ctx context.Context, request Request, options docker.Ch
 
 	var stored store.Stack
 	if request.New {
-		stored, err = s.Store.CreateStack(ctx, request.Name, request.File, request.Variables)
+		stored, err = s.Store.CreateStack(ctx, s.Server, request.Name, request.File, request.Variables)
 	} else {
-		stored, err = s.Store.UpdateStack(ctx, request.Name, request.File, request.Variables)
+		stored, err = s.Store.UpdateStack(ctx, s.Server, request.Name, request.File, request.Variables)
 	}
 	switch {
 	case errors.Is(err, store.ErrStackName):
@@ -506,7 +515,7 @@ func (s *Service) Remove(ctx context.Context, name string, volumes bool, options
 		return s.Explain(err)
 	}
 	// It is gone: the panel must not keep it because somebody closed the page.
-	if err := s.Store.DeleteStack(context.WithoutCancel(ctx), name); err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err := s.Store.DeleteStack(context.WithoutCancel(ctx), s.Server, name); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
 	s.mu.Lock()

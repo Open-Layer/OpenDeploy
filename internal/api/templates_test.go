@@ -88,7 +88,7 @@ func TestTemplates(t *testing.T) {
 
 	// Installing it is creating a stack, which says what its file says.
 	p.engine.Set(func(f *fakeEngine) { f.Pulled = []string{"nginx:1"} })
-	installed := p.do("POST", "/stacks", NewStack{StackDraft: StackDraft{Name: "site", File: detail.File, Variables: "PASSWORD=x\nPORT=9000\n"}}, operator)
+	installed := p.do("POST", here+"/stacks", NewStack{StackDraft: StackDraft{Name: "site", File: detail.File, Variables: "PASSWORD=x\nPORT=9000\n"}}, operator)
 	if installed.Code != http.StatusAccepted {
 		t.Fatalf("install: %d %s", installed.Code, installed.Body)
 	}
@@ -113,7 +113,7 @@ func TestTemplates(t *testing.T) {
 	if source := p.source("site", operator); source.Last.File != siteFile {
 		t.Errorf("the stack has another file: %s", source.Last.File)
 	}
-	if plain := p.do("PUT", "/stacks/site", StackUpdate{File: "services: {web: {image: 'nginx:1'}}"}, operator); plain.Code != http.StatusAccepted {
+	if plain := p.do("PUT", here+"/stacks/site", StackUpdate{File: "services: {web: {image: 'nginx:1'}}"}, operator); plain.Code != http.StatusAccepted {
 		t.Fatalf("update of the stack: %d %s", plain.Code, plain.Body)
 	}
 	if about := p.settled("site", operator).About; about != nil {

@@ -22,7 +22,10 @@ const (
 // valid.
 const sessionCheck = 30 * time.Second
 
-var errSessionEnded = errors.New("api: the session of the stream ended")
+var (
+	errSessionEnded = errors.New("api: the session of the stream ended")
+	errServerGone   = errors.New("api: the server of the stream was deleted")
+)
 
 // streamLimits counts the streams that are open.
 type streamLimits struct {
@@ -99,16 +102,24 @@ func stream[In, Event any](
 }
 
 // whileSessionLives runs a stream with a context that ends when the session
-// of the request does. The stream then tells its client to log in again.
+// of the request does, or when somebody deletes the server that it is about. The
+// stream then tells its client to log in again, or that the server is gone.
 func (deps Dependencies) whileSessionLives(ctx context.Context, permission string, run func(ctx context.Context) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	var gone <-chan struct{}
+	if server := on(ctx); server != nil {
+		gone = server.Gone()
+	}
 	go func() {
 		ticker := time.NewTicker(deps.sessionCheck)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
+				return
+			case <-gone:
+				cancel(errServerGone)
 				return
 			case <-ticker.C:
 				if !deps.Auth.SessionAlive(ctx, permission) {
@@ -122,6 +133,9 @@ func (deps Dependencies) whileSessionLives(ctx context.Context, permission strin
 	err := run(ctx)
 	if errors.Is(context.Cause(ctx), errSessionEnded) {
 		return spec.Unauthorized("auth.required", "the session ended")
+	}
+	if errors.Is(context.Cause(ctx), errServerGone) {
+		return auth.NoServer()
 	}
 	return err
 }

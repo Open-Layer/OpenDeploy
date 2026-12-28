@@ -20,6 +20,7 @@ var table = []struct {
 	{ContainersExec, true, true, false},
 	{HostAccess, true, false, false},
 	{SystemPrune, true, false, false},
+	{ServersManage, true, false, false},
 	{RegistriesManage, true, false, false},
 	{TemplatesManage, true, false, false},
 	{UsersManage, true, false, false},

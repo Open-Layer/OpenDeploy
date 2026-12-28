@@ -9,6 +9,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 )
 
 // The kinds of resources, for the codes of the errors about them.
@@ -107,6 +108,10 @@ func dockerError(err error, kind string) error {
 	switch {
 	case err == nil:
 		return nil
+	case remote.ProblemOf(err) == remote.NoSocket:
+		return &spec.Error{Status: http.StatusServiceUnavailable, Code: "server.no_docker", Detail: "the server is connected, and its Docker does not answer", Err: err, Quiet: true}
+	case remote.ProblemOf(err) != "":
+		return &spec.Error{Status: http.StatusServiceUnavailable, Code: "server.not_connected", Detail: "the panel is not connected to the server", Err: err, Quiet: true}
 	case errors.Is(err, docker.ErrUnavailable):
 		// The engine writes to the log when it stops answering, once. Every
 		// page asks again while it is down, and must not add a line each time.

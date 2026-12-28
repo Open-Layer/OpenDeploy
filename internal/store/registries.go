@@ -12,7 +12,8 @@ import (
 var (
 	// ErrRegistryName says that another registry has the name.
 	ErrRegistryName = errors.New("store: another registry has the name")
-	// ErrRegistryAddress says that another registry has the address.
+	// ErrRegistryAddress says that another registry has the address in the
+	// same place: every server, or the same one.
 	ErrRegistryAddress = errors.New("store: another registry has the address")
 )
 
@@ -22,6 +23,8 @@ type Registry struct {
 	Name string
 	// Address is a host, with a port if it needs one, as "ghcr.io".
 	Address string
+	// Server is the only server that uses it, or zero when all of them do.
+	Server int64
 	// Username is empty for a registry without credentials.
 	Username string
 	// Secret is the password, encrypted. It is nil without credentials.
@@ -30,14 +33,14 @@ type Registry struct {
 	UpdatedAt time.Time
 }
 
-const registryColumns = `id, name, address, username, secret, created_at, updated_at`
+const registryColumns = `id, name, address, IFNULL(server_id, 0), username, secret, created_at, updated_at`
 
 func scanRegistry(row scanner) (Registry, error) {
 	var (
 		r                Registry
 		created, updated string
 	)
-	err := row.Scan(&r.ID, &r.Name, &r.Address, &r.Username, &r.Secret, &created, &updated)
+	err := row.Scan(&r.ID, &r.Name, &r.Address, &r.Server, &r.Username, &r.Secret, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Registry{}, ErrNotFound
 	}
@@ -58,7 +61,7 @@ func registryConflict(err error) error {
 	switch {
 	case !isUnique(err):
 		return nil
-	case strings.Contains(err.Error(), "registries.address"):
+	case strings.Contains(err.Error(), "registries_by_place"):
 		return ErrRegistryAddress
 	default:
 		return ErrRegistryName
@@ -95,9 +98,12 @@ func (s *Store) Registry(ctx context.Context, id int64) (Registry, error) {
 	return r, err
 }
 
-// RegistryAt returns the registry with an address, or ErrNotFound.
-func (s *Store) RegistryAt(ctx context.Context, address string) (Registry, error) {
-	r, err := scanRegistry(s.db.QueryRowContext(ctx, `SELECT `+registryColumns+` FROM registries WHERE address = ?`, address))
+// RegistryAt returns the registry with an address for a server, or ErrNotFound.
+// The one that is only for the server goes before the one of all of them.
+func (s *Store) RegistryAt(ctx context.Context, server int64, address string) (Registry, error) {
+	r, err := scanRegistry(s.db.QueryRowContext(ctx, `
+		SELECT `+registryColumns+` FROM registries WHERE address = ? AND (server_id = ? OR server_id IS NULL)
+		ORDER BY server_id IS NULL LIMIT 1`, address, server))
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return Registry{}, fmt.Errorf("store: read the registry of an address: %w", err)
 	}
@@ -108,10 +114,13 @@ func (s *Store) RegistryAt(ctx context.Context, address string) (Registry, error
 func (s *Store) CreateRegistry(ctx context.Context, r Registry) (Registry, error) {
 	now := formatTime(s.now())
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO registries (name, address, username, secret, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		r.Name, r.Address, r.Username, r.Secret, now, now)
+		INSERT INTO registries (name, address, server_id, username, secret, created_at, updated_at) VALUES (?, ?, NULLIF(?, 0), ?, ?, ?, ?)`,
+		r.Name, r.Address, r.Server, r.Username, r.Secret, now, now)
 	if conflict := registryConflict(err); conflict != nil {
 		return Registry{}, conflict
+	}
+	if isForeign(err) {
+		return Registry{}, ErrNoServer
 	}
 	if err != nil {
 		return Registry{}, fmt.Errorf("store: create the registry: %w", err)
@@ -126,10 +135,13 @@ func (s *Store) CreateRegistry(ctx context.Context, r Registry) (Registry, error
 // UpdateRegistry stores all the fields of a registry that exists.
 func (s *Store) UpdateRegistry(ctx context.Context, r Registry) (Registry, error) {
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE registries SET name = ?, address = ?, username = ?, secret = ?, updated_at = ? WHERE id = ?`,
-		r.Name, r.Address, r.Username, r.Secret, formatTime(s.now()), r.ID)
+		UPDATE registries SET name = ?, address = ?, server_id = NULLIF(?, 0), username = ?, secret = ?, updated_at = ? WHERE id = ?`,
+		r.Name, r.Address, r.Server, r.Username, r.Secret, formatTime(s.now()), r.ID)
 	if conflict := registryConflict(err); conflict != nil {
 		return Registry{}, conflict
+	}
+	if isForeign(err) {
+		return Registry{}, ErrNoServer
 	}
 	if err != nil {
 		return Registry{}, fmt.Errorf("store: update the registry %d: %w", r.ID, err)

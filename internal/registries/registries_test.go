@@ -39,7 +39,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	engine := &dockertest.Fake{}
-	return &fixture{Service: NewService(db, box, engine), engine: engine, dir: dir, db: db}
+	return &fixture{Service: NewService(db, box), engine: engine, dir: dir, db: db}
 }
 
 func ptr(value string) *string { return &value }
@@ -72,12 +72,12 @@ func TestCreateAndUse(t *testing.T) {
 	}
 
 	// The images of the registry use the credentials, and no others.
-	got, err := f.For(ctx, "ghcr.io/team/web:1")
+	got, err := f.For(ctx, store.LocalServer, "ghcr.io/team/web:1")
 	if err != nil || got == nil || *got != (docker.Credentials{Address: "ghcr.io", Username: "ana", Password: secret}) {
 		t.Errorf("For = %+v, %v", got, err)
 	}
 	for _, reference := range []string{"nginx", "ghcr.io.example.com/x", "registry.example.com:5000/x", "quay.io/ghcr.io/x"} {
-		if got, err := f.For(ctx, reference); got != nil || err != nil {
+		if got, err := f.For(ctx, store.LocalServer, reference); got != nil || err != nil {
 			t.Errorf("%s got the credentials %+v, %v", reference, got, err)
 		}
 	}
@@ -145,7 +145,7 @@ func TestThePasswordStaysWithItsAddress(t *testing.T) {
 	if code, field := problem(t, err); code != "request.invalid" || field != "password.required" {
 		t.Errorf("another address without a password: %s %s", code, field)
 	}
-	err = f.Check(ctx, Check{ID: r.ID, Address: "evil.example.com", Username: "ana"})
+	err = f.Check(ctx, f.engine, Check{ID: r.ID, Address: "evil.example.com", Username: "ana"})
 	if code, field := problem(t, err); code != "request.invalid" || field != "password.required" {
 		t.Errorf("a check of another address: %s %s", code, field)
 	}
@@ -161,8 +161,81 @@ func TestThePasswordStaysWithItsAddress(t *testing.T) {
 	if _, err := f.db.UpdateRegistry(ctx, stored); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := f.For(ctx, "evil.example.com/x"); got != nil || err == nil {
+	if got, err := f.For(ctx, store.LocalServer, "evil.example.com/x"); got != nil || err == nil {
 		t.Errorf("the password went to another address: %+v, %v", got, err)
+	}
+}
+
+// "localhost" is another registry on each server. Somebody can listen there on
+// one of them, and must not receive the password of another one.
+func TestTheRegistryOfOneServer(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	shop, err := f.db.CreateServer(ctx, store.Server{Name: "shop", Address: "shop.example.com", Port: 22, Username: "root", HostKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"localhost", "localhost:5000", "127.0.0.1:5000", "127.8.8.8", "[::1]:5000", "[::1]", "0.0.0.0:5000", "[::ffff:7f00:1]:5000", "my.localhost:80"} {
+		_, err := f.Create(ctx, New{Name: address, Address: address, Username: "ana", Password: secret})
+		if code, field := problem(t, err); code != "request.invalid" || field != "server.required" {
+			t.Errorf("%s of every server: %s %s", address, code, field)
+		}
+	}
+	for _, address := range []string{"ghcr.io", "10.0.0.9:5000", "[fd00::1]:5000", "localhost.example.com", "mylocalhost:5000"} {
+		if ofOneServer(address) {
+			t.Errorf("%s is the same registry for every server", address)
+		}
+	}
+
+	local, err := f.Create(ctx, New{Name: "here", Address: "localhost:5000", Server: store.LocalServer, Username: "ana", Password: secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.For(ctx, store.LocalServer, "localhost:5000/x"); err != nil || got == nil || got.Password != secret {
+		t.Errorf("on its server: %+v, %v", got, err)
+	}
+	if got, err := f.For(ctx, shop.ID, "localhost:5000/x"); got != nil || err != nil {
+		t.Errorf("another server got %+v, %v", got, err)
+	}
+	_, err = f.Update(ctx, local.ID, Change{Server: &shop.ID})
+	if code, field := problem(t, err); code != "request.invalid" || field != "password.required" {
+		t.Errorf("another server without the password: %s %s", code, field)
+	}
+	err = f.Check(ctx, f.engine, Check{ID: local.ID, Address: "localhost:5000", Server: shop.ID, Username: "ana"})
+	if code, field := problem(t, err); code != "request.invalid" || field != "password.required" {
+		t.Errorf("a check on another server: %s %s", code, field)
+	}
+	stored, err := f.db.Registry(ctx, local.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.Server = shop.ID
+	if _, err := f.db.UpdateRegistry(ctx, stored); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.For(ctx, shop.ID, "localhost:5000/x"); got != nil || err == nil {
+		t.Errorf("the password went to another server: %+v, %v", got, err)
+	}
+
+	// Any other address is the same registry from every server.
+	team, err := f.Create(ctx, New{Name: "team", Address: "ghcr.io", Server: shop.ID, Username: "ana", Password: secret})
+	if err != nil || team.Server != shop.ID {
+		t.Fatalf("created %+v, %v", team, err)
+	}
+	if got, err := f.For(ctx, store.LocalServer, "ghcr.io/x"); got != nil || err != nil {
+		t.Errorf("a server that must not use it got %+v, %v", got, err)
+	}
+	every := int64(0)
+	if team, err = f.Update(ctx, team.ID, Change{Server: &every}); err != nil || team.Server != 0 {
+		t.Errorf("updated %+v, %v", team, err)
+	}
+	if got, err := f.For(ctx, store.LocalServer, "ghcr.io/x"); err != nil || got == nil || got.Password != secret {
+		t.Errorf("a registry of every server: %+v, %v", got, err)
+	}
+	nowhere := int64(99)
+	_, err = f.Update(ctx, team.ID, Change{Server: &nowhere})
+	if _, field := problem(t, err); field != "server.not_allowed" {
+		t.Errorf("a server that does not exist: %s", field)
 	}
 }
 
@@ -175,7 +248,7 @@ func TestUpdate(t *testing.T) {
 	}
 	password := func(want string) {
 		t.Helper()
-		got, err := f.For(ctx, "ghcr.io/x")
+		got, err := f.For(ctx, store.LocalServer, "ghcr.io/x")
 		if err != nil || (got == nil) != (want == "") || got != nil && got.Password != want {
 			t.Errorf("the credentials are %+v, %v, want the password %q", got, err, want)
 		}
@@ -202,7 +275,7 @@ func TestUpdate(t *testing.T) {
 	if _, err = f.Update(ctx, r.ID, Change{Address: ptr("quay.io"), Username: ptr("ana"), Password: ptr("third")}); err != nil {
 		t.Error(err)
 	}
-	if got, err := f.For(ctx, "quay.io/x"); err != nil || got == nil || got.Password != "third" {
+	if got, err := f.For(ctx, store.LocalServer, "quay.io/x"); err != nil || got == nil || got.Password != "third" {
 		t.Errorf("after moving it: %+v, %v", got, err)
 	}
 
@@ -212,7 +285,7 @@ func TestUpdate(t *testing.T) {
 	for name, err := range map[string]error{
 		"delete": func() error { _, err := f.Delete(ctx, r.ID); return err }(),
 		"update": func() error { _, err := f.Update(ctx, r.ID, Change{}); return err }(),
-		"check":  f.Check(ctx, Check{ID: r.ID, Address: "quay.io", Username: "ana"}),
+		"check":  f.Check(ctx, f.engine, Check{ID: r.ID, Address: "quay.io", Username: "ana"}),
 	} {
 		if code, _ := problem(t, err); code != "registry.not_found" {
 			t.Errorf("%s of a registry that is not there: %s", name, code)
@@ -237,7 +310,7 @@ func TestCheck(t *testing.T) {
 		"another password":    {Check{ID: r.ID, Address: "ghcr.io", Username: "ana", Password: "new"}, docker.Credentials{Address: "ghcr.io", Username: "ana", Password: "new"}},
 	} {
 		f.engine.Changes = nil
-		if err := f.Check(ctx, tc.in); err != nil {
+		if err := f.Check(ctx, f.engine, tc.in); err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
@@ -246,7 +319,7 @@ func TestCheck(t *testing.T) {
 		}
 	}
 	f.engine.ChangeErr = docker.ErrDenied
-	if err := f.Check(ctx, Check{ID: r.ID, Address: "ghcr.io", Username: "ana"}); !errors.Is(err, docker.ErrDenied) {
+	if err := f.Check(ctx, f.engine, Check{ID: r.ID, Address: "ghcr.io", Username: "ana"}); !errors.Is(err, docker.ErrDenied) {
 		t.Errorf("credentials that the registry refuses: %v", err)
 	}
 }
@@ -266,17 +339,17 @@ func TestALostKey(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("Load: %v, %v", created, err)
 	}
-	f.Service = NewService(f.db, box, f.engine)
+	f.Service = NewService(f.db, box)
 
 	if list, err := f.List(ctx); err != nil || !list[0].Unreadable {
 		t.Errorf("List = %+v, %v", list, err)
 	}
-	if _, err := f.For(ctx, "ghcr.io/x"); err == nil {
+	if _, err := f.For(ctx, store.LocalServer, "ghcr.io/x"); err == nil {
 		t.Error("a download went on without the credentials that it needs")
 	} else if code, _ := problem(t, err); code != "registry.unreadable" {
 		t.Errorf("For: %s", code)
 	}
-	if code, _ := problem(t, f.Check(ctx, Check{ID: r.ID, Address: "ghcr.io", Username: "ana"})); code != "registry.unreadable" {
+	if code, _ := problem(t, f.Check(ctx, f.engine, Check{ID: r.ID, Address: "ghcr.io", Username: "ana"})); code != "registry.unreadable" {
 		t.Errorf("Check: %s", code)
 	}
 	if r, err := f.Update(ctx, r.ID, Change{Password: ptr(secret)}); err != nil || r.Unreadable {

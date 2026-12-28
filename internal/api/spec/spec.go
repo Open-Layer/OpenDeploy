@@ -90,6 +90,9 @@ func (op *Operation) Name() string {
 	return b.String()
 }
 
+// HasParam says whether the path of the operation has a parameter.
+func (op *Operation) HasParam(name string) bool { return strings.Contains(op.Path, "{"+name+"}") }
+
 func (op *Operation) successStatus() int {
 	switch {
 	case op.Status != 0:
@@ -144,6 +147,7 @@ type Registry struct {
 	sessionCookie string
 	sessionHeader string
 	values        map[string][]string
+	shared        map[string]param
 }
 
 // NewRegistry creates an empty registry.
@@ -164,6 +168,20 @@ func (reg *Registry) DeclareValues(name string, values []string) {
 		reg.values = map[string][]string{}
 	}
 	reg.values[name] = append([]string(nil), values...)
+}
+
+// DeclareParam declares a parameter that the paths of many operations have, as
+// the server that they are about. The authorizer reads it from the request, so
+// the inputs of the operations do not have it. T is its type.
+func DeclareParam[T any](reg *Registry, name, doc string) {
+	if reg.shared == nil {
+		reg.shared = map[string]param{}
+	}
+	typ := reflect.TypeFor[T]()
+	if !supportedParam(typ, "path") {
+		panic(fmt.Sprintf("spec: the parameter %q cannot have the type %s", name, typ))
+	}
+	reg.shared[name] = param{name: name, in: "path", index: -1, typ: typ, required: true, rules: rules{doc: doc}}
 }
 
 // Operations returns the registered operations, in the order of registration.
@@ -240,9 +258,18 @@ func (reg *Registry) add(op Operation, kind Kind, in, out reflect.Type) *Operati
 		}
 		delete(inPath, p.name)
 	}
-	for name := range inPath {
-		fail("the path has {%s}, which is not in the input", name)
+	var shared []param
+	for _, match := range pathPattern.FindAllStringSubmatch(op.Path, -1) {
+		if !inPath[match[1]] {
+			continue
+		}
+		p, found := reg.shared[match[1]]
+		if !found {
+			fail("the path has {%s}, which is not in the input", match[1])
+		}
+		shared = append(shared, p)
 	}
+	input.params = append(shared, input.params...)
 
 	// Register the schemas now, so two types with the same name fail when
 	// the program starts and not when somebody asks for the contract.

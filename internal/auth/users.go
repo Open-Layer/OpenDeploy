@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
@@ -23,15 +24,20 @@ type NewUser struct {
 	Username    string
 	DisplayName string
 	Password    string
-	Role        rbac.Role
+	// Admin makes the user an administrator, on every server.
+	Admin bool
+	// Roles is the role on each server of who is not.
+	Roles map[int64]rbac.Role
 }
 
 // UserChange is what an administrator can change in a user. A nil field
 // stays as it is.
 type UserChange struct {
 	DisplayName *string
-	Role        *rbac.Role
-	Disabled    *bool
+	Admin       *bool
+	// Roles replaces the role on every server when it is not nil.
+	Roles    map[int64]rbac.Role
+	Disabled *bool
 }
 
 // ProfileChange is what a user can change in its own account. A nil field
@@ -56,6 +62,22 @@ func passwordProblem(field, reason string) spec.FieldError {
 	return spec.FieldError{Field: field, Code: reason, Detail: details[reason]}
 }
 
+// checkRoles prepares the roles of a user for the database. An administrator has
+// none: it can do everything on every server.
+func checkRoles(admin bool, roles map[int64]rbac.Role) (map[int64]string, []spec.FieldError) {
+	out := map[int64]string{}
+	for server, role := range roles {
+		if role != rbac.Operator && role != rbac.Viewer {
+			return nil, []spec.FieldError{{Field: "roles", Code: "not_allowed", Detail: "it is not a role of a server"}}
+		}
+		out[server] = string(role)
+	}
+	if admin && len(out) > 0 {
+		return nil, []spec.FieldError{{Field: "roles", Code: "not_allowed", Detail: "an administrator has every permission on every server"}}
+	}
+	return out, nil
+}
+
 // createUser checks and stores a new user. The first one of the panel is
 // created only if no other exists.
 func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store.User, error) {
@@ -69,9 +91,8 @@ func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store
 	if !ok {
 		problems = append(problems, spec.FieldError{Field: "displayName", Code: "invalid_format", Detail: "it accepts at most 64 characters"})
 	}
-	if !in.Role.Valid() {
-		problems = append(problems, spec.FieldError{Field: "role", Code: "not_allowed", Detail: "it is not a role of the panel"})
-	}
+	roles, wrong := checkRoles(in.Admin, in.Roles)
+	problems = append(problems, wrong...)
 	if reason := CheckPassword(in.Password, username); reason != "" {
 		problems = append(problems, passwordProblem("password", reason))
 	}
@@ -83,7 +104,7 @@ func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store
 	if err != nil {
 		return store.User{}, err
 	}
-	record := store.NewUser{Username: username, DisplayName: displayName, PasswordHash: hash, Role: string(in.Role)}
+	record := store.NewUser{Username: username, DisplayName: displayName, PasswordHash: hash, Admin: in.Admin, Roles: roles}
 	if first {
 		user, err := s.store.CreateFirstUser(ctx, record)
 		if errors.Is(err, store.ErrAlreadySetUp) {
@@ -94,6 +115,9 @@ func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store
 	user, err := s.store.CreateUser(ctx, record)
 	if errors.Is(err, store.ErrUsernameTaken) {
 		return store.User{}, spec.Conflict("user.username_taken", "another user has this username")
+	}
+	if errors.Is(err, store.ErrNoServer) {
+		return store.User{}, NoServer()
 	}
 	return user, err
 }
@@ -124,14 +148,14 @@ func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error
 	if err != nil {
 		return store.User{}, err
 	}
-	s.event(slog.LevelInfo, "user.created", "user", user.Username, "role", user.Role, "by", actor(ctx))
+	s.event(slog.LevelInfo, "user.created", "user", user.Username, "admin", user.Admin, "roles", user.Roles, "by", actor(ctx))
 	return user, nil
 }
 
-// UpdateUser changes a user. A change of its role, or disabling it, ends
+// UpdateUser changes a user. A change of its roles, or disabling it, ends
 // its sessions.
 //
-// Nobody changes its own role or disables itself: a mistake there would
+// Nobody changes its own roles or disables itself: a mistake there would
 // lock the person out. The panel always keeps an administrator that can
 // log in.
 func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (store.User, error) {
@@ -147,14 +171,18 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 		}
 		record.DisplayName = &name
 	}
-	if change.Role != nil {
-		if !change.Role.Valid() {
-			return store.User{}, invalid(spec.FieldError{Field: "role", Code: "not_allowed", Detail: "it is not a role of the panel"})
-		}
-		role := string(*change.Role)
-		record.Role = &role
+	admin, roles := current.Admin, current.Roles
+	if change.Admin != nil {
+		admin, record.Admin = *change.Admin, change.Admin
 	}
-	newRole := record.Role != nil && *record.Role != current.Role
+	if change.Roles != nil {
+		checked, wrong := checkRoles(admin, change.Roles)
+		if len(wrong) > 0 {
+			return store.User{}, invalid(wrong...)
+		}
+		roles, record.Roles = checked, checked
+	}
+	newRole := admin != current.Admin || !admin && !maps.Equal(roles, current.Roles)
 	newState := record.Disabled != nil && *record.Disabled != current.Disabled
 	if principal := PrincipalFrom(ctx); principal != nil && principal.UserID == id && (newRole || newState) {
 		return store.User{}, spec.Conflict("user.self_change", "another administrator has to change your role or disable you")
@@ -164,6 +192,9 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 	if errors.Is(err, store.ErrLastAdmin) {
 		return store.User{}, spec.Conflict("user.last_admin", "the panel needs an administrator that can log in")
 	}
+	if errors.Is(err, store.ErrNoServer) {
+		return store.User{}, NoServer()
+	}
 	if err != nil {
 		return store.User{}, notFound(err)
 	}
@@ -172,7 +203,7 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 			return store.User{}, err
 		}
 	}
-	s.event(slog.LevelInfo, "user.updated", "user", updated.Username, "role", updated.Role, "disabled", updated.Disabled, "by", actor(ctx))
+	s.event(slog.LevelInfo, "user.updated", "user", updated.Username, "admin", updated.Admin, "roles", updated.Roles, "disabled", updated.Disabled, "by", actor(ctx))
 	return updated, nil
 }
 

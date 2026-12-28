@@ -1,7 +1,9 @@
 // Package rbac defines the roles of the panel and what each one can do.
 //
 // The roles are fixed. Each operation of the API declares one permission,
-// and a role either has it or not. See docs/adr/0006-security-model.md.
+// and a role either has it or not. An administrator is one of the whole panel.
+// The other two are roles of a user on one server. See
+// docs/adr/0006-security-model.md and docs/adr/0011-several-servers.md.
 package rbac
 
 import "slices"
@@ -45,6 +47,9 @@ const (
 	HostAccess Permission = "host.access"
 	// SystemPrune deletes every unused resource at once.
 	SystemPrune Permission = "system.prune"
+	// ServersManage adds, edits and deletes the servers that the panel
+	// manages. The panel has the power of root on all of them.
+	ServersManage Permission = "servers.manage"
 	// RegistriesManage manages the registries and their credentials.
 	RegistriesManage Permission = "registries.manage"
 	// TemplatesManage creates, edits and deletes the custom templates of the
@@ -66,6 +71,7 @@ var Permissions = []Permission{
 	ContainersExec,
 	HostAccess,
 	SystemPrune,
+	ServersManage,
 	RegistriesManage,
 	TemplatesManage,
 	UsersManage,

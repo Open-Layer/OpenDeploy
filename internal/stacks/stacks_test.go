@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
@@ -55,7 +57,7 @@ func start(t *testing.T, dir string, engine docker.Engine) (s *Service, logs *lo
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err = New(ctx, Options{
-		Store: db, Engine: engine, Registries: registries.NewService(db, box, engine), Key: []byte("only for the tests"), Log: logger,
+		Store: db, Server: store.LocalServer, Engine: engine, Registries: registries.NewService(db, box), Key: []byte("only for the tests"), Log: logger,
 		Explain: func(err error) error { return err },
 	})
 	if err != nil {
@@ -94,7 +96,7 @@ func TestThePanelStopsWhileItDeploys(t *testing.T) {
 	if err := s.Follow(left, "shop", func(Deployment) error { return nil }); !errors.Is(err, context.Canceled) {
 		t.Errorf("somebody who leaves: %v", err)
 	}
-	if stored, err := s.Store.Stack(ctx, "shop"); err != nil || stored.State != store.StackDeploying {
+	if stored, err := s.Store.Stack(ctx, store.LocalServer, "shop"); err != nil || stored.State != store.StackDeploying {
 		t.Errorf("stored %+v, %v", stored, err)
 	}
 	stop()
@@ -138,17 +140,45 @@ func TestThePanelStopsWithoutTimeToFinish(t *testing.T) {
 	engine := &dockertest.Fake{}
 	s, _, stop := start(t, dir, engine)
 	// As if somebody turned off the server: nobody writes how it ended.
-	if _, err := s.Store.CreateStack(context.Background(), "shop", "services: {}", ""); err != nil {
+	if _, err := s.Store.CreateStack(context.Background(), store.LocalServer, "shop", "services: {}", ""); err != nil {
 		t.Fatal(err)
 	}
 	stop()
 	s, logs, stop := start(t, dir, engine)
 	defer stop()
-	if stored, err := s.Store.Stack(context.Background(), "shop"); err != nil || stored.State != store.StackInterrupted {
+	if stored, err := s.Store.Stack(context.Background(), store.LocalServer, "shop"); err != nil || stored.State != store.StackInterrupted {
 		t.Errorf("stored %+v, %v", stored, err)
 	}
 	if !strings.Contains(logs.String(), "stacks=1") {
 		t.Errorf("the log: %s", logs)
+	}
+}
+
+func TestADeploymentThatLosesItsServer(t *testing.T) {
+	lost := fmt.Errorf("%w: %w", docker.ErrUnavailable, &remote.Error{Problem: remote.Lost})
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"in the middle":                    {&docker.ServiceError{Service: "web", Reason: lost}, store.StackInterrupted},
+		"after going back":                 {&docker.ServiceError{Service: "web", Reason: lost, Restored: true}, store.StackFailed},
+		"the server works, and not Docker": {&remote.Error{Problem: remote.NoSocket}, store.StackFailed},
+		"something else":                   {docker.ErrUnavailable, store.StackFailed},
+	} {
+		engine := &dockertest.Fake{Pulled: []string{"nginx:1"}, ChangeErr: tc.err}
+		s, _, stop := start(t, filepath.Join(t.TempDir(), "data"), engine)
+		request := Request{Source: Source{Name: "shop", File: "services: {web: {image: 'nginx:1'}}"}, New: true}
+		if err := s.Deploy(context.Background(), request, docker.ChangeOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		var last Deployment
+		if err := s.Follow(context.Background(), "shop", func(d Deployment) error { last = d; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if last.State != tc.want || last.Problem == nil {
+			t.Errorf("%s: it ended as %+v, want %s", name, last, tc.want)
+		}
+		stop()
 	}
 }
 

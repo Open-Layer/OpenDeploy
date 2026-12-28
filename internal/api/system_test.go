@@ -21,7 +21,7 @@ func TestOverview(t *testing.T) {
 	p.engine.SummaryValue = docker.Summary{Containers: 5, ContainersRunning: 3, ContainersPaused: 1, ContainersStopped: 1, Images: 7, Volumes: 2, Networks: 4}
 
 	var overview Overview
-	got := p.do("GET", "/system/overview", nil, admin)
+	got := p.do("GET", here+"/system/overview", nil, admin)
 	got.decode(t, &overview)
 	if got.Code != http.StatusOK || overview.Docker == nil {
 		t.Fatalf("overview: %d %s", got.Code, got.Body)
@@ -35,7 +35,7 @@ func TestOverview(t *testing.T) {
 
 	// Without Docker, the dashboard still shows the server.
 	p.engine.Fail(docker.ErrUnavailable)
-	got = p.do("GET", "/system/overview", nil, admin)
+	got = p.do("GET", here+"/system/overview", nil, admin)
 	overview = Overview{}
 	got.decode(t, &overview)
 	if got.Code != http.StatusOK || overview.Docker != nil || overview.Host.Time.IsZero() {
@@ -62,7 +62,7 @@ func TestEngineInfoAndDiskUsage(t *testing.T) {
 	}
 
 	var info EngineInfo
-	got := p.do("GET", "/system/info", nil, admin)
+	got := p.do("GET", here+"/system/info", nil, admin)
 	got.decode(t, &info)
 	if got.Code != http.StatusOK || info.Version != "29.10.2" || info.CPUs != 4 || info.MemoryBytes != 8<<30 || len(info.Components) != 2 || info.Components[1].Name != "containerd" || info.Warnings[0] != "a warning of Docker" {
 		t.Errorf("info: %d %s", got.Code, got.Body)
@@ -73,14 +73,14 @@ func TestEngineInfoAndDiskUsage(t *testing.T) {
 	}
 
 	var usage DiskUsage
-	got = p.do("GET", "/system/disk-usage", nil, admin)
+	got = p.do("GET", here+"/system/disk-usage", nil, admin)
 	got.decode(t, &usage)
 	if got.Code != http.StatusOK || usage.Images != (ResourceUsage{Count: 7, Active: 3, Size: 900, Reclaimable: 400}) || usage.Volumes.Size != 50 {
 		t.Errorf("disk usage: %d %s", got.Code, got.Body)
 	}
 
 	p.engine.Fail(docker.ErrUnavailable)
-	for _, path := range []string{"/system/info", "/system/disk-usage", "/system/events"} {
+	for _, path := range []string{here + "/system/info", here + "/system/disk-usage", here + "/system/events"} {
 		got := p.do("GET", path, nil, admin)
 		if got.Code != http.StatusServiceUnavailable || got.code(t) != "docker.unavailable" {
 			t.Errorf("%s without Docker: %d %s", path, got.Code, got.Body)
@@ -94,13 +94,13 @@ func TestPrune(t *testing.T) {
 	_, operator := p.member(admin, "operator", rbac.Operator)
 	p.engine.PruneValue = docker.PruneReport{Containers: 2, Images: 3, SpaceReclaimed: 1 << 20}
 
-	if nothing := p.do("POST", "/system/prune", PruneRequest{}, admin); nothing.Code != http.StatusUnprocessableEntity {
+	if nothing := p.do("POST", here+"/system/prune", PruneRequest{}, admin); nothing.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a prune of nothing: %d %s", nothing.Code, nothing.Body)
 	}
-	if bad := p.do("POST", "/system/prune", map[string]any{"images": "everything"}, admin); bad.Code != http.StatusUnprocessableEntity {
+	if bad := p.do("POST", here+"/system/prune", map[string]any{"images": "everything"}, admin); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a prune of unknown images: %d %s", bad.Code, bad.Body)
 	}
-	if refused := p.do("POST", "/system/prune", PruneRequest{Containers: true}, operator); refused.Code != http.StatusForbidden {
+	if refused := p.do("POST", here+"/system/prune", PruneRequest{Containers: true}, operator); refused.Code != http.StatusForbidden {
 		t.Errorf("an operator pruned: %d %s", refused.Code, refused.Body)
 	}
 	if len(p.engine.Pruned) != 0 {
@@ -108,7 +108,7 @@ func TestPrune(t *testing.T) {
 	}
 
 	var report PruneReport
-	got := p.do("POST", "/system/prune", PruneRequest{Containers: true, Images: "unused", Volumes: true}, admin)
+	got := p.do("POST", here+"/system/prune", PruneRequest{Containers: true, Images: "unused", Volumes: true}, admin)
 	got.decode(t, &report)
 	if got.Code != http.StatusOK || report.Containers != 2 || report.Images != 3 || report.SpaceReclaimed != 1<<20 {
 		t.Errorf("prune: %d %s", got.Code, got.Body)
@@ -122,7 +122,7 @@ func TestPrune(t *testing.T) {
 	}
 
 	p.engine.Fail(docker.ErrConflict)
-	if conflict := p.do("POST", "/system/prune", PruneRequest{Containers: true}, admin); conflict.Code != http.StatusConflict || conflict.code(t) != "docker.conflict" {
+	if conflict := p.do("POST", here+"/system/prune", PruneRequest{Containers: true}, admin); conflict.Code != http.StatusConflict || conflict.code(t) != "docker.conflict" {
 		t.Errorf("a prune that Docker refuses: %d %s", conflict.Code, conflict.Body)
 	}
 }
@@ -189,7 +189,7 @@ func next(t *testing.T, events <-chan string) string {
 func TestMetricsStream(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	events, closeStream := p.stream(t, "/system/metrics", admin)
+	events, closeStream := p.stream(t, here+"/system/metrics", admin)
 	defer closeStream()
 
 	// The samples of the last minutes come at once, and then the new ones.
@@ -215,7 +215,7 @@ func TestMetricsStream(t *testing.T) {
 func TestEventsStream(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	events, closeStream := p.stream(t, "/system/events", admin)
+	events, closeStream := p.stream(t, here+"/system/events", admin)
 	defer closeStream()
 
 	for deadline := time.Now().Add(5 * time.Second); p.engine.Followers() == 0; {
@@ -254,7 +254,7 @@ func TestEventsStreamBringsBackWhatDockerRemembers(t *testing.T) {
 	}
 
 	// A client that has the first event asks for what came after it.
-	events, closeStream := p.stream(t, "/system/events?since="+url.QueryEscape(when.Format(time.RFC3339Nano)), admin)
+	events, closeStream := p.stream(t, here+"/system/events?since="+url.QueryEscape(when.Format(time.RFC3339Nano)), admin)
 	defer closeStream()
 	for _, want := range []string{"create", "start"} {
 		var event EngineEvent
@@ -264,7 +264,7 @@ func TestEventsStreamBringsBackWhatDockerRemembers(t *testing.T) {
 		}
 	}
 
-	if bad := p.do("GET", "/system/events?since=yesterday", nil, admin); bad.Code != http.StatusUnprocessableEntity {
+	if bad := p.do("GET", here+"/system/events?since=yesterday", nil, admin); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a moment that is not one: %d %s", bad.Code, bad.Body)
 	}
 }
@@ -309,11 +309,11 @@ func TestAUserWithTooManyStreamsIsRefused(t *testing.T) {
 		}
 	}()
 	for range maxStreamsPerUser {
-		_, closeStream := p.stream(t, "/system/metrics", admin)
+		_, closeStream := p.stream(t, here+"/system/metrics", admin)
 		closers = append(closers, closeStream)
 	}
 
-	refused := p.do("GET", "/system/metrics", nil, admin)
+	refused := p.do("GET", here+"/system/metrics", nil, admin)
 	if refused.Code != http.StatusTooManyRequests || refused.code(t) != "stream.limit" || refused.Header().Get("Retry-After") == "" {
 		t.Errorf("one stream too many: %d %s", refused.Code, refused.Body)
 	}
@@ -324,7 +324,7 @@ func TestAUserWithTooManyStreamsIsRefused(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-		again := p.doContext(ctx, "GET", "/system/metrics", nil, admin)
+		again := p.doContext(ctx, "GET", here+"/system/metrics", nil, admin)
 		cancel()
 		if again.Code == http.StatusOK {
 			break
@@ -340,7 +340,7 @@ func TestAStreamEndsWithItsSession(t *testing.T) {
 	p := newPanel(t, func(deps *Dependencies) { deps.sessionCheck = 20 * time.Millisecond })
 	admin := p.setup()
 	viewer, asViewer := p.member(admin, "viewer", rbac.Viewer)
-	events, closeStream := p.stream(t, "/system/events", asViewer)
+	events, closeStream := p.stream(t, here+"/system/events", asViewer)
 	defer closeStream()
 
 	// An administrator disables the user while its stream is open.

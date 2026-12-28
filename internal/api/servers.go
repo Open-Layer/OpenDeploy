@@ -1,0 +1,313 @@
+package api
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
+	"github.com/Open-Layer/OpenDeploy/internal/servers"
+	"github.com/Open-Layer/OpenDeploy/internal/store"
+)
+
+// onServer is the start of the path of every operation about one server. The
+// authorizer reads which one it is: it refuses the ones that the user has no
+// role on, and gives the server to the operation, which finds it with on.
+const onServer = "/servers/{" + auth.ServerParam + "}"
+
+type serverKey struct{}
+
+// on returns the server that the request is about, or nil when it is about
+// none.
+func on(ctx context.Context) *servers.Server {
+	server, _ := ctx.Value(serverKey{}).(*servers.Server)
+	return server
+}
+
+// authorize is the access control of the API: the one of the package auth, and
+// that the server exists.
+func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context.Context, error) {
+	ctx, err := deps.Auth.Authorize(r, op)
+	if err != nil || !op.HasParam(auth.ServerParam) {
+		return ctx, err
+	}
+	server, found := deps.Servers.Get(auth.PrincipalFrom(ctx).Server)
+	if !found {
+		return nil, auth.NoServer()
+	}
+	return context.WithValue(ctx, serverKey{}, server), nil
+}
+
+// ServerConnection is how the panel enters a server.
+type ServerConnection struct {
+	Address     string `json:"address"`
+	Port        int    `json:"port"`
+	Username    string `json:"username" doc:"The user of SSH."`
+	Fingerprint string `json:"fingerprint" example:"SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" doc:"The one of the key of the server, as ssh-keygen shows it."`
+}
+
+// Server is a server that the panel manages.
+type Server struct {
+	ID    int64    `json:"id"`
+	Name  string   `json:"name" doc:"Empty for the server of the panel until somebody names it."`
+	Local bool     `json:"local" doc:"Whether it is the server of the panel, which is always there."`
+	Tags  []string `json:"tags"`
+	State string   `json:"state" enum:"connecting,connected,disconnected"`
+	// The values are the ones of remote.Problem that a connection can have.
+	Problem     string            `json:"problem" enum:",unreachable,not_ssh,refused,changed,lost" doc:"Why it is not connected. With \"refused\" and \"changed\" the panel does not try again until somebody asks for it."`
+	Since       time.Time         `json:"since" doc:"When it connected, or when it stopped being connected."`
+	Docker      string            `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"What the panel found the last time that it looked. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": it is not installed. \"blocked\": SSH does not let the panel reach its socket."`
+	System      string            `json:"system" example:"Ubuntu 26.10" doc:"What the server says that it is. It can be empty."`
+	Permissions []string          `json:"permissions" doc:"What the user of the session can do on this server."`
+	Connection  *ServerConnection `json:"connection" doc:"Null for the server of the panel, and for who cannot manage the servers."`
+}
+
+// ServerCounts counts the containers of a server.
+type ServerCounts struct {
+	Containers int `json:"containers"`
+	Running    int `json:"running"`
+	Problems   int `json:"problems" doc:"The ones that restart again and again, that Docker could not delete, or whose health check fails."`
+}
+
+// ServerOverview is a server in the dashboard of all of them.
+type ServerOverview struct {
+	Server Server        `json:"server"`
+	Host   HostSample    `json:"host" doc:"The last sample of the server. Its values are null while it is not connected."`
+	Counts *ServerCounts `json:"counts" doc:"Null when its Docker does not answer."`
+}
+
+// ServerTarget is where a server is, and who enters it.
+type ServerTarget struct {
+	Address     string `json:"address" minLength:"1" maxLength:"253" example:"shop.example.com" doc:"A name or an IP address."`
+	Port        int    `json:"port" minimum:"1" maximum:"65535" example:"22"`
+	Username    string `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. It needs to be root, or one of the group docker."`
+	Fingerprint string `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that the server has to have. Without it, any is good."`
+}
+
+// ServerCheck is what the panel finds in a server.
+type ServerCheck struct {
+	Fingerprint   string `json:"fingerprint"`
+	System        string `json:"system"`
+	Docker        string `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown"`
+	DockerVersion string `json:"dockerVersion" doc:"Empty when its Docker does not answer."`
+}
+
+// NewServer is what a new server needs.
+type NewServer struct {
+	Name        string   `json:"name" minLength:"1" maxLength:"64" example:"Shop"`
+	Address     string   `json:"address" minLength:"1" maxLength:"253" example:"shop.example.com" doc:"A name or an IP address."`
+	Port        int      `json:"port" minimum:"1" maximum:"65535" example:"22"`
+	Username    string   `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. It needs to be root, or one of the group docker."`
+	Tags        []string `json:"tags,omitempty" maxItems:"10" maxLength:"32"`
+	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that the server has to have, as servers.check returned it. Without it, any is good."`
+}
+
+// ServerUpdate changes a server. A field that is left out stays as it is.
+type ServerUpdate struct {
+	Name        *string  `json:"name,omitempty" maxLength:"64" doc:"Only the server of the panel can have an empty one."`
+	Tags        []string `json:"tags,omitempty" maxItems:"10" maxLength:"32"`
+	Address     *string  `json:"address,omitempty" minLength:"1" maxLength:"253"`
+	Port        *int     `json:"port,omitempty" minimum:"1" maximum:"65535"`
+	Username    *string  `json:"username,omitempty" minLength:"1" maxLength:"64"`
+	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"Accepts that the server has this fingerprint now, as after installing it again."`
+}
+
+// ServersKey is the public half of the key of the panel for the servers.
+type ServersKey struct {
+	PublicKey string    `json:"publicKey" doc:"The line for ~/.ssh/authorized_keys of the user of each server."`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func serverOf(server *servers.Server, principal *auth.Principal) Server {
+	view := server.View()
+	principal = principal.On(server.ID)
+	out := Server{
+		ID: server.ID, Name: view.Name, Local: view.Local, Tags: list(view.Tags),
+		State: string(view.Status.State), Problem: string(view.Status.Problem), Since: view.Status.Since.UTC(),
+		Docker: string(view.System.Docker), System: view.System.System, Permissions: []string{},
+	}
+	for _, permission := range principal.Permissions() {
+		out.Permissions = append(out.Permissions, string(permission))
+	}
+	if !view.Local && principal.Can(rbac.ServersManage) {
+		out.Connection = &ServerConnection{Address: view.Address, Port: view.Port, Username: view.Username, Fingerprint: view.Fingerprint}
+	}
+	return out
+}
+
+// visible returns the servers that the user of a request has a role on.
+func (deps Dependencies) visible(ctx context.Context) (*auth.Principal, []*servers.Server) {
+	principal := auth.PrincipalFrom(ctx)
+	out := []*servers.Server{}
+	for _, server := range deps.Servers.List() {
+		if principal.Sees(server.ID) {
+			out = append(out, server)
+		}
+	}
+	return principal, out
+}
+
+func checkOf(found servers.Found) ServerCheck {
+	return ServerCheck{Fingerprint: found.Fingerprint, System: found.System.System, Docker: string(found.System.Docker), DockerVersion: found.Version}
+}
+
+// serverTime is how long entering another server can take.
+const serverTime = time.Minute
+
+func registerServers(reg *spec.Registry, deps Dependencies) {
+	manage := string(rbac.ServersManage)
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.list", Method: http.MethodGet, Path: "/servers", Tag: tagServers, Permission: spec.Authenticated,
+		Summary:     "Lists the servers that the user has a role on.",
+		Description: "The first one is the server of the panel, and the others come by name. An administrator has all of them.",
+	}, func(ctx context.Context, _ *struct{}) ([]Server, error) {
+		principal, visible := deps.visible(ctx)
+		out := make([]Server, 0, len(visible))
+		for _, server := range visible {
+			out = append(out, serverOf(server, principal))
+		}
+		return out, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.overview", Method: http.MethodGet, Path: "/servers/overview", Tag: tagServers, Permission: spec.Authenticated,
+		Summary:     "Returns the state of every server that the user has a role on.",
+		Description: "It is the dashboard of all the servers. One that does not answer does not make the others wait for more than a few seconds.",
+	}, func(ctx context.Context, _ *struct{}) ([]ServerOverview, error) {
+		principal, visible := deps.visible(ctx)
+		out := make([]ServerOverview, len(visible))
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		var asking sync.WaitGroup
+		for i, server := range visible {
+			out[i] = ServerOverview{Server: serverOf(server, principal), Host: hostSampleOf(server.Host.Latest())}
+			if out[i].Server.State != string(remote.Connected) {
+				continue
+			}
+			asking.Go(func() {
+				counts, err := server.Counts(ctx)
+				if err == nil {
+					out[i].Counts = &ServerCounts{Containers: counts.Containers, Running: counts.Running, Problems: counts.Problems}
+				} else if !errors.Is(err, docker.ErrUnavailable) && ctx.Err() == nil && deps.Log != nil {
+					deps.Log.WarnContext(ctx, "could not count the containers of a server", "server", server.ID, "error", err)
+				}
+			})
+		}
+		asking.Wait()
+		return out, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.key", Method: http.MethodGet, Path: "/servers/key", Tag: tagServers, Permission: manage,
+		Summary: "Returns the public key of the panel for the servers.",
+		Description: "The panel enters every server with the same key, and creates it the first time that somebody asks for it. " +
+			"Whoever adds a server first writes this line in `~/.ssh/authorized_keys` there. Nothing returns the private half.",
+	}, func(ctx context.Context, _ *struct{}) (ServersKey, error) {
+		key, err := deps.Servers.Key(ctx)
+		return ServersKey{PublicKey: key.Line, CreatedAt: key.CreatedAt}, err
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.renewKey", Method: http.MethodPost, Path: "/servers/key", Tag: tagServers, Permission: manage,
+		Summary:     "Creates another key for the servers, in the place of the one of now.",
+		Description: "No server is connected until it has the new line. The one of before stays there, and it is good to delete it.",
+	}, func(ctx context.Context, _ *struct{}) (ServersKey, error) {
+		key, err := deps.Servers.RenewKey(ctx)
+		deps.audit(ctx, "servers.key_renewed", "failed", err != nil)
+		return ServersKey{PublicKey: key.Line, CreatedAt: key.CreatedAt}, err
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.check", Method: http.MethodPost, Path: "/servers/check", Tag: tagServers, Permission: manage, Timeout: serverTime,
+		Summary: "Tries to enter a server, and says whether it has Docker.",
+		Description: "It changes nothing, in the server or in the panel. When the panel cannot enter, the code says why: " +
+			"`server.unreachable`, `server.not_ssh`, `server.refused` when the server does not accept the key, or `server.changed` when it has another fingerprint.",
+	}, func(ctx context.Context, in *struct{ Body ServerTarget }) (ServerCheck, error) {
+		found, err := deps.Servers.Check(ctx, servers.Draft{Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Fingerprint: in.Body.Fingerprint})
+		deps.audit(ctx, "server.check", "address", in.Body.Address, "port", in.Body.Port, "failed", err != nil)
+		if err != nil {
+			return ServerCheck{}, err
+		}
+		return checkOf(found), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.create", Method: http.MethodPost, Path: "/servers", Tag: tagServers, Permission: manage, Status: http.StatusCreated, Timeout: serverTime,
+		Summary: "Adds a server.",
+		Description: "The panel tries it first, as `servers.check`, and only adds one that it can enter. It can have no Docker: " +
+			"then the panel shows how the server is, and looks again each time that it connects. Only the administrators see it, until they give somebody a role there.",
+	}, func(ctx context.Context, in *struct{ Body NewServer }) (Server, error) {
+		server, err := deps.Servers.Add(ctx, servers.Draft{
+			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint,
+		})
+		deps.audit(ctx, "server.create", "name", in.Body.Name, "address", in.Body.Address, "failed", err != nil)
+		if err != nil {
+			return Server{}, err
+		}
+		// It is connected in a moment: the page shows it like that at once.
+		server.Settle(ctx)
+		return serverOf(server, auth.PrincipalFrom(ctx)), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.get", Method: http.MethodGet, Path: onServer, Tag: tagServers, Permission: string(rbac.ResourcesRead),
+		Summary: "Describes a server.",
+	}, func(ctx context.Context, _ *struct{}) (Server, error) {
+		return serverOf(on(ctx), auth.PrincipalFrom(ctx)), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.update", Method: http.MethodPatch, Path: onServer, Tag: tagServers, Permission: manage, Timeout: serverTime,
+		Summary: "Changes a server.",
+		Description: "For another address, port or user, the panel tries it first. It has to be the same server: " +
+			"one with another fingerprint has the code `server.changed`, until the request says that it is the right one.",
+	}, func(ctx context.Context, in *struct{ Body ServerUpdate }) (Server, error) {
+		server, err := deps.Servers.Update(ctx, on(ctx).ID, servers.Change{
+			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint,
+		})
+		deps.audit(ctx, "server.update", "accepts_fingerprint", in.Body.Fingerprint, "failed", err != nil)
+		if err != nil {
+			return Server{}, err
+		}
+		server.Settle(ctx)
+		return serverOf(server, auth.PrincipalFrom(ctx)), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.connect", Method: http.MethodPost, Path: onServer + "/connect", Tag: tagServers, Permission: manage, Timeout: serverTime,
+		Summary:     "Tries again to connect to a server, and looks again for its Docker.",
+		Description: "It answers when it knows how the server is.",
+	}, func(ctx context.Context, _ *struct{}) (Server, error) {
+		on(ctx).Refresh(ctx)
+		return serverOf(on(ctx), auth.PrincipalFrom(ctx)), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.delete", Method: http.MethodDelete, Path: onServer, Tag: tagServers, Permission: manage, Timeout: serverTime,
+		Summary: "Deletes a server from the panel.",
+		Description: "Nothing changes on the server: its containers stay, and so does the line of the key of the panel. " +
+			"The panel forgets the files of its stacks, the roles that people have there and the registries that are only for it.",
+	}, func(ctx context.Context, _ *struct{}) (spec.None, error) {
+		view, err := deps.Servers.Delete(ctx, on(ctx).ID)
+		deps.audit(ctx, "server.delete", "name", view.Name, "failed", err != nil)
+		return spec.None{}, err
+	})
+}
+
+// engineOf returns the engine of the server that uses a registry. The one of the
+// panel tries the ones that every server uses.
+func (deps Dependencies) engineOf(server int64) (docker.Engine, error) {
+	found, ok := deps.Servers.Get(cmp.Or(server, store.LocalServer))
+	if !ok {
+		return nil, spec.Invalid("server", "not_allowed", "there is no such server")
+	}
+	return found.Engine, nil
+}

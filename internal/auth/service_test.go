@@ -72,9 +72,18 @@ func openFixture(t *testing.T, dataDir string, clock *testClock, logs *syncBuffe
 var client = Client{Remote: "192.0.2.7", UserAgent: "test"}
 
 // user creates a user directly, without the checks of an administrator.
+// here is a role on the server of the panel.
+func here(role rbac.Role) map[int64]rbac.Role { return map[int64]rbac.Role{store.LocalServer: role} }
+
+// user creates an administrator, or a user with a role on the server of the
+// panel.
 func (f *fixture) user(t *testing.T, username string, role rbac.Role) store.User {
 	t.Helper()
-	user, err := f.createUser(context.Background(), NewUser{Username: username, DisplayName: "Test " + username, Password: goodPassword, Role: role}, false)
+	in := NewUser{Username: username, DisplayName: "Test " + username, Password: goodPassword}
+	if in.Admin = role == rbac.Admin; !in.Admin {
+		in.Roles = here(role)
+	}
+	user, err := f.createUser(context.Background(), in, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +97,7 @@ func (f *fixture) as(t *testing.T, user store.User) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return WithPrincipal(context.Background(), &Principal{UserID: user.ID, Username: user.Username, Role: rbac.Role(user.Role), session: hashToken(login.Token)})
+	return WithPrincipal(context.Background(), principalOf(user, 0, hashToken(login.Token)))
 }
 
 // wantError checks that an error is one that the client sees, with a status
@@ -134,7 +143,7 @@ func TestSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if login.User.Username != "root" || login.User.DisplayName != "The Administrator" || login.User.Role != string(rbac.Admin) || login.Token == "" {
+	if login.User.Username != "root" || login.User.DisplayName != "The Administrator" || !login.User.Admin || login.Token == "" {
 		t.Errorf("unexpected login: %+v", login.User)
 	}
 	if required, _ := f.SetupRequired(ctx); required {
@@ -324,7 +333,7 @@ func TestFailedLoginsAtOnceHaveToWaitToo(t *testing.T) {
 	// The same for who already has a session.
 	f = newFixture(t)
 	user = f.user(t, "ana", rbac.Viewer)
-	ctx := WithPrincipal(context.Background(), &Principal{UserID: user.ID, Username: "ana", Role: rbac.Viewer})
+	ctx := WithPrincipal(context.Background(), &Principal{UserID: user.ID, Username: "ana", Roles: here(rbac.Viewer)})
 	for range 60 {
 		group.Go(func() {
 			if _, err := f.ChangePassword(ctx, "not the password", "another good password", client); err == nil {
@@ -401,7 +410,7 @@ func TestAuthorize(t *testing.T) {
 		t.Fatal(err)
 	}
 	principal := PrincipalFrom(authorized)
-	if principal == nil || principal.Username != "viewer" || principal.Role != rbac.Viewer || !principal.Can(rbac.ResourcesRead) || principal.Can(rbac.UsersManage) {
+	if principal == nil || principal.Username != "viewer" || principal.Admin || principal.Roles[store.LocalServer] != rbac.Viewer || !principal.Can(rbac.ResourcesRead) || principal.Can(rbac.UsersManage) {
 		t.Errorf("unexpected principal: %+v", principal)
 	}
 	if _, err := f.Authorize(f.request(login), operation(spec.Authenticated)); err != nil {
@@ -530,8 +539,8 @@ func TestSessionsEnd(t *testing.T) {
 
 	t.Run("a change of role applies to the next request", func(t *testing.T) {
 		f, user, login := open(t)
-		role := string(rbac.Viewer)
-		if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Role: &role}); err != nil {
+		role := map[int64]string{store.LocalServer: "viewer"}
+		if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Roles: role}); err != nil {
 			t.Fatal(err)
 		}
 		_, err := f.Authorize(f.request(login), operation(string(rbac.ResourcesWrite)))
@@ -565,6 +574,111 @@ func TestSessionsEnd(t *testing.T) {
 	})
 }
 
+// TestEachServerHasItsRole gives a user a different role on two servers, and
+// none on a third one.
+func TestEachServerHasItsRole(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	var ids []int64
+	for _, name := range []string{"shop", "bank"} {
+		server, err := f.store.CreateServer(ctx, store.Server{Name: name, Address: name + ".example.com", Port: 22, Username: "root", HostKey: "k"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, server.ID)
+	}
+	shop, bank := ids[0], ids[1]
+	if _, err := f.createUser(ctx, NewUser{Username: "ana", Password: goodPassword, Roles: map[int64]rbac.Role{store.LocalServer: rbac.Viewer, shop: rbac.Operator}}, false); err != nil {
+		t.Fatal(err)
+	}
+	f.user(t, "root", rbac.Admin)
+	login := func(username string) *Login {
+		login, err := f.Login(ctx, username, goodPassword, client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return login
+	}
+	ana, root := login("ana"), login("root")
+
+	ask := func(login *Login, server, permission string) (context.Context, error) {
+		r := f.request(login)
+		r.SetPathValue(ServerParam, server)
+		op := operation(permission)
+		op.Path = "/servers/{server}/things"
+		return f.Authorize(r, op)
+	}
+	read, write, manage := string(rbac.ResourcesRead), string(rbac.ResourcesWrite), string(rbac.ServersManage)
+	for _, tc := range []struct {
+		login      *Login
+		server     int64
+		permission string
+		want       string
+	}{
+		{ana, store.LocalServer, read, ""},
+		{ana, store.LocalServer, write, "auth.forbidden"},
+		{ana, shop, write, ""},
+		{ana, shop, manage, "auth.forbidden"},
+		{ana, shop, string(rbac.HostAccess), "auth.forbidden"},
+		{ana, bank, read, "server.not_found"},
+		{ana, bank, spec.Authenticated, "server.not_found"},
+		{ana, bank, manage, "server.not_found"},
+		{ana, 99, read, "server.not_found"},
+		{root, bank, write, ""},
+		{root, bank, manage, ""},
+	} {
+		authorized, err := ask(tc.login, strconv.FormatInt(tc.server, 10), tc.permission)
+		var refused *spec.Error
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s on %d: %v", tc.permission, tc.server, err)
+		case tc.want == "" && PrincipalFrom(authorized).Server != tc.server:
+			t.Errorf("%s on %d: the user is on %d", tc.permission, tc.server, PrincipalFrom(authorized).Server)
+		case tc.want != "" && (!errors.As(err, &refused) || refused.Code != tc.want):
+			t.Errorf("%s on %d: %v, want %s", tc.permission, tc.server, err, tc.want)
+		}
+	}
+	for _, server := range []string{"", "0", "-1", "shop", "1 ", "01x", "99999999999999999999"} {
+		if _, err := ask(root, server, read); err == nil {
+			t.Errorf("the server %q was accepted", server)
+		}
+	}
+
+	// What is about no server needs the permission on some of them.
+	if _, err := f.Authorize(f.request(ana), operation(string(rbac.SecretsRead))); err != nil {
+		t.Errorf("an operator of a server cannot see the templates: %v", err)
+	}
+	if _, err := f.Authorize(f.request(ana), operation(string(rbac.TemplatesManage))); err == nil {
+		t.Error("an operator of a server manages the panel")
+	}
+
+	// A stream of a server ends when the user loses the role there, and not
+	// when it changes on another one.
+	stream, err := ask(ana, strconv.FormatInt(shop, 10), read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := PrincipalFrom(stream).UserID
+	for _, tc := range []struct {
+		roles map[int64]string
+		want  bool
+	}{
+		{map[int64]string{shop: "operator"}, true},
+		{map[int64]string{shop: "viewer", bank: "viewer"}, true},
+		{map[int64]string{bank: "operator"}, false},
+	} {
+		if _, err := f.store.UpdateUser(ctx, id, store.UserChange{Roles: tc.roles}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.SessionAlive(stream, read); got != tc.want {
+			t.Errorf("with the roles %v, the stream is alive: %v", tc.roles, got)
+		}
+	}
+	if f.SessionAlive(stream, spec.Authenticated) {
+		t.Error("a stream of a server is alive for who does not see it")
+	}
+}
+
 func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -593,8 +707,8 @@ func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
 	}
 
 	// A change of role applies to the streams that are already open.
-	role := string(rbac.Viewer)
-	if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Role: &role}); err != nil {
+	role := map[int64]string{store.LocalServer: "viewer"}
+	if _, err := f.store.UpdateUser(ctx, user.ID, store.UserChange{Roles: role}); err != nil {
 		t.Fatal(err)
 	}
 	if f.SessionAlive(stream, write) || !f.SessionAlive(stream, read) {
@@ -634,30 +748,36 @@ func TestCreateUser(t *testing.T) {
 	f := newFixture(t)
 	admin := f.as(t, f.user(t, "root", rbac.Admin))
 
-	created, err := f.CreateUser(admin, NewUser{Username: " Bob.Smith ", DisplayName: " Bob ", Password: goodPassword, Role: rbac.Viewer})
+	created, err := f.CreateUser(admin, NewUser{Username: " Bob.Smith ", DisplayName: " Bob ", Password: goodPassword, Roles: here(rbac.Viewer)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Username != "bob.smith" || created.DisplayName != "Bob" || created.Role != "viewer" || created.PasswordHash == goodPassword {
+	if created.Username != "bob.smith" || created.DisplayName != "Bob" || created.Admin || created.Roles[store.LocalServer] != "viewer" || created.PasswordHash == goodPassword {
 		t.Errorf("unexpected user: %+v", created)
 	}
 
-	_, err = f.CreateUser(admin, NewUser{Username: "BOB.SMITH", Password: goodPassword, Role: rbac.Viewer})
+	_, err = f.CreateUser(admin, NewUser{Username: "BOB.SMITH", Password: goodPassword, Roles: here(rbac.Viewer)})
 	wantError(t, err, http.StatusConflict, "user.username_taken")
 
 	for _, username := range []string{"", "ab", "-starts-with-a-dash", "has space", "ñandú", strings.Repeat("a", 33), "semi;colon"} {
-		_, err := f.CreateUser(admin, NewUser{Username: username, Password: goodPassword, Role: rbac.Viewer})
+		_, err := f.CreateUser(admin, NewUser{Username: username, Password: goodPassword, Roles: here(rbac.Viewer)})
 		wantField(t, err, "username", "invalid_format")
 	}
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Role: "root"})
-	wantField(t, err, "role", "not_allowed")
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: "carol", Role: rbac.Viewer})
+	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Roles: here("root")})
+	wantField(t, err, "roles", "not_allowed")
+	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Roles: here(rbac.Admin)})
+	wantField(t, err, "roles", "not_allowed")
+	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Admin: true, Roles: here(rbac.Viewer)})
+	wantField(t, err, "roles", "not_allowed")
+	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Roles: map[int64]rbac.Role{9: rbac.Viewer}})
+	wantError(t, err, http.StatusNotFound, "server.not_found")
+	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: "carol", Roles: here(rbac.Viewer)})
 	wantField(t, err, "password", PasswordTooShort)
-	_, err = f.CreateUser(admin, NewUser{Username: "carolcarolcarol", Password: "CarolCarolCarol", Role: rbac.Viewer})
+	_, err = f.CreateUser(admin, NewUser{Username: "carolcarolcarol", Password: "CarolCarolCarol", Roles: here(rbac.Viewer)})
 	wantField(t, err, "password", PasswordIsTheUsername)
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", DisplayName: strings.Repeat("x", 65), Password: goodPassword, Role: rbac.Viewer})
+	_, err = f.CreateUser(admin, NewUser{Username: "carol", DisplayName: strings.Repeat("x", 65), Password: goodPassword, Roles: here(rbac.Viewer)})
 	wantField(t, err, "displayName", "invalid_format")
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", DisplayName: "Line\nbreak", Password: goodPassword, Role: rbac.Viewer})
+	_, err = f.CreateUser(admin, NewUser{Username: "carol", DisplayName: "Line\nbreak", Password: goodPassword, Roles: here(rbac.Viewer)})
 	wantField(t, err, "displayName", "invalid_format")
 
 	if !strings.Contains(f.logs.String(), "event=user.created") || !strings.Contains(f.logs.String(), "by=root") {
@@ -686,8 +806,7 @@ func TestUpdateUser(t *testing.T) {
 	}
 
 	// A change of role ends them.
-	role := rbac.Operator
-	if updated, err = f.UpdateUser(admin, bob.ID, UserChange{Role: &role}); err != nil || updated.Role != "operator" {
+	if updated, err = f.UpdateUser(admin, bob.ID, UserChange{Roles: here(rbac.Operator)}); err != nil || updated.Roles[store.LocalServer] != "operator" {
 		t.Fatalf("user = %+v, err = %v", updated, err)
 	}
 	if count, _ := f.store.CountSessions(ctx, bob.ID); count != 0 {
@@ -714,23 +833,26 @@ func TestUpdateUser(t *testing.T) {
 		t.Errorf("an enabled user cannot log in: %v", err)
 	}
 
-	bad := rbac.Role("root")
-	_, err = f.UpdateUser(admin, bob.ID, UserChange{Role: &bad})
-	wantField(t, err, "role", "not_allowed")
+	_, err = f.UpdateUser(admin, bob.ID, UserChange{Roles: here("root")})
+	wantField(t, err, "roles", "not_allowed")
+	_, err = f.UpdateUser(admin, bob.ID, UserChange{Roles: map[int64]rbac.Role{9: rbac.Viewer}})
+	wantError(t, err, http.StatusNotFound, "server.not_found")
+	_, err = f.UpdateUser(admin, root.ID, UserChange{Roles: here(rbac.Viewer)})
+	wantField(t, err, "roles", "not_allowed")
 	_, err = f.UpdateUser(admin, 9999, UserChange{DisplayName: &name})
 	wantError(t, err, http.StatusNotFound, "user.not_found")
 
 	// Nobody changes its own role or disables itself.
-	viewer := rbac.Viewer
-	_, err = f.UpdateUser(admin, root.ID, UserChange{Role: &viewer})
+	no := false
+	_, err = f.UpdateUser(admin, root.ID, UserChange{Admin: &no, Roles: here(rbac.Viewer)})
 	wantError(t, err, http.StatusConflict, "user.self_change")
 	_, err = f.UpdateUser(admin, root.ID, UserChange{Disabled: &off})
 	wantError(t, err, http.StatusConflict, "user.self_change")
 	if _, err := f.UpdateUser(admin, root.ID, UserChange{DisplayName: &name}); err != nil {
 		t.Errorf("an administrator cannot change its own name: %v", err)
 	}
-	same := rbac.Admin
-	if _, err := f.UpdateUser(admin, root.ID, UserChange{Role: &same, Disabled: &on}); err != nil {
+	same := true
+	if _, err := f.UpdateUser(admin, root.ID, UserChange{Admin: &same, Roles: map[int64]rbac.Role{}, Disabled: &on}); err != nil {
 		t.Errorf("a change that changes nothing was refused: %v", err)
 	}
 }
@@ -746,9 +868,9 @@ func TestThePanelKeepsAnAdministrator(t *testing.T) {
 		t.Fatal(err)
 	}
 	third := f.user(t, "third", rbac.Viewer)
-	asThird := WithPrincipal(context.Background(), &Principal{UserID: third.ID, Username: "third", Role: rbac.Admin})
-	viewer, off := rbac.Viewer, true
-	_, err := f.UpdateUser(asThird, second.ID, UserChange{Role: &viewer})
+	asThird := WithPrincipal(context.Background(), &Principal{UserID: third.ID, Username: "third", Admin: true})
+	no, off := false, true
+	_, err := f.UpdateUser(asThird, second.ID, UserChange{Admin: &no})
 	wantError(t, err, http.StatusConflict, "user.last_admin")
 	_, err = f.UpdateUser(asThird, second.ID, UserChange{Disabled: &off})
 	wantError(t, err, http.StatusConflict, "user.last_admin")
@@ -811,7 +933,7 @@ func TestAccount(t *testing.T) {
 	}
 	name, locale, theme := "Ana María", "es", "dark"
 	updated, err := f.UpdateAccount(ana, ProfileChange{DisplayName: &name, Locale: &locale, Theme: &theme})
-	if err != nil || updated.DisplayName != name || updated.Locale != "es" || updated.Theme != "dark" || updated.Role != "viewer" {
+	if err != nil || updated.DisplayName != name || updated.Locale != "es" || updated.Theme != "dark" || updated.Roles[store.LocalServer] != "viewer" {
 		t.Fatalf("account = %+v, err = %v", updated, err)
 	}
 	follow := ""

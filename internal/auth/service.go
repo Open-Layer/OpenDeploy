@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -77,18 +78,82 @@ func (c Client) network() string {
 	return netip.PrefixFrom(address, 64).Masked().String()
 }
 
+// ServerParam is the parameter of the paths that are about one server.
+const ServerParam = "server"
+
 // Principal is the user of a request.
 type Principal struct {
 	UserID   int64
 	Username string
-	Role     rbac.Role
+	// Admin says that the user is an administrator, on every server.
+	Admin bool
+	// Roles is the role on each server of who is not. A server that is not
+	// there does not exist for the user.
+	Roles map[int64]rbac.Role
+	// Server is the one that the request is about, or zero.
+	Server int64
 	// session is the hash of the token of the session of the request.
 	session []byte
 }
 
-// Can says whether the user has a permission.
+func principalOf(user store.User, server int64, session []byte) *Principal {
+	p := &Principal{UserID: user.ID, Username: user.Username, Admin: user.Admin, Server: server, session: session, Roles: map[int64]rbac.Role{}}
+	if !user.Admin {
+		for id, role := range user.Roles {
+			p.Roles[id] = rbac.Role(role)
+		}
+	}
+	return p
+}
+
+// PrincipalOf returns a user as the ones of the requests, to know what it can
+// do.
+func PrincipalOf(user store.User) *Principal { return principalOf(user, 0, nil) }
+
+// Sees says whether a server exists for the user.
+func (p *Principal) Sees(server int64) bool {
+	return p != nil && (p.Admin || p.Roles[server] != "")
+}
+
+// On returns the same user for something about a server.
+func (p *Principal) On(server int64) *Principal {
+	if p == nil {
+		return nil
+	}
+	out := *p
+	out.Server = server
+	return &out
+}
+
+// Can says whether the user has a permission on the server of the request. When
+// the request is about none, as for the templates, it is enough to have it on
+// some server.
 func (p *Principal) Can(permission rbac.Permission) bool {
-	return p != nil && rbac.Allows(p.Role, permission)
+	switch {
+	case p == nil:
+		return false
+	case p.Admin:
+		return rbac.Allows(rbac.Admin, permission)
+	case p.Server != 0:
+		return rbac.Allows(p.Roles[p.Server], permission)
+	}
+	for _, role := range p.Roles {
+		if rbac.Allows(role, permission) {
+			return true
+		}
+	}
+	return false
+}
+
+// Permissions lists what the user can do, in the order of the table.
+func (p *Principal) Permissions() []rbac.Permission {
+	out := []rbac.Permission{}
+	for _, permission := range rbac.Permissions {
+		if p.Can(permission) {
+			out = append(out, permission)
+		}
+	}
+	return out
 }
 
 type principalKey struct{}
@@ -223,7 +288,7 @@ func (s *Service) Setup(ctx context.Context, username, displayName, password str
 	} else if !required {
 		return nil, spec.Conflict("setup.completed", "the panel already has an administrator")
 	}
-	user, err := s.createUser(ctx, NewUser{Username: username, DisplayName: displayName, Password: password, Role: rbac.Admin}, true)
+	user, err := s.createUser(ctx, NewUser{Username: username, DisplayName: displayName, Password: password, Admin: true}, true)
 	if err != nil {
 		return nil, err
 	}
@@ -428,12 +493,17 @@ func (s *Service) authenticate(r *http.Request) (*Principal, error) {
 			return nil, err
 		}
 	}
-	return &Principal{UserID: user.ID, Username: user.Username, Role: rbac.Role(user.Role), session: hash}, nil
+	return principalOf(user, 0, hash), nil
 }
+
+// NoServer is the answer about a server that does not exist, or that the user
+// has no role on: both look the same.
+func NoServer() error { return spec.NotFound("server.not_found", "there is no such server") }
 
 // Authorize is the access control of the API. An operation runs only when
 // the session of the request belongs to a user whose role has its
-// permission. Everything else is refused.
+// permission. When the path names a server, it is the role on that one.
+// Everything else is refused.
 func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Context, error) {
 	if op.Permission == spec.Public {
 		return nil, nil
@@ -451,8 +521,18 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 	if err != nil {
 		return nil, err
 	}
+	if op.HasParam(ServerParam) {
+		server, err := strconv.ParseInt(r.PathValue(ServerParam), 10, 64)
+		if err != nil || server <= 0 || !principal.Sees(server) {
+			if err == nil && server > 0 {
+				s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "operation", op.ID, "server", server)
+			}
+			return nil, NoServer()
+		}
+		principal = principal.On(server)
+	}
 	if op.Permission != spec.Authenticated && !principal.Can(rbac.Permission(op.Permission)) {
-		s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "operation", op.ID, "permission", op.Permission)
+		s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "operation", op.ID, "permission", op.Permission, "server", principal.Server)
 		return nil, spec.Forbidden("auth.forbidden", "your role cannot do this")
 	}
 	return WithPrincipal(r.Context(), principal), nil
@@ -479,7 +559,11 @@ func (s *Service) SessionAlive(ctx context.Context, permission string) bool {
 	if now.Sub(session.LastUsedAt) >= touchInterval {
 		_ = s.store.TouchSession(ctx, principal.session, now)
 	}
-	return permission == spec.Authenticated || rbac.Allows(rbac.Role(user.Role), rbac.Permission(permission))
+	current := principalOf(user, principal.Server, principal.session)
+	if current.Server != 0 && !current.Sees(current.Server) {
+		return false
+	}
+	return permission == spec.Authenticated || current.Can(rbac.Permission(permission))
 }
 
 // Logout ends the session of the request.

@@ -112,11 +112,11 @@ func TestADownloadUsesTheCredentialsOfItsRegistry(t *testing.T) {
 		credentials, _ := p.engine.LastChange().Detail.(*docker.Credentials)
 		return credentials
 	}
-	got := p.do("POST", "/images/pull", PullRequest{Image: "ghcr.io/team/web:1"}, operator)
+	got := p.do("POST", here+"/images/pull", PullRequest{Image: "ghcr.io/team/web:1"}, operator)
 	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "event: end") || sent() == nil || sent().Password != registrySecret {
 		t.Errorf("a private image: %d %s, with %+v", got.Code, got.Body, sent())
 	}
-	if got := p.do("POST", "/images/pull", PullRequest{Image: "nginx"}, operator); got.Code != http.StatusOK || sent() != nil {
+	if got := p.do("POST", here+"/images/pull", PullRequest{Image: "nginx"}, operator); got.Code != http.StatusOK || sent() != nil {
 		t.Errorf("a public image: %d %s, with %+v", got.Code, got.Body, sent())
 	}
 	if logs := p.logs.String(); strings.Contains(logs, registrySecret) || !strings.Contains(logs, "image=ghcr.io/team/web:1 credentials=true") {

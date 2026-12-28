@@ -416,10 +416,10 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	read, write, run := string(rbac.ResourcesRead), string(rbac.ResourcesWrite), string(rbac.ContainersRun)
 
 	spec.Handle(reg, spec.Operation{
-		ID: "containers.list", Method: http.MethodGet, Path: "/containers", Tag: tagContainers, Permission: read,
+		ID: "containers.list", Method: http.MethodGet, Path: onServer + "/containers", Tag: tagContainers, Permission: read,
 		Summary: "Lists the containers, also the stopped ones.",
 	}, func(ctx context.Context, _ *struct{}) ([]ContainerSummary, error) {
-		list, err := deps.Engine.Containers(ctx)
+		list, err := on(ctx).Engine.Containers(ctx)
 		if err != nil {
 			return nil, dockerError(err, kindContainer)
 		}
@@ -431,7 +431,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "containers.create", Method: http.MethodPost, Path: "/containers", Tag: tagContainers, Permission: write,
+		ID: "containers.create", Method: http.MethodPost, Path: onServer + "/containers", Tag: tagContainers, Permission: write,
 		Status: http.StatusCreated, Timeout: changeTime,
 		Summary: "Creates a container and starts it.",
 		Description: "The image has to be in the engine: without it, the answer has the code `image.missing`. " +
@@ -441,7 +441,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return ContainerChange{}, err
 		}
-		change, err := deps.Engine.CreateContainer(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		change, err := on(ctx).Engine.CreateContainer(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "container.create", "container", wanted.Name, "image", wanted.Image, "failed", err != nil)
 		if err != nil {
 			return ContainerChange{}, dockerError(err, kindContainer)
@@ -450,23 +450,23 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "containers.get", Method: http.MethodGet, Path: "/containers/{id}", Tag: tagContainers, Permission: read,
+		ID: "containers.get", Method: http.MethodGet, Path: onServer + "/containers/{id}", Tag: tagContainers, Permission: read,
 		Summary:     "Describes a container.",
 		Description: "The values of the environment variables are only there for users with the permission `secrets.read`.",
 	}, func(ctx context.Context, in *containerInput) (ContainerDetail, error) {
-		c, err := deps.Engine.Container(ctx, in.ID)
+		c, err := on(ctx).Engine.Container(ctx, in.ID)
 		if err != nil {
 			return ContainerDetail{}, dockerError(err, kindContainer)
 		}
 		out := detailOf(c, can(ctx, rbac.SecretsRead))
-		if out.InStack, err = deps.Stacks.Manages(ctx, c.Project); err != nil {
+		if out.InStack, err = on(ctx).Stacks.Manages(ctx, c.Project); err != nil {
 			return ContainerDetail{}, err
 		}
 		return out, nil
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "containers.update", Method: http.MethodPut, Path: "/containers/{id}", Tag: tagContainers, Permission: write,
+		ID: "containers.update", Method: http.MethodPut, Path: onServer + "/containers/{id}", Tag: tagContainers, Permission: write,
 		Timeout: changeTime,
 		Summary: "Changes a container.",
 		Description: "The body is the whole configuration, as `config` in the description of the container. " +
@@ -487,18 +487,18 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return ContainerChange{}, err
 		}
-		current, err := deps.Engine.Container(ctx, in.ID)
+		current, err := on(ctx).Engine.Container(ctx, in.ID)
 		if err != nil {
 			return ContainerChange{}, dockerError(err, kindContainer)
 		}
 		// The stack would not know about the change, and the next deployment
 		// could keep it or undo it.
-		if inStack, err := deps.Stacks.Manages(ctx, current.Project); err != nil {
+		if inStack, err := on(ctx).Stacks.Manages(ctx, current.Project); err != nil {
 			return ContainerChange{}, err
 		} else if inStack {
 			return ContainerChange{}, spec.Conflict("container.in_stack", "the stack "+current.Project+" has this container: change the stack")
 		}
-		change, err := deps.Engine.ReplaceContainer(ctx, in.ID, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: in.Recreate})
+		change, err := on(ctx).Engine.ReplaceContainer(ctx, in.ID, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: in.Recreate})
 		deps.audit(ctx, "container.update", "container", in.ID, "image", wanted.Image, "recreated", change.Recreated, "failed", err != nil)
 		if err != nil {
 			return ContainerChange{}, dockerError(err, kindContainer)
@@ -507,7 +507,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "containers.delete", Method: http.MethodDelete, Path: "/containers/{id}", Tag: tagContainers, Permission: write,
+		ID: "containers.delete", Method: http.MethodDelete, Path: onServer + "/containers/{id}", Tag: tagContainers, Permission: write,
 		Timeout:     time.Minute,
 		Summary:     "Deletes a container.",
 		Description: "One that has access to the server needs the permission `host.access` too.",
@@ -516,17 +516,17 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		Force   bool   `query:"force" doc:"Deletes it also if it runs."`
 		Volumes bool   `query:"volumes" doc:"Deletes also its volumes without a name."`
 	}) (spec.None, error) {
-		err := deps.Engine.RemoveContainer(ctx, in.ID, docker.RemoveOptions{Force: in.Force, Volumes: in.Volumes, AllowHostAccess: can(ctx, rbac.HostAccess)})
+		err := on(ctx).Engine.RemoveContainer(ctx, in.ID, docker.RemoveOptions{Force: in.Force, Volumes: in.Volumes, AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "container.delete", "container", in.ID, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindContainer)
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "containers.inspect", Method: http.MethodGet, Path: "/containers/{id}/inspect", Tag: tagContainers, Permission: string(rbac.SecretsRead),
+		ID: "containers.inspect", Method: http.MethodGet, Path: onServer + "/containers/{id}/inspect", Tag: tagContainers, Permission: string(rbac.SecretsRead),
 		Summary:     "Returns the description of a container as Docker writes it.",
 		Description: "It has the values of the environment variables, so it needs the permission to see them.",
 	}, func(ctx context.Context, in *containerInput) (json.RawMessage, error) {
-		raw, err := deps.Engine.InspectContainer(ctx, in.ID)
+		raw, err := on(ctx).Engine.InspectContainer(ctx, in.ID)
 		return raw, dockerError(err, kindContainer)
 	})
 
@@ -544,16 +544,16 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		{docker.ActionKill, "Ends a container at once, without time to finish.", ends},
 	} {
 		spec.Handle(reg, spec.Operation{
-			ID: "containers." + string(action.name), Method: http.MethodPost, Path: "/containers/{id}/" + string(action.name),
+			ID: "containers." + string(action.name), Method: http.MethodPost, Path: onServer + "/containers/{id}/" + string(action.name),
 			Tag: tagContainers, Permission: run, Timeout: changeTime, Summary: action.summary, Description: action.description,
 		}, func(ctx context.Context, in *containerInput) (spec.None, error) {
-			err := deps.Engine.ControlContainer(ctx, in.ID, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+			err := on(ctx).Engine.ControlContainer(ctx, in.ID, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 			return spec.None{}, dockerError(err, kindContainer)
 		})
 	}
 
 	stream(reg, deps, spec.Operation{
-		ID: "containers.logs", Method: http.MethodGet, Path: "/containers/{id}/logs", Tag: tagContainers, Permission: read,
+		ID: "containers.logs", Method: http.MethodGet, Path: onServer + "/containers/{id}/logs", Tag: tagContainers, Permission: read,
 		Summary: "Follows the log of a container.",
 		Description: "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. " +
 			"A client that connects again sends the time of the last line that it has. " +
@@ -569,7 +569,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 			return nil, err
 		}
 		// Fail with a normal answer when the container does not exist.
-		c, err := deps.Engine.Container(ctx, in.ID)
+		c, err := on(ctx).Engine.Container(ctx, in.ID)
 		if err != nil {
 			return nil, dockerError(err, kindContainer)
 		}
@@ -577,7 +577,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 			return nil, spec.Forbidden("auth.forbidden", "the log of the panel needs the permission users.manage")
 		}
 		return func(ctx context.Context, send func(LogBatch) error) error {
-			err := deps.Engine.ContainerLogs(ctx, c.ID, options, func(lines []docker.LogLine) error {
+			err := on(ctx).Engine.ContainerLogs(ctx, c.ID, options, func(lines []docker.LogLine) error {
 				batch := LogBatch{Lines: make([]LogLine, 0, len(lines))}
 				for _, line := range lines {
 					batch.Lines = append(batch.Lines, LogLine{Time: line.Time, Stream: line.Stream, Text: line.Text})
@@ -589,11 +589,11 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	stream(reg, deps, spec.Operation{
-		ID: "containers.stats", Method: http.MethodGet, Path: "/containers/{id}/stats", Tag: tagContainers, Permission: read,
+		ID: "containers.stats", Method: http.MethodGet, Path: onServer + "/containers/{id}/stats", Tag: tagContainers, Permission: read,
 		Summary:     "Follows the use of resources of a container.",
 		Description: "It sends about one sample per second. The stream ends when the container stops.",
 	}, func(ctx context.Context, in *containerInput) (func(context.Context, func(ContainerUsage) error) error, error) {
-		c, err := deps.Engine.Container(ctx, in.ID)
+		c, err := on(ctx).Engine.Container(ctx, in.ID)
 		if err != nil {
 			return nil, dockerError(err, kindContainer)
 		}
@@ -601,7 +601,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 			return nil, dockerError(docker.ErrNotRunning, kindContainer)
 		}
 		return func(ctx context.Context, send func(ContainerUsage) error) error {
-			err := deps.Engine.ContainerStats(ctx, c.ID, func(s docker.ContainerStats) error {
+			err := on(ctx).Engine.ContainerStats(ctx, c.ID, func(s docker.ContainerStats) error {
 				return send(ContainerUsage{
 					Time: s.Time, CPUPercent: s.CPUPercent, CPUs: s.CPUs, MemoryBytes: int64(s.MemoryBytes), MemoryLimit: int64(s.MemoryLimit),
 					NetworkReceived: int64(s.NetworkReceived), NetworkSent: int64(s.NetworkSent),
@@ -619,17 +619,17 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 	// It is not under /containers: a container can have any name there, also
 	// "usage".
 	stream(reg, deps, spec.Operation{
-		ID: "containers.usage", Method: http.MethodGet, Path: "/system/container-usage", Tag: tagContainers, Permission: read,
+		ID: "containers.usage", Method: http.MethodGet, Path: onServer + "/system/container-usage", Tag: tagContainers, Permission: read,
 		Summary: "Follows how much processor and memory each container uses.",
 		Description: "It sends one sample of all the containers that run every few seconds, for comparing them. " +
 			"The stream of one container has more details.",
 	}, func(ctx context.Context, _ *struct{}) (func(context.Context, func(ContainersUsage) error) error, error) {
 		// Fail with a normal answer when Docker does not answer at all.
-		if err := deps.Engine.Ping(ctx); err != nil {
+		if err := on(ctx).Engine.Ping(ctx); err != nil {
 			return nil, dockerError(err, kindEngine)
 		}
 		return func(ctx context.Context, send func(ContainersUsage) error) error {
-			err := deps.Engine.ContainersUsage(ctx, func(usage docker.ContainersUsage) error {
+			err := on(ctx).Engine.ContainersUsage(ctx, func(usage docker.ContainersUsage) error {
 				out := ContainersUsage{MemoryTotal: usage.MemoryTotal, Containers: make([]ContainerLoad, 0, len(usage.Containers))}
 				for _, c := range usage.Containers {
 					out.Containers = append(out.Containers, ContainerLoad{ID: c.ID, CPUPercent: c.CPUPercent, MemoryBytes: int64(c.MemoryBytes)})

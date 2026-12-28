@@ -1,0 +1,814 @@
+// Package servers keeps the servers that the panel manages. Each one has its
+// Docker, its stacks and what it says about itself. The first one is the server
+// of the panel. The panel enters the others through SSH, with one key.
+//
+// See docs/adr/0011-several-servers.md.
+package servers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
+	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
+	"github.com/Open-Layer/OpenDeploy/internal/secrets"
+	"github.com/Open-Layer/OpenDeploy/internal/stacks"
+	"github.com/Open-Layer/OpenDeploy/internal/store"
+)
+
+const (
+	// measureEvery and measureKeep are the samples of another server: five
+	// minutes of them.
+	measureEvery = 5 * time.Second
+	measureKeep  = 60
+	// checkEvery is how often the panel looks whether the Docker of a server
+	// that is connected started or stopped.
+	checkEvery = 30 * time.Second
+	// settle is how long somebody waits for a server that the panel tries
+	// again.
+	settle = 20 * time.Second
+	// checkTime is how long the whole test of a server can take.
+	checkTime = 40 * time.Second
+
+	maxName = 64
+	maxTags = 10
+	maxTag  = 32
+
+	keyPurpose = "key of the servers"
+)
+
+// Options is what the service needs.
+type Options struct {
+	Store      *store.Store
+	Box        *secrets.Box
+	Registries *registries.Service
+	Log        *slog.Logger
+	// Engine and Host are the ones of the server of the panel.
+	Engine docker.Engine
+	Host   *hostinfo.Sampler
+	// Open returns the engine of another server. dial opens a connection to
+	// the socket of its Docker.
+	Open func(dial func(ctx context.Context) (net.Conn, error)) (docker.Engine, error)
+	// StackKey and Explain are for the stacks.
+	StackKey []byte
+	Explain  func(err error) error
+	// Timing is only for the tests, which cannot wait as much.
+	Timing remote.Timing
+}
+
+// Service keeps the servers.
+type Service struct {
+	Options
+	// ctx ends when the panel stops.
+	ctx context.Context
+
+	// changing makes the changes of the servers one at a time.
+	changing sync.Mutex
+
+	mu      sync.RWMutex
+	servers map[int64]*Server
+	key     *remote.Key
+	public  Key
+}
+
+// Server is a server in use.
+type Server struct {
+	ID     int64
+	Engine docker.Engine
+	Stacks *stacks.Service
+	Host   *hostinfo.Sampler
+
+	log *slog.Logger
+	// link is nil for the server of the panel.
+	link *remote.Link
+	// ctx ends when the server is deleted, or the panel stops.
+	ctx  context.Context
+	stop context.CancelFunc
+	jobs sync.WaitGroup
+
+	mu     sync.Mutex
+	stored store.Server
+	system remote.System
+	// detected is the connection that system is of.
+	detected time.Time
+
+	countsMu sync.Mutex
+	counts   Counts
+	countsAt time.Time
+}
+
+// View is a server as people see it.
+type View struct {
+	store.Server
+	// Local says that it is the server of the panel.
+	Local bool
+	// Fingerprint is how people compare its key.
+	Fingerprint string
+	Status      remote.Status
+	// System is what the server said about itself the last time that it was
+	// connected.
+	System remote.System
+}
+
+// Key is the public half of the key of the panel.
+type Key struct {
+	// Line is what each server needs in ~/.ssh/authorized_keys.
+	Line      string
+	CreatedAt time.Time
+}
+
+// Draft is a server that somebody wants to add, or to try.
+type Draft struct {
+	Name     string
+	Address  string
+	Port     int
+	Username string
+	Tags     []string
+	// Fingerprint is the one that the server has to have, or empty when nobody
+	// knows it yet.
+	Fingerprint string
+}
+
+// Change is what can change in a server. A nil field stays as it is.
+type Change struct {
+	Name     *string
+	Address  *string
+	Port     *int
+	Username *string
+	Tags     []string
+	// Fingerprint accepts that the server has another one.
+	Fingerprint string
+}
+
+// Found is what the test of a server says.
+type Found struct {
+	Fingerprint string
+	System      remote.System
+	// Version is the one of its Docker, when it answers.
+	Version string
+
+	hostKey string
+}
+
+// Counts are the containers of a server.
+type Counts struct {
+	Containers int
+	Running    int
+	// Problems are the ones that restart again and again, that Docker could not
+	// delete, or that say that they do not work.
+	Problems int
+}
+
+// New prepares the servers that the panel has, and starts to connect to them.
+// Everything ends when ctx does: call Wait then.
+func New(ctx context.Context, options Options) (*Service, error) {
+	s := &Service{Options: options, ctx: ctx, servers: map[int64]*Server{}}
+	stored, err := options.Store.Servers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(stored) > 1 {
+		if err := s.loadKey(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, server := range stored {
+		if _, err := s.start(server); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+// start prepares a server and connects to it.
+func (s *Service) start(stored store.Server) (*Server, error) {
+	server := &Server{ID: stored.ID, stored: stored, log: s.Log.With("server", stored.ID)}
+	server.ctx, server.stop = context.WithCancel(s.ctx)
+	if stored.ID == store.LocalServer {
+		server.Engine, server.Host = s.Engine, s.Host
+	} else {
+		server.link = remote.NewLink(remote.LinkOptions{
+			Target: targetOf(stored), Key: s.currentKey(), HostKey: stored.HostKey, Log: server.log, Timing: s.Timing,
+		})
+		engine, err := s.Open(server.link.DialDocker)
+		if err != nil {
+			server.stop()
+			return nil, err
+		}
+		server.Engine = docker.Shared(engine, server.log)
+		server.Host = hostinfo.NewRemoteSampler(server.link.Measure, measureEvery, measureKeep)
+	}
+	var err error
+	server.Stacks, err = stacks.New(server.ctx, stacks.Options{
+		Store: s.Store, Server: stored.ID, Engine: server.Engine, Registries: s.Registries, Key: s.StackKey, Log: s.Log, Explain: s.Explain,
+	})
+	if err != nil {
+		server.stop()
+		return nil, err
+	}
+	if server.link != nil {
+		server.jobs.Go(func() { server.link.Run(server.ctx) })
+		server.jobs.Go(func() { server.Host.Run(server.ctx) })
+		server.jobs.Go(server.watch)
+	}
+	s.mu.Lock()
+	s.servers[stored.ID] = server
+	s.mu.Unlock()
+	return server, nil
+}
+
+// close ends what a server does. Its deployments leave things as they were.
+func (s *Server) close(limit time.Duration) {
+	s.stop()
+	s.Stacks.Wait(limit)
+	if s.link != nil {
+		s.jobs.Wait()
+		_ = s.Engine.Close()
+	}
+}
+
+// Wait waits until everything ends, after the context of the service did.
+func (s *Service) Wait(limit time.Duration) {
+	var all sync.WaitGroup
+	for _, server := range s.all() {
+		all.Go(func() { server.close(limit) })
+	}
+	all.Wait()
+}
+
+func targetOf(stored store.Server) remote.Target {
+	return remote.Target{Host: stored.Address, Port: stored.Port, User: stored.Username}
+}
+
+// --- The key ---
+
+// loadKey reads the key of the panel, and creates it when there is none. One
+// that cannot be read, because the panel lost what opens it, is of no use: the
+// servers need the line of the new one.
+func (s *Service) loadKey(ctx context.Context) error {
+	s.mu.RLock()
+	ready := s.key != nil
+	s.mu.RUnlock()
+	if ready {
+		return nil
+	}
+	stored, err := s.Store.ServerKey(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return s.createKey(ctx)
+	}
+	if err != nil {
+		return err
+	}
+	text, err := s.Box.Open(stored.Secret, keyPurpose)
+	if err != nil {
+		s.Log.Warn("the panel cannot read its key for the servers, and creates another one: each server needs its line")
+		return s.createKey(ctx)
+	}
+	key, err := remote.ParseKey(text)
+	if err != nil {
+		return err
+	}
+	s.setKey(key, stored)
+	return nil
+}
+
+func (s *Service) currentKey() *remote.Key {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.key
+}
+
+func (s *Service) setKey(key *remote.Key, stored store.ServerKey) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.key, s.public = key, Key{Line: stored.Public, CreatedAt: stored.CreatedAt}
+}
+
+func (s *Service) createKey(ctx context.Context) error {
+	text, err := remote.NewKey()
+	if err != nil {
+		return err
+	}
+	key, err := remote.ParseKey(text)
+	if err != nil {
+		return err
+	}
+	secret, err := s.Box.Close(text, keyPurpose)
+	if err != nil {
+		return err
+	}
+	stored, err := s.Store.SetServerKey(ctx, key.Public(), secret)
+	if err != nil {
+		return err
+	}
+	s.setKey(key, stored)
+	return nil
+}
+
+// Key returns the public half of the key of the panel, and creates the key the
+// first time.
+func (s *Service) Key(ctx context.Context) (Key, error) {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	if err := s.loadKey(ctx); err != nil {
+		return Key{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.public, nil
+}
+
+// RenewKey creates another key in the place of the one of now. The servers are
+// not connected until each one has the new line.
+func (s *Service) RenewKey(ctx context.Context) (Key, error) {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	for _, server := range s.all() {
+		if server.link != nil && server.Stacks.Busy() {
+			return Key{}, busy()
+		}
+	}
+	if err := s.createKey(ctx); err != nil {
+		return Key{}, err
+	}
+	for _, server := range s.all() {
+		if server.link != nil {
+			stored := server.record()
+			server.link.Change(targetOf(stored), s.currentKey(), stored.HostKey)
+		}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.public, nil
+}
+
+// --- Looking at the servers ---
+
+func (s *Service) all() []*Server {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]*Server, 0, len(s.servers))
+	for _, server := range s.servers {
+		out = append(out, server)
+	}
+	return out
+}
+
+// Get returns a server, or false.
+func (s *Service) Get(id int64) (*Server, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	server, found := s.servers[id]
+	return server, found
+}
+
+// List returns the servers: the one of the panel first, and then the others by
+// name.
+func (s *Service) List() []*Server {
+	out := s.all()
+	slices.SortFunc(out, func(a, b *Server) int {
+		switch {
+		case a.ID == store.LocalServer:
+			return -1
+		case b.ID == store.LocalServer:
+			return 1
+		}
+		return strings.Compare(strings.ToLower(a.record().Name), strings.ToLower(b.record().Name))
+	})
+	return out
+}
+
+func (s *Server) record() store.Server {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stored
+}
+
+// Gone returns a channel that closes when the server is deleted.
+func (s *Server) Gone() <-chan struct{} { return s.ctx.Done() }
+
+// View describes the server as it is now.
+func (s *Server) View() View {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := View{Server: s.stored, System: s.system}
+	if s.link == nil {
+		out.Local = true
+		out.Status = remote.Status{State: remote.Connected, Since: s.stored.CreatedAt}
+		out.System.Docker = remote.DockerReady
+		return out
+	}
+	out.Fingerprint = remote.Fingerprint(s.stored.HostKey)
+	out.Status = s.link.Status()
+	if out.Status.State == remote.Connected && !s.detected.Equal(out.Status.Since) {
+		// It is there, and the panel is asking what it has.
+		out.Status.State = remote.Connecting
+	}
+	if out.System.Docker == "" {
+		out.System.Docker = remote.DockerUnknown
+	}
+	return out
+}
+
+// Counts counts the containers of the server. Everybody who asks for them at
+// the same time gets one answer of Docker.
+func (s *Server) Counts(ctx context.Context) (Counts, error) {
+	s.countsMu.Lock()
+	defer s.countsMu.Unlock()
+	if time.Since(s.countsAt) < 3*time.Second {
+		return s.counts, nil
+	}
+	containers, err := s.Engine.Containers(ctx)
+	if err != nil {
+		return Counts{}, err
+	}
+	out := Counts{Containers: len(containers)}
+	for _, c := range containers {
+		running := c.State == docker.StateRunning
+		if running {
+			out.Running++
+		}
+		if c.State == docker.StateRestarting || c.State == docker.StateDead || running && c.Health == "unhealthy" {
+			out.Problems++
+		}
+	}
+	s.counts, s.countsAt = out, time.Now()
+	return out, nil
+}
+
+// watch asks the server what it has each time that it connects, and when its
+// Docker starts or stops.
+func (s *Server) watch() {
+	ticker := time.NewTicker(checkEvery)
+	defer ticker.Stop()
+	for {
+		status, changed := s.link.Look()
+		s.mu.Lock()
+		pending := status.State == remote.Connected && !s.detected.Equal(status.Since)
+		s.mu.Unlock()
+		if pending {
+			s.detect(status)
+		}
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-changed:
+			continue
+		case <-ticker.C:
+		}
+		if status, _ = s.link.Look(); status.State != remote.Connected {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+		err := s.Engine.Ping(ctx)
+		cancel()
+		if (err == nil) != (s.View().System.Docker == remote.DockerReady) {
+			s.detect(status)
+		}
+	}
+}
+
+// detect asks the server what it has, on the connection of a status.
+func (s *Server) detect(status remote.Status) {
+	ctx, cancel := context.WithTimeout(s.ctx, settle)
+	defer cancel()
+	system, err := s.link.Detect(ctx)
+	if err != nil {
+		if s.ctx.Err() != nil || remote.ProblemOf(err) != "" {
+			// The link says it.
+			return
+		}
+		s.log.Warn("a server does not say what it has", "error", err)
+		system = remote.System{Docker: remote.DockerUnknown}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.system.Docker != system.Docker {
+		s.log.Info("the panel looked for Docker on a server", "docker", system.Docker)
+	}
+	s.system, s.detected = system, status.Since
+}
+
+// Refresh connects again to a server that is not, or asks one that is what it
+// has now. It returns when it knows it.
+func (s *Server) Refresh(ctx context.Context) View {
+	if s.link == nil {
+		return s.View()
+	}
+	ctx, cancel := context.WithTimeout(ctx, settle)
+	defer cancel()
+	switch view := s.View(); {
+	case view.Status.State == remote.Connected && view.System.Docker == remote.DockerReady:
+		if status, _ := s.link.Look(); status.State == remote.Connected {
+			s.detect(status)
+		}
+		return s.View()
+	case view.Status.State == remote.Connected:
+		// A user that just got a group only has it in the next connection.
+		s.link.Reconnect()
+	default:
+		s.link.Retry()
+	}
+	return s.Settle(ctx)
+}
+
+// Settle waits for a moment until the server is connected, or is known not to
+// be.
+func (s *Server) Settle(ctx context.Context) View {
+	ctx, cancel := context.WithTimeout(ctx, settle)
+	defer cancel()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		view := s.View()
+		if view.Status.State != remote.Connecting {
+			return view
+		}
+		select {
+		case <-ctx.Done():
+			return view
+		case <-ticker.C:
+		}
+	}
+}
+
+// --- Changing them ---
+
+func invalid(fields ...spec.FieldError) error {
+	return &spec.Error{Status: http.StatusUnprocessableEntity, Code: "request.invalid", Detail: "the request is not valid", Fields: fields}
+}
+
+func busy() error {
+	return spec.Conflict("server.busy", "a stack of the server is changing")
+}
+
+func notFound() error { return spec.NotFound("server.not_found", "there is no such server") }
+
+// Explain turns a problem of the connection into the error that a person sees.
+func Explain(problem remote.Problem, err error) error {
+	details := map[remote.Problem]string{
+		remote.Unreachable: "nobody answers at the address",
+		remote.NotSSH:      "what answers at the address is not a server of SSH that the panel understands",
+		remote.Refused:     "the server does not accept the key of the panel",
+		remote.Changed:     "the server has another fingerprint than the one that it had",
+		remote.Lost:        "the connection with the server ended",
+	}
+	return &spec.Error{Status: http.StatusBadGateway, Code: "server." + string(problem), Detail: details[problem], Err: err, Quiet: true}
+}
+
+func explainStore(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return notFound()
+	case errors.Is(err, store.ErrServerName):
+		return spec.Conflict("server.name_taken", "another server has this name")
+	case errors.Is(err, store.ErrServerAddress):
+		return spec.Conflict("server.address_taken", "another server has this address and this port")
+	case errors.Is(err, store.ErrLocalServer):
+		return spec.Conflict("server.is_panel", "the server of the panel is always there")
+	}
+	return err
+}
+
+// printable cleans a short text that a person wrote. It returns false when it
+// has something that cannot be shown in one line, or is too long.
+func printable(text string, limit int) (string, bool) {
+	text = strings.TrimSpace(text)
+	if !utf8.ValidString(text) || utf8.RuneCountInString(text) > limit {
+		return text, false
+	}
+	return text, !strings.ContainsFunc(text, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
+// checkNames cleans the name and the tags of a server.
+func checkNames(server *store.Server) []spec.FieldError {
+	var problems []spec.FieldError
+	name, ok := printable(server.Name, maxName)
+	server.Name = name
+	switch {
+	case !ok:
+		problems = append(problems, spec.FieldError{Field: "name", Code: "invalid_format", Detail: fmt.Sprintf("it accepts at most %d characters", maxName)})
+	case name == "" && server.ID != store.LocalServer:
+		problems = append(problems, spec.FieldError{Field: "name", Code: "required", Detail: "it needs a name"})
+	}
+	tags := []string{}
+	for _, tag := range server.Tags {
+		tag, ok := printable(tag, maxTag)
+		if !ok {
+			problems = append(problems, spec.FieldError{Field: "tags", Code: "invalid_format", Detail: fmt.Sprintf("each tag accepts at most %d characters", maxTag)})
+			break
+		}
+		if tag != "" && !slices.ContainsFunc(tags, func(other string) bool { return strings.EqualFold(other, tag) }) {
+			tags = append(tags, tag)
+		}
+	}
+	if len(tags) > maxTags {
+		problems = append(problems, spec.FieldError{Field: "tags", Code: "too_many", Detail: fmt.Sprintf("a server accepts at most %d tags", maxTags)})
+	}
+	server.Tags = tags
+	return problems
+}
+
+// checkTarget cleans where a server is.
+func checkTarget(server *store.Server) []spec.FieldError {
+	var problems []spec.FieldError
+	server.Address = strings.ToLower(strings.Trim(strings.TrimSpace(server.Address), "[]"))
+	if !remote.ValidHost(server.Address) {
+		problems = append(problems, spec.FieldError{Field: "address", Code: "invalid_format", Detail: "it is a name or an IP address, without a protocol or a port"})
+	}
+	if server.Port < 1 || server.Port > 65535 {
+		problems = append(problems, spec.FieldError{Field: "port", Code: "out_of_range", Detail: "it is a number from 1 to 65535"})
+	}
+	server.Username = strings.TrimSpace(server.Username)
+	if !remote.ValidUser(server.Username) {
+		problems = append(problems, spec.FieldError{Field: "username", Code: "invalid_format", Detail: "it is not the name of a user"})
+	}
+	return problems
+}
+
+// try enters a server and asks what it has. hostKey is the key that it has to
+// have, or empty.
+func (s *Service) try(ctx context.Context, target remote.Target, hostKey, fingerprint string) (Found, error) {
+	ctx, cancel := context.WithTimeout(ctx, checkTime)
+	defer cancel()
+	if _, err := s.Key(ctx); err != nil {
+		return Found{}, err
+	}
+	fail := func(err error) (Found, error) {
+		if problem := remote.ProblemOf(err); problem != "" {
+			return Found{}, Explain(problem, err)
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return Found{}, Explain(remote.Unreachable, err)
+		}
+		return Found{}, err
+	}
+	conn, err := remote.Open(ctx, target, s.currentKey(), hostKey)
+	if err != nil {
+		return fail(err)
+	}
+	defer func() { _ = conn.Close() }()
+	found := Found{Fingerprint: remote.Fingerprint(conn.HostKey()), hostKey: conn.HostKey()}
+	if fingerprint != "" && fingerprint != found.Fingerprint {
+		return fail(&remote.Error{Problem: remote.Changed})
+	}
+	if found.System, err = conn.Detect(ctx); err != nil {
+		return fail(err)
+	}
+	if found.System.Docker != remote.DockerReady {
+		return found, nil
+	}
+	engine, err := s.Open(conn.DialDocker)
+	if err != nil {
+		return Found{}, err
+	}
+	defer func() { _ = engine.Close() }()
+	info, err := engine.Info(ctx)
+	if err != nil {
+		// There is something in the socket, and the panel does not understand
+		// it.
+		s.Log.Warn("a server has a Docker that the panel cannot use", "address", target.Address(), "error", err)
+		found.System.Docker = remote.DockerUnknown
+	}
+	found.Version = info.Version
+	return found, nil
+}
+
+// Check tries a server that the panel does not have, or another address of one,
+// and changes nothing.
+func (s *Service) Check(ctx context.Context, draft Draft) (Found, error) {
+	record := store.Server{Address: draft.Address, Port: draft.Port, Username: draft.Username}
+	if problems := checkTarget(&record); len(problems) > 0 {
+		return Found{}, invalid(problems...)
+	}
+	return s.try(ctx, targetOf(record), "", draft.Fingerprint)
+}
+
+// Add adds a server that the panel can enter, whether it has Docker or not.
+func (s *Service) Add(ctx context.Context, draft Draft) (*Server, error) {
+	record := store.Server{Name: draft.Name, Address: draft.Address, Port: draft.Port, Username: draft.Username, Tags: draft.Tags}
+	if problems := append(checkNames(&record), checkTarget(&record)...); len(problems) > 0 {
+		return nil, invalid(problems...)
+	}
+	found, err := s.try(ctx, targetOf(record), "", draft.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	record.HostKey = found.hostKey
+
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	stored, err := s.Store.CreateServer(ctx, record)
+	if err != nil {
+		return nil, explainStore(err)
+	}
+	return s.start(stored)
+}
+
+// Update changes a server. For another address, another user or another
+// fingerprint, it has to be one that the panel can enter.
+func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server, error) {
+	server, found := s.Get(id)
+	if !found {
+		return nil, notFound()
+	}
+	current := server.record()
+	next := current
+	if change.Name != nil {
+		next.Name = *change.Name
+	}
+	if change.Tags != nil {
+		next.Tags = change.Tags
+	}
+	problems := checkNames(&next)
+	moves := change.Address != nil || change.Port != nil || change.Username != nil || change.Fingerprint != ""
+	if moves && server.link == nil {
+		return nil, spec.Conflict("server.is_panel", "the panel reaches its own server without a connection")
+	}
+	if moves {
+		if change.Address != nil {
+			next.Address = *change.Address
+		}
+		if change.Port != nil {
+			next.Port = *change.Port
+		}
+		if change.Username != nil {
+			next.Username = *change.Username
+		}
+		problems = append(problems, checkTarget(&next)...)
+	}
+	if len(problems) > 0 {
+		return nil, invalid(problems...)
+	}
+	accepts := change.Fingerprint != "" && change.Fingerprint != remote.Fingerprint(current.HostKey)
+	moves = targetOf(next) != targetOf(current) || accepts
+	if moves {
+		// It has to be the same server, unless somebody says that they know
+		// that it is not.
+		known := current.HostKey
+		if accepts {
+			known = ""
+		}
+		tried, err := s.try(ctx, targetOf(next), known, change.Fingerprint)
+		if err != nil {
+			return nil, err
+		}
+		next.HostKey = tried.hostKey
+	}
+
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	if moves && server.Stacks.Busy() {
+		return nil, busy()
+	}
+	stored, err := s.Store.UpdateServer(ctx, next)
+	if err != nil {
+		return nil, explainStore(err)
+	}
+	server.mu.Lock()
+	server.stored = stored
+	server.mu.Unlock()
+	if moves {
+		server.link.Change(targetOf(stored), s.currentKey(), stored.HostKey)
+	}
+	return server, nil
+}
+
+// Delete forgets a server. Nothing changes on it: its containers stay as they
+// are, and so does the line of the key of the panel.
+func (s *Service) Delete(ctx context.Context, id int64) (View, error) {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	server, found := s.Get(id)
+	if !found {
+		return View{}, notFound()
+	}
+	if server.link == nil {
+		return View{}, explainStore(store.ErrLocalServer)
+	}
+	if server.Stacks.Busy() {
+		return View{}, busy()
+	}
+	view := server.View()
+	if err := s.Store.DeleteServer(ctx, id); err != nil {
+		return View{}, explainStore(err)
+	}
+	s.mu.Lock()
+	delete(s.servers, id)
+	s.mu.Unlock()
+	server.close(10 * time.Second)
+	return view, nil
+}

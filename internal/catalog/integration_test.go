@@ -61,7 +61,7 @@ func TestIntegrationTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	service, err := stacks.New(ctx, stacks.Options{
-		Store: db, Engine: engine, Registries: registries.NewService(db, box, engine), Key: []byte("only for the tests"), Log: logger,
+		Store: db, Server: store.LocalServer, Engine: engine, Registries: registries.NewService(db, box), Key: []byte("only for the tests"), Log: logger,
 		Explain: func(err error) error { return err },
 	})
 	if err != nil {

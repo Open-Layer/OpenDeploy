@@ -16,11 +16,9 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
-	"github.com/Open-Layer/OpenDeploy/internal/docker"
-	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
-	"github.com/Open-Layer/OpenDeploy/internal/stacks"
+	"github.com/Open-Layer/OpenDeploy/internal/servers"
 )
 
 const (
@@ -30,7 +28,7 @@ const (
 	HealthPath = BasePath + "/health"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.3.0"
+	ContractVersion = "0.4.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -39,10 +37,11 @@ const (
 
 // The groups of the operations in the contract.
 const (
-	tagMeta   = "Meta"
-	tagAccess = "Access"
-	tagUsers  = "Users"
-	tagSystem = "System"
+	tagMeta    = "Meta"
+	tagAccess  = "Access"
+	tagUsers   = "Users"
+	tagServers = "Servers"
+	tagSystem  = "System"
 
 	tagTemplates  = "Templates"
 	tagStacks     = "Stacks"
@@ -66,16 +65,12 @@ type Dependencies struct {
 	// Auth is the authentication. It also decides whether a request can run
 	// an operation.
 	Auth *auth.Service
-	// Engine is Docker.
-	Engine docker.Engine
+	// Servers has the servers, with the Docker and the stacks of each one.
+	Servers *servers.Service
 	// Registries keeps the registries of images and their credentials.
 	Registries *registries.Service
 	// Catalog has the templates of applications.
 	Catalog *catalog.Service
-	// Stacks keeps the stacks and deploys them.
-	Stacks *stacks.Service
-	// Host measures the server.
-	Host *hostinfo.Sampler
 	// Log receives the security events of the operations.
 	Log *slog.Logger
 
@@ -103,7 +98,8 @@ func New(deps Dependencies) *spec.Registry {
 		Version: ContractVersion,
 		Description: "The REST API of OpenDeploy.\n\n" +
 			"Every operation says which permission it needs in `x-permission`: `public` needs no session, " +
-			"`authenticated` needs a session with any role, and the rest are permissions of the roles.\n\n" +
+			"`authenticated` needs a session with any role, and the rest are permissions of the roles. " +
+			"In a path with a server, it is the role that the user has on that one.\n\n" +
 			"A login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `" + auth.KeyHeader + "`: " +
 			"browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\n" +
 			"Errors are problem details (RFC 9457) with a stable `code`.\n\n" +
@@ -116,7 +112,8 @@ func New(deps Dependencies) *spec.Registry {
 	reg.Tags = []spec.Tag{
 		{Name: tagMeta, Description: "The panel itself."},
 		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},
-		{Name: tagUsers, Description: "The users and their roles, for administrators."},
+		{Name: tagUsers, Description: "The users and their role on each server, for administrators."},
+		{Name: tagServers, Description: "The servers that the panel manages. The first one is its own, and it enters the others through SSH."},
 		{Name: tagTemplates, Description: "The catalog of applications. Installing one is creating a stack with its file."},
 		{Name: tagStacks, Description: "The applications of several containers that a Compose file describes."},
 		{Name: tagContainers, Description: "The containers of Docker, with their logs, their statistics and a terminal."},
@@ -139,12 +136,14 @@ func New(deps Dependencies) *spec.Registry {
 
 	// Without an authorizer, the registry only answers public operations.
 	if deps.Auth != nil {
-		reg.Authorizer = deps.Auth.Authorize
+		reg.Authorizer = deps.authorize
 	}
+	spec.DeclareParam[int64](reg, auth.ServerParam, "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.")
 
 	registerMeta(reg, deps)
 	registerAuth(reg, deps)
 	registerUsers(reg, deps)
+	registerServers(reg, deps)
 	registerSystem(reg, deps)
 	registerTemplates(reg, deps)
 	registerStacks(reg, deps)

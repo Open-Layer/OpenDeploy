@@ -44,7 +44,7 @@ func TestSeeContainers(t *testing.T) {
 	added := p.web()
 
 	var list []ContainerSummary
-	got := p.do("GET", "/containers", nil, viewer)
+	got := p.do("GET", here+"/containers", nil, viewer)
 	got.decode(t, &list)
 	if got.Code != http.StatusOK || len(list) != 1 || list[0].Name != "web" || list[0].State != "running" ||
 		!slices.Equal(list[0].Ports, []PublishedPort{{HostPort: 8080, ContainerPort: 80, Protocol: "tcp"}}) {
@@ -59,7 +59,7 @@ func TestSeeContainers(t *testing.T) {
 	}{"viewer": {viewer, false}, "operator": {operator, true}, "administrator": {admin, true}} {
 		for _, id := range []string{"web", added.ID} {
 			var detail ContainerDetail
-			got := p.do("GET", "/containers/"+id, nil, tc.as)
+			got := p.do("GET", here+"/containers/"+id, nil, tc.as)
 			got.decode(t, &detail)
 			if got.Code != http.StatusOK || detail.Config.Image != "nginx:alpine" || len(detail.Config.Env) != 1 || detail.Config.Env[0].Name != "PASSWORD" || detail.FinishedAt != nil {
 				t.Fatalf("%s, %s: %d %s", name, id, got.Code, got.Body)
@@ -68,12 +68,12 @@ func TestSeeContainers(t *testing.T) {
 				t.Errorf("a user that is %s sees the values: %v, want %v: %s", name, sees, tc.sees, got.Body)
 			}
 		}
-		raw := p.do("GET", "/containers/web/inspect", nil, tc.as)
+		raw := p.do("GET", here+"/containers/web/inspect", nil, tc.as)
 		if sees := raw.Code == http.StatusOK && strings.Contains(raw.Body.String(), "PASSWORD=hunter2"); sees != tc.sees {
 			t.Errorf("a user that is %s inspects: %d %s", name, raw.Code, raw.Body)
 		}
 	}
-	for _, path := range []string{"/containers/nothing", "/containers/nothing/inspect", "/containers/nothing/logs", "/containers/nothing/stats"} {
+	for _, path := range []string{here + "/containers/nothing", here + "/containers/nothing/inspect", here + "/containers/nothing/logs", here + "/containers/nothing/stats"} {
 		if missing := p.do("GET", path, nil, admin); missing.Code != http.StatusNotFound || missing.code(t) != "container.not_found" {
 			t.Errorf("%s: %d %s", path, missing.Code, missing.Body)
 		}
@@ -92,11 +92,11 @@ func TestCreateContainers(t *testing.T) {
 		Ports:  []PortBinding{{HostPort: 8080, ContainerPort: 80}, {ContainerPort: 53, Protocol: "udp"}},
 		Mounts: []Mount{{Type: "volume", Source: "site", Target: "/srv", ReadOnly: true}}, RestartPolicy: "always", CPUs: 0.5,
 	}
-	if refused := p.do("POST", "/containers", config, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("POST", here+"/containers", config, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer created a container: %d %s", refused.Code, refused.Body)
 	}
 	var change ContainerChange
-	created := p.do("POST", "/containers", config, operator)
+	created := p.do("POST", here+"/containers", config, operator)
 	created.decode(t, &change)
 	if created.Code != http.StatusCreated || change.ID == "" || !change.Recreated || change.Warnings == nil {
 		t.Fatalf("create: %d %s", created.Code, created.Body)
@@ -114,11 +114,11 @@ func TestCreateContainers(t *testing.T) {
 		t.Errorf("the value of a variable is in the log: %s", logs)
 	}
 
-	if again := p.do("POST", "/containers", config, operator); again.Code != http.StatusConflict || again.code(t) != "container.name_taken" {
+	if again := p.do("POST", here+"/containers", config, operator); again.Code != http.StatusConflict || again.code(t) != "container.name_taken" {
 		t.Errorf("the same name twice: %d %s", again.Code, again.Body)
 	}
 	config.Name, config.Image = "other", "missing:1"
-	if missing := p.do("POST", "/containers", config, operator); missing.Code != http.StatusNotFound || missing.code(t) != "image.missing" {
+	if missing := p.do("POST", here+"/containers", config, operator); missing.Code != http.StatusNotFound || missing.code(t) != "image.missing" {
 		t.Errorf("an image that Docker does not have: %d %s", missing.Code, missing.Body)
 	}
 }
@@ -135,15 +135,15 @@ func TestContainersWithAccessToTheServer(t *testing.T) {
 		"network":    {Networks: []string{"host"}},
 	} {
 		config.Name, config.Image = name, "nginx:alpine"
-		if refused := p.do("POST", "/containers", config, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
+		if refused := p.do("POST", here+"/containers", config, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
 			t.Errorf("an operator created a container with access to the server (%s): %d %s", name, refused.Code, refused.Body)
 		}
-		if created := p.do("POST", "/containers", config, admin); created.Code != http.StatusCreated {
+		if created := p.do("POST", here+"/containers", config, admin); created.Code != http.StatusCreated {
 			t.Errorf("an administrator cannot (%s): %d %s", name, created.Code, created.Body)
 		}
 		// The one that exists is not for the operator either.
 		plain := ContainerConfig{Name: name, Image: "nginx:alpine"}
-		if refused := p.do("PUT", "/containers/"+name, plain, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
+		if refused := p.do("PUT", here+"/containers/"+name, plain, operator); refused.Code != http.StatusForbidden || refused.code(t) != "container.host_access" {
 			t.Errorf("an operator changed a container with access to the server (%s): %d %s", name, refused.Code, refused.Body)
 		}
 	}
@@ -183,7 +183,7 @@ func TestAContainerThatIsNotValid(t *testing.T) {
 	for _, tc := range cases {
 		body := valid()
 		body[tc.field] = tc.value
-		got := p.do("POST", "/containers", body, admin)
+		got := p.do("POST", here+"/containers", body, admin)
 		var problem struct {
 			Code   string `json:"code"`
 			Errors []struct{ Field, Code string }
@@ -202,7 +202,7 @@ func TestAContainerThatIsNotValid(t *testing.T) {
 	p.engine.Pulled = []string{"nginx:alpine"}
 	body := valid()
 	body["ports"] = random
-	if got := p.do("POST", "/containers", body, admin); got.Code != http.StatusCreated {
+	if got := p.do("POST", here+"/containers", body, admin); got.Code != http.StatusCreated {
 		t.Errorf("two ports that Docker chooses: %d %s", got.Code, got.Body)
 	}
 }
@@ -217,12 +217,12 @@ func TestChangeAndDeleteContainers(t *testing.T) {
 
 	// What the panel gives is what it takes back.
 	var detail ContainerDetail
-	p.do("GET", "/containers/web", nil, operator).decode(t, &detail)
+	p.do("GET", here+"/containers/web", nil, operator).decode(t, &detail)
 	detail.Config.Image = "nginx:2"
-	if refused := p.do("PUT", "/containers/web", detail.Config, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("PUT", here+"/containers/web", detail.Config, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer changed a container: %d", refused.Code)
 	}
-	if changed := p.do("PUT", "/containers/web", detail.Config, operator); changed.Code != http.StatusOK {
+	if changed := p.do("PUT", here+"/containers/web", detail.Config, operator); changed.Code != http.StatusOK {
 		t.Fatalf("change: %d %s", changed.Code, changed.Body)
 	}
 	asked, _ := p.engine.LastChange().Detail.(docker.ContainerSpec)
@@ -234,23 +234,23 @@ func TestChangeAndDeleteContainers(t *testing.T) {
 		action string
 		state  string
 	}{{"pause", "paused"}, {"unpause", "running"}, {"stop", "exited"}, {"start", "running"}, {"kill", "exited"}, {"restart", "running"}} {
-		if refused := p.do("POST", "/containers/web/"+step.action, nil, viewer); refused.Code != http.StatusForbidden {
+		if refused := p.do("POST", here+"/containers/web/"+step.action, nil, viewer); refused.Code != http.StatusForbidden {
 			t.Errorf("a viewer did %s: %d", step.action, refused.Code)
 		}
-		done := p.do("POST", "/containers/web/"+step.action, nil, operator)
-		p.do("GET", "/containers/web", nil, viewer).decode(t, &detail)
+		done := p.do("POST", here+"/containers/web/"+step.action, nil, operator)
+		p.do("GET", here+"/containers/web", nil, viewer).decode(t, &detail)
 		if done.Code != http.StatusNoContent || detail.State != step.state {
 			t.Errorf("%s: %d %s, state %q", step.action, done.Code, done.Body, detail.State)
 		}
 	}
 
-	if running := p.do("DELETE", "/containers/web", nil, operator); running.Code != http.StatusConflict || running.code(t) != "docker.conflict" {
+	if running := p.do("DELETE", here+"/containers/web", nil, operator); running.Code != http.StatusConflict || running.code(t) != "docker.conflict" {
 		t.Errorf("delete a container that runs: %d %s", running.Code, running.Body)
 	}
-	if refused := p.do("DELETE", "/containers/web?force=true", nil, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("DELETE", here+"/containers/web?force=true", nil, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer deleted a container: %d", refused.Code)
 	}
-	if deleted := p.do("DELETE", "/containers/web?force=true&volumes=true", nil, operator); deleted.Code != http.StatusNoContent {
+	if deleted := p.do("DELETE", here+"/containers/web?force=true&volumes=true", nil, operator); deleted.Code != http.StatusNoContent {
 		t.Errorf("delete: %d %s", deleted.Code, deleted.Body)
 	}
 	if options := p.engine.LastChange().Detail; options != (docker.RemoveOptions{Force: true, Volumes: true}) {
@@ -283,7 +283,7 @@ func TestWhyDockerRefusesAChange(t *testing.T) {
 	}
 	for _, tc := range cases {
 		p.engine.Set(func(f *fakeEngine) { f.ChangeErr = tc.err })
-		got := p.do("PUT", "/containers/web", config, admin)
+		got := p.do("PUT", here+"/containers/web", config, admin)
 		var problem struct{ Code, Detail string }
 		got.decode(t, &problem)
 		if got.Code != tc.status || problem.Code != tc.code || (tc.detail != "" && problem.Detail != tc.detail) {
@@ -299,11 +299,11 @@ func TestThePanelIsNotForChanging(t *testing.T) {
 	p.engine.Add(docker.Container{Name: "panel", Self: true, Spec: docker.ContainerSpec{Image: "opendeploy"}})
 
 	attempts := map[string]answer{
-		"change": p.do("PUT", "/containers/panel", ContainerConfig{Name: "panel", Image: "nginx:alpine"}, admin),
-		"delete": p.do("DELETE", "/containers/panel?force=true", nil, admin),
+		"change": p.do("PUT", here+"/containers/panel", ContainerConfig{Name: "panel", Image: "nginx:alpine"}, admin),
+		"delete": p.do("DELETE", here+"/containers/panel?force=true", nil, admin),
 	}
 	for _, action := range []string{"start", "stop", "restart", "pause", "unpause", "kill"} {
-		attempts[action] = p.do("POST", "/containers/panel/"+action, nil, admin)
+		attempts[action] = p.do("POST", here+"/containers/panel/"+action, nil, admin)
 	}
 	for name, got := range attempts {
 		if got.Code != http.StatusConflict || got.code(t) != "container.is_panel" {
@@ -311,7 +311,7 @@ func TestThePanelIsNotForChanging(t *testing.T) {
 		}
 	}
 	var list []ContainerSummary
-	p.do("GET", "/containers", nil, admin).decode(t, &list)
+	p.do("GET", here+"/containers", nil, admin).decode(t, &list)
 	if len(list) != 1 || !list[0].Self {
 		t.Errorf("the panel is not marked in the list: %+v", list)
 	}
@@ -326,7 +326,7 @@ func TestLogsStream(t *testing.T) {
 
 	read := func(query string) []string {
 		t.Helper()
-		events, closeStream := p.stream(t, "/containers/web/logs"+query, admin)
+		events, closeStream := p.stream(t, here+"/containers/web/logs"+query, admin)
 		defer closeStream()
 		data, _ := strings.CutPrefix(next(t, events), "data: ")
 		var batch LogBatch
@@ -347,16 +347,16 @@ func TestLogsStream(t *testing.T) {
 	}
 
 	// The stream of a container that stopped says that it is complete.
-	if stopped := p.do("POST", "/containers/web/stop", nil, admin); stopped.Code != http.StatusNoContent {
+	if stopped := p.do("POST", here+"/containers/web/stop", nil, admin); stopped.Code != http.StatusNoContent {
 		t.Fatal(stopped.Body)
 	}
-	events, closeStream := p.stream(t, "/containers/web/logs?tail=1", admin)
+	events, closeStream := p.stream(t, here+"/containers/web/logs?tail=1", admin)
 	defer closeStream()
 	next(t, events)
 	if end := next(t, events); !strings.HasPrefix(end, "event: end") {
 		t.Errorf("the stream of a stopped container goes on: %q", end)
 	}
-	if bad := p.do("GET", "/containers/web/logs?tail=-1", nil, admin); bad.Code != http.StatusUnprocessableEntity {
+	if bad := p.do("GET", here+"/containers/web/logs?tail=-1", nil, admin); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a number of lines that is not one: %d", bad.Code)
 	}
 }
@@ -366,15 +366,15 @@ func TestStatsStream(t *testing.T) {
 	admin := p.setup()
 	p.web()
 	p.engine.StatsValue = docker.ContainerStats{CPUPercent: 12.5, CPUs: 4, MemoryBytes: 1000, MemoryLimit: 2000, Processes: 3}
-	events, closeStream := p.stream(t, "/containers/web/stats", admin)
+	events, closeStream := p.stream(t, here+"/containers/web/stats", admin)
 	defer closeStream()
 	data, _ := strings.CutPrefix(next(t, events), "data: ")
 	var usage ContainerUsage
 	if err := json.Unmarshal([]byte(data), &usage); err != nil || usage.CPUPercent != 12.5 || usage.MemoryBytes != 1000 || usage.Processes != 3 {
 		t.Errorf("usage: %v %s", err, data)
 	}
-	p.do("POST", "/containers/web/stop", nil, admin)
-	if stopped := p.do("GET", "/containers/web/stats", nil, admin); stopped.Code != http.StatusConflict || stopped.code(t) != "container.not_running" {
+	p.do("POST", here+"/containers/web/stop", nil, admin)
+	if stopped := p.do("GET", here+"/containers/web/stats", nil, admin); stopped.Code != http.StatusConflict || stopped.code(t) != "container.not_running" {
 		t.Errorf("the statistics of a stopped container: %d %s", stopped.Code, stopped.Body)
 	}
 }
@@ -388,7 +388,7 @@ func TestUsageStream(t *testing.T) {
 	p.engine.InfoValue = docker.Info{MemoryBytes: 8000}
 	p.engine.StatsValue = docker.ContainerStats{CPUPercent: 12.5, MemoryBytes: 1000}
 
-	events, closeStream := p.stream(t, "/system/container-usage", viewer)
+	events, closeStream := p.stream(t, here+"/system/container-usage", viewer)
 	defer closeStream()
 	want := `data: {"memoryTotal":8000,"containers":[{"id":"` + web.ID + `","cpuPercent":12.5,"memoryBytes":1000}]}`
 	if got := next(t, events); got != want {
@@ -396,10 +396,10 @@ func TestUsageStream(t *testing.T) {
 	}
 
 	p.engine.Fail(docker.ErrUnavailable)
-	if failed := p.do("GET", "/system/container-usage", nil, admin); failed.Code != http.StatusServiceUnavailable || failed.code(t) != "docker.unavailable" {
+	if failed := p.do("GET", here+"/system/container-usage", nil, admin); failed.Code != http.StatusServiceUnavailable || failed.code(t) != "docker.unavailable" {
 		t.Errorf("without Docker: %d %s", failed.Code, failed.Body)
 	}
-	if stranger := p.do("GET", "/system/container-usage", nil, nil); stranger.Code != http.StatusUnauthorized {
+	if stranger := p.do("GET", here+"/system/container-usage", nil, nil); stranger.Code != http.StatusUnauthorized {
 		t.Errorf("without a session: %d", stranger.Code)
 	}
 }
@@ -410,7 +410,7 @@ func TestPullStream(t *testing.T) {
 	_, viewer := p.member(admin, "viewer", rbac.Viewer)
 	p.engine.PullProgress = []docker.PullProgress{{Layer: "aaa", Step: docker.PullDownloading, Current: 5, Total: 10}, {Layer: "aaa", Step: docker.PullDone}}
 
-	got := p.do("POST", "/images/pull", PullRequest{Image: "nginx:alpine"}, admin)
+	got := p.do("POST", here+"/images/pull", PullRequest{Image: "nginx:alpine"}, admin)
 	want := `data: {"layer":"aaa","step":"downloading","current":5,"total":10}` + "\n\n" +
 		`data: {"layer":"aaa","step":"done","current":0,"total":0}` + "\n\nevent: end\ndata: {}\n\n"
 	if got.Code != http.StatusOK || got.Body.String() != want {
@@ -419,15 +419,15 @@ func TestPullStream(t *testing.T) {
 	if !slices.Contains(p.engine.Pulled, "nginx:alpine") {
 		t.Error("the image is not in the engine")
 	}
-	if refused := p.do("POST", "/images/pull", PullRequest{Image: "nginx"}, viewer); refused.Code != http.StatusForbidden {
+	if refused := p.do("POST", here+"/images/pull", PullRequest{Image: "nginx"}, viewer); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer pulled an image: %d", refused.Code)
 	}
-	if bad := p.do("POST", "/images/pull", PullRequest{Image: "two words"}, admin); bad.Code != http.StatusUnprocessableEntity {
+	if bad := p.do("POST", here+"/images/pull", PullRequest{Image: "two words"}, admin); bad.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a name that is not one: %d %s", bad.Code, bad.Body)
 	}
 	for err, code := range map[error]string{docker.ErrNotFound: "image.not_found", docker.ErrDenied: "registry.denied", docker.ErrFailed: "docker.failed"} {
 		p.engine.Set(func(f *fakeEngine) { f.ChangeErr = err })
-		if failed := p.do("POST", "/images/pull", PullRequest{Image: "x"}, admin); !strings.Contains(failed.Body.String(), "event: problem") || !strings.Contains(failed.Body.String(), `"code":"`+code+`"`) {
+		if failed := p.do("POST", here+"/images/pull", PullRequest{Image: "x"}, admin); !strings.Contains(failed.Body.String(), "event: problem") || !strings.Contains(failed.Body.String(), `"code":"`+code+`"`) {
 			t.Errorf("%v: %q", err, failed.Body)
 		}
 	}
@@ -477,7 +477,7 @@ func TestTerminal(t *testing.T) {
 	admin := p.setup()
 	_, operator := p.member(admin, "operator", rbac.Operator)
 	p.web()
-	conn, _, err := p.terminal(t, "/containers/web/terminal?cols=100&rows=30&user=nginx&command=sh&command=-l", operator, "")
+	conn, _, err := p.terminal(t, here+"/containers/web/terminal?cols=100&rows=30&user=nginx&command=sh&command=-l", operator, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -541,7 +541,7 @@ func TestATerminalClosesWithItsPage(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
 	p.web()
-	conn, _, err := p.terminal(t, "/containers/web/terminal", admin, "")
+	conn, _, err := p.terminal(t, here+"/containers/web/terminal", admin, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -578,7 +578,7 @@ func TestWhoCanOpenATerminal(t *testing.T) {
 		"a viewer":               {viewer, "", http.StatusForbidden},
 		"a page of another site": {admin, "https://evil.example", http.StatusForbidden},
 	} {
-		_, response, err := p.terminal(t, "/containers/web/terminal", tc.as, tc.origin)
+		_, response, err := p.terminal(t, here+"/containers/web/terminal", tc.as, tc.origin)
 		if err == nil || response == nil || response.StatusCode != tc.status {
 			t.Errorf("%s: %v %v, want %d", name, response, err, tc.status)
 		}
@@ -597,7 +597,7 @@ func TestWhoCanOpenATerminal(t *testing.T) {
 		"the container of the panel":                           {"panel", admin, "container.is_panel"},
 		"a container that does not exist":                      {"nothing", admin, "container.not_found"},
 	} {
-		conn, _, err := p.terminal(t, "/containers/"+tc.container+"/terminal", tc.as, "")
+		conn, _, err := p.terminal(t, here+"/containers/"+tc.container+"/terminal", tc.as, "")
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -605,7 +605,7 @@ func TestWhoCanOpenATerminal(t *testing.T) {
 			t.Errorf("%s: %s, want %s", name, content, tc.code)
 		}
 	}
-	conn, _, err := p.terminal(t, "/containers/agent/terminal", admin, "")
+	conn, _, err := p.terminal(t, here+"/containers/agent/terminal", admin, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -619,13 +619,13 @@ func TestATerminalEndsWithItsSession(t *testing.T) {
 	admin := p.setup()
 	user, operator := p.member(admin, "operator", rbac.Operator)
 	p.web()
-	conn, _, err := p.terminal(t, "/containers/web/terminal", operator, "")
+	conn, _, err := p.terminal(t, here+"/containers/web/terminal", operator, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	readMessage(t, conn)
 	role := string(rbac.Viewer)
-	if changed := p.do("PATCH", "/users/"+itoa(user.ID), UserUpdate{Role: &role}, admin); changed.Code != http.StatusOK {
+	if changed := p.do("PATCH", "/users/"+itoa(user.ID), UserUpdate{Roles: []ServerRole{{Server: 1, Role: role}}}, admin); changed.Code != http.StatusOK {
 		t.Fatal(changed.Body)
 	}
 	if _, content := readMessage(t, conn); !strings.Contains(content, `"code":"auth.required"`) {
@@ -644,7 +644,7 @@ func TestATerminalWhoseClientDoesNotAnswerCloses(t *testing.T) {
 	p := newPanel(t, func(deps *Dependencies) { deps.terminalPing = 20 * time.Millisecond })
 	admin := p.setup()
 	p.web()
-	conn, _, err := p.terminal(t, "/containers/web/terminal", admin, "")
+	conn, _, err := p.terminal(t, here+"/containers/web/terminal", admin, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -667,7 +667,7 @@ func TestATerminalWithoutASessionReceivesNothing(t *testing.T) {
 	admin := p.setup()
 	user, operator := p.member(admin, "operator", rbac.Operator)
 	p.web()
-	conn, _, err := p.terminal(t, "/containers/web/terminal", operator, "")
+	conn, _, err := p.terminal(t, here+"/containers/web/terminal", operator, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -697,7 +697,7 @@ func TestWhoReadsTheLogOfThePanel(t *testing.T) {
 		as     *caller
 		status int
 	}{"an administrator": {admin, http.StatusOK}, "an operator": {operator, http.StatusForbidden}, "a viewer": {viewer, http.StatusForbidden}} {
-		got := p.do("GET", "/containers/panel/logs?tail=10", nil, tc.as)
+		got := p.do("GET", here+"/containers/panel/logs?tail=10", nil, tc.as)
 		if got.Code != tc.status || strings.Contains(got.Body.String(), "login.success") != (tc.status == http.StatusOK) {
 			t.Errorf("%s: %d %s", name, got.Code, got.Body)
 		}

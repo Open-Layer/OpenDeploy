@@ -23,13 +23,22 @@ func openTest(t *testing.T) *Store {
 	return s
 }
 
+// here is a role on the server of the panel.
+func here(role string) map[int64]string { return map[int64]string{LocalServer: role} }
+
+// mustCreate creates an administrator, or a user with a role on the server of
+// the panel.
 func mustCreate(t *testing.T, s *Store, username, role string) User {
 	t.Helper()
-	u, err := s.CreateUser(context.Background(), NewUser{Username: username, DisplayName: "Test " + username, PasswordHash: "hash-of-" + username, Role: role})
+	u := NewUser{Username: username, DisplayName: "Test " + username, PasswordHash: "hash-of-" + username}
+	if u.Admin = role == "admin"; !u.Admin {
+		u.Roles = here(role)
+	}
+	created, err := s.CreateUser(context.Background(), u)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return u
+	return created
 }
 
 func ptr[T any](value T) *T { return &value }
@@ -42,18 +51,21 @@ func TestCreateAndReadUsers(t *testing.T) {
 		t.Fatalf("count = %d, %v", count, err)
 	}
 	alice := mustCreate(t, s, "alice", "admin")
-	if alice.ID == 0 || alice.Username != "alice" || alice.Role != "admin" || alice.Disabled || alice.Theme != "system" || alice.Locale != "" {
+	if alice.ID == 0 || alice.Username != "alice" || !alice.Admin || len(alice.Roles) != 0 || alice.Disabled || alice.Theme != "system" || alice.Locale != "" {
 		t.Errorf("unexpected user: %+v", alice)
 	}
 	if alice.CreatedAt.IsZero() || !alice.CreatedAt.Equal(alice.UpdatedAt) || alice.LastLoginAt != nil {
 		t.Errorf("unexpected dates: %+v", alice)
 	}
 
-	if _, err := s.CreateUser(ctx, NewUser{Username: "ALICE", PasswordHash: "x", Role: "viewer"}); !errors.Is(err, ErrUsernameTaken) {
+	if _, err := s.CreateUser(ctx, NewUser{Username: "ALICE", PasswordHash: "x", Roles: here("viewer")}); !errors.Is(err, ErrUsernameTaken) {
 		t.Errorf("a username that only differs in its case was accepted: %v", err)
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Username: "mallory", PasswordHash: "x", Role: "root"}); err == nil {
+	if _, err := s.CreateUser(ctx, NewUser{Username: "mallory", PasswordHash: "x", Roles: here("root")}); err == nil {
 		t.Error("the database accepted a role that does not exist")
+	}
+	if _, err := s.CreateUser(ctx, NewUser{Username: "mallory", PasswordHash: "x", Roles: map[int64]string{7: "viewer"}}); !errors.Is(err, ErrNoServer) {
+		t.Errorf("a role on a server that does not exist: %v", err)
 	}
 
 	found, err := s.UserByUsername(ctx, "Alice")
@@ -86,7 +98,7 @@ func TestOnlyOneFirstUser(t *testing.T) {
 	results := make([]error, 8)
 	for i := range results {
 		wg.Go(func() {
-			_, results[i] = s.CreateFirstUser(ctx, NewUser{Username: "admin" + string(rune('a'+i)), PasswordHash: "x", Role: "admin"})
+			_, results[i] = s.CreateFirstUser(ctx, NewUser{Username: "admin" + string(rune('a'+i)), PasswordHash: "x", Admin: true})
 		})
 	}
 	wg.Wait()
@@ -111,11 +123,11 @@ func TestUpdateUser(t *testing.T) {
 	mustCreate(t, s, "root", "admin")
 	bob := mustCreate(t, s, "bob", "viewer")
 
-	updated, err := s.UpdateUser(ctx, bob.ID, UserChange{DisplayName: ptr("Robert"), Role: ptr("operator"), Locale: ptr("es"), Theme: ptr("dark")})
+	updated, err := s.UpdateUser(ctx, bob.ID, UserChange{DisplayName: ptr("Robert"), Roles: here("operator"), Locale: ptr("es"), Theme: ptr("dark")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.DisplayName != "Robert" || updated.Role != "operator" || updated.Locale != "es" || updated.Theme != "dark" || updated.Disabled {
+	if updated.DisplayName != "Robert" || updated.Roles[LocalServer] != "operator" || updated.Locale != "es" || updated.Theme != "dark" || updated.Disabled {
 		t.Errorf("unexpected user: %+v", updated)
 	}
 	if !updated.UpdatedAt.After(bob.UpdatedAt) || !updated.CreatedAt.Equal(bob.CreatedAt) {
@@ -124,7 +136,7 @@ func TestUpdateUser(t *testing.T) {
 
 	// A field that the change does not name stays as it is.
 	again, err := s.UpdateUser(ctx, bob.ID, UserChange{Disabled: ptr(true)})
-	if err != nil || !again.Disabled || again.DisplayName != "Robert" || again.Role != "operator" {
+	if err != nil || !again.Disabled || again.DisplayName != "Robert" || again.Roles[LocalServer] != "operator" {
 		t.Errorf("unexpected user: %+v, %v", again, err)
 	}
 
@@ -143,7 +155,7 @@ func TestThePanelAlwaysHasAnActiveAdministrator(t *testing.T) {
 	mustCreate(t, s, "bob", "operator")
 
 	for name, change := range map[string]UserChange{
-		"another role": {Role: ptr("operator")},
+		"another role": {Admin: ptr(false)},
 		"disabled":     {Disabled: ptr(true)},
 	} {
 		if _, err := s.UpdateUser(ctx, root.ID, change); !errors.Is(err, ErrLastAdmin) {
@@ -172,7 +184,7 @@ func TestThePanelAlwaysHasAnActiveAdministrator(t *testing.T) {
 
 	// With another active administrator, the first one can go.
 	third := mustCreate(t, s, "third", "admin")
-	if _, err := s.UpdateUser(ctx, root.ID, UserChange{Role: ptr("viewer")}); err != nil {
+	if _, err := s.UpdateUser(ctx, root.ID, UserChange{Admin: ptr(false), Roles: here("viewer")}); err != nil {
 		t.Errorf("err = %v", err)
 	}
 	if err := s.DeleteUser(ctx, third.ID); !errors.Is(err, ErrLastAdmin) {

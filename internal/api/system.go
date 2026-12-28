@@ -189,15 +189,15 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
 		ID:      "system.overview",
 		Method:  http.MethodGet,
-		Path:    "/system/overview",
+		Path:    onServer + "/system/overview",
 		Tag:     tagSystem,
 		Summary: "Returns the state of the server and the counts of Docker.",
 		Description: "It is what the dashboard shows first. It answers also when Docker does not: " +
 			"then `docker` is null, and the state of the server is still there.",
 		Permission: read,
 	}, func(ctx context.Context, _ *struct{}) (Overview, error) {
-		overview := Overview{Host: hostSampleOf(deps.Host.Latest())}
-		summary, err := deps.Engine.Summary(ctx)
+		overview := Overview{Host: hostSampleOf(on(ctx).Host.Latest())}
+		summary, err := on(ctx).Engine.Summary(ctx)
 		switch {
 		case errors.Is(err, docker.ErrUnavailable):
 		case err != nil:
@@ -219,20 +219,21 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	stream(reg, deps, spec.Operation{
 		ID:      "system.metrics",
 		Method:  http.MethodGet,
-		Path:    "/system/metrics",
+		Path:    onServer + "/system/metrics",
 		Tag:     tagSystem,
 		Summary: "Follows the processor, the memory and the storage of the server.",
 		Description: "It sends first the samples of the last minutes, from the oldest one, and then a new one every few seconds. " +
 			"A client that connects again gets samples that it already has, and tells them apart by their time.",
 		Permission: read,
-	}, func(context.Context, *struct{}) (func(context.Context, func(HostSample) error) error, error) {
+	}, func(ctx context.Context, _ *struct{}) (func(context.Context, func(HostSample) error) error, error) {
+		host := on(ctx).Host
 		return func(ctx context.Context, send func(HostSample) error) error {
 			// Follow first, so no sample falls between the history and the
 			// new ones.
-			samples, stop := deps.Host.Follow()
+			samples, stop := host.Follow()
 			defer stop()
 			var last time.Time
-			for _, sample := range deps.Host.History() {
+			for _, sample := range host.History() {
 				if err := send(hostSampleOf(sample)); err != nil {
 					return err
 				}
@@ -257,12 +258,12 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
 		ID:         "system.info",
 		Method:     http.MethodGet,
-		Path:       "/system/info",
+		Path:       onServer + "/system/info",
 		Tag:        tagSystem,
 		Summary:    "Describes Docker Engine and the server that it runs on.",
 		Permission: read,
 	}, func(ctx context.Context, _ *struct{}) (EngineInfo, error) {
-		info, err := deps.Engine.Info(ctx)
+		info, err := on(ctx).Engine.Info(ctx)
 		if err != nil {
 			return EngineInfo{}, dockerError(err, kindEngine)
 		}
@@ -301,13 +302,13 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
 		ID:          "system.diskUsage",
 		Method:      http.MethodGet,
-		Path:        "/system/disk-usage",
+		Path:        onServer + "/system/disk-usage",
 		Tag:         tagSystem,
 		Summary:     "Returns the space that the resources of Docker use.",
 		Description: "Docker measures it when it is asked, which can take a moment on a server with many resources.",
 		Permission:  read,
 	}, func(ctx context.Context, _ *struct{}) (DiskUsage, error) {
-		usage, err := deps.Engine.DiskUsage(ctx)
+		usage, err := on(ctx).Engine.DiskUsage(ctx)
 		if err != nil {
 			return DiskUsage{}, dockerError(err, kindEngine)
 		}
@@ -322,7 +323,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	stream(reg, deps, spec.Operation{
 		ID:      "system.events",
 		Method:  http.MethodGet,
-		Path:    "/system/events",
+		Path:    onServer + "/system/events",
 		Tag:     tagSystem,
 		Summary: "Follows what happens in Docker.",
 		Description: "It sends the events as they happen: containers that start or stop, images that are pulled, and so on. " +
@@ -334,11 +335,11 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 			return nil, err
 		}
 		// Fail with a normal answer when Docker does not answer at all.
-		if err := deps.Engine.Ping(ctx); err != nil {
+		if err := on(ctx).Engine.Ping(ctx); err != nil {
 			return nil, dockerError(err, kindEngine)
 		}
 		return func(ctx context.Context, send func(EngineEvent) error) error {
-			events, failed := deps.Engine.Events(ctx, since)
+			events, failed := on(ctx).Engine.Events(ctx, since)
 			for {
 				select {
 				case <-ctx.Done():
@@ -375,7 +376,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
 		ID:      "system.prune",
 		Method:  http.MethodPost,
-		Path:    "/system/prune",
+		Path:    onServer + "/system/prune",
 		Tag:     tagSystem,
 		Summary: "Deletes unused resources.",
 		Description: "It deletes what the request names: stopped containers, networks, volumes, images and build cache that nothing uses. " +
@@ -393,7 +394,7 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 		if options == (docker.PruneOptions{}) {
 			return PruneReport{}, spec.Invalid("containers", "required", "the request has to name something to delete")
 		}
-		report, err := deps.Engine.Prune(ctx, options)
+		report, err := on(ctx).Engine.Prune(ctx, options)
 		deps.audit(ctx, "system.prune",
 			"containers", options.Containers, "networks", options.Networks, "volumes", options.Volumes,
 			"images", options.Images, "build_cache", options.BuildCache, "failed", err != nil)
@@ -419,6 +420,9 @@ func (deps Dependencies) audit(ctx context.Context, event string, attrs ...any) 
 	user := ""
 	if principal := auth.PrincipalFrom(ctx); principal != nil {
 		user = principal.Username
+		if principal.Server != 0 {
+			attrs = append(attrs, "server", principal.Server)
+		}
 	}
 	deps.Log.InfoContext(ctx, "security event", append([]any{"event", event, "user", user}, attrs...)...)
 }

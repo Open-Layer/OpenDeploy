@@ -11,6 +11,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -120,7 +121,7 @@ func (s *Service) current(ctx context.Context, name string) (store.Stack, Deploy
 		d.mu.Lock()
 		defer d.mu.Unlock()
 	}
-	stored, err := s.Store.Stack(ctx, name)
+	stored, err := s.Store.Stack(ctx, s.Server, name)
 	if err != nil {
 		return store.Stack{}, Deployment{}, err
 	}
@@ -141,7 +142,7 @@ const followEvery = 200 * time.Millisecond
 // Follow sends how the last deployment of a stack is, now and each time that
 // it changes, until it ends.
 func (s *Service) Follow(ctx context.Context, name string, send func(Deployment) error) error {
-	stored, err := s.Store.Stack(ctx, name)
+	stored, err := s.Store.Stack(ctx, s.Server, name)
 	if errors.Is(err, store.ErrNotFound) {
 		return s.unmanaged(ctx, name)
 	}
@@ -217,7 +218,7 @@ func (s *Service) run(d *deployment, stack docker.StackSpec, plan docker.StackPl
 // pull downloads an image that some services use.
 func (s *Service) pull(d *deployment, image string, services []string, options docker.ChangeOptions) error {
 	d.step(Progress{Step: docker.StepPulling}, services...)
-	credentials, err := s.Registries.For(s.ctx, image)
+	credentials, err := s.Registries.For(s.ctx, s.Server, image)
 	if err != nil {
 		return err
 	}
@@ -251,21 +252,26 @@ func (s *Service) finish(d *deployment, name string, err error) {
 	var problem *Problem
 	switch {
 	case err == nil:
-		s.Log.Info("a stack was deployed", "stack", name)
+		s.Log.Info("a stack was deployed", "server", s.Server, "stack", name)
 	case s.ctx.Err() != nil:
 		state = store.StackInterrupted
-		s.Log.Warn("the deployment of a stack did not end, because the panel stops", "stack", name)
+		s.Log.Warn("the deployment of a stack did not end, because the panel stops", "server", s.Server, "stack", name)
 	default:
 		state, problem = store.StackFailed, s.problem(err)
+		if lost := remote.ProblemOf(err); lost != "" && lost != remote.NoSocket && !problem.Restored {
+			// The panel lost the server in the middle, and nobody knows what
+			// it has now. Deploying it again finishes the work.
+			state = store.StackInterrupted
+		}
 		content, _ := json.Marshal(problem)
 		text = string(content)
 		// Only the code: the detail can have what a container wrote.
-		s.Log.Warn("a stack could not be deployed", "stack", name, "code", problem.Code, "about", problem.Field, "restored", problem.Restored)
+		s.Log.Warn("a stack could not be deployed", "server", s.Server, "stack", name, "state", state, "code", problem.Code, "about", problem.Field, "restored", problem.Restored)
 	}
 
 	d.change(func(value *Deployment) {
 		value.State, value.Problem, value.FinishedAt = state, problem, time.Now().UTC()
-		stored, err := s.Store.FinishStack(context.WithoutCancel(s.ctx), name, state, text)
+		stored, err := s.Store.FinishStack(context.WithoutCancel(s.ctx), s.Server, name, state, text)
 		if err != nil {
 			s.Log.Error("could not store how a deployment ended", "stack", name, "error", err)
 			return

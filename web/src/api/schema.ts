@@ -491,8 +491,22 @@ export interface NewRegistry {
   name: string;
   /** The password or an access token. A token that can only read is the best choice. */
   password?: string;
+  /** The only server that uses it. Zero, or nothing, is every server. An address as localhost is another registry on each server, so it needs one. */
+  server?: number;
   /** Without it, the registry has no credentials. */
   username?: string;
+}
+
+export interface NewServer {
+  /** A name or an IP address. */
+  address: string;
+  /** The one that the server has to have, as servers.check returned it. Without it, any is good. */
+  fingerprint?: string;
+  name: string;
+  port: number;
+  tags?: string[];
+  /** The user of SSH. It needs to be root, or one of the group docker. */
+  username: string;
 }
 
 export interface NewSession {
@@ -514,10 +528,13 @@ export interface NewStack {
 }
 
 export interface NewUser {
+  /** Whether it can do everything, on every server. */
+  admin?: boolean;
   displayName?: string;
   /** 12 to 128 characters. */
   password: string;
-  role: "admin" | "operator" | "viewer";
+  /** The role on each server of who is not an administrator. */
+  roles?: ServerRole[];
   /** 3 to 32 characters: lower case letters, digits, dots, dashes and underscores. */
   username: string;
 }
@@ -624,6 +641,8 @@ export interface Registry {
   createdAt: string;
   id: number;
   name: string;
+  /** The only server that uses it, or zero when all of them do. */
+  server: number;
   /** Whether the panel cannot read the stored password, as after losing its key. Then it has to be written again. */
   unreadable: boolean;
   updatedAt: string;
@@ -636,6 +655,8 @@ export interface RegistryCheck {
   /** A stored registry. Without a password in the request, its own one is tried, if the address is the same. */
   id?: number;
   password?: string;
+  /** The server that tries it. Zero, or nothing, is the one of the panel. */
+  server?: number;
   username?: string;
 }
 
@@ -645,6 +666,8 @@ export interface RegistryUpdate {
   name?: string;
   /** An empty one is the same as leaving it out. */
   password?: string;
+  /** Zero is every server. */
+  server?: number;
   /** An empty one deletes the credentials. */
   username?: string;
 }
@@ -673,10 +696,96 @@ export interface RoleInfo {
   permissions: string[];
 }
 
+export interface Server {
+  /** Null for the server of the panel, and for who cannot manage the servers. */
+  connection: ServerConnection | null;
+  /** What the panel found the last time that it looked. "denied": the user cannot use Docker. "stopped": it is installed, and does not run. "missing": it is not installed. "blocked": SSH does not let the panel reach its socket. */
+  docker: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
+  id: number;
+  /** Whether it is the server of the panel, which is always there. */
+  local: boolean;
+  /** Empty for the server of the panel until somebody names it. */
+  name: string;
+  /** What the user of the session can do on this server. */
+  permissions: string[];
+  /** Why it is not connected. With "refused" and "changed" the panel does not try again until somebody asks for it. */
+  problem: "" | "unreachable" | "not_ssh" | "refused" | "changed" | "lost";
+  /** When it connected, or when it stopped being connected. */
+  since: string;
+  state: "connecting" | "connected" | "disconnected";
+  /** What the server says that it is. It can be empty. */
+  system: string;
+  tags: string[];
+}
+
+export interface ServerCheck {
+  docker: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
+  /** Empty when its Docker does not answer. */
+  dockerVersion: string;
+  fingerprint: string;
+  system: string;
+}
+
+export interface ServerConnection {
+  address: string;
+  /** The one of the key of the server, as ssh-keygen shows it. */
+  fingerprint: string;
+  port: number;
+  /** The user of SSH. */
+  username: string;
+}
+
+export interface ServerCounts {
+  containers: number;
+  /** The ones that restart again and again, that Docker could not delete, or whose health check fails. */
+  problems: number;
+  running: number;
+}
+
+export interface ServerOverview {
+  /** Null when its Docker does not answer. */
+  counts: ServerCounts | null;
+  /** The last sample of the server. Its values are null while it is not connected. */
+  host: HostSample;
+  server: Server;
+}
+
+export interface ServerRole {
+  role: "operator" | "viewer";
+  server: number;
+}
+
+export interface ServerTarget {
+  /** A name or an IP address. */
+  address: string;
+  /** The one that the server has to have. Without it, any is good. */
+  fingerprint?: string;
+  port: number;
+  /** The user of SSH. It needs to be root, or one of the group docker. */
+  username: string;
+}
+
+export interface ServerUpdate {
+  address?: string;
+  /** Accepts that the server has this fingerprint now, as after installing it again. */
+  fingerprint?: string;
+  /** Only the server of the panel can have an empty one. */
+  name?: string;
+  port?: number;
+  tags?: string[];
+  username?: string;
+}
+
+export interface ServersKey {
+  createdAt: string;
+  /** The line for ~/.ssh/authorized_keys of the user of each server. */
+  publicKey: string;
+}
+
 export interface Session {
   /** The language that the user chose. Empty means the one of the browser. */
   locale: "" | "en" | "es";
-  /** What the role of the user can do. The interface uses it to hide what the user cannot use, and the server checks every request anyway. */
+  /** What the user can do in the panel, or on some server: servers.list says what it can do on each one. The interface uses it to hide what the user cannot use, and the server checks every request anyway. */
   permissions: string[];
   theme: "light" | "dark" | "system";
   user: User;
@@ -932,6 +1041,8 @@ export interface TemplateText {
 }
 
 export interface User {
+  /** Whether it can do everything, on every server. */
+  admin: boolean;
   createdAt: string;
   /** A disabled user cannot log in. */
   disabled: boolean;
@@ -940,15 +1051,18 @@ export interface User {
   id: number;
   /** Null when the user never logged in. */
   lastLoginAt: string | null;
-  role: "admin" | "operator" | "viewer";
+  /** The role on each server of who is not an administrator. A server that is not here does not exist for the user. */
+  roles: ServerRole[];
   /** The name to log in with. It is unique, in lower case. */
   username: string;
 }
 
 export interface UserUpdate {
+  admin?: boolean;
   disabled?: boolean;
   displayName?: string;
-  role?: "admin" | "operator" | "viewer";
+  /** The role on every server: the ones that are not here are lost. An administrator has none. */
+  roles?: ServerRole[];
 }
 
 export interface Volume {
@@ -1019,7 +1133,10 @@ export interface Operations {
   };
   /** Creates a container and starts it. */
   containersCreate: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: ContainerConfig;
     result: ContainerChange;
@@ -1029,6 +1146,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: {
       /** Deletes it also if it runs. */
@@ -1044,6 +1163,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1054,6 +1175,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1064,6 +1187,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1071,7 +1196,10 @@ export interface Operations {
   };
   /** Lists the containers, also the stopped ones. */
   containersList: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: ContainerSummary[];
@@ -1081,6 +1209,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: {
       /** Sends the lines after this moment. tail has no effect then. */
@@ -1096,6 +1226,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1106,6 +1238,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1116,6 +1250,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1126,6 +1262,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1136,6 +1274,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1146,6 +1286,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: {
       /** The width of the terminal, in characters. */
@@ -1165,6 +1307,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1175,6 +1319,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the container. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: {
       /** Makes a new container also when nothing changed, as to use a newer image with the same name. */
@@ -1185,7 +1331,10 @@ export interface Operations {
   };
   /** Follows how much processor and memory each container uses. */
   containersUsage: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: ContainersUsage;
@@ -1195,6 +1344,8 @@ export interface Operations {
     path: {
       /** The identifier of the image, or one of its names. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: {
       /** Deletes it also if it has several names, or if stopped containers use it. */
@@ -1208,6 +1359,8 @@ export interface Operations {
     path: {
       /** The identifier of the image, or one of its names. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1215,14 +1368,20 @@ export interface Operations {
   };
   /** Lists the images. */
   imagesList: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: ImageSummary[];
   };
   /** Downloads an image and follows its progress. */
   imagesPull: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: PullRequest;
     result: PullProgress;
@@ -1232,6 +1391,8 @@ export interface Operations {
     path: {
       /** The identifier of the image, or one of its names. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: ImageTag;
@@ -1263,6 +1424,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the network. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: NetworkConnection;
@@ -1270,7 +1433,10 @@ export interface Operations {
   };
   /** Creates a network. */
   networksCreate: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: NewNetwork;
     result: NetworkDetail;
@@ -1280,6 +1446,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the network. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1292,6 +1460,8 @@ export interface Operations {
       container: string;
       /** The identifier or the name of the network. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1302,6 +1472,8 @@ export interface Operations {
     path: {
       /** The identifier or the name of the network. */
       id: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1309,7 +1481,10 @@ export interface Operations {
   };
   /** Lists the networks. */
   networksList: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: NetworkSummary[];
@@ -1362,6 +1537,88 @@ export interface Operations {
     body: undefined;
     result: AccessModel;
   };
+  /** Tries to enter a server, and says whether it has Docker. */
+  serversCheck: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: ServerTarget;
+    result: ServerCheck;
+  };
+  /** Tries again to connect to a server, and looks again for its Docker. */
+  serversConnect: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Server;
+  };
+  /** Adds a server. */
+  serversCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NewServer;
+    result: Server;
+  };
+  /** Deletes a server from the panel. */
+  serversDelete: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Describes a server. */
+  serversGet: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Server;
+  };
+  /** Returns the public key of the panel for the servers. */
+  serversKey: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: ServersKey;
+  };
+  /** Lists the servers that the user has a role on. */
+  serversList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: Server[];
+  };
+  /** Returns the state of every server that the user has a role on. */
+  serversOverview: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: ServerOverview[];
+  };
+  /** Creates another key for the servers, in the place of the one of now. */
+  serversRenewKey: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: ServersKey;
+  };
+  /** Changes a server. */
+  serversUpdate: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: ServerUpdate;
+    result: Server;
+  };
   /** Creates the first administrator. */
   setupCreate: {
     path: Record<string, never>;
@@ -1371,14 +1628,20 @@ export interface Operations {
   };
   /** Says what deploying a file would do, and changes nothing. */
   stacksCheck: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: StackDraft;
     result: StackCheck;
   };
   /** Stores a new stack and starts to deploy it. */
   stacksCreate: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: NewStack;
     result: StackDetail;
@@ -1388,6 +1651,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: {
       /** Deletes also its volumes, and the data in them. Nobody can bring it back. */
@@ -1401,6 +1666,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1408,7 +1675,10 @@ export interface Operations {
   };
   /** Lists the stacks, and the projects of Docker Compose that the panel does not have. */
   stacksList: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: StackSummary[];
@@ -1418,6 +1688,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1428,6 +1700,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1438,6 +1712,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1448,6 +1724,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1458,6 +1736,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1468,6 +1748,8 @@ export interface Operations {
     path: {
       /** The name of the stack. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: StackUpdate;
@@ -1475,14 +1757,20 @@ export interface Operations {
   };
   /** Returns the space that the resources of Docker use. */
   systemDiskUsage: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: DiskUsage;
   };
   /** Follows what happens in Docker. */
   systemEvents: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: {
       /** Sends first the events after this moment that Docker still remembers. Without it, the stream only has the new events. */
       since?: string;
@@ -1492,28 +1780,40 @@ export interface Operations {
   };
   /** Describes Docker Engine and the server that it runs on. */
   systemInfo: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: EngineInfo;
   };
   /** Follows the processor, the memory and the storage of the server. */
   systemMetrics: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: HostSample;
   };
   /** Returns the state of the server and the counts of Docker. */
   systemOverview: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: Overview;
   };
   /** Deletes unused resources. */
   systemPrune: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: PruneRequest;
     result: PruneReport;
@@ -1606,7 +1906,7 @@ export interface Operations {
     body: NewPassword;
     result: void;
   };
-  /** Changes the name, the role or the state of a user. */
+  /** Changes the name, the roles or the state of a user. */
   usersUpdate: {
     path: {
       /** The identifier of the user. */
@@ -1618,7 +1918,10 @@ export interface Operations {
   };
   /** Creates a volume. */
   volumesCreate: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: NewVolume;
     result: Volume;
@@ -1628,6 +1931,8 @@ export interface Operations {
     path: {
       /** The name of the volume. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1638,6 +1943,8 @@ export interface Operations {
     path: {
       /** The name of the volume. */
       name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -1645,14 +1952,20 @@ export interface Operations {
   };
   /** Lists the volumes. */
   volumesList: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: Volume[];
   };
   /** Measures the volumes. */
   volumesSizes: {
-    path: Record<string, never>;
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
     query: Record<string, never>;
     body: undefined;
     result: VolumeSizes;
@@ -1660,10 +1973,10 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "registries.manage", "templates.manage", "users.manage", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "servers.manage", "registries.manage", "templates.manage", "users.manage", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -1677,60 +1990,70 @@ export const operations = {
   authLogin: { id: "auth.login", method: "POST", path: "/auth/login", permission: "public", kind: "json" },
   authLogout: { id: "auth.logout", method: "POST", path: "/auth/logout", permission: "authenticated", kind: "json" },
   authSession: { id: "auth.session", method: "GET", path: "/auth/session", permission: "authenticated", kind: "json" },
-  containersCreate: { id: "containers.create", method: "POST", path: "/containers", permission: "resources.write", kind: "json" },
-  containersDelete: { id: "containers.delete", method: "DELETE", path: "/containers/{id}", permission: "resources.write", kind: "json" },
-  containersGet: { id: "containers.get", method: "GET", path: "/containers/{id}", permission: "resources.read", kind: "json" },
-  containersInspect: { id: "containers.inspect", method: "GET", path: "/containers/{id}/inspect", permission: "secrets.read", kind: "json" },
-  containersKill: { id: "containers.kill", method: "POST", path: "/containers/{id}/kill", permission: "containers.run", kind: "json" },
-  containersList: { id: "containers.list", method: "GET", path: "/containers", permission: "resources.read", kind: "json" },
-  containersLogs: { id: "containers.logs", method: "GET", path: "/containers/{id}/logs", permission: "resources.read", kind: "stream" },
-  containersPause: { id: "containers.pause", method: "POST", path: "/containers/{id}/pause", permission: "containers.run", kind: "json" },
-  containersRestart: { id: "containers.restart", method: "POST", path: "/containers/{id}/restart", permission: "containers.run", kind: "json" },
-  containersStart: { id: "containers.start", method: "POST", path: "/containers/{id}/start", permission: "containers.run", kind: "json" },
-  containersStats: { id: "containers.stats", method: "GET", path: "/containers/{id}/stats", permission: "resources.read", kind: "stream" },
-  containersStop: { id: "containers.stop", method: "POST", path: "/containers/{id}/stop", permission: "containers.run", kind: "json" },
-  containersTerminal: { id: "containers.terminal", method: "GET", path: "/containers/{id}/terminal", permission: "containers.exec", kind: "raw" },
-  containersUnpause: { id: "containers.unpause", method: "POST", path: "/containers/{id}/unpause", permission: "containers.run", kind: "json" },
-  containersUpdate: { id: "containers.update", method: "PUT", path: "/containers/{id}", permission: "resources.write", kind: "json" },
-  containersUsage: { id: "containers.usage", method: "GET", path: "/system/container-usage", permission: "resources.read", kind: "stream" },
-  imagesDelete: { id: "images.delete", method: "DELETE", path: "/images/{id}", permission: "resources.write", kind: "json" },
-  imagesGet: { id: "images.get", method: "GET", path: "/images/{id}", permission: "resources.read", kind: "json" },
-  imagesList: { id: "images.list", method: "GET", path: "/images", permission: "resources.read", kind: "json" },
-  imagesPull: { id: "images.pull", method: "POST", path: "/images/pull", permission: "resources.write", kind: "stream" },
-  imagesTag: { id: "images.tag", method: "POST", path: "/images/{id}/tags", permission: "resources.write", kind: "json" },
+  containersCreate: { id: "containers.create", method: "POST", path: "/servers/{server}/containers", permission: "resources.write", kind: "json" },
+  containersDelete: { id: "containers.delete", method: "DELETE", path: "/servers/{server}/containers/{id}", permission: "resources.write", kind: "json" },
+  containersGet: { id: "containers.get", method: "GET", path: "/servers/{server}/containers/{id}", permission: "resources.read", kind: "json" },
+  containersInspect: { id: "containers.inspect", method: "GET", path: "/servers/{server}/containers/{id}/inspect", permission: "secrets.read", kind: "json" },
+  containersKill: { id: "containers.kill", method: "POST", path: "/servers/{server}/containers/{id}/kill", permission: "containers.run", kind: "json" },
+  containersList: { id: "containers.list", method: "GET", path: "/servers/{server}/containers", permission: "resources.read", kind: "json" },
+  containersLogs: { id: "containers.logs", method: "GET", path: "/servers/{server}/containers/{id}/logs", permission: "resources.read", kind: "stream" },
+  containersPause: { id: "containers.pause", method: "POST", path: "/servers/{server}/containers/{id}/pause", permission: "containers.run", kind: "json" },
+  containersRestart: { id: "containers.restart", method: "POST", path: "/servers/{server}/containers/{id}/restart", permission: "containers.run", kind: "json" },
+  containersStart: { id: "containers.start", method: "POST", path: "/servers/{server}/containers/{id}/start", permission: "containers.run", kind: "json" },
+  containersStats: { id: "containers.stats", method: "GET", path: "/servers/{server}/containers/{id}/stats", permission: "resources.read", kind: "stream" },
+  containersStop: { id: "containers.stop", method: "POST", path: "/servers/{server}/containers/{id}/stop", permission: "containers.run", kind: "json" },
+  containersTerminal: { id: "containers.terminal", method: "GET", path: "/servers/{server}/containers/{id}/terminal", permission: "containers.exec", kind: "raw" },
+  containersUnpause: { id: "containers.unpause", method: "POST", path: "/servers/{server}/containers/{id}/unpause", permission: "containers.run", kind: "json" },
+  containersUpdate: { id: "containers.update", method: "PUT", path: "/servers/{server}/containers/{id}", permission: "resources.write", kind: "json" },
+  containersUsage: { id: "containers.usage", method: "GET", path: "/servers/{server}/system/container-usage", permission: "resources.read", kind: "stream" },
+  imagesDelete: { id: "images.delete", method: "DELETE", path: "/servers/{server}/images/{id}", permission: "resources.write", kind: "json" },
+  imagesGet: { id: "images.get", method: "GET", path: "/servers/{server}/images/{id}", permission: "resources.read", kind: "json" },
+  imagesList: { id: "images.list", method: "GET", path: "/servers/{server}/images", permission: "resources.read", kind: "json" },
+  imagesPull: { id: "images.pull", method: "POST", path: "/servers/{server}/images/pull", permission: "resources.write", kind: "stream" },
+  imagesTag: { id: "images.tag", method: "POST", path: "/servers/{server}/images/{id}/tags", permission: "resources.write", kind: "json" },
   metaContract: { id: "meta.contract", method: "GET", path: "/openapi.json", permission: "authenticated", kind: "json" },
   metaHealth: { id: "meta.health", method: "GET", path: "/health", permission: "public", kind: "json" },
   metaStatus: { id: "meta.status", method: "GET", path: "/status", permission: "public", kind: "json" },
-  networksConnect: { id: "networks.connect", method: "POST", path: "/networks/{id}/containers", permission: "resources.write", kind: "json" },
-  networksCreate: { id: "networks.create", method: "POST", path: "/networks", permission: "resources.write", kind: "json" },
-  networksDelete: { id: "networks.delete", method: "DELETE", path: "/networks/{id}", permission: "resources.write", kind: "json" },
-  networksDisconnect: { id: "networks.disconnect", method: "DELETE", path: "/networks/{id}/containers/{container}", permission: "resources.write", kind: "json" },
-  networksGet: { id: "networks.get", method: "GET", path: "/networks/{id}", permission: "resources.read", kind: "json" },
-  networksList: { id: "networks.list", method: "GET", path: "/networks", permission: "resources.read", kind: "json" },
+  networksConnect: { id: "networks.connect", method: "POST", path: "/servers/{server}/networks/{id}/containers", permission: "resources.write", kind: "json" },
+  networksCreate: { id: "networks.create", method: "POST", path: "/servers/{server}/networks", permission: "resources.write", kind: "json" },
+  networksDelete: { id: "networks.delete", method: "DELETE", path: "/servers/{server}/networks/{id}", permission: "resources.write", kind: "json" },
+  networksDisconnect: { id: "networks.disconnect", method: "DELETE", path: "/servers/{server}/networks/{id}/containers/{container}", permission: "resources.write", kind: "json" },
+  networksGet: { id: "networks.get", method: "GET", path: "/servers/{server}/networks/{id}", permission: "resources.read", kind: "json" },
+  networksList: { id: "networks.list", method: "GET", path: "/servers/{server}/networks", permission: "resources.read", kind: "json" },
   registriesCheck: { id: "registries.check", method: "POST", path: "/registries/check", permission: "registries.manage", kind: "json" },
   registriesCreate: { id: "registries.create", method: "POST", path: "/registries", permission: "registries.manage", kind: "json" },
   registriesDelete: { id: "registries.delete", method: "DELETE", path: "/registries/{id}", permission: "registries.manage", kind: "json" },
   registriesList: { id: "registries.list", method: "GET", path: "/registries", permission: "registries.manage", kind: "json" },
   registriesUpdate: { id: "registries.update", method: "PATCH", path: "/registries/{id}", permission: "registries.manage", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
+  serversCheck: { id: "servers.check", method: "POST", path: "/servers/check", permission: "servers.manage", kind: "json" },
+  serversConnect: { id: "servers.connect", method: "POST", path: "/servers/{server}/connect", permission: "servers.manage", kind: "json" },
+  serversCreate: { id: "servers.create", method: "POST", path: "/servers", permission: "servers.manage", kind: "json" },
+  serversDelete: { id: "servers.delete", method: "DELETE", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
+  serversGet: { id: "servers.get", method: "GET", path: "/servers/{server}", permission: "resources.read", kind: "json" },
+  serversKey: { id: "servers.key", method: "GET", path: "/servers/key", permission: "servers.manage", kind: "json" },
+  serversList: { id: "servers.list", method: "GET", path: "/servers", permission: "authenticated", kind: "json" },
+  serversOverview: { id: "servers.overview", method: "GET", path: "/servers/overview", permission: "authenticated", kind: "json" },
+  serversRenewKey: { id: "servers.renewKey", method: "POST", path: "/servers/key", permission: "servers.manage", kind: "json" },
+  serversUpdate: { id: "servers.update", method: "PATCH", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },
-  stacksCheck: { id: "stacks.check", method: "POST", path: "/stacks/check", permission: "resources.write", kind: "json" },
-  stacksCreate: { id: "stacks.create", method: "POST", path: "/stacks", permission: "resources.write", kind: "json" },
-  stacksDelete: { id: "stacks.delete", method: "DELETE", path: "/stacks/{name}", permission: "resources.write", kind: "json" },
-  stacksGet: { id: "stacks.get", method: "GET", path: "/stacks/{name}", permission: "resources.read", kind: "json" },
-  stacksList: { id: "stacks.list", method: "GET", path: "/stacks", permission: "resources.read", kind: "json" },
-  stacksProgress: { id: "stacks.progress", method: "GET", path: "/stacks/{name}/progress", permission: "resources.read", kind: "stream" },
-  stacksRestart: { id: "stacks.restart", method: "POST", path: "/stacks/{name}/restart", permission: "containers.run", kind: "json" },
-  stacksSource: { id: "stacks.source", method: "GET", path: "/stacks/{name}/source", permission: "secrets.read", kind: "json" },
-  stacksStart: { id: "stacks.start", method: "POST", path: "/stacks/{name}/start", permission: "containers.run", kind: "json" },
-  stacksStop: { id: "stacks.stop", method: "POST", path: "/stacks/{name}/stop", permission: "containers.run", kind: "json" },
-  stacksUpdate: { id: "stacks.update", method: "PUT", path: "/stacks/{name}", permission: "resources.write", kind: "json" },
-  systemDiskUsage: { id: "system.diskUsage", method: "GET", path: "/system/disk-usage", permission: "resources.read", kind: "json" },
-  systemEvents: { id: "system.events", method: "GET", path: "/system/events", permission: "resources.read", kind: "stream" },
-  systemInfo: { id: "system.info", method: "GET", path: "/system/info", permission: "resources.read", kind: "json" },
-  systemMetrics: { id: "system.metrics", method: "GET", path: "/system/metrics", permission: "resources.read", kind: "stream" },
-  systemOverview: { id: "system.overview", method: "GET", path: "/system/overview", permission: "resources.read", kind: "json" },
-  systemPrune: { id: "system.prune", method: "POST", path: "/system/prune", permission: "system.prune", kind: "json" },
+  stacksCheck: { id: "stacks.check", method: "POST", path: "/servers/{server}/stacks/check", permission: "resources.write", kind: "json" },
+  stacksCreate: { id: "stacks.create", method: "POST", path: "/servers/{server}/stacks", permission: "resources.write", kind: "json" },
+  stacksDelete: { id: "stacks.delete", method: "DELETE", path: "/servers/{server}/stacks/{name}", permission: "resources.write", kind: "json" },
+  stacksGet: { id: "stacks.get", method: "GET", path: "/servers/{server}/stacks/{name}", permission: "resources.read", kind: "json" },
+  stacksList: { id: "stacks.list", method: "GET", path: "/servers/{server}/stacks", permission: "resources.read", kind: "json" },
+  stacksProgress: { id: "stacks.progress", method: "GET", path: "/servers/{server}/stacks/{name}/progress", permission: "resources.read", kind: "stream" },
+  stacksRestart: { id: "stacks.restart", method: "POST", path: "/servers/{server}/stacks/{name}/restart", permission: "containers.run", kind: "json" },
+  stacksSource: { id: "stacks.source", method: "GET", path: "/servers/{server}/stacks/{name}/source", permission: "secrets.read", kind: "json" },
+  stacksStart: { id: "stacks.start", method: "POST", path: "/servers/{server}/stacks/{name}/start", permission: "containers.run", kind: "json" },
+  stacksStop: { id: "stacks.stop", method: "POST", path: "/servers/{server}/stacks/{name}/stop", permission: "containers.run", kind: "json" },
+  stacksUpdate: { id: "stacks.update", method: "PUT", path: "/servers/{server}/stacks/{name}", permission: "resources.write", kind: "json" },
+  systemDiskUsage: { id: "system.diskUsage", method: "GET", path: "/servers/{server}/system/disk-usage", permission: "resources.read", kind: "json" },
+  systemEvents: { id: "system.events", method: "GET", path: "/servers/{server}/system/events", permission: "resources.read", kind: "stream" },
+  systemInfo: { id: "system.info", method: "GET", path: "/servers/{server}/system/info", permission: "resources.read", kind: "json" },
+  systemMetrics: { id: "system.metrics", method: "GET", path: "/servers/{server}/system/metrics", permission: "resources.read", kind: "stream" },
+  systemOverview: { id: "system.overview", method: "GET", path: "/servers/{server}/system/overview", permission: "resources.read", kind: "json" },
+  systemPrune: { id: "system.prune", method: "POST", path: "/servers/{server}/system/prune", permission: "system.prune", kind: "json" },
   templatesCreate: { id: "templates.create", method: "POST", path: "/templates", permission: "templates.manage", kind: "json" },
   templatesDelete: { id: "templates.delete", method: "DELETE", path: "/templates/{id}", permission: "templates.manage", kind: "json" },
   templatesGet: { id: "templates.get", method: "GET", path: "/templates/{id}", permission: "secrets.read", kind: "json" },
@@ -1742,9 +2065,9 @@ export const operations = {
   usersList: { id: "users.list", method: "GET", path: "/users", permission: "users.manage", kind: "json" },
   usersSetPassword: { id: "users.setPassword", method: "POST", path: "/users/{id}/password", permission: "users.manage", kind: "json" },
   usersUpdate: { id: "users.update", method: "PATCH", path: "/users/{id}", permission: "users.manage", kind: "json" },
-  volumesCreate: { id: "volumes.create", method: "POST", path: "/volumes", permission: "resources.write", kind: "json" },
-  volumesDelete: { id: "volumes.delete", method: "DELETE", path: "/volumes/{name}", permission: "resources.write", kind: "json" },
-  volumesGet: { id: "volumes.get", method: "GET", path: "/volumes/{name}", permission: "resources.read", kind: "json" },
-  volumesList: { id: "volumes.list", method: "GET", path: "/volumes", permission: "resources.read", kind: "json" },
-  volumesSizes: { id: "volumes.sizes", method: "GET", path: "/system/volume-sizes", permission: "resources.read", kind: "json" },
+  volumesCreate: { id: "volumes.create", method: "POST", path: "/servers/{server}/volumes", permission: "resources.write", kind: "json" },
+  volumesDelete: { id: "volumes.delete", method: "DELETE", path: "/servers/{server}/volumes/{name}", permission: "resources.write", kind: "json" },
+  volumesGet: { id: "volumes.get", method: "GET", path: "/servers/{server}/volumes/{name}", permission: "resources.read", kind: "json" },
+  volumesList: { id: "volumes.list", method: "GET", path: "/servers/{server}/volumes", permission: "resources.read", kind: "json" },
+  volumesSizes: { id: "volumes.sizes", method: "GET", path: "/servers/{server}/system/volume-sizes", permission: "resources.read", kind: "json" },
 } as const;

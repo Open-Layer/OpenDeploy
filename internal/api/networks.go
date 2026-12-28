@@ -132,10 +132,10 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 	read, write := string(rbac.ResourcesRead), string(rbac.ResourcesWrite)
 
 	spec.Handle(reg, spec.Operation{
-		ID: "networks.list", Method: http.MethodGet, Path: "/networks", Tag: tagNetworks, Permission: read,
+		ID: "networks.list", Method: http.MethodGet, Path: onServer + "/networks", Tag: tagNetworks, Permission: read,
 		Summary: "Lists the networks.",
 	}, func(ctx context.Context, _ *struct{}) ([]NetworkSummary, error) {
-		networks, err := deps.Engine.Networks(ctx)
+		networks, err := on(ctx).Engine.Networks(ctx)
 		if err != nil {
 			return nil, dockerError(err, kindNetwork)
 		}
@@ -147,7 +147,7 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	describe := func(ctx context.Context, id string) (NetworkDetail, error) {
-		n, err := deps.Engine.Network(ctx, id)
+		n, err := on(ctx).Engine.Network(ctx, id)
 		if err != nil {
 			return NetworkDetail{}, dockerError(err, kindNetwork)
 		}
@@ -163,19 +163,19 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 	}
 
 	spec.Handle(reg, spec.Operation{
-		ID: "networks.get", Method: http.MethodGet, Path: "/networks/{id}", Tag: tagNetworks, Permission: read,
+		ID: "networks.get", Method: http.MethodGet, Path: onServer + "/networks/{id}", Tag: tagNetworks, Permission: read,
 		Summary: "Describes a network, with the containers that are in it.",
 	}, func(ctx context.Context, in *networkInput) (NetworkDetail, error) { return describe(ctx, in.ID) })
 
 	spec.Handle(reg, spec.Operation{
-		ID: "networks.create", Method: http.MethodPost, Path: "/networks", Tag: tagNetworks, Permission: write, Status: http.StatusCreated,
+		ID: "networks.create", Method: http.MethodPost, Path: onServer + "/networks", Tag: tagNetworks, Permission: write, Status: http.StatusCreated,
 		Summary: "Creates a network.",
 	}, func(ctx context.Context, in *struct{ Body NewNetwork }) (NetworkDetail, error) {
 		wanted, err := networkSpec(in.Body)
 		if err != nil {
 			return NetworkDetail{}, err
 		}
-		id, err := deps.Engine.CreateNetwork(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		id, err := on(ctx).Engine.CreateNetwork(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "network.create", "network", wanted.Name, "failed", err != nil)
 		if err != nil {
 			return NetworkDetail{}, dockerError(err, kindNetwork)
@@ -184,17 +184,17 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "networks.delete", Method: http.MethodDelete, Path: "/networks/{id}", Tag: tagNetworks, Permission: write,
+		ID: "networks.delete", Method: http.MethodDelete, Path: onServer + "/networks/{id}", Tag: tagNetworks, Permission: write,
 		Summary:     "Deletes a network.",
 		Description: "Docker refuses to delete a network that a container uses.",
 	}, func(ctx context.Context, in *networkInput) (spec.None, error) {
-		err := deps.Engine.RemoveNetwork(ctx, in.ID)
+		err := on(ctx).Engine.RemoveNetwork(ctx, in.ID)
 		deps.audit(ctx, "network.delete", "network", in.ID, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindNetwork)
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "networks.connect", Method: http.MethodPost, Path: "/networks/{id}/containers", Tag: tagNetworks, Permission: write,
+		ID: "networks.connect", Method: http.MethodPost, Path: onServer + "/networks/{id}/containers", Tag: tagNetworks, Permission: write,
 		Summary:     "Puts a container in a network.",
 		Description: "A container with access to the server needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct {
@@ -213,7 +213,7 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 		if len(problems) > 0 {
 			return spec.None{}, invalidFields(problems)
 		}
-		err := deps.Engine.ConnectNetwork(ctx, in.ID, docker.NetworkConnection{
+		err := on(ctx).Engine.ConnectNetwork(ctx, in.ID, docker.NetworkConnection{
 			Container: in.Body.Container, Aliases: in.Body.Aliases, IPv4: in.Body.IPv4, IPv6: in.Body.IPv6,
 		}, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "network.connect", "network", in.ID, "container", in.Body.Container, "failed", err != nil)
@@ -221,14 +221,14 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "networks.disconnect", Method: http.MethodDelete, Path: "/networks/{id}/containers/{container}", Tag: tagNetworks, Permission: write,
+		ID: "networks.disconnect", Method: http.MethodDelete, Path: onServer + "/networks/{id}/containers/{container}", Tag: tagNetworks, Permission: write,
 		Summary:     "Takes a container out of a network.",
 		Description: "A container with access to the server needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct {
 		ID        string `path:"id" doc:"The identifier or the name of the network."`
 		Container string `path:"container" doc:"The identifier or the name of the container."`
 	}) (spec.None, error) {
-		err := deps.Engine.DisconnectNetwork(ctx, in.ID, in.Container, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		err := on(ctx).Engine.DisconnectNetwork(ctx, in.ID, in.Container, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "network.disconnect", "network", in.ID, "container", in.Container, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindNetwork)
 	})

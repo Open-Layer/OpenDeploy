@@ -23,7 +23,7 @@ func (p *panel) settled(name string, as *caller) StackDetail {
 	p.t.Helper()
 	for range 200 {
 		var s StackDetail
-		got := p.do("GET", "/stacks/"+name, nil, as)
+		got := p.do("GET", here+"/stacks/"+name, nil, as)
 		got.decode(p.t, &s)
 		if got.Code != http.StatusOK {
 			p.t.Fatalf("the stack %s: %d %s", name, got.Code, got.Body)
@@ -40,7 +40,7 @@ func (p *panel) settled(name string, as *caller) StackDetail {
 func (p *panel) source(name string, as *caller) StackSource {
 	p.t.Helper()
 	var out StackSource
-	p.do("GET", "/stacks/"+name+"/source", nil, as).decode(p.t, &out)
+	p.do("GET", here+"/stacks/"+name+"/source", nil, as).decode(p.t, &out)
 	return out
 }
 
@@ -58,13 +58,13 @@ func TestStacks(t *testing.T) {
 	draft := StackDraft{Name: "shop", File: shopFile, Variables: "PASSWORD=" + stackSecret + "\n"}
 
 	var check StackCheck
-	got := p.do("POST", "/stacks/check", draft, operator)
+	got := p.do("POST", here+"/stacks/check", draft, operator)
 	got.decode(t, &check)
 	if got.Code != http.StatusOK || len(check.Services) != 2 || check.Services[1] != (StackCheckService{Name: "web", Image: "nginx:1", Replicas: 1}) ||
 		!slices.Equal(check.Missing, []string{"postgres:17"}) || len(check.Unset) != 0 {
 		t.Fatalf("check: %d %s", got.Code, got.Body)
 	}
-	if list := p.do("GET", "/stacks", nil, viewer); list.Body.String() != "[]\n" && list.Body.String() != "[]" {
+	if list := p.do("GET", here+"/stacks", nil, viewer); list.Body.String() != "[]\n" && list.Body.String() != "[]" {
 		t.Errorf("the check stored something: %s", list.Body)
 	}
 
@@ -72,15 +72,15 @@ func TestStacks(t *testing.T) {
 	gate := make(chan struct{})
 	p.engine.Set(func(f *fakeEngine) { f.StackGate = gate })
 	var created StackDetail
-	got = p.do("POST", "/stacks", NewStack{StackDraft: draft}, operator)
+	got = p.do("POST", here+"/stacks", NewStack{StackDraft: draft}, operator)
 	got.decode(t, &created)
 	if got.Code != http.StatusAccepted || !created.Managed || created.State != "deploying" || created.Deployment == nil || created.Deployment.FinishedAt != nil || len(created.Deployment.Services) != 2 {
 		t.Fatalf("create: %d %s", got.Code, got.Body)
 	}
 	for name, busy := range map[string]answer{
-		"update":  p.do("PUT", "/stacks/shop", StackUpdate{File: shopFile}, operator),
-		"restart": p.do("POST", "/stacks/shop/restart", nil, operator),
-		"delete":  p.do("DELETE", "/stacks/shop", nil, operator),
+		"update":  p.do("PUT", here+"/stacks/shop", StackUpdate{File: shopFile}, operator),
+		"restart": p.do("POST", here+"/stacks/shop/restart", nil, operator),
+		"delete":  p.do("DELETE", here+"/stacks/shop", nil, operator),
 	} {
 		if busy.Code != http.StatusConflict || busy.code(t) != "stack.busy" {
 			t.Errorf("%s while it is deployed: %d %s", name, busy.Code, busy.Body)
@@ -88,7 +88,7 @@ func TestStacks(t *testing.T) {
 	}
 	close(gate)
 	// Whoever follows it sees the end, also a viewer.
-	followed := p.do("GET", "/stacks/shop/progress", nil, viewer).Body.String()
+	followed := p.do("GET", here+"/stacks/shop/progress", nil, viewer).Body.String()
 	if !strings.Contains(followed, `"state":"deployed"`) || !strings.Contains(followed, `{"service":"web","step":"created","current":0,"total":0}`) || !strings.HasSuffix(followed, "event: end\ndata: {}\n\n") {
 		t.Errorf("progress: %s", followed)
 	}
@@ -99,7 +99,7 @@ func TestStacks(t *testing.T) {
 		t.Errorf("the stack: %+v", shop)
 	}
 	var list []StackSummary
-	p.do("GET", "/stacks", nil, viewer).decode(t, &list)
+	p.do("GET", here+"/stacks", nil, viewer).decode(t, &list)
 	if len(list) != 1 || list[0].Name != "shop" || list[0].State != "deployed" || list[0].Running != 2 {
 		t.Errorf("the list: %+v", list)
 	}
@@ -112,7 +112,7 @@ func TestStacks(t *testing.T) {
 	})
 	second := strings.Replace(shopFile, "nginx:1", "nginx:2", 1)
 	p.engine.Set(func(f *fakeEngine) { f.Pulled = append(f.Pulled, "nginx:2") })
-	if got := p.do("PUT", "/stacks/shop", StackUpdate{File: second, Variables: draft.Variables}, operator); got.Code != http.StatusAccepted {
+	if got := p.do("PUT", here+"/stacks/shop", StackUpdate{File: second, Variables: draft.Variables}, operator); got.Code != http.StatusAccepted {
 		t.Fatalf("update: %d %s", got.Code, got.Body)
 	}
 	failed := p.settled("shop", operator)
@@ -128,7 +128,7 @@ func TestStacks(t *testing.T) {
 	}
 
 	p.engine.Set(func(f *fakeEngine) { f.ChangeErr = nil })
-	p.do("PUT", "/stacks/shop", StackUpdate{File: second, Variables: draft.Variables, Pull: true, Recreate: true}, operator)
+	p.do("PUT", here+"/stacks/shop", StackUpdate{File: second, Variables: draft.Variables, Pull: true, Recreate: true}, operator)
 	p.settled("shop", operator)
 	if source := p.source("shop", operator); source.Deployed.File != second || source.Previous == nil || source.Previous.File != shopFile || source.Previous.Variables != draft.Variables {
 		t.Errorf("the texts after a change: %+v", source)
@@ -146,19 +146,19 @@ func TestStacks(t *testing.T) {
 		t.Errorf("%d downloads", pulled)
 	}
 
-	if refused := p.do("GET", "/stacks/shop/source", nil, viewer); refused.Code != http.StatusForbidden || strings.Contains(refused.Body.String(), stackSecret) {
+	if refused := p.do("GET", here+"/stacks/shop/source", nil, viewer); refused.Code != http.StatusForbidden || strings.Contains(refused.Body.String(), stackSecret) {
 		t.Errorf("a viewer asked for the texts: %d %s", refused.Code, refused.Body)
 	}
 	for _, action := range []string{"stop", "start", "restart"} {
-		if got := p.do("POST", "/stacks/shop/"+action, nil, operator); got.Code != http.StatusNoContent {
+		if got := p.do("POST", here+"/stacks/shop/"+action, nil, operator); got.Code != http.StatusNoContent {
 			t.Errorf("%s: %d %s", action, got.Code, got.Body)
 		}
 	}
 
-	if got := p.do("DELETE", "/stacks/shop", nil, operator); got.Code != http.StatusNoContent || p.engine.LastChange().Detail != false {
+	if got := p.do("DELETE", here+"/stacks/shop", nil, operator); got.Code != http.StatusNoContent || p.engine.LastChange().Detail != false {
 		t.Errorf("delete: %d %s, %+v", got.Code, got.Body, p.engine.LastChange())
 	}
-	for _, path := range []string{"/stacks/shop", "/stacks/shop/source", "/stacks/shop/progress"} {
+	for _, path := range []string{here + "/stacks/shop", here + "/stacks/shop/source", here + "/stacks/shop/progress"} {
 		if gone := p.do("GET", path, nil, operator); gone.Code != http.StatusNotFound || gone.code(t) != "stack.not_found" {
 			t.Errorf("%s of a deleted stack: %d %s", path, gone.Code, gone.Body)
 		}
@@ -194,25 +194,25 @@ func TestAStackThatCannotBeDeployed(t *testing.T) {
 		"the server":      {StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', privileged: true}}"}, "403 container.host_access", `"field":"services.web"`},
 		"a server folder": {StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', volumes: ['/:/host']}}"}, "403 container.host_access", `"field":"services.web"`},
 	} {
-		for path, body := range map[string]any{"/stacks/check": tc.draft, "/stacks": NewStack{StackDraft: tc.draft}} {
+		for path, body := range map[string]any{here + "/stacks/check": tc.draft, here + "/stacks": NewStack{StackDraft: tc.draft}} {
 			got := p.do("POST", path, body, operator)
 			if have := itoa(int64(got.Code)) + " " + got.code(t); have != tc.want || !strings.Contains(got.Body.String(), tc.field) {
 				t.Errorf("%s at %s: %s %s, want %s with %s", name, path, have, got.Body, tc.want, tc.field)
 			}
 		}
 	}
-	if got := p.do("GET", "/stacks/shop", nil, operator); got.Code != http.StatusNotFound {
+	if got := p.do("GET", here+"/stacks/shop", nil, operator); got.Code != http.StatusNotFound {
 		t.Errorf("a text that cannot be deployed was stored: %d %s", got.Code, got.Body)
 	}
 	// An administrator can, and knows it before.
 	private := StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', privileged: \"${ROOT:-true}\"}}"}
 	var check StackCheck
-	p.do("POST", "/stacks/check", private, admin).decode(t, &check)
+	p.do("POST", here+"/stacks/check", private, admin).decode(t, &check)
 	if len(check.Access) != 1 || check.Access[0].Field != "services.web" || !slices.Equal(check.Access[0].Reasons, []string{"privileged"}) {
 		t.Errorf("the access: %+v", check.Access)
 	}
 	// The image comes again from its registry, and nobody takes its name.
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: private, Pull: true}, admin); got.Code != http.StatusAccepted {
+	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: private, Pull: true}, admin); got.Code != http.StatusAccepted {
 		t.Errorf("an administrator: %d %s", got.Code, got.Body)
 	}
 	p.settled("shop", admin)
@@ -225,13 +225,13 @@ func TestAStackThatCannotBeDeployed(t *testing.T) {
 	if want := []string{"ReserveImages", "PullImage", "DeployStack", "ReleaseImages"}; !slices.Equal(steps, want) {
 		t.Errorf("the deployment did %v, want %v", steps, want)
 	}
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: private}, admin); got.Code != http.StatusConflict || got.code(t) != "stack.name_taken" {
+	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: private}, admin); got.Code != http.StatusConflict || got.code(t) != "stack.name_taken" {
 		t.Errorf("the same name again: %d %s", got.Code, got.Body)
 	}
 
 	// The registry says no. The stack stays, to try again.
 	p.engine.Set(func(f *fakeEngine) { f.ChangeErr = docker.ErrDenied })
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: StackDraft{Name: "blog", File: "services: {web: {image: 'ghcr.io/team/web:1'}}"}}, operator); got.Code != http.StatusAccepted {
+	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: StackDraft{Name: "blog", File: "services: {web: {image: 'ghcr.io/team/web:1'}}"}}, operator); got.Code != http.StatusAccepted {
 		t.Fatalf("create: %d %s", got.Code, got.Body)
 	}
 	if blog := p.settled("blog", operator); blog.State != "failed" || blog.Deployment.Problem.Code != "registry.denied" || blog.Deployment.Problem.Field != "services.web" || blog.Deployment.Services[0].Step != "failed" || blog.DeployedAt != nil {
@@ -250,21 +250,21 @@ func TestAProjectOfSomebodyElse(t *testing.T) {
 	p.engine.Add(docker.Container{Name: "panel", Project: "opendeploy", Service: "opendeploy", Self: true})
 
 	var list []StackSummary
-	p.do("GET", "/stacks", nil, operator).decode(t, &list)
+	p.do("GET", here+"/stacks", nil, operator).decode(t, &list)
 	if len(list) != 2 || list[0].Name != "blog" || list[0].Managed || list[0].Containers != 2 || list[0].State != "" || list[0].Self || !list[1].Self {
 		t.Fatalf("the list: %+v", list)
 	}
 	var blog StackDetail
-	p.do("GET", "/stacks/blog", nil, operator).decode(t, &blog)
+	p.do("GET", here+"/stacks/blog", nil, operator).decode(t, &blog)
 	if blog.Managed || blog.Deployment != nil || len(blog.Members) != 2 || blog.UpdatedAt != nil {
 		t.Errorf("the project: %+v", blog)
 	}
-	if got := p.do("POST", "/stacks/blog/stop", nil, operator); got.Code != http.StatusNoContent {
+	if got := p.do("POST", here+"/stacks/blog/stop", nil, operator); got.Code != http.StatusNoContent {
 		t.Errorf("stop: %d %s", got.Code, got.Body)
 	}
 	for name, got := range map[string]answer{
-		"its text": p.do("GET", "/stacks/blog/source", nil, operator), "a change": p.do("PUT", "/stacks/blog", StackUpdate{File: "services: {web: {image: 'nginx:1'}}"}, operator),
-		"delete": p.do("DELETE", "/stacks/blog?volumes=true", nil, operator), "progress": p.do("GET", "/stacks/blog/progress", nil, operator),
+		"its text": p.do("GET", here+"/stacks/blog/source", nil, operator), "a change": p.do("PUT", here+"/stacks/blog", StackUpdate{File: "services: {web: {image: 'nginx:1'}}"}, operator),
+		"delete": p.do("DELETE", here+"/stacks/blog?volumes=true", nil, operator), "progress": p.do("GET", here+"/stacks/blog/progress", nil, operator),
 	} {
 		if got.Code != http.StatusConflict || got.code(t) != "stack.not_managed" {
 			t.Errorf("%s: %d %s", name, got.Code, got.Body)
@@ -274,28 +274,28 @@ func TestAProjectOfSomebodyElse(t *testing.T) {
 	inside := func(id string) ContainerDetail {
 		t.Helper()
 		var c ContainerDetail
-		p.do("GET", "/containers/"+id, nil, operator).decode(t, &c)
+		p.do("GET", here+"/containers/"+id, nil, operator).decode(t, &c)
 		return c
 	}
 	change := ContainerConfig{Name: "blog-web-1", Image: "nginx:1", User: "nobody"}
 	if inside("blog-web-1").InStack {
 		t.Error("the panel says that it has the stack")
 	}
-	if got := p.do("PUT", "/containers/blog-web-1", change, operator); got.Code != http.StatusOK {
+	if got := p.do("PUT", here+"/containers/blog-web-1", change, operator); got.Code != http.StatusOK {
 		t.Errorf("change a container: %d %s", got.Code, got.Body)
 	}
 
 	// Nobody takes its containers without knowing it.
 	draft := StackDraft{Name: "blog", File: "services: {web: {image: 'nginx:1'}}"}
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: draft}, operator); got.Code != http.StatusConflict || got.code(t) != "stack.exists_outside" {
+	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: draft}, operator); got.Code != http.StatusConflict || got.code(t) != "stack.exists_outside" {
 		t.Errorf("a stack with its name: %d %s", got.Code, got.Body)
 	}
 	var check StackCheck
-	p.do("POST", "/stacks/check", draft, operator).decode(t, &check)
+	p.do("POST", here+"/stacks/check", draft, operator).decode(t, &check)
 	if !slices.Equal(check.Removed, []string{"old"}) {
 		t.Errorf("check: %+v", check)
 	}
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: draft, Import: true}, operator); got.Code != http.StatusAccepted {
+	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: draft, Import: true}, operator); got.Code != http.StatusAccepted {
 		t.Fatalf("import: %d %s", got.Code, got.Body)
 	}
 	if blog := p.settled("blog", operator); !blog.Managed || blog.State != "deployed" || blog.Containers != 1 {
@@ -305,15 +305,15 @@ func TestAProjectOfSomebodyElse(t *testing.T) {
 	if !inside("blog-web-1").InStack {
 		t.Error("the panel does not say that it has the stack")
 	}
-	if got := p.do("PUT", "/containers/blog-web-1", change, operator); got.Code != http.StatusConflict || got.code(t) != "container.in_stack" {
+	if got := p.do("PUT", here+"/containers/blog-web-1", change, operator); got.Code != http.StatusConflict || got.code(t) != "container.in_stack" {
 		t.Errorf("change a container of a stack: %d %s", got.Code, got.Body)
 	}
 
 	// Not even an administrator changes the one of the panel.
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: StackDraft{Name: "opendeploy", File: draft.File}, Import: true}, admin); got.Code != http.StatusConflict || got.code(t) != "container.is_panel" {
+	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: StackDraft{Name: "opendeploy", File: draft.File}, Import: true}, admin); got.Code != http.StatusConflict || got.code(t) != "container.is_panel" {
 		t.Errorf("import the panel: %d %s", got.Code, got.Body)
 	}
-	if got := p.do("POST", "/stacks/opendeploy/stop", nil, admin); got.Code != http.StatusConflict || got.code(t) != "container.is_panel" {
+	if got := p.do("POST", here+"/stacks/opendeploy/stop", nil, admin); got.Code != http.StatusConflict || got.code(t) != "container.is_panel" {
 		t.Errorf("stop the panel: %d %s", got.Code, got.Body)
 	}
 }
@@ -388,12 +388,12 @@ func TestDeletingWhatHasAccessToTheServer(t *testing.T) {
 		}
 	}
 
-	refused("delete a container", p.do("DELETE", "/containers/agent?force=true&volumes=true", nil, operator))
-	refused("stop one that Docker deletes then", p.do("POST", "/containers/once/stop", nil, operator))
-	refused("kill it", p.do("POST", "/containers/once/kill", nil, operator))
+	refused("delete a container", p.do("DELETE", here+"/containers/agent?force=true&volumes=true", nil, operator))
+	refused("stop one that Docker deletes then", p.do("POST", here+"/containers/once/stop", nil, operator))
+	refused("kill it", p.do("POST", here+"/containers/once/kill", nil, operator))
 	draft := StackDraft{Name: "blog", File: "services: {web: {image: 'nginx:1'}}"}
-	refused("review a file without the service", p.do("POST", "/stacks/check", draft, operator))
-	got := p.do("POST", "/stacks", NewStack{StackDraft: draft, Import: true}, operator)
+	refused("review a file without the service", p.do("POST", here+"/stacks/check", draft, operator))
+	got := p.do("POST", here+"/stacks", NewStack{StackDraft: draft, Import: true}, operator)
 	refused("deploy it", got)
 	if !strings.Contains(got.Body.String(), "services.backup") {
 		t.Errorf("the answer does not say which service: %s", got.Body)
@@ -403,17 +403,17 @@ func TestDeletingWhatHasAccessToTheServer(t *testing.T) {
 	}
 
 	// An administrator does all of it.
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: draft, Import: true}, admin); got.Code != http.StatusAccepted {
+	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: draft, Import: true}, admin); got.Code != http.StatusAccepted {
 		t.Fatalf("deploy it, by an administrator: %d %s", got.Code, got.Body)
 	}
 	p.settled("blog", admin)
 	p.engine.Add(docker.Container{Name: "blog-agent-1", Project: "blog", Service: "agent", HostAccess: access})
-	refused("delete the stack", p.do("DELETE", "/stacks/blog?volumes=true", nil, operator))
-	if got := p.do("GET", "/stacks/blog/source", nil, operator); got.Code != http.StatusOK {
+	refused("delete the stack", p.do("DELETE", here+"/stacks/blog?volumes=true", nil, operator))
+	if got := p.do("GET", here+"/stacks/blog/source", nil, operator); got.Code != http.StatusOK {
 		t.Errorf("the stack is not there after that: %d %s", got.Code, got.Body)
 	}
 	for _, request := range [][2]string{
-		{"DELETE", "/stacks/blog"}, {"POST", "/containers/once/stop"}, {"DELETE", "/containers/once"}, {"DELETE", "/containers/agent?force=true"},
+		{"DELETE", here + "/stacks/blog"}, {"POST", here + "/containers/once/stop"}, {"DELETE", here + "/containers/once"}, {"DELETE", here + "/containers/agent?force=true"},
 	} {
 		if got := p.do(request[0], request[1], nil, admin); got.Code != http.StatusNoContent {
 			t.Errorf("%s %s, by an administrator: %d %s", request[0], request[1], got.Code, got.Body)
