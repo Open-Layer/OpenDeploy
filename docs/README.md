@@ -14,6 +14,7 @@ This directory contains project-specific documentation.
 - [Deployments from Git](git.md)
 - [Domains and certificates](domains.md)
 - [Backups](backups.md)
+- [Second factor, access tokens and audit log](access.md)
 - [Releases](releases.md)
 - [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
 - [Agent instructions](../AGENTS.md)

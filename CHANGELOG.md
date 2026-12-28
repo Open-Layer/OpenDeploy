@@ -73,4 +73,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Each copy with rsync is a complete folder, and what did not change uses no more space. The applications only stop while the last changes are copied.
 - Restoration of the volumes, in their place or in new ones, and of the stack that had them. Another panel can search for the copies of one that was lost, and nothing is copied from a new server until an administrator says that its data is there.
 - Guide of the backups, in `docs/backups.md`.
+- Second factor: a user can ask for a code of an application in each login, and has ten codes to recover the access. An administrator, or a command on the server, turns off the one of whoever lost everything.
+- Access tokens, for the programs that use the API: each one can do the same as its user or less, on every server or on one, until the date that the user chooses. None of them can change who enters the panel.
+- Audit log: what each person and each token did, and what the panel refused, for one year. An administrator filters it and downloads it as CSV.
+- Guide of the second factor, the tokens and the audit log, in `docs/access.md`.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

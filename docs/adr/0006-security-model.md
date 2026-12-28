@@ -12,6 +12,7 @@
 - Added on 2026-12-28 with the deployments from Git of [ADR 0012](0012-deployments-from-git.md): the accounts of Git, the builds, and the webhooks, which are the only requests without a session that change something. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with the domains of [ADR 0013](0013-domains-and-certificates.md): the proxy, the permission to manage domains, and the names of the panel. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with the backups of [ADR 0014](0014-backups.md): the containers that copy, the destinations, and the permissions to manage both. **This part waits for the review of the maintainer.**
+- Added on 2026-12-28 with the second factor, the access tokens and the audit log of [ADR 0016](0016-second-factor-tokens-and-audit.md): how each one works, and the permission to read the audit log. **This part waits for the review of the maintainer.**
 
 ## Context
 
@@ -19,7 +20,7 @@ The panel talks to Docker through its socket. Whoever controls that socket can s
 
 The maintainer requires security from the first version, native authentication without external providers, and role-based access control. `AGENTS.md` also requires least privilege, protection of secrets, no unauthorized command execution and protection of the Docker socket.
 
-The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 0001](0001-product-scope-and-roadmap.md)).
+The audit log, two-factor authentication and API keys arrived with v0.8.0 ([ADR 0016](0016-second-factor-tokens-and-audit.md)).
 
 ## Options
 
@@ -71,6 +72,14 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 - Requests that change something are rejected when they come from another origin. The connection of the terminal checks the origin too.
 - A live view, as the events or the logs, is a request that stays open. It asks every 30 seconds whether its session is still valid and still has its permission, and ends when it does not, whatever the client does. Each user can have a limited number of them.
 
+**Second factor and access tokens**
+
+- A user can turn on a second factor: a login then needs the password and a code of an application, or one of the ten codes to recover the access. A code works once. The secret is encrypted with the key of the data directory, and the database only stores the hashes of the ten codes.
+- The wrong codes of a user count together, from any address. After 5 of them, the next ones have to wait, as the failed logins do. Whoever does not know the password never gets to this step.
+- A program enters with a token of a user, of 256 random bits, in the header `Authorization`. The database only stores its hash. It does what its user can, or less, and it stops working at once when the user is disabled or loses the role.
+- A token never changes who enters the panel. The operations about users, passwords, second factors, sessions and tokens need a session, and a test calls each one of them with a token.
+- A new password that somebody else gives to a user deletes its tokens and ends its sessions.
+
 **Roles and permissions**
 
 There are three fixed roles. The server enforces them on every request. The interface only hides what a user cannot do.
@@ -94,6 +103,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | Registries and their credentials | Yes | No | No |
 | Create, edit and delete templates of the catalog | Yes | No | No |
 | Users and roles | Yes | No | No |
+| Read the audit log | Yes | No | No |
 | Add, edit and delete servers | Yes | No | No |
 | Accounts of Git and their tokens | Yes | No | No |
 | Settings of the system | Yes | No | No |
@@ -163,9 +173,12 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - Responses carry a content security policy and the usual protective headers. Requests have limits of size and time.
 - `Strict-Transport-Security` is not one of those headers. A browser applies it to every port of a server, so the applications that answer over plain HTTP on other ports would stop working for whoever opened the panel. The panel has no plain HTTP that needs it.
 
-**Until v0.8.0**
+**Audit log**
 
-- Logins, failed logins, changes of users, terminal sessions, prunes and deletions are written to the log of the container.
+- The database has who did each operation that changes something, the logins, the terminals, and what the panel refused, for one year. A test fails when an operation that changes something is not there, or when it says something that is not in the list of what an entry can have.
+- An entry never has a password, a token, the value of a variable or the text of a file. A login with a name that does not exist does not say the name, because people write their password there by mistake.
+- What somebody without a session can repeat is counted together, so nobody fills the disk with it.
+- The log of the container still has the security events.
 
 ## Consequences
 
@@ -176,7 +189,8 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - Until the first administrator exists, whoever reaches the panel can become it, and has the power of root on the server. So the installation guide publishes the panel only on the server itself, and asks to create the administrator as soon as the panel starts.
 - Who can read the data directory of the panel, or one of its backups, can take control of it and enter all its servers. It is as sensitive as the Docker socket of all of them.
 - The panel only sees the address of who connects to it. Behind a proxy or a tunnel every login comes from the same address, so the failures of one person can make the others wait. The panel does not trust the headers in which a proxy says another address, because anybody can write them.
-- A program that calls the API has to send the two halves of a session. API keys, which are simpler for programs, arrive in v0.8.0.
-- If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again. The next deployment of each stack creates its containers again, because their fingerprints come from that key. The panel creates another SSH key, and each server needs its line.
+- Whoever has a token has what it can do, until it ends or somebody deletes it. The one of an administrator without a limit has the power of root on every server.
+- Whoever has root on the server of the panel can change its database, and the audit log with it. The log of the container can go to another server.
+- If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again. The users with a second factor need one of their codes to recover the access, or an administrator. The next deployment of each stack creates its containers again, because their fingerprints come from that key. The panel creates another SSH key, and each server needs its line.
 - Once an administrator deletes a container with access to the host, nothing protects its volumes and the name of its image. Whoever creates it again checks them first, or uses new ones.
 - A container that Docker deletes when it ends can also end by itself, or because of another one whose processes it shares. The panel cannot prevent that, so a container with access to the host should not be one of those if its volumes matter.

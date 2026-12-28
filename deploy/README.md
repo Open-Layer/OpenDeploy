@@ -243,8 +243,8 @@ The volume `opendeploy_data` holds everything that the panel stores, in `/data`.
 
 | File | Content |
 |---|---|
-| `opendeploy.db` | The users with the hashes of their passwords, the sessions, the registries with their encrypted credentials, the servers and the encrypted SSH key that enters them, the stacks with their files and variables as plain text, and the templates that somebody wrote. |
-| `secret.key` | The key that encrypts those credentials and the SSH key. Without it, they have to be written again, the panel creates another SSH key that each server needs, and the next deployment of each stack creates its containers again. |
+| `opendeploy.db` | The users with the hashes of their passwords and their encrypted second factors, the sessions, the hashes of the access tokens, the audit log, the registries with their encrypted credentials, the servers and the encrypted SSH key that enters them, the stacks with their files and variables as plain text, and the templates that somebody wrote. |
+| `secret.key` | The key that encrypts those credentials and the SSH key. Without it, they have to be written again, a user with a second factor needs a recovery code, the panel creates another SSH key that each server needs, and the next deployment of each stack creates its containers again. |
 | `tls/` | The certificate that the panel created, and its key. |
 | `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
 
@@ -263,8 +263,9 @@ docker compose -f deploy/compose.yaml logs -f
 - An administrator manages the users and their roles in the panel. The [security model](../docs/adr/0006-security-model.md) says what each role can do.
 - After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. Through a tunnel or a proxy, everybody has the same address, so the failures of one person can make the others wait.
 - A session ends after 12 hours without use, and after 7 days in any case.
+- Each user can turn on a second factor in **Settings**, and create tokens for programs. The **Audit log** says what each person did. See [their guide](../docs/access.md).
 
-When nobody can log in, give a user a new password from the server. The command prints a new random password once, ends the sessions of that user and enables it:
+When nobody can log in, give a user a new password from the server. The command prints a new random password once, ends the sessions of that user and enables it. It also turns off its second factor and deletes its access tokens:
 
 ```bash
 docker compose -f deploy/compose.yaml exec opendeploy /opendeploy admin reset-password USERNAME

@@ -52,7 +52,12 @@ v0.7.0 adds backups: rsync copies the volumes, the
 stacks and the panel to other places, and S3 too. See
 docs/adr/0014-backups.md.
 
-Later versions add monitoring and Podman.
+v0.8.0 adds monitoring, and a second factor, access tokens
+and an audit log. See
+docs/adr/0015-monitoring-and-notifications.md and
+docs/adr/0016-second-factor-tokens-and-audit.md.
+
+A later version adds Podman.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -103,6 +108,11 @@ completes a feature.
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
   that does not exist.
+- A token of the API never changes who enters the panel: an
+  operation about users, passwords or tokens has
+  SessionOnly. What an operation does goes to the audit
+  log, and never with a secret. See
+  docs/adr/0016-second-factor-tokens-and-audit.md.
 - Every operation of the API declares its permission.
   The server enforces the roles, not the interface. See
   docs/adr/0006-security-model.md.

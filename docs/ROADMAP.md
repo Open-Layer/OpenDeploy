@@ -17,7 +17,7 @@ Last update: 2026-12-28.
 | v0.5.0 | Deployments from Git | Implemented |
 | v0.6.0 | Reverse proxy, domains and SSL | Implemented |
 | v0.7.0 | Backups and restoration | Implemented |
-| v0.8.0 | Monitoring and advanced security | Not started |
+| v0.8.0 | Monitoring and advanced security | In progress |
 | v0.9.0 | Podman compatibility | Not started |
 | v1.0.0 | First stable version | Not started |
 
@@ -49,11 +49,12 @@ Last update: 2026-12-28.
 - [x] Access to Git providers with a token — [ADR 0012](adr/0012-deployments-from-git.md). The rest of that document waits for a review
 - [x] Caddy as the reverse proxy — [ADR 0013](adr/0013-domains-and-certificates.md). The rest of that document waits for a review
 - [x] Backups with rsync, to several destinations, and without encryption — [ADR 0014](adr/0014-backups.md). The rest of that document waits for a review
+- [x] Notifications by email, Telegram and webhook, in their own section — [ADR 0015](adr/0015-monitoring-and-notifications.md). The rest of that document waits for a review
+- [x] Second factor, access tokens and audit log, as parts of v0.8.0 — [ADR 0016](adr/0016-second-factor-tokens-and-audit.md). How each one works waits for a review
 
 **Pending.** Each one needs an ADR before its version starts.
 
 - [ ] Registry where the image is published (first release)
-- [ ] Notification channels (v0.8.0)
 - [ ] Podman support (v0.9.0)
 
 ## Requirements for every version
@@ -236,12 +237,13 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Security**
 
-- [ ] Two-factor authentication (2FA)
-- [ ] Audit log
+- [x] Two-factor authentication (2FA)
+- [x] Audit log, with its filters and its download
 
 **API**
 
-- [ ] API keys and access tokens
+- [x] API keys and access tokens
+- [x] Guide of the three, in [docs/access.md](access.md)
 
 ## v0.9.0 — Podman compatibility
 
