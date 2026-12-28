@@ -102,6 +102,73 @@ export async function runContainer(name: string, options: { command?: string[]; 
   return created.body.Id
 }
 
+/** The labels that Docker Compose writes in what it creates for a project. */
+const composeProject = 'com.docker.compose.project'
+
+/** Deletes what the stacks of a run have in Docker, with their data. */
+export async function removeStacks(prefix: string): Promise<void> {
+  interface Item {
+    Id: string
+    Name: string
+    Labels: Record<string, string> | null
+  }
+  const ofTheRun = (items: Item[] | null) => (items ?? []).filter((item) => item.Labels?.[composeProject]?.startsWith(prefix))
+  const filters = `filters=${encodeURIComponent(JSON.stringify({ label: [composeProject] }))}`
+  for (const item of ofTheRun((await docker<Item[]>('GET', `/containers/json?all=1&${filters}`)).body)) {
+    await docker('DELETE', `/containers/${item.Id}?force=1&v=1`)
+  }
+  for (const item of ofTheRun((await docker<Item[]>('GET', `/networks?${filters}`)).body)) {
+    await docker('DELETE', `/networks/${item.Id}`)
+  }
+  for (const item of ofTheRun((await docker<{ Volumes: Item[] | null }>('GET', `/volumes?${filters}`)).body.Volumes)) {
+    await docker('DELETE', `/volumes/${item.Name}`)
+  }
+}
+
+/**
+ * Creates what the command of Docker Compose leaves in Docker for a project:
+ * a network, a volume, and a container for each service. The services write
+ * their name in the volume. It needs the image of the tests.
+ */
+export async function createProject(name: string, services: string[]): Promise<void> {
+  const imageId = (await docker<{ Id: string }>('GET', `/images/${image}/json`)).body.Id
+  const labels = (more: Record<string, string>) => ({
+    ...testLabels,
+    [composeProject]: name,
+    'com.docker.compose.version': '5.8.1',
+    'com.docker.compose.config-hash': 'a'.repeat(64),
+    ...Object.fromEntries(Object.entries(more).map(([key, value]) => [`com.docker.compose.${key}`, value])),
+  })
+  const created = [
+    await docker('POST', '/networks/create', { Name: `${name}_default`, Labels: labels({ network: 'default' }) }),
+    await docker('POST', '/volumes/create', { Name: `${name}_data`, Labels: labels({ volume: 'data' }) }),
+  ]
+  for (const service of services) {
+    created.push(
+      await docker('POST', `/containers/create?name=${name}-${service}-1`, {
+        Image: image,
+        Cmd: ['sh', '-c', `echo "written by ${service}" >> /data/history; exec sleep 600`],
+        Labels: labels({
+          service,
+          'container-number': '1',
+          oneoff: 'False',
+          depends_on: '',
+          image: imageId,
+          'project.config_files': `/srv/${name}/compose.yaml`,
+          'project.working_dir': `/srv/${name}`,
+        }),
+        HostConfig: { Init: true, Binds: [`${name}_data:/data`], NetworkMode: `${name}_default` },
+        NetworkingConfig: { EndpointsConfig: { [`${name}_default`]: { Aliases: [`${name}-${service}-1`, service] } } },
+      }),
+      await docker('POST', `/containers/${name}-${service}-1/start`),
+    )
+  }
+  const refused = created.find(({ status }) => status >= 300)
+  if (refused) {
+    throw new Error(`Docker did not create the project: ${refused.status} ${JSON.stringify(refused.body)}`)
+  }
+}
+
 /** Downloads the image of the tests, if Docker does not have it. */
 export async function needImage(): Promise<void> {
   const found = await docker('GET', `/images/${image}/json`)

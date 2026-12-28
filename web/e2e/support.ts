@@ -92,6 +92,7 @@ export function api(page: Page) {
     get: (path: string) => send('GET', path),
     post: (path: string, data?: unknown) => send('POST', path, data),
     patch: (path: string, data: unknown) => send('PATCH', path, data),
+    put: (path: string, data: unknown) => send('PUT', path, data),
     delete: (path: string) => send('DELETE', path),
   }
 }

@@ -30,8 +30,8 @@ test('an image is downloaded, described, named and deleted', async ({ page }) =>
   let dialog = page.getByRole('dialog', { name: 'Download an image' })
   await dialog.getByLabel('Name of the image').fill('opendeploy-test/does-not-exist:1')
   await dialog.getByRole('button', { name: 'Download', exact: true }).click()
-  // Docker says why better than the panel.
-  await expect(dialog.getByRole('alert')).toContainText('This image does not exist, or it needs a registry with credentials.')
+  // Docker says why better than the panel. The answer comes from Docker Hub.
+  await expect(dialog.getByRole('alert')).toContainText('This image does not exist, or it needs a registry with credentials.', { timeout: 60_000 })
   await expect(dialog.getByRole('alert')).toContainText('opendeploy-test/does-not-exist')
   await dialog.getByLabel('Name of the image').fill(image)
   await dialog.getByRole('button', { name: 'Download', exact: true }).click()

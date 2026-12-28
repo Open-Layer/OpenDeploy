@@ -2,7 +2,7 @@ import { expect, test } from './support.ts'
 
 // The layout, on a computer and on a phone. This file runs once for each.
 
-const pages = ['/', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/users', '/settings', '/api-docs', '/no-such-page']
+const pages = ['/', '/stacks', '/stacks/_new', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/users', '/settings', '/api-docs', '/no-such-page']
 
 test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {
   await page.goto('/')
@@ -79,6 +79,37 @@ test('a long name does not make the page wider', async ({ page }) => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
   }
+})
+
+test('a stack with long names and long lines stays inside the screen', async ({ page }) => {
+  const name = `a-${'long-'.repeat(12)}x`
+  const at = '2026-12-27T10:00:00Z'
+  const summary = { name, managed: true, self: false, state: 'failed', containers: 1, running: 1, unhealthy: 1, updatedAt: at, deployedAt: at }
+  const service = `the-service-${'of-the-team-'.repeat(5)}`
+  const member = {
+    id: 'a1', name: `${name}-${service}-1`, image: `registry.example.com/team/${'a-long-name-'.repeat(12)}`, imageId: 'sha256:1', state: 'running', status: 'Up 2 hours',
+    health: 'unhealthy', created: at, project: name, service, self: false, ports: [], networks: [],
+  }
+  const problem = { code: 'stack.start_failed', detail: `exit code 1\n${'without-spaces-'.repeat(20)}`, field: `services.${service}`, restored: true }
+  const deployment = { state: 'failed', startedAt: at, finishedAt: at, services: [{ service, step: 'failed', current: 0, total: 0 }], problem }
+  const text = { file: `services:\n  web:\n    image: ${'a-long-name-'.repeat(20)}\n`, variables: `TOKEN=${'x'.repeat(300)}\n`, at }
+  await page.route('**/api/v1/stacks', (route) => route.fulfill({ json: [summary] }))
+  await page.route(`**/api/v1/stacks/${name}`, (route) =>
+    route.fulfill({ json: { ...summary, members: [member], networks: [`${name}_default`], volumes: [`${name}_${'data-'.repeat(12)}`], deployment } }),
+  )
+  await page.route(`**/api/v1/stacks/${name}/source`, (route) => route.fulfill({ json: { last: { ...text, at: '2026-12-27T11:00:00Z', variables: '' }, deployed: text, previous: null } }))
+  for (const [path, shown] of [
+    ['/stacks', page.getByRole('main').getByRole('group', { name })],
+    [`/stacks/${name}`, page.getByRole('group', { name: 'Last deployment' })],
+    [`/stacks/${name}/file`, page.getByRole('group', { name: 'Versions' })],
+  ] as const) {
+    await page.goto(path)
+    await expect(shown).toBeVisible()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
+  // The buttons stay at hand, whatever the length of the file.
+  await expect(page.getByRole('main').getByRole('button', { name: 'Deploy', exact: true })).toBeInViewport()
 })
 
 test('a dialog fits the screen', async ({ page }) => {
