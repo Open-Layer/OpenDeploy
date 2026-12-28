@@ -40,6 +40,7 @@ type Engine interface {
 	Images
 	Volumes
 	Networks
+	Ports
 	Registries
 	Stacks
 	Builds

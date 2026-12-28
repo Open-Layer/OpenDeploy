@@ -4691,6 +4691,79 @@
         ],
         "type": "object"
       },
+      "Port": {
+        "properties": {
+          "address": {
+            "description": "The address of the server that receives the connections. It is empty for all of them.",
+            "type": "string"
+          },
+          "clashesWith": {
+            "description": "The names of the containers that cannot run at the same time as this one, because they ask for the same port.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "container": {
+            "description": "The name of the container.",
+            "type": "string"
+          },
+          "containerId": {
+            "type": "string"
+          },
+          "containerPort": {
+            "examples": [
+              "80"
+            ],
+            "type": "integer"
+          },
+          "port": {
+            "examples": [
+              "8080"
+            ],
+            "type": "integer"
+          },
+          "protocol": {
+            "examples": [
+              "tcp"
+            ],
+            "type": "string"
+          },
+          "self": {
+            "description": "Whether it is the container of the panel.",
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string"
+          },
+          "stack": {
+            "description": "The name of the stack that has the container, or nothing.",
+            "type": "string"
+          },
+          "state": {
+            "description": "A reserved one is of a container that does not run, and that needs it to start.",
+            "enum": [
+              "in_use",
+              "reserved"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "clashesWith",
+          "container",
+          "containerId",
+          "containerPort",
+          "port",
+          "protocol",
+          "self",
+          "service",
+          "stack",
+          "state"
+        ],
+        "type": "object"
+      },
       "PortBinding": {
         "additionalProperties": false,
         "properties": {
@@ -12315,6 +12388,47 @@
         "x-permission": "containers.run"
       }
     },
+    "/servers/{server}/ports": {
+      "get": {
+        "description": "They are the ones that the containers publish, and the ones that the containers that do not run ask for. The other programs of the server, and the containers in its own network, can use more.",
+        "operationId": "portsList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Port"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the ports of the server that the containers use.",
+        "tags": [
+          "Networks"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
     "/servers/{server}/proxy": {
       "delete": {
         "description": "No domain of the server works until it is on again. The domains and their certificates stay.",
@@ -14727,7 +14841,7 @@
       "name": "Pods"
     },
     {
-      "description": "The networks, and the containers that are in them.",
+      "description": "The networks, the containers that are in them, and the ports of the server that they use.",
       "name": "Networks"
     },
     {

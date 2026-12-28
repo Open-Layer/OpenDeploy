@@ -178,3 +178,40 @@ func TestIntegrationNetworks(t *testing.T) {
 		t.Errorf("the list has %+v, %v", networks, err)
 	}
 }
+
+func TestIntegrationPorts(t *testing.T) {
+	c, ctx := engine(t)
+	needImage(ctx, t, c)
+	first := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sleep", "600"}, Ports: []PublishedPort{{HostIP: "127.0.0.1", ContainerPort: 8080}, {ContainerPort: 9000, Protocol: "udp"}}}, ChangeOptions{})
+	found, err := c.Container(ctx, first.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taken := found.Ports[0].HostPort
+	of := func(name string) []PortUse {
+		t.Helper()
+		ports, err := c.Ports(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.DeleteFunc(ports, func(p PortUse) bool { return p.Container != name })
+	}
+	ports := of(first.Name)
+	if len(ports) != 2 || !ports[0].InUse || !ports[1].InUse {
+		t.Fatalf("the ports of one that runs are %+v", ports)
+	}
+	tcp := ports[slices.IndexFunc(ports, func(p PortUse) bool { return p.Protocol == "tcp" })]
+	if tcp.Port != taken || tcp.Address != "127.0.0.1" || tcp.ContainerPort != 8080 {
+		t.Errorf("the port of one that runs is %+v, want %d", tcp, taken)
+	}
+
+	// One that stopped still asks for the port that somebody chose for it.
+	second := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sleep", "600"}, Ports: []PublishedPort{{HostIP: "127.0.0.1", HostPort: found.Ports[1].HostPort, ContainerPort: 80}}}, ChangeOptions{})
+	if err := c.ControlContainer(ctx, second.Name, ActionStop, ChangeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	ports = of(second.Name)
+	if len(ports) != 1 || ports[0].InUse || ports[0].Port != found.Ports[1].HostPort || ports[0].Protocol != "tcp" || ports[0].Address != "127.0.0.1" {
+		t.Errorf("the ports of one that stopped are %+v", ports)
+	}
+}

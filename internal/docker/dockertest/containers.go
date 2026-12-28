@@ -93,6 +93,33 @@ func (f *Fake) Containers(ctx context.Context) ([]docker.ContainerSummary, error
 	return out, nil
 }
 
+// Ports lists the ports of the containers that the test added.
+func (f *Fake) Ports(ctx context.Context) ([]docker.PortUse, error) {
+	if err := f.call(ctx, "Ports"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []docker.PortUse
+	for _, c := range f.stored {
+		running := c.State == docker.StateRunning || c.State == docker.StatePaused
+		ports := c.Ports
+		if !running {
+			ports = c.Spec.Ports
+		}
+		for _, port := range ports {
+			if port.HostPort != 0 {
+				out = append(out, docker.PortUse{
+					Port: port.HostPort, Protocol: port.Protocol, Address: port.HostIP, ContainerPort: port.ContainerPort,
+					ContainerID: c.ID, Container: c.Name, Project: c.Project, Service: c.Service, Self: c.Self, InUse: running,
+				})
+			}
+		}
+	}
+	docker.SortPorts(out)
+	return out, nil
+}
+
 // Container returns a container that the test added.
 func (f *Fake) Container(_ context.Context, id string) (docker.Container, error) {
 	f.mu.Lock()

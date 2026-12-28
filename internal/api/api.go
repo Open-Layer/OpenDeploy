@@ -149,7 +149,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagImages, Description: "The images that Docker has."},
 		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
 		{Name: tagPods, Description: "The pods of Podman: containers that share their network, and start and stop together."},
-		{Name: tagNetworks, Description: "The networks, and the containers that are in them."},
+		{Name: tagNetworks, Description: "The networks, the containers that are in them, and the ports of the server that they use."},
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
 		{Name: tagDomains, Description: "The proxy of a server, the domains of its applications, and their certificates."},
@@ -189,6 +189,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerVolumes(reg, deps)
 	registerPods(reg, deps)
 	registerNetworks(reg, deps)
+	registerPorts(reg)
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)
 	registerDomains(reg, deps)

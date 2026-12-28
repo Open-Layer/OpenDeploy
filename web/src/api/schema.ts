@@ -1285,6 +1285,26 @@ export interface PodContainer {
   state: string;
 }
 
+export interface Port {
+  /** The address of the server that receives the connections. It is empty for all of them. */
+  address: string;
+  /** The names of the containers that cannot run at the same time as this one, because they ask for the same port. */
+  clashesWith: string[];
+  /** The name of the container. */
+  container: string;
+  containerId: string;
+  containerPort: number;
+  port: number;
+  protocol: string;
+  /** Whether it is the container of the panel. */
+  self: boolean;
+  service: string;
+  /** The name of the stack that has the container, or nothing. */
+  stack: string;
+  /** A reserved one is of a container that does not run, and that needs it to start. */
+  state: "in_use" | "reserved";
+}
+
 export interface PortBinding {
   containerPort: number;
   /** An address of the server. Without it, every address. */
@@ -3135,6 +3155,16 @@ export interface Operations {
     body: undefined;
     result: void;
   };
+  /** Lists the ports of the server that the containers use. */
+  portsList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Port[];
+  };
   /** Turns the proxy of the server off. */
   proxyDelete: {
     path: {
@@ -4028,6 +4058,7 @@ export const operations = {
   podsRestart: { id: "pods.restart", method: "POST", path: "/servers/{server}/pods/{name}/restart", permission: "containers.run", kind: "json" },
   podsStart: { id: "pods.start", method: "POST", path: "/servers/{server}/pods/{name}/start", permission: "containers.run", kind: "json" },
   podsStop: { id: "pods.stop", method: "POST", path: "/servers/{server}/pods/{name}/stop", permission: "containers.run", kind: "json" },
+  portsList: { id: "ports.list", method: "GET", path: "/servers/{server}/ports", permission: "resources.read", kind: "json" },
   proxyDelete: { id: "proxy.delete", method: "DELETE", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },
   proxyGet: { id: "proxy.get", method: "GET", path: "/servers/{server}/proxy", permission: "resources.read", kind: "json" },
   proxySet: { id: "proxy.set", method: "PUT", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },

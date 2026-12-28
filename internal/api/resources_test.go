@@ -364,3 +364,35 @@ func TestAViewerSeesNoSecrets(t *testing.T) {
 		t.Errorf("the options of a network are %v, want %v", network.Options, want)
 	}
 }
+
+func TestPorts(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	http80 := docker.PublishedPort{HostPort: 8080, ContainerPort: 80, Protocol: "tcp"}
+	local := docker.PublishedPort{HostIP: "127.0.0.1", HostPort: 5432, ContainerPort: 5432, Protocol: "tcp"}
+	p.engine.Add(docker.Container{Name: "shop-web-1", Project: "shop", Service: "web", Ports: []docker.PublishedPort{http80, {ContainerPort: 9000, Protocol: "tcp"}}})
+	p.engine.Add(docker.Container{Name: "db", Ports: []docker.PublishedPort{local}})
+	p.engine.Add(docker.Container{Name: "old", State: docker.StateExited, Spec: docker.ContainerSpec{Ports: []docker.PublishedPort{http80}}})
+
+	var ports []Port
+	got := p.do("GET", here+"/ports", nil, viewer)
+	got.decode(t, &ports)
+	if got.Code != http.StatusOK || len(ports) != 3 {
+		t.Fatalf("list: %d %s", got.Code, got.Body)
+	}
+	if db := ports[0]; db.Port != 5432 || db.Address != "127.0.0.1" || db.State != "in_use" || db.Stack != "" || len(db.ClashesWith) != 0 || !strings.Contains(got.Body.String(), `"clashesWith":[]`) {
+		t.Errorf("db: %+v", db)
+	}
+	if old := ports[1]; old.Container != "old" || old.State != "reserved" || !slices.Equal(old.ClashesWith, []string{"shop-web-1"}) {
+		t.Errorf("old: %+v", old)
+	}
+	if web := ports[2]; web.Stack != "shop" || web.Service != "web" || web.State != "in_use" || web.ContainerPort != 80 || !slices.Equal(web.ClashesWith, []string{"old"}) {
+		t.Errorf("web: %+v", web)
+	}
+
+	p.engine.Err = docker.ErrUnavailable
+	if down := p.do("GET", here+"/ports", nil, viewer); down.Code != http.StatusServiceUnavailable || down.code(t) != "engine.unavailable" {
+		t.Errorf("without the engine: %d %s", down.Code, down.Body)
+	}
+}

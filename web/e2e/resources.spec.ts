@@ -147,6 +147,38 @@ test('a network is created, and containers join it and leave it', async ({ page 
   await expect(card).toBeHidden()
 })
 
+test('the ports in use say which containers cannot run at the same time', async ({ page }) => {
+  // The first one takes a port that the engine chooses, and the second one asks for the same one.
+  const first = `${run}-port-a`
+  const second = `${run}-port-b`
+  const create = (name: string, port: string) =>
+    docker<{ Id: string }>('POST', `/containers/create?name=${name}`, {
+      Image: image, Cmd: ['sleep', '600'], Labels: testLabels, ExposedPorts: { '80/tcp': {} }, HostConfig: { PortBindings: { '80/tcp': [{ HostIp: '127.0.0.1', HostPort: port }] } },
+    })
+  await create(first, '')
+  try {
+    await docker('POST', `/containers/${first}/start`)
+    const inside = await docker<{ NetworkSettings: { Ports: Record<string, { HostPort: string }[]> } }>('GET', `/containers/${first}/json`)
+    const port = inside.body.NetworkSettings.Ports['80/tcp']![0]!.HostPort
+    await create(second, port)
+
+    await page.goto('/networks')
+    await page.getByRole('link', { name: 'Ports in use' }).click()
+    await page.getByRole('searchbox').fill(port)
+    const used = page.getByRole('row').filter({ hasText: `Conflict with ${second}` })
+    await expect(used).toContainText('In use')
+    await expect(used).toContainText('127.0.0.1')
+    await expect(page.getByRole('row').filter({ hasText: `Conflict with ${first}` })).toContainText('Reserved')
+    // The page follows what happens in the server.
+    await docker('DELETE', `/containers/${second}?force=1`)
+    await expect(used).toBeHidden()
+    await expect(page.getByRole('row').filter({ hasText: first })).toContainText('In use')
+  } finally {
+    await docker('DELETE', `/containers/${first}?force=1`)
+    await docker('DELETE', `/containers/${second}?force=1`)
+  }
+})
+
 test.describe('a viewer', () => {
   test.use({ storageState: anonymous })
   let viewer: Credentials

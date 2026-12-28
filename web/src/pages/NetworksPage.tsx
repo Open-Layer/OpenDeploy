@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { NetworkSummary, NewNetwork } from '../api/schema.ts'
 import { EyeIcon, LinkIcon, NetworksIcon, PlusIcon, TrashIcon } from '../components/icons.tsx'
@@ -13,16 +13,21 @@ import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
+import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatDateTime } from '../lib/format.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { PortsView } from '../networks/PortsView.tsx'
 import { buildPath } from '../router/match.ts'
 import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
+
+export const networksPath = '/networks'
+export const portsPath = '/networks/ports'
 
 type Driver = NonNullable<NewNetwork['driver']>
 
@@ -304,12 +309,35 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
 
 type Dialog = { kind: 'create' } | { kind: 'inspect' | 'delete'; network: NetworkSummary }
 
-/** The networks, and the containers that are in them. */
-export function NetworksPage() {
+/** The networks, with the containers that are in them, or the ports of the server that the containers use. */
+export function NetworksPage({ tab = 'networks' }: { tab?: 'networks' | 'ports' }) {
+  const { t } = useI18n()
+  const { to } = useServer()
+  usePageTitle(t(tab === 'ports' ? 'ports.title' : 'networks.title'))
+  const tabs = (
+    <Tabs
+      label={t('networks.tabs.label')}
+      tabs={[
+        { to: to(networksPath), label: t('networks.title'), current: tab === 'networks' },
+        { to: to(portsPath), label: t('ports.title'), current: tab === 'ports' },
+      ]}
+    />
+  )
+  return tab === 'ports' ? (
+    <>
+      <PageHeader title={t('networks.title')} subtitle={t('ports.subtitle')} />
+      {tabs}
+      <PortsView />
+    </>
+  ) : (
+    <NetworkList tabs={tabs} />
+  )
+}
+
+function NetworkList({ tabs }: { tabs: ReactNode }) {
   const { t } = useI18n()
   const { can, call } = useServer()
   const toast = useToast()
-  usePageTitle(t('networks.title'))
   const list = useQuery(
     useCallback(() => call('networksList'), [call]),
     { refreshMs: 30_000 },
@@ -336,6 +364,7 @@ export function NetworksPage() {
           )
         }
       />
+      {tabs}
       {list.error && !list.data ? (
         <DockerUnavailable code={list.error.code} />
       ) : list.loading ? (

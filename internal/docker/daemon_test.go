@@ -11,8 +11,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -314,7 +316,7 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("all") != "1" && !c.State.Running || !hasLabels(r, c.Config.Labels) {
 				continue
 			}
-			list = append(list, container.Summary{Labels: c.Config.Labels, NetworkSettings: &container.NetworkSettingsSummary{Networks: c.NetworkSettings.Networks}, ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status, Mounts: c.Mounts})
+			list = append(list, container.Summary{Labels: c.Config.Labels, NetworkSettings: &container.NetworkSettingsSummary{Networks: c.NetworkSettings.Networks}, ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status, Mounts: c.Mounts, Ports: publishedBy(c)})
 		}
 		d.answer(w, http.StatusOK, list)
 	case path == "/info":
@@ -418,6 +420,27 @@ func (d *daemon) libpod(w http.ResponseWriter, r *http.Request, version string, 
 		}
 		d.answer(w, http.StatusOK, map[string]any{"Id": parts[0]})
 	}
+}
+
+// publishedBy lists the ports that a container has now, as a list does. The
+// engine says twice the ones of every address, for IPv4 and for IPv6.
+func publishedBy(c *container.InspectResponse) []container.PortSummary {
+	var out []container.PortSummary
+	if !c.State.Running || c.HostConfig == nil {
+		return nil
+	}
+	for port, hosts := range c.HostConfig.PortBindings {
+		for _, host := range hosts {
+			number, _ := strconv.ParseUint(host.HostPort, 10, 16)
+			for _, address := range []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()} {
+				if host.HostIP.IsValid() {
+					address = host.HostIP
+				}
+				out = append(out, container.PortSummary{IP: address, PublicPort: uint16(number), PrivatePort: port.Num(), Type: string(port.Proto())})
+			}
+		}
+	}
+	return out
 }
 
 // libpodContainers lists the containers as Podman does in its own API.

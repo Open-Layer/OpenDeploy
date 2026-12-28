@@ -90,6 +90,7 @@ const innerRoutes: readonly Route[] = [
   { path: newFromGitPath, render: () => <NewFromGitPage /> },
   { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
   { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
+  { path: '/networks/ports', render: () => <NetworksPage tab="ports" /> },
   { path: '/domains/certificates', render: () => <DomainsPage tab="certificates" /> },
   { path: '/backups/history', render: () => <BackupsPage tab="history" /> },
   { path: '/backups/destinations', render: () => <BackupsPage tab="places" /> },

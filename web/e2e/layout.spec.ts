@@ -3,7 +3,7 @@ import { expect, test } from './support.ts'
 // The layout, on a computer and on a phone. This file runs once for each.
 
 const pages = [
-  ...['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/volumes', '/networks', '/backups', '/checks', '/system'],
+  ...['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/volumes', '/networks', '/networks/ports', '/backups', '/checks', '/system'],
   ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/api-docs', '/no-such-page'],
 ]
 
@@ -202,6 +202,42 @@ test('several servers with long names stay inside the screen', async ({ page, is
     expect(await wide(), `${dialog} scrolls sideways`).toBeLessThanOrEqual(0)
     await page.keyboard.press('Escape')
   }
+})
+
+test('the ports of several servers say which containers ask for the same one', async ({ page, isMobile }) => {
+  const permissions = ['resources.read']
+  const here = {
+    id: 1, name: '', address: '', local: true, tags: [], state: 'connected', problem: '', since: '2026-12-28T10:00:00Z', engineState: 'ready', system: '', permissions, connection: null,
+  }
+  const long = `shop-${'of-the-team-'.repeat(4)}web-1`
+  const port = { port: 8080, protocol: 'tcp', address: '', containerPort: 80, containerId: 'a', container: long, stack: 'shop', service: 'web', self: false, state: 'in_use', clashesWith: ['old'] }
+  const old = { ...port, address: '127.0.0.1', containerId: 'b', container: 'old', stack: '', service: '', state: 'reserved', clashesWith: [long] }
+  await page.route('**/api/v1/servers', (route) => route.fulfill({ json: [here, { ...here, id: 2, name: 'berlin', local: false }, { ...here, id: 3, name: 'paris', local: false }] }))
+  await page.route('**/api/v1/servers/1/ports', (route) => route.fulfill({ json: [port, old] }))
+  await page.route('**/api/v1/servers/2/ports', (route) => route.fulfill({ json: [{ ...port, port: 53, protocol: 'udp', container: 'dns', stack: '', clashesWith: [] }] }))
+  await page.route('**/api/v1/servers/3/ports', (route) => route.fulfill({ status: 503, json: { code: 'server.not_connected', title: 'Service Unavailable', status: 503, detail: '' } }))
+  const main = page.getByRole('main')
+
+  await page.goto('/servers/2/networks/ports')
+  await expect(main.getByText('There are no port conflicts')).toBeVisible()
+  await expect(main.getByRole('group', { name: 'berlin' }).getByRole('row', { name: /53.*dns/ })).toContainText('In use')
+
+  await main.getByRole('button', { name: 'All of them' }).click()
+  await expect(main.getByText('1 port with a conflict')).toBeVisible()
+  await expect(main.getByRole('group', { name: 'paris' })).toContainText('The panel is not connected to this server.')
+  const reserved = main.getByRole('row', { name: /8080.*old/ }).filter({ hasText: 'Reserved' })
+  await expect(reserved).toContainText(`Conflict with ${long}`)
+  await expect(reserved.getByText('127.0.0.1').filter({ visible: true })).toBeVisible()
+  if (!isMobile) {
+    await expect(main.getByRole('columnheader', { name: 'Address' })).toHaveCount(2)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+  await main.getByRole('searchbox', { name: 'Search by port, container or stack' }).fill('dns')
+  await expect(main.getByRole('row', { name: /8080/ })).toHaveCount(0)
+  await expect(main.getByRole('group', { name: 'paris' })).toBeHidden()
+  await main.getByRole('link', { name: 'dns' }).click()
+  await expect(page).toHaveURL(/\/servers\/2\/containers\/dns$/)
 })
 
 test('a dialog fits the screen', async ({ page }) => {
