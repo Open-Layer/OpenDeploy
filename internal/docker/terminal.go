@@ -23,7 +23,7 @@ func (c *Client) OpenTerminal(ctx context.Context, id string, options TerminalOp
 	}
 	// Whoever runs commands in a container with access to the server has
 	// that access too.
-	if err := c.allowed(ctx, target.HostConfig, ChangeOptions{AllowHostAccess: options.AllowHostAccess}); err != nil {
+	if err := c.allowed(ctx, target.ID, target.HostConfig, ChangeOptions{AllowHostAccess: options.AllowHostAccess}); err != nil {
 		return nil, err
 	}
 

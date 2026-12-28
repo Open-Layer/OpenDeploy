@@ -1,10 +1,12 @@
 package docker
 
 import (
+	"archive/tar"
 	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +31,16 @@ type daemon struct {
 	containers map[string]*container.InspectResponse
 	images     map[string]map[string]any
 	volumes    map[string]map[string]any
+	networks   map[string]*network.Network
 	created    int
+	// health are the next answers of the health check of each image. The last
+	// one stays.
+	health map[string][]container.HealthStatus
+	// loops is how many times more a container of an image ends, and starts
+	// again by itself, before it stays up.
+	loops map[string]int
+	// files are the ones that somebody put in a container, as "web /etc/x".
+	files map[string]string
 	// steps are the changes that the daemon received, as "stop web".
 	steps []string
 	// fail answers a step with an error: the status and the message of
@@ -69,6 +80,10 @@ func newDaemon(t *testing.T) *daemon {
 		containers: map[string]*container.InspectResponse{},
 		images:     map[string]map[string]any{},
 		volumes:    map[string]map[string]any{},
+		networks:   map[string]*network.Network{},
+		health:     map[string][]container.HealthStatus{},
+		loops:      map[string]int{},
+		files:      map[string]string{},
 		fail:       map[string]failure{},
 		exits:      map[string]int{},
 		shown:      map[string]string{},
@@ -196,6 +211,30 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.refuse(w, http.StatusNotFound, "No such image: "+name)
+	case path == "/volumes":
+		list := []any{}
+		for _, item := range d.volumes {
+			if labels, _ := item["Labels"].(map[string]string); hasLabels(r, labels) {
+				list = append(list, item)
+			}
+		}
+		d.answer(w, http.StatusOK, map[string]any{"Volumes": list})
+	case path == "/volumes/create":
+		var request struct {
+			Name, Driver string
+			DriverOpts   map[string]string
+			Labels       map[string]string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		if d.step(w, "create volume "+request.Name) {
+			d.volumes[request.Name] = map[string]any{"Name": request.Name, "Driver": cmp.Or(request.Driver, "local"), "Options": request.DriverOpts, "Labels": request.Labels}
+			d.answer(w, http.StatusCreated, d.volumes[request.Name])
+		}
+	case parts[0] == "volumes" && r.Method == http.MethodDelete && d.volumes[parts[1]] != nil:
+		if d.step(w, "delete volume "+parts[1]) {
+			delete(d.volumes, parts[1])
+			w.WriteHeader(http.StatusNoContent)
+		}
 	case parts[0] == "volumes":
 		if volume, found := d.volumes[parts[1]]; found {
 			d.answer(w, http.StatusOK, volume)
@@ -205,10 +244,10 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	case path == "/containers/json":
 		list := []container.Summary{}
 		for _, c := range d.containers {
-			if r.URL.Query().Get("all") != "1" && !c.State.Running {
+			if r.URL.Query().Get("all") != "1" && !c.State.Running || !hasLabels(r, c.Config.Labels) {
 				continue
 			}
-			list = append(list, container.Summary{ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status, Mounts: c.Mounts})
+			list = append(list, container.Summary{Labels: c.Config.Labels, NetworkSettings: &container.NetworkSettingsSummary{Networks: c.NetworkSettings.Networks}, ID: c.ID, Names: []string{c.Name}, Image: cmp.Or(d.shown[strings.TrimPrefix(c.Name, "/")], c.Config.Image), ImageID: c.Image, State: c.State.Status, Mounts: c.Mounts})
 		}
 		d.answer(w, http.StatusOK, list)
 	case path == "/info":
@@ -219,7 +258,21 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		var request network.CreateRequest
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		if d.step(w, "create network "+request.Name) {
+			d.networks[request.Name] = &network.Network{ID: request.Name, Name: request.Name, Driver: request.Driver, Internal: request.Internal, Attachable: request.Attachable, Options: request.Options, Labels: request.Labels}
 			d.answer(w, http.StatusCreated, network.CreateResponse{ID: request.Name})
+		}
+	case path == "/networks":
+		list := []network.Summary{}
+		for _, item := range d.networks {
+			if hasLabels(r, item.Labels) {
+				list = append(list, network.Summary{Network: *item})
+			}
+		}
+		d.answer(w, http.StatusOK, list)
+	case parts[0] == "networks" && r.Method == http.MethodDelete && d.networks[parts[1]] != nil:
+		if d.step(w, "delete network "+parts[1]) {
+			delete(d.networks, parts[1])
+			w.WriteHeader(http.StatusNoContent)
 		}
 	case parts[0] == "networks" && parts[len(parts)-1] == "connect":
 		var request struct{ Container string }
@@ -250,6 +303,36 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 			d.unexpected(r)
 		}
 		d.refuse(w, http.StatusNotImplemented, "not in this test")
+	}
+}
+
+// hasLabels says whether something has the labels that a list asks for.
+func hasLabels(r *http.Request, labels map[string]string) bool {
+	var filters map[string]map[string]bool
+	_ = json.Unmarshal([]byte(r.URL.Query().Get("filters")), &filters)
+	for wanted := range filters["label"] {
+		name, value, _ := strings.Cut(wanted, "=")
+		if labels[name] != value {
+			return false
+		}
+	}
+	return true
+}
+
+// next changes the state of a container a little each time that somebody
+// looks at it.
+func (d *daemon) next(c *container.InspectResponse) {
+	image := c.Config.Image
+	if c.State.Restarting {
+		if d.loops[image]--; d.loops[image] <= 0 {
+			c.State.Restarting, c.State.StartedAt = false, "later"
+		}
+	}
+	if list := d.health[image]; c.State.Running && len(list) > 0 {
+		c.State.Health = &container.Health{Status: list[0], Log: []*container.HealthcheckResult{{Output: "the check says " + string(list[0]) + "\n"}}}
+		if len(list) > 1 {
+			d.health[image] = list[1:]
+		}
 	}
 }
 
@@ -290,6 +373,17 @@ func (d *daemon) create(w http.ResponseWriter, r *http.Request) {
 	id := d.add(name, request.Config.Image, func(c *container.InspectResponse) {
 		c.State = &container.State{Status: container.StateCreated}
 		c.Config, c.HostConfig = request.Config, request.HostConfig
+		// Docker adds the labels of the image that the container does not have.
+		config, _ := d.images[request.Config.Image]["Config"].(map[string]any)
+		labels, _ := config["Labels"].(map[string]string)
+		for label, value := range labels {
+			if _, written := c.Config.Labels[label]; !written {
+				if c.Config.Labels == nil {
+					c.Config.Labels = map[string]string{}
+				}
+				c.Config.Labels[label] = value
+			}
+		}
 		c.NetworkSettings.Networks = map[string]*network.EndpointSettings{}
 		if request.NetworkingConfig != nil {
 			c.NetworkSettings.Networks = request.NetworkingConfig.EndpointsConfig
@@ -302,7 +396,18 @@ func (d *daemon) act(w http.ResponseWriter, r *http.Request, c *container.Inspec
 	name := strings.TrimPrefix(c.Name, "/")
 	switch action {
 	case "json":
+		d.next(c)
 		d.answer(w, http.StatusOK, c)
+		return
+	case "archive":
+		archive := tar.NewReader(r.Body)
+		for header, err := archive.Next(); err == nil; header, err = archive.Next() {
+			content, _ := io.ReadAll(archive)
+			d.files[name+" /"+header.Name] = fmt.Sprintf("%s %o %d:%d", content, header.Mode, header.Uid, header.Gid)
+		}
+		if d.step(w, "put "+name) {
+			w.WriteHeader(http.StatusOK)
+		}
 		return
 	case "logs":
 		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
@@ -341,6 +446,9 @@ func (d *daemon) act(w http.ResponseWriter, r *http.Request, c *container.Inspec
 			if code, ends := d.exits[c.Config.Image]; ends {
 				run(container.StateExited, false)
 				c.State.ExitCode = code
+			}
+			if d.loops[c.Config.Image] > 0 {
+				c.State.Restarting, c.State.Status, c.State.ExitCode = true, container.StateRestarting, 1
 			}
 		}
 	case "stop", "kill":

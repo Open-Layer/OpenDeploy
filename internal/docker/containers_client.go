@@ -148,7 +148,7 @@ func (c *Client) Container(ctx context.Context, id string) (Container, error) {
 	}
 	slices.SortFunc(out.Mounts, func(a, b ContainerMount) int { return cmp.Compare(a.Target, b.Target) })
 
-	if out.HostAccess, err = c.hostAccess(ctx, &base.host); err != nil {
+	if out.HostAccess, err = c.hostAccess(ctx, inspected.ID, &base.host); err != nil {
 		return Container{}, err
 	}
 	return out, nil
@@ -184,9 +184,10 @@ func (c *Client) imageDefaults(ctx context.Context, reference string) (imageDefa
 	}
 	config := result.Config
 	if config == nil {
-		return imageDefaults{}, nil
+		return imageDefaults{id: result.ID}, nil
 	}
 	return imageDefaults{
+		id:         result.ID,
 		entrypoint: config.Entrypoint,
 		command:    config.Cmd,
 		env:        config.Env,
@@ -263,12 +264,12 @@ func (c *Client) RemoveContainer(ctx context.Context, id string, options RemoveO
 }
 
 // allowed fails when a configuration gives access to the server and the
-// change does not allow it.
-func (c *Client) allowed(ctx context.Context, host *container.HostConfig, options ChangeOptions) error {
+// change does not allow it. The identifier is empty for a new container.
+func (c *Client) allowed(ctx context.Context, id string, host *container.HostConfig, options ChangeOptions) error {
 	if options.AllowHostAccess {
 		return nil
 	}
-	reasons, err := c.hostAccess(ctx, host)
+	reasons, err := c.hostAccess(ctx, id, host)
 	if err != nil {
 		return err
 	}
@@ -289,12 +290,17 @@ func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec, option
 	if err := c.pin(ctx, plan.host); err != nil {
 		return ContainerChange{}, err
 	}
-	if err := c.allowed(ctx, plan.host, options); err != nil {
+	if err := c.allowed(ctx, "", plan.host, options); err != nil {
 		return ContainerChange{}, err
 	}
-	if _, err := c.imageDefaults(ctx, spec.Image); err != nil {
+	if err := joinsStack(spec.Labels, nil, options); err != nil {
 		return ContainerChange{}, err
 	}
+	image, err := c.imageDefaults(ctx, spec.Image)
+	if err != nil {
+		return ContainerChange{}, err
+	}
+	plan.config.Labels = withoutStackOf(image.labels, plan.config.Labels, nil)
 
 	// From here on a person that closes the page must not leave the work
 	// half done.
@@ -390,10 +396,14 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 	}
 	// Whoever cannot give a container access to the server cannot change one
 	// that has it either, whatever the change is.
-	for _, host := range []*container.HostConfig{&base.host, plan.host} {
-		if err := c.allowed(ctx, host, options); err != nil {
-			return ContainerChange{}, err
-		}
+	if err := c.allowed(ctx, old.ID, &base.host, options); err != nil {
+		return ContainerChange{}, err
+	}
+	if err := c.allowed(ctx, "", plan.host, options); err != nil {
+		return ContainerChange{}, err
+	}
+	if err := joinsStack(spec.Labels, old.Config.Labels, options); err != nil {
+		return ContainerChange{}, err
 	}
 
 	if !options.Recreate {
@@ -404,9 +414,11 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 			return c.updateContainer(ctx, old, base.spec, spec, update)
 		}
 	}
-	if _, err := c.imageDefaults(ctx, spec.Image); err != nil {
+	next, err := c.imageDefaults(ctx, spec.Image)
+	if err != nil {
 		return ContainerChange{}, err
 	}
+	plan.config.Labels = withoutStackOf(next.labels, plan.config.Labels, old.Config.Labels)
 	return c.recreate(ctx, old, plan)
 }
 
@@ -474,10 +486,33 @@ var (
 	settleStep = 250 * time.Millisecond
 )
 
-// recreate puts a new container in the place of another. The old one waits
-// with another name until the new one works. If it does not, the old one
-// comes back as it was.
-func (c *Client) recreate(ctx context.Context, old container.InspectResponse, plan blueprint) (change ContainerChange, err error) {
+// swapping says how to put a container in the place of another. Its zero value
+// is for a container that a person edits.
+type swapping struct {
+	// start starts the new container also when the old one did not run.
+	start bool
+	// prepare does something to the new container before it starts.
+	prepare func(ctx context.Context, id string) error
+	// ready says whether the new container works. Without it, the container
+	// only has to stay up for a moment.
+	ready func(ctx context.Context, id string) error
+	// wait is how long ready can take.
+	wait time.Duration
+}
+
+// recreate replaces a container that a person edits.
+func (c *Client) recreate(ctx context.Context, old container.InspectResponse, plan blueprint) (ContainerChange, error) {
+	return c.swap(ctx, old, plan, swapping{})
+}
+
+// swap puts a new container in the place of another. The old one waits with
+// another name until the new one works. If it does not, the old one comes back
+// as it was.
+func (c *Client) swap(ctx context.Context, old container.InspectResponse, plan blueprint, how swapping) (change ContainerChange, err error) {
+	ready := how.ready
+	if ready == nil {
+		ready = c.settle
+	}
 	wasRunning, wasPaused := false, false
 	stopLimit := 10 * time.Second
 	if old.State != nil {
@@ -491,7 +526,7 @@ func (c *Client) recreate(ctx context.Context, old container.InspectResponse, pl
 		stopLimit = time.Duration(*old.Config.StopTimeout) * time.Second
 	}
 
-	ctx, cancel := detached(ctx, stopLimit+90*time.Second)
+	ctx, cancel := detached(ctx, stopLimit+how.wait+90*time.Second)
 	defer cancel()
 
 	name := strings.TrimPrefix(old.Name, "/")
@@ -526,6 +561,11 @@ func (c *Client) recreate(ctx context.Context, old container.InspectResponse, pl
 	if err != nil {
 		return ContainerChange{}, back("", err)
 	}
+	if how.prepare != nil {
+		if err := how.prepare(ctx, change.ID); err != nil {
+			return ContainerChange{}, back(change.ID, err)
+		}
+	}
 	if wasRunning {
 		if wasPaused {
 			// A paused container cannot end by itself.
@@ -537,13 +577,15 @@ func (c *Client) recreate(ctx context.Context, old container.InspectResponse, pl
 		if _, err := c.api.ContainerStop(ctx, old.ID, client.ContainerStopOptions{}); err != nil {
 			return ContainerChange{}, back(change.ID, translate(err))
 		}
+	}
+	if wasRunning || how.start {
 		if _, err := c.api.ContainerStart(ctx, change.ID, client.ContainerStartOptions{}); err != nil {
 			return ContainerChange{}, back(change.ID, translate(err))
 		}
-		if err := c.settle(ctx, change.ID); err != nil {
+		if err := ready(ctx, change.ID); err != nil {
 			return ContainerChange{}, back(change.ID, err)
 		}
-		if wasPaused {
+		if wasPaused && !how.start {
 			_, _ = c.api.ContainerPause(ctx, change.ID, client.ContainerPauseOptions{})
 		}
 	}

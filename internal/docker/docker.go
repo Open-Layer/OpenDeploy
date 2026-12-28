@@ -41,6 +41,7 @@ type Engine interface {
 	Volumes
 	Networks
 	Registries
+	Stacks
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error

@@ -182,6 +182,24 @@ func (s *sharedEngine) RemoveNetwork(ctx context.Context, id string) error {
 	return err
 }
 
+func (s *sharedEngine) DeployStack(ctx context.Context, spec StackSpec, options ChangeOptions, report func(StackProgress)) error {
+	err := s.Engine.DeployStack(ctx, spec, options, report)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) ControlStack(ctx context.Context, project string, action Action) error {
+	err := s.Engine.ControlStack(ctx, project, action)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) RemoveStack(ctx context.Context, project string, volumes bool) error {
+	err := s.Engine.RemoveStack(ctx, project, volumes)
+	s.changed(err)
+	return err
+}
+
 func (s *sharedEngine) VolumeSizes(ctx context.Context) (map[string]int64, error) {
 	sizes, err := s.sizes.get(ctx, s.Engine.VolumeSizes)
 	s.observe(err)

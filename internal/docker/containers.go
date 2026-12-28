@@ -95,6 +95,13 @@ const (
 	// HostShared is a volume that a container with access to the server uses
 	// too. Whoever writes in it can decide what that one does.
 	HostShared = "shared_volume"
+	// HostProcesses are the processes or the memory of a container with
+	// access to the server. They open the files that it has.
+	HostProcesses = "shared_processes"
+	// HostStack are the labels that say that something is of a stack. The next
+	// deployment of the stack gives its volumes to the new containers, which
+	// can have access to the server.
+	HostStack = "stack_labels"
 	// HostRange is a range of addresses that somebody chose for a network.
 	// The server sends to it what it had for those addresses, as its DNS.
 	HostRange = "address_range"

@@ -107,6 +107,13 @@ func (c *Client) Volume(ctx context.Context, name string) (Volume, error) {
 // CreateVolume creates a volume. Docker answers with the one that exists when
 // the name is in use, so this looks for it first.
 func (c *Client) CreateVolume(ctx context.Context, spec VolumeSpec, options ChangeOptions) error {
+	if err := joinsStack(spec.Labels, nil, options); err != nil {
+		return err
+	}
+	return c.createVolume(ctx, spec, options)
+}
+
+func (c *Client) createVolume(ctx context.Context, spec VolumeSpec, options ChangeOptions) error {
 	if onHost(spec.Driver, spec.Options) && !options.AllowHostAccess {
 		return &HostAccessError{Reasons: []string{HostVolume}}
 	}

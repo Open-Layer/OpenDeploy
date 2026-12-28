@@ -101,24 +101,46 @@ func prefixAddress(prefix netip.Prefix) string {
 	return prefix.Addr().String()
 }
 
+// safeNetworkOptions are the options of the driver that only change how a
+// network works inside. The others can take a network card of the server, or
+// open the containers to the networks around it.
+var safeNetworkOptions = []string{
+	"com.docker.network.driver.mtu",
+	"com.docker.network.bridge.enable_icc",
+	"com.docker.network.bridge.enable_ip_masquerade",
+}
+
+// networkAccess lists what gives a network access to the server.
+func networkAccess(spec NetworkSpec, driver map[string]string) []string {
+	var reasons []string
+	unknown := false
+	for name := range driver {
+		unknown = unknown || !slices.Contains(safeNetworkOptions, name)
+	}
+	// The other drivers put the containers on a network card of the server.
+	if cmp.Or(spec.Driver, "bridge") != "bridge" || spec.Parent != "" || unknown {
+		reasons = append(reasons, HostNetwork)
+	}
+	// The server sends to the network what it had for the addresses of its
+	// range, as the ones of its DNS. When Docker chooses the range, it takes
+	// one that the server does not use.
+	if len(spec.Subnets) > 0 {
+		reasons = append(reasons, HostRange)
+	}
+	return reasons
+}
+
 // CreateNetwork creates a network.
 func (c *Client) CreateNetwork(ctx context.Context, spec NetworkSpec, options ChangeOptions) (string, error) {
-	if !options.AllowHostAccess {
-		var reasons []string
-		// The other drivers put the containers on a network card of the
-		// server.
-		if cmp.Or(spec.Driver, "bridge") != "bridge" || spec.Parent != "" {
-			reasons = append(reasons, HostNetwork)
-		}
-		// The server sends to the network what it had for the addresses of
-		// its range, as the ones of its DNS. When Docker chooses the range,
-		// it takes one that the server does not use.
-		if len(spec.Subnets) > 0 {
-			reasons = append(reasons, HostRange)
-		}
-		if len(reasons) > 0 {
-			return "", &HostAccessError{Reasons: reasons}
-		}
+	if err := joinsStack(spec.Labels, nil, options); err != nil {
+		return "", err
+	}
+	return c.createNetwork(ctx, spec, nil, options)
+}
+
+func (c *Client) createNetwork(ctx context.Context, spec NetworkSpec, driver map[string]string, options ChangeOptions) (string, error) {
+	if reasons := networkAccess(spec, driver); len(reasons) > 0 && !options.AllowHostAccess {
+		return "", &HostAccessError{Reasons: reasons}
 	}
 	request := client.NetworkCreateOptions{
 		Driver: cmp.Or(spec.Driver, "bridge"), Internal: spec.Internal, Attachable: spec.Attachable, Labels: spec.Labels,
@@ -126,8 +148,12 @@ func (c *Client) CreateNetwork(ctx context.Context, spec NetworkSpec, options Ch
 	if spec.IPv6 {
 		request.EnableIPv6 = &spec.IPv6
 	}
+	request.Options = maps.Clone(driver)
 	if spec.Parent != "" {
-		request.Options = map[string]string{"parent": spec.Parent}
+		if request.Options == nil {
+			request.Options = map[string]string{}
+		}
+		request.Options["parent"] = spec.Parent
 	}
 	if len(spec.Subnets) > 0 {
 		request.IPAM = &network.IPAM{}
@@ -189,7 +215,7 @@ func (c *Client) ConnectNetwork(ctx context.Context, id string, connection Netwo
 	if err != nil {
 		return err
 	}
-	if err := c.allowed(ctx, target.HostConfig, options); err != nil {
+	if err := c.allowed(ctx, target.ID, target.HostConfig, options); err != nil {
 		return err
 	}
 	endpoint := &network.EndpointSettings{Aliases: connection.Aliases}
@@ -224,7 +250,7 @@ func (c *Client) DisconnectNetwork(ctx context.Context, id, containerID string, 
 	if err != nil {
 		return err
 	}
-	if err := c.allowed(ctx, target.HostConfig, options); err != nil {
+	if err := c.allowed(ctx, target.ID, target.HostConfig, options); err != nil {
 		return err
 	}
 	_, err = c.api.NetworkDisconnect(ctx, id, client.NetworkDisconnectOptions{Container: target.ID})

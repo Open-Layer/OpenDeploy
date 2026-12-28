@@ -330,6 +330,23 @@ func TestHostAccess(t *testing.T) {
 	d.add("beside", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:exporter" })
 	d.add("beside-panel", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:panel" })
 	d.add("round", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:round" })
+	// Containers whose processes and memory others use. One with a path of the
+	// server has them of its own, and another one is with one that has nothing.
+	shares := func(with, bind string) func(c *container.InspectResponse) {
+		return func(c *container.InspectResponse) {
+			c.HostConfig.PidMode, c.HostConfig.IpcMode = container.PidMode(with), container.IpcMode(with)
+			if bind != "" {
+				c.HostConfig.Binds = []string{bind}
+			}
+		}
+	}
+	backup := d.add("backup", "nginx:1", shares("", "/srv:/srv:ro"))
+	besideBackup := d.add("beside-backup", "nginx:1", shares("container:"+backup, ""))
+	watched := d.add("watched", "nginx:1", nil)
+	d.add("watcher", "nginx:1", shares("container:watched", "/var/run/docker.sock:/s"))
+	reader := d.add("reader", "nginx:1", shares("", "manager-data:/data"))
+	pair := d.add("pair", "nginx:1", nil)
+	d.add("other-of-the-pair", "nginx:1", shares("container:"+pair, ""))
 	// Containers whose volumes others use.
 	uses := func(volume string, privileged bool) func(c *container.InspectResponse) {
 		return func(c *container.InspectResponse) {
@@ -340,6 +357,10 @@ func TestHostAccess(t *testing.T) {
 	}
 	d.add("manager", "nginx:1", uses("manager-data", true))
 	d.add("shop", "nginx:1", uses("shop-data", false))
+	d.add("helper", "nginx:1", func(c *container.InspectResponse) {
+		uses("helper-conf", false)(c)
+		c.HostConfig.PidMode = container.PidMode("container:" + backup)
+	})
 	d.volumes["plain"] = map[string]any{"Name": "plain", "Driver": "local"}
 	d.volumes["limited"] = map[string]any{"Name": "limited", "Driver": "local", "Options": map[string]string{"o": "size=10G"}}
 	d.volumes["panel-data"] = map[string]any{"Name": "panel-data", "Driver": "local"}
@@ -397,13 +418,21 @@ func TestHostAccess(t *testing.T) {
 		{"the network of the server, through two containers", container.HostConfig{NetworkMode: "container:beside"}, HostNetwork},
 		{"the network of the panel, through another container", container.HostConfig{NetworkMode: "container:beside-panel"}, HostPanel},
 		{"a network that goes around", container.HostConfig{NetworkMode: "container:round"}, HostNetwork},
+		{"the processes of a container with a path of the server", container.HostConfig{PidMode: container.PidMode("container:" + backup)}, HostProcesses},
+		{"the memory of a container with a path of the server", container.HostConfig{IpcMode: container.IpcMode("container:" + backup)}, HostProcesses},
+		{"the processes of that one, through another container", container.HostConfig{PidMode: container.PidMode("container:" + besideBackup)}, HostProcesses},
+		{"the processes of a container that one with the socket of Docker joined", container.HostConfig{PidMode: container.PidMode("container:" + watched)}, HostProcesses},
+		{"the processes of a container with the volume of one with access", container.HostConfig{PidMode: container.PidMode("container:" + reader)}, HostProcesses},
+		{"the processes and the memory of a container without access", container.HostConfig{PidMode: container.PidMode("container:" + pair), IpcMode: container.IpcMode("container:" + pair)}, ""},
+		{"the network of a container with a path of the server", container.HostConfig{NetworkMode: container.NetworkMode("container:" + backup)}, ""},
 		{"the volume of a container with access to the server", container.HostConfig{Binds: []string{"plain:/a", "manager-data:/b:ro"}}, HostShared},
+		{"the volume of a container with the processes of one with access", container.HostConfig{Binds: []string{"helper-conf:/conf"}}, HostShared},
 		{"the volume of a container without it", container.HostConfig{Binds: []string{"shop-data:/data"}}, ""},
 		{"a container with access of its own, and a volume", container.HostConfig{Privileged: true, Binds: []string{"manager-data:/data"}}, HostPrivileged},
 		{"two at once", container.HostConfig{Privileged: true, PidMode: "host"}, HostPID + " " + HostPrivileged},
 	}
 	for _, tc := range cases {
-		got, err := c.hostAccess(context.Background(), &tc.host)
+		got, err := c.hostAccess(context.Background(), "", &tc.host)
 		if err != nil {
 			t.Errorf("%s: %v", tc.name, err)
 			continue
@@ -411,6 +440,17 @@ func TestHostAccess(t *testing.T) {
 		if strings.Join(got, " ") != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
+	}
+
+	// A container that exists, by who joined it later.
+	for name, want := range map[string]string{"watched": HostProcesses, "beside-backup": HostProcesses, "helper": HostProcesses, "shop": "", "pair": "", "other-of-the-pair": "", "apart": ""} {
+		if found, err := c.Container(context.Background(), name); err != nil || strings.Join(found.HostAccess, " ") != want {
+			t.Errorf("%s: %q, %v, want %q", name, found.HostAccess, err, want)
+		}
+	}
+	var access *HostAccessError
+	if _, err := c.OpenTerminal(context.Background(), "watched", TerminalOptions{}); !errors.As(err, &access) {
+		t.Errorf("a terminal next to the processes of a container with access: %v", err)
 	}
 }
 

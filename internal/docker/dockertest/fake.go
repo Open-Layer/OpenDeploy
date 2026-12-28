@@ -53,6 +53,9 @@ type Fake struct {
 	ChangeErr error
 	// Changes are the changes that somebody asked for, in order.
 	Changes []Call
+	// StackGate, when it is set, stops each deployment of a stack until the
+	// test closes it.
+	StackGate chan struct{}
 	// Terminals are the terminals that somebody opened.
 	Terminals []*Terminal
 

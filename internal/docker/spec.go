@@ -27,6 +27,7 @@ import (
 // imageDefaults is what a container takes from its image when nobody decides
 // something else.
 type imageDefaults struct {
+	id         string
 	entrypoint []string
 	command    []string
 	env        []string

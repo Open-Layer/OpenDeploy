@@ -104,6 +104,91 @@ func TestTheNameOfAContainerCanChangeHands(t *testing.T) {
 	}
 }
 
+// A deployment gives the volumes of the containers of a stack to the new ones,
+// which can have access to the server. It tells them by their labels, so
+// nobody else can put something of their own in a stack.
+func TestNobodyJoinsAStackByHand(t *testing.T) {
+	quick(t)
+	ctx := context.Background()
+	d := newDaemon(t)
+	d.image("shop-web", map[string]any{"Cmd": []string{"web"}, "Labels": map[string]string{composeProject: "shop", composeService: "web", "team": "core"}})
+	d.add("web", "nginx:1", nil)
+	d.add("shop-db-1", "nginx:1", func(c *container.InspectResponse) {
+		c.Config.Labels = map[string]string{composeProject: "shop", composeService: "db"}
+	})
+	c := d.client("")
+	forged := map[string]string{composeProject: "shop", composeService: "web"}
+	refused := func(what string, err error) {
+		t.Helper()
+		var access *HostAccessError
+		if !errors.As(err, &access) || !slices.Contains(access.Reasons, HostStack) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+
+	_, err := c.CreateContainer(ctx, ContainerSpec{Name: "x", Image: "nginx:1", Labels: forged}, ChangeOptions{})
+	refused("a container", err)
+	refused("a volume", c.CreateVolume(ctx, VolumeSpec{Name: "shop_data", Labels: forged}, ChangeOptions{}))
+	_, err = c.CreateNetwork(ctx, NetworkSpec{Name: "shop_default", Labels: forged}, ChangeOptions{})
+	refused("a network", err)
+	spec := specOf(t, c, "web")
+	spec.Labels = forged
+	_, err = c.ReplaceContainer(ctx, "web", spec, ChangeOptions{})
+	refused("a container that exists", err)
+	spec = specOf(t, c, "shop-db-1")
+	spec.Labels[composeService] = "web"
+	_, err = c.ReplaceContainer(ctx, "shop-db-1", spec, ChangeOptions{})
+	refused("another service", err)
+	if len(d.steps) != 0 {
+		t.Fatalf("a refused change reached Docker: %q", d.steps)
+	}
+
+	// One that is of a stack stays there when somebody changes it.
+	spec = specOf(t, c, "shop-db-1")
+	spec.Env = []EnvVar{{"A", "1"}}
+	if _, err := c.ReplaceContainer(ctx, "shop-db-1", spec, ChangeOptions{}); err != nil {
+		t.Errorf("change a container of a stack: %v", err)
+	}
+	if got := d.find("shop-db-1").Config.Labels; got[composeProject] != "shop" || got[composeService] != "db" {
+		t.Errorf("it is not of its stack anymore: %v", got)
+	}
+
+	// The labels of an image do not put its containers in a stack either.
+	if _, err := c.CreateContainer(ctx, ContainerSpec{Name: "by-hand", Image: "shop-web"}, everything); err != nil {
+		t.Fatal(err)
+	}
+	spec = specOf(t, c, "web")
+	spec.Image = "shop-web"
+	if _, err := c.ReplaceContainer(ctx, "web", spec, ChangeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"by-hand", "web"} {
+		if found, err := c.Container(ctx, name); err != nil || found.Project != "" || found.Service != "" {
+			t.Errorf("%s is of the stack %q: %v", name, found.Project, err)
+		}
+		if got := d.find(name).Config.Labels; got[composeProject] != "" || got["team"] != "core" {
+			t.Errorf("%s has the labels %v", name, got)
+		}
+		// Nor does the next change.
+		spec := specOf(t, c, name)
+		spec.Env = []EnvVar{{"A", "2"}}
+		if _, err := c.ReplaceContainer(ctx, name, spec, ChangeOptions{}); err != nil {
+			t.Errorf("change %s: %v", name, err)
+		}
+		if got := d.find(name).Config.Labels; got[composeProject] != "" {
+			t.Errorf("after a change, %s has the labels %v", name, got)
+		}
+	}
+	if own, _, err := c.stackContainers(ctx, "shop"); err != nil || len(own) != 1 {
+		t.Errorf("the stack has %d containers: %v", len(own), err)
+	}
+
+	// An administrator can.
+	if _, err := c.CreateContainer(ctx, ContainerSpec{Name: "x", Image: "nginx:1", Labels: forged}, everything); err != nil {
+		t.Errorf("an administrator: %v", err)
+	}
+}
+
 // Whoever chooses a range of addresses receives what the server sends to it.
 func TestTheAddressesOfANetwork(t *testing.T) {
 	ctx := context.Background()

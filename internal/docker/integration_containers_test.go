@@ -4,6 +4,7 @@ package docker
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -39,7 +40,7 @@ func testContainer(ctx context.Context, t *testing.T, c *Client, spec ContainerS
 	if spec.Name == "" {
 		spec.Name = testName(t)
 	}
-	spec.Image = shellImage
+	spec.Image = cmp.Or(spec.Image, shellImage)
 	if spec.Command == nil {
 		spec.Command = []string{"sleep", "600"}
 	}

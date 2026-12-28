@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -19,27 +20,188 @@ import (
 // This decides who can create, replace or open a terminal in a container. What
 // the panel does not know counts as access: a volume with options that are not
 // in the list of the safe ones, or a container that it cannot find.
-func (c *Client) hostAccess(ctx context.Context, host *container.HostConfig) ([]string, error) {
+//
+// The identifier is empty for a container that does not exist yet.
+func (c *Client) hostAccess(ctx context.Context, id string, host *container.HostConfig) ([]string, error) {
 	reasons, volumes, err := c.ownAccess(ctx, host)
-	if err != nil {
+	if err != nil || len(reasons) > 0 {
+		return reasons, err
+	}
+	around := &neighbours{c: c}
+	if shared, err := around.shareSpace(ctx, id, host, around.haveAccess); err != nil {
 		return nil, err
+	} else if shared {
+		return []string{HostProcesses}, nil
 	}
-	if len(reasons) == 0 && len(volumes) > 0 {
-		shared, err := c.sharesVolume(ctx, volumes)
-		if err != nil {
-			return nil, err
-		}
-		if shared {
-			reasons = []string{HostShared}
-		}
+	if shared, err := around.shareVolume(ctx, volumes); err != nil {
+		return nil, err
+	} else if shared {
+		return []string{HostShared}, nil
 	}
-	return reasons, nil
+	return nil, nil
 }
 
-// sharesVolume says whether a container with access to the server uses one of
-// these volumes.
-func (c *Client) sharesVolume(ctx context.Context, volumes []string) (bool, error) {
-	list, err := c.api.ContainerList(ctx, client.ContainerListOptions{All: true})
+// joinsStack fails when labels put something in a stack where it was not, and
+// the change does not allow it. A deployment tells by these labels what is of
+// its stack, so only the panel and an administrator write them. before are the
+// ones that it had, if it existed.
+func joinsStack(labels, before map[string]string, options ChangeOptions) error {
+	if options.AllowHostAccess {
+		return nil
+	}
+	for name, value := range labels {
+		if had, found := before[name]; strings.HasPrefix(name, composePrefix) && (!found || had != value) {
+			return &HostAccessError{Reasons: []string{HostStack}}
+		}
+	}
+	return nil
+}
+
+// withoutStackOf returns the labels for a container whose image has labels of
+// a stack, as the ones that Docker Compose builds. Docker would give them to
+// the container, and the next deployment of that stack would take it as its
+// own. before are the ones that the container had, if it existed.
+func withoutStackOf(image, labels, before map[string]string) map[string]string {
+	for name := range image {
+		if _, written := labels[name]; written || !strings.HasPrefix(name, composePrefix) {
+			continue
+		}
+		if labels = maps.Clone(labels); labels == nil {
+			labels = map[string]string{}
+		}
+		labels[name] = before[name]
+	}
+	return labels
+}
+
+// neighbours are the containers of the engine, to know what one shares with the
+// others. It asks for them once, and only when somebody needs them.
+type neighbours struct {
+	c *Client
+	// all has their configurations by identifier, and names has their
+	// identifiers by name.
+	all   map[string]*container.HostConfig
+	names map[string]string
+}
+
+func (n *neighbours) load(ctx context.Context) error {
+	if n.all != nil {
+		return nil
+	}
+	list, err := n.c.api.ContainerList(ctx, client.ContainerListOptions{All: true})
+	if err != nil {
+		return translate(err)
+	}
+	all, names := map[string]*container.HostConfig{}, map[string]string{}
+	for _, item := range list.Items {
+		result, err := n.c.api.ContainerInspect(ctx, item.ID, client.ContainerInspectOptions{})
+		err = translate(err)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if result.Container.HostConfig != nil {
+			all[result.Container.ID] = result.Container.HostConfig
+			names[strings.TrimPrefix(result.Container.Name, "/")] = result.Container.ID
+		}
+	}
+	n.all, n.names = all, names
+	return nil
+}
+
+// find returns the identifier of a container. Other tools write its name, or
+// the start of the identifier.
+func (n *neighbours) find(other string) string {
+	if id, found := n.names[other]; found {
+		return id
+	}
+	for id := range n.all {
+		if strings.HasPrefix(id, other) {
+			return id
+		}
+	}
+	return ""
+}
+
+// owner returns the container that the space of another one comes from. It is
+// empty when that one is gone, or for a container that is new and has its own.
+func (n *neighbours) owner(space namespace, id string, host *container.HostConfig) string {
+	for range maxShared {
+		_, other := space.of(host)
+		if other == "" {
+			return id
+		}
+		if id = n.find(other); id == "" {
+			return ""
+		}
+		host = n.all[id]
+	}
+	return id
+}
+
+// haveOwnAccess says whether the options of a container give it access to the
+// server.
+func (n *neighbours) haveOwnAccess(ctx context.Context, host *container.HostConfig) (bool, error) {
+	reasons, _, err := n.c.ownAccess(ctx, host)
+	return len(reasons) > 0, err
+}
+
+// haveAccess says the same, and looks at its volumes too.
+func (n *neighbours) haveAccess(ctx context.Context, host *container.HostConfig) (bool, error) {
+	reasons, volumes, err := n.c.ownAccess(ctx, host)
+	if err != nil || len(reasons) > 0 {
+		return len(reasons) > 0, err
+	}
+	return n.shareVolume(ctx, volumes)
+}
+
+// shareSpace says whether a container has its processes or its memory together
+// with one that has access to the server, as has tells.
+//
+// Whoever sees the processes of a container opens its files through /proc,
+// also the paths of the server and the socket of Docker that it has. And
+// whoever shares its memory can change what it reads there.
+func (n *neighbours) shareSpace(ctx context.Context, id string, host *container.HostConfig, has func(context.Context, *container.HostConfig) (bool, error)) (bool, error) {
+	if id == "" && !slices.ContainsFunc(namespaces, func(space namespace) bool {
+		_, other := space.of(host)
+		return space.inside && other != ""
+	}) {
+		// A new container that starts with its own ones.
+		return false, nil
+	}
+	if err := n.load(ctx); err != nil {
+		return false, err
+	}
+	for _, space := range namespaces {
+		if !space.inside {
+			continue
+		}
+		own := n.owner(space, id, host)
+		if own == "" {
+			continue
+		}
+		for otherID, other := range n.all {
+			if otherID == id || n.owner(space, otherID, other) != own {
+				continue
+			}
+			if found, err := has(ctx, other); err != nil || found {
+				return found, err
+			}
+		}
+	}
+	return false, nil
+}
+
+// shareVolume says whether a container with access to the server uses one of
+// these volumes. It can have that access by its options, or by the processes
+// or the memory that it shares.
+func (n *neighbours) shareVolume(ctx context.Context, volumes []string) (bool, error) {
+	if len(volumes) == 0 {
+		return false, nil
+	}
+	list, err := n.c.api.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
 		return false, translate(err)
 	}
@@ -49,7 +211,7 @@ func (c *Client) sharesVolume(ctx context.Context, volumes []string) (bool, erro
 		}) {
 			continue
 		}
-		result, err := c.api.ContainerInspect(ctx, item.ID, client.ContainerInspectOptions{})
+		result, err := n.c.api.ContainerInspect(ctx, item.ID, client.ContainerInspectOptions{})
 		err = translate(err)
 		if errors.Is(err, ErrNotFound) {
 			continue
@@ -57,12 +219,12 @@ func (c *Client) sharesVolume(ctx context.Context, volumes []string) (bool, erro
 		if err != nil {
 			return false, err
 		}
-		reasons, _, err := c.ownAccess(ctx, result.Container.HostConfig)
-		if err != nil {
-			return false, err
+		user := result.Container
+		if found, err := n.haveOwnAccess(ctx, user.HostConfig); err != nil || found {
+			return found, err
 		}
-		if len(reasons) > 0 {
-			return true, nil
+		if found, err := n.shareSpace(ctx, user.ID, user.HostConfig, n.haveOwnAccess); err != nil || found {
+			return found, err
 		}
 	}
 	return false, nil
@@ -157,6 +319,8 @@ type namespace struct {
 	of func(host *container.HostConfig) (server bool, other string)
 	// share makes a container use the one of another.
 	share func(host *container.HostConfig, id string)
+	// inside says whether sharing it opens what the other container has.
+	inside bool
 }
 
 var namespaces = []namespace{
@@ -168,6 +332,7 @@ var namespaces = []namespace{
 		func(host *container.HostConfig, id string) {
 			host.NetworkMode = container.NetworkMode("container:" + id)
 		},
+		false,
 	},
 	{
 		HostPID,
@@ -175,6 +340,7 @@ var namespaces = []namespace{
 			return host.PidMode.IsHost(), host.PidMode.Container()
 		},
 		func(host *container.HostConfig, id string) { host.PidMode = container.PidMode("container:" + id) },
+		true,
 	},
 	{
 		HostIPC,
@@ -182,6 +348,7 @@ var namespaces = []namespace{
 			return host.IpcMode.IsHost(), host.IpcMode.Container()
 		},
 		func(host *container.HostConfig, id string) { host.IpcMode = container.IpcMode("container:" + id) },
+		true,
 	},
 }
 

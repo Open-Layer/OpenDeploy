@@ -173,7 +173,7 @@ func (c *Client) reservedName(ctx context.Context, reference string) (bool, erro
 		if found.Config == nil || canonicalName(found.Config.Image) != wanted {
 			continue
 		}
-		reasons, err := c.hostAccess(ctx, found.HostConfig)
+		reasons, err := c.hostAccess(ctx, found.ID, found.HostConfig)
 		if err != nil {
 			return false, err
 		}

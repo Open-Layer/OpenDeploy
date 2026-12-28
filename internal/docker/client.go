@@ -111,7 +111,7 @@ func Message(err error) string {
 		return ""
 	}
 	text := err.Error()
-	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid, ErrDenied, ErrFailed, ErrNameTaken, ErrPortTaken, ErrImageMissing} {
+	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid, ErrDenied, ErrFailed, ErrNameTaken, ErrPortTaken, ErrImageMissing, ErrResourceChanged, ErrResourceMissing, ErrResourceUsed} {
 		text = strings.TrimPrefix(text, known.Error()+": ")
 	}
 	text = strings.TrimPrefix(text, "docker: ")
