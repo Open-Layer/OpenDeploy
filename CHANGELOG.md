@@ -82,4 +82,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Health checks: the panel visits a page or a port, and says how much it worked and how long it took to answer.
 - Notifications: the alerts arrive by email, in a chat of Telegram or in a webhook with a signature. Each way has its own alerts, servers and language, and a test. What does not go out is sent again.
 - Guide of the monitoring and the notifications, in `docs/monitoring.md`.
+- Podman: a server can have it in the place of Docker, with root or without it. The panel detects it, and everything works in the same way: containers, images, stacks, deployments from Git, domains, backups and history.
+- Pods: a server with Podman has a page with them. The panel starts, stops, restarts and deletes them.
+- The panel itself runs on Podman, with or without root: `deploy/opendeploy.container` is its unit of systemd, and `deploy/README.md` says how to install it, upgrade it and back it up.
+- Guide of Podman, in `docs/podman.md`: how to add a server, and what is different from Docker.
+- Only an administrator can stop, restart or pause the container of a copy that runs. A restoration that somebody cuts leaves its applications stopped.
+- A copy to a storage of S3 fails when the archive of a volume is not complete. Before, Docker could cut it without a word when a file became smaller.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

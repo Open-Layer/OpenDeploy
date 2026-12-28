@@ -57,7 +57,8 @@ and an audit log. See
 docs/adr/0015-monitoring-and-notifications.md and
 docs/adr/0016-second-factor-tokens-and-audit.md.
 
-A later version adds Podman.
+v0.9.0 adds Podman, with root and without it, and its pods.
+See docs/adr/0017-podman.md.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -118,6 +119,11 @@ completes a feature.
   destination. Do not use another client for them. A
   secret of a way to notify only goes to its own place.
   See docs/adr/0015-monitoring-and-notifications.md.
+- Docker and Podman have the same rules and the same tests.
+  What Podman does in another way is adapted in
+  internal/docker, and the rest of the code does not know
+  it. After changing that package, run its tests on the
+  two. See docs/adr/0017-podman.md.
 - Every operation of the API declares its permission.
   The server enforces the roles, not the interface. See
   docs/adr/0006-security-model.md.
@@ -175,7 +181,8 @@ third-party software to the image, run `make notices`.
 Docker. It needs ODTEST_DOCKER_HOST, and only runs on a
 disposable machine. `make integration-ssh` runs them again
 through SSH, as if that Docker were the one of another
-server. With the same variable, `make e2e` runs also the
+server, and `make integration-podman` against a Podman that
+they start there. With the same variable, `make e2e` runs also the
 end-to-end tests that need Docker. They start a second
 server on a port of that machine, ODTEST_SERVER_PORT.
 `make templates` installs every template of the catalog,
@@ -191,7 +198,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v0.8.0 is
+Everything in the scope of v0.1.0 to v0.9.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.

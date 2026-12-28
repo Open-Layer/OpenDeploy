@@ -16,6 +16,7 @@ This directory contains project-specific documentation.
 - [Backups](backups.md)
 - [Monitoring and notifications](monitoring.md)
 - [Second factor, access tokens and audit log](access.md)
+- [Podman](podman.md)
 - [Releases](releases.md)
 - [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
 - [Agent instructions](../AGENTS.md)
@@ -29,4 +30,4 @@ This directory contains project-specific documentation.
 - Do not document unapproved features as implemented or supported.
 - Never include production credentials, customer data or secrets.
 
-The scope, architecture and technology stack of v0.1.0 to v0.8.0 are recorded in the [ADRs](adr/README.md). Each one says what the maintainer approved, and what waits for a review.
+The scope, architecture and technology stack of v0.1.0 to v0.9.0 are recorded in the [ADRs](adr/README.md). Each one says what the maintainer approved, and what waits for a review.

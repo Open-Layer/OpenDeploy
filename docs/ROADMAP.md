@@ -18,7 +18,7 @@ Last update: 2026-12-28.
 | v0.6.0 | Reverse proxy, domains and SSL | Implemented |
 | v0.7.0 | Backups and restoration | Implemented |
 | v0.8.0 | Monitoring and advanced security | Implemented |
-| v0.9.0 | Podman compatibility | Not started |
+| v0.9.0 | Podman compatibility | Implemented |
 | v1.0.0 | First stable version | Not started |
 
 ## Done before v0.1.0
@@ -51,11 +51,11 @@ Last update: 2026-12-28.
 - [x] Backups with rsync, to several destinations, and without encryption — [ADR 0014](adr/0014-backups.md). The rest of that document waits for a review
 - [x] Notifications by email, Telegram and webhook, in their own section — [ADR 0015](adr/0015-monitoring-and-notifications.md). The rest of that document waits for a review
 - [x] Second factor, access tokens and audit log, as parts of v0.8.0 — [ADR 0016](adr/0016-second-factor-tokens-and-audit.md). How each one works waits for a review
+- [x] Podman, with root and without it, and its pods — [ADR 0017](adr/0017-podman.md). How it works waits for a review
 
 **Pending.** Each one needs an ADR before its version starts.
 
 - [ ] Registry where the image is published (first release)
-- [ ] Podman support (v0.9.0)
 
 ## Requirements for every version
 
@@ -250,9 +250,12 @@ Each box says whether everything that is built so far meets the requirement.
 
 ## v0.9.0 — Podman compatibility
 
-- [ ] Compatibility with Podman
-- [ ] Administration of rootful and rootless containers
-- [ ] Administration of pods
+- [x] Compatibility with Podman, in the servers that the panel enters with SSH
+- [x] Administration of rootful and rootless containers
+- [x] Administration of pods
+- [x] The panel itself on Podman, with its unit of systemd, its backup and its restoration
+- [x] Guide of Podman, in [docs/podman.md](podman.md)
+- [ ] The image of the panel built with Podman (it was verified with an image that Docker built)
 
 ## v1.0.0 — First stable version
 

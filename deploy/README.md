@@ -1,6 +1,6 @@
 # Deployment and Operations
 
-OpenDeploy is distributed as a Docker image that mounts the Docker socket of the host. See [ADR 0007](../docs/adr/0007-distribution-as-a-container.md).
+OpenDeploy is distributed as a Docker image that mounts the Docker socket of the host. It also runs on [Podman](#install-on-podman). See [ADR 0007](../docs/adr/0007-distribution-as-a-container.md).
 
 > **Status:** in development, without a release yet. This page only has what is implemented and verified.
 
@@ -12,7 +12,7 @@ OpenDeploy is distributed as a Docker image that mounts the Docker socket of the
 
 ## Requirements
 
-- A Linux server with Docker Engine and its Compose and Buildx plugins.
+- A Linux server with Docker Engine and its Compose and Buildx plugins, or with [Podman](#install-on-podman).
 - The source code of OpenDeploy on that server.
 - 256 MB of free memory. The panel uses about 10 MB when nobody uses it. It needs more for a moment to check a password, and it reached 220 MB in the tests.
 - 2 GB of free disk to build the image. The image has 24 MB, and `docker builder prune` gives back the rest.
@@ -27,7 +27,7 @@ Run the commands from the root of the source code.
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.8.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.9.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -53,6 +53,57 @@ The browser warns about the certificate, because the panel created it and no aut
 5. Create the first administrator, with a username and a password of at least 12 characters. The panel has no default user or password.
 
    Do it as soon as the panel starts: until then, whoever opens it first becomes its administrator. This user has the power of the root user of the server.
+
+## Install on Podman
+
+On a server with Podman and without Docker, systemd starts the panel, and `deploy/opendeploy.container` says how. It needs Podman 4.4 or later. The other sections of this page are about Docker: here are the commands that change.
+
+These are for the user that will have the containers, without root. For the ones of root, run them as root, without `--user`, and use the folder `/etc/containers/systemd`. The [guide of Podman](../docs/podman.md) says what each choice means.
+
+1. Turn on the socket of Podman, and let the containers go on when that user leaves:
+
+   ```bash
+   sudo loginctl enable-linger "$USER"
+   ```
+
+   ```bash
+   systemctl --user enable --now podman.socket
+   ```
+
+2. Build the image, from the root of the source code:
+
+   ```bash
+   podman build --build-arg VERSION=0.9.0 --tag opendeploy:0.9.0 .
+   ```
+
+3. Give the file to systemd and start the panel. It starts with the server from then on.
+
+   ```bash
+   mkdir -p ~/.config/containers/systemd && cp deploy/opendeploy.container ~/.config/containers/systemd/
+   ```
+
+   ```bash
+   systemctl --user daemon-reload && systemctl --user start opendeploy
+   ```
+
+4. Check that it is healthy. It says nothing when it is:
+
+   ```bash
+   podman healthcheck run opendeploy
+   ```
+
+5. Open the panel and create the first administrator, as in the last steps of [Install](#install). It only answers on the server itself, until you change `PublishPort` in that file.
+
+| To | Command |
+|---|---|
+| Upgrade | Make a backup, build the new version, write it in `Image=` of the file in `~/.config/containers/systemd`, and run `systemctl --user daemon-reload && systemctl --user restart opendeploy` |
+| Back up | `systemctl --user stop opendeploy`, then `(umask 077 && podman volume export opendeploy_data > opendeploy-backup.tar)`, and start it again |
+| Restore | `systemctl --user stop opendeploy`, then `podman volume rm opendeploy_data && podman volume create opendeploy_data && podman volume import opendeploy_data opendeploy-backup.tar`, and start it again |
+| See the log | `journalctl --user --unit opendeploy --follow` |
+| Give a user a new password | `podman exec opendeploy /opendeploy admin reset-password USERNAME` |
+| Remove it | `systemctl --user stop opendeploy`, delete the file and run `systemctl --user daemon-reload`. `podman volume rm opendeploy_data` deletes its data, and cannot be undone |
+
+What is written above about the backups is true here too: whoever has that file can take control of the panel and of its servers.
 
 ## Upgrade
 

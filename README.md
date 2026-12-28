@@ -1,8 +1,8 @@
 # OpenDeploy
 
-Lightweight, self-hosted panel to manage Docker, on its way to a complete platform to deploy applications.
+Lightweight, self-hosted panel to manage Docker and Podman, on its way to a complete platform to deploy applications.
 
-> **Status:** in development. Everything of v0.1.0 to v0.8.0 is implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md).
+> **Status:** in development. Everything of v0.1.0 to v0.9.0 is implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md).
 
 ## What it does
 
@@ -15,13 +15,14 @@ Lightweight, self-hosted panel to manage Docker, on its way to a complete platfo
 - **Backups:** [copies of the data](docs/backups.md) in another server, a NAS, another disk or S3, with a schedule, and their restoration.
 - **Monitoring:** [the history of each server and container, alerts, and health checks](docs/monitoring.md) of your applications, with messages by email, Telegram or a webhook.
 - **Several servers:** [add them with SSH](docs/servers.md), without installing anything on them, and see how all of them are in one page.
+- **Podman:** [servers with Podman in the place of Docker](docs/podman.md), with root or without it, and their pods.
 - **Images, volumes and networks:** manage them, and public and private registries.
 - **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
 - **Access:** native authentication, users, and three roles: administrator, operator and viewer. The last two are for each server. With a [second factor, access tokens and an audit log](docs/access.md).
 - **Interface:** English and Spanish, light and dark themes, on a computer or a phone.
 - **API:** a REST API documented with OpenAPI, which the panel also shows.
 
-The next version adds Podman. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
+The next version is the first stable one. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
 
 ## Know before you use it
 
@@ -53,6 +54,11 @@ make build
 - [Application catalog](docs/catalog.md)
 - [Several servers](docs/servers.md)
 - [Deployments from Git](docs/git.md)
+- [Domains and certificates](docs/domains.md)
+- [Backups](docs/backups.md)
+- [Monitoring and notifications](docs/monitoring.md)
+- [Second factor, access tokens and audit log](docs/access.md)
+- [Podman](docs/podman.md)
 - [Releases](docs/releases.md)
 - [Agent instructions](AGENTS.md)
 - [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)
