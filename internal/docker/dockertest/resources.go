@@ -169,14 +169,14 @@ func (f *Fake) CreateVolume(_ context.Context, spec docker.VolumeSpec, options d
 }
 
 // RemoveVolume deletes a volume that nobody uses.
-func (f *Fake) RemoveVolume(_ context.Context, name string) error {
+func (f *Fake) RemoveVolume(_ context.Context, name string, options docker.ChangeOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at, err := f.volume(name)
 	if err != nil {
 		return err
 	}
-	f.record("RemoveVolume", name, nil)
+	f.record("RemoveVolume", name, options)
 	if len(f.StoredVolumes[at].UsedBy) > 0 {
 		return fmt.Errorf("%w: remove %s: volume is in use", docker.ErrConflict, name)
 	}

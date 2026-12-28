@@ -85,7 +85,7 @@ func newTestServer(t *testing.T, cfg config.Config) (*Server, *logBuffer) {
 		Logger:     slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Registry:   reg,
 		UI:         http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("interface")) }),
-		QuietPaths: []string{healthPath},
+		QuietPaths: []string{healthPath}, SecretPaths: []string{"/api/v1/hooks/"},
 	}), logs
 }
 
@@ -235,12 +235,13 @@ func TestTheLogHasNoQueryAndKeepsHealthChecksQuiet(t *testing.T) {
 	s, logs := newTestServer(t, config.Config{})
 	send(s, "GET", "/api/v1/nothing?token=do-not-log-me", map[string]string{"Authorization": "Bearer do-not-log-me", "Cookie": "session=do-not-log-me"})
 	send(s, "GET", healthPath, nil)
+	send(s, "POST", "/api/v1/hooks/do-not-log-me", nil)
 
 	if strings.Contains(logs.String(), "do-not-log-me") {
 		t.Errorf("the log has a secret of the request: %s", logs.String())
 	}
 	requests := logs.lines(t, "request")
-	if len(requests) != 2 {
+	if len(requests) != 3 || requests[2]["path"] != "/api/v1/hooks/…" {
 		t.Fatalf("requests in the log: %v", requests)
 	}
 	if requests[0]["path"] != "/api/v1/nothing" || requests[0]["level"] != "INFO" || requests[0]["status"] != float64(404) {

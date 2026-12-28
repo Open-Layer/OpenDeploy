@@ -25,7 +25,11 @@ func needImage(ctx context.Context, t *testing.T, c *Client) {
 	t.Helper()
 	if openssh.Given(shellImage) {
 		// Another test can have deleted it.
-		if _, err := c.imageDefaults(ctx, shellImage); err == nil {
+		if image, err := c.imageDefaults(ctx, shellImage); err == nil {
+			// It did not come from a download, and nobody else put it there.
+			c.changingMu.Lock()
+			defer c.changingMu.Unlock()
+			c.downloaded[canonicalName(shellImage)] = image.id
 			return
 		}
 	}
@@ -574,7 +578,7 @@ func TestIntegrationSharedVolume(t *testing.T) {
 	if err := c.CreateVolume(ctx, VolumeSpec{Name: volume, Labels: testLabels}, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = c.RemoveVolume(context.Background(), volume) })
+	t.Cleanup(func() { _ = c.RemoveVolume(context.Background(), volume, everything) })
 	mounts := []MountSpec{{Type: MountVolume, Source: volume, Target: "/data"}}
 
 	// Two plain containers can share it.
@@ -630,7 +634,7 @@ func TestIntegrationBypass(t *testing.T) {
 		if _, err := c.RemoveImage(ctx, name, true); !errors.Is(err, ErrNotFound) {
 			t.Errorf("delete the image %s: %v", name, err)
 		}
-		if err := c.RemoveVolume(ctx, name); !errors.Is(err, ErrNotFound) {
+		if err := c.RemoveVolume(ctx, name, everything); !errors.Is(err, ErrNotFound) {
 			t.Errorf("delete the volume %s: %v", name, err)
 		}
 		if err := c.RemoveNetwork(ctx, name); !errors.Is(err, ErrNotFound) {

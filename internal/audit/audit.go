@@ -93,6 +93,7 @@ func New(db *store.Store, log *slog.Logger, remote func(*http.Request) string) *
 // Act is what a request does. The parts of the panel that work for it say here
 // what they know. Its methods work also without one, as in the tests.
 type Act struct {
+	op    *spec.Operation
 	mu    sync.Mutex
 	entry store.AuditEntry
 	skip  bool
@@ -196,13 +197,13 @@ func textOf(value any) string {
 
 // Watch follows a request, for the registry of the API.
 func (r *Recorder) Watch(request *http.Request, op *spec.Operation) (context.Context, func(error)) {
-	act := &Act{entry: store.AuditEntry{Action: op.ID, Remote: r.remote(request)}}
+	act := &Act{op: op, entry: store.AuditEntry{Action: op.ID, Remote: r.remote(request)}}
 	return context.WithValue(request.Context(), actKey{}, act), func(err error) {
 		act.mu.Lock()
 		act.over = true
 		entry, skip, unless, answers := act.entry, act.skip, act.unless, act.answers
 		act.mu.Unlock()
-		entry.Outcome, entry.Code = outcomeOf(err)
+		entry.Outcome, entry.Code = outcomeOf(op, err)
 		if answers != "" && err == nil {
 			r.answered(answers)
 		}
@@ -278,7 +279,10 @@ func worth(op *spec.Operation, entry *store.AuditEntry) bool {
 	return false
 }
 
-func outcomeOf(err error) (outcome, code string) {
+// outcomeOf says how an operation ended. The code only has words of the panel: a
+// text of whoever asks could be a password, and with another one each time the log
+// would grow without an end.
+func outcomeOf(op *spec.Operation, err error) (outcome, code string) {
 	var visible *spec.Error
 	switch {
 	case err == nil:
@@ -287,7 +291,9 @@ func outcomeOf(err error) (outcome, code string) {
 		code = visible.Code
 		if len(visible.Fields) > 0 {
 			// It says more than that the request is not valid.
-			code = visible.Fields[0].Field + "." + visible.Fields[0].Code
+			if field, own := op.Own(visible.Fields[0].Field); own {
+				code = field + "." + visible.Fields[0].Code
+			}
 		}
 		return store.AuditRefused, code
 	case errors.As(err, &visible):
@@ -307,7 +313,7 @@ func (r *Recorder) Now(ctx context.Context, action string, err error, pairs ...a
 	entry := act.entry
 	act.mu.Unlock()
 	entry.Action, entry.Facts = action, addFacts(slices.Clone(entry.Facts), pairs)
-	entry.Outcome, entry.Code = outcomeOf(err)
+	entry.Outcome, entry.Code = outcomeOf(act.op, err)
 	r.Write(context.WithoutCancel(ctx), entry)
 }
 
@@ -325,7 +331,8 @@ func (r *Recorder) Write(ctx context.Context, entry store.AuditEntry) {
 		}
 	case entry.Outcome != store.AuditDone:
 		if count, err := r.store.CountAuditProblems(ctx, entry.Username, since); err == nil && count >= maxProblems {
-			entry.Remote, entry.Facts = "", slices.DeleteFunc(slices.Clone(entry.Facts), func(f store.AuditFact) bool { return f.Name != FactOperation })
+			entry.Remote, entry.Server, entry.ServerName = "", 0, ""
+			entry.Facts = slices.DeleteFunc(slices.Clone(entry.Facts), func(f store.AuditFact) bool { return f.Name != FactOperation })
 		}
 	}
 	if err := r.store.AddAudit(ctx, entry, since); err != nil {

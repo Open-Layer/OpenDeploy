@@ -91,6 +91,36 @@ test('a container is created with an image that the server does not have', async
   await expect(log).toContainText('oops')
 })
 
+test('an image that somebody left on the server does not get access to it', async ({ page }) => {
+  const [name, left] = [`${run}-access`, `${run}-left`]
+  await needImage()
+  expect((await docker('POST', `/images/${image}/tag?repo=${left}&tag=1`)).status).toBe(201)
+  try {
+    const { Id: id } = (await docker<{ Id: string }>('GET', `/images/${left}:1/json`)).body
+    await page.goto('/containers')
+    await page.getByRole('button', { name: 'New container' }).first().click()
+    const form = page.getByRole('dialog', { name: 'New container' })
+    await form.getByLabel('Name', { exact: true }).fill(name)
+    await form.getByLabel('Image', { exact: true }).fill(`${left}:1`)
+    await form.getByRole('button', { name: 'Advanced' }).click()
+    await form.getByLabel('Command').fill('sleep 600')
+    await form.getByLabel('Init process').check()
+    await form.getByLabel('Privileged mode').check()
+    await form.getByRole('button', { name: 'Create and start' }).click()
+    // The panel looks for it in its registry first, where it is not.
+    await expect(form.getByRole('alert')).toContainText('The server has an image with this name that anybody could have put there', { timeout: 30_000 })
+    expect((await docker('GET', `/containers/${name}/json`)).status).toBe(404)
+
+    // Whoever knows that it is the good one says which one it is.
+    await form.getByLabel('Image', { exact: true }).fill(id)
+    await form.getByRole('button', { name: 'Create and start' }).click()
+    await expect(form).toBeHidden({ timeout: 30_000 })
+    await expect(page.getByRole('group', { name, exact: true }).getByText('Running', { exact: true })).toBeVisible()
+  } finally {
+    await docker('DELETE', `/images/${left}:1`)
+  }
+})
+
 test('the statistics and the terminal of a container work', async ({ page }) => {
   const name = `${run}-live`
   await needImage()

@@ -443,7 +443,9 @@ func (p *panel) terminal(t *testing.T, path string, as *caller, origin string) (
 		origin = server.URL
 	}
 	options := &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {origin}}, Subprotocols: []string{terminalProtocol}}
-	if as != nil {
+	if as != nil && as.token != "" {
+		options.HTTPHeader = http.Header{"Authorization": {"Bearer " + as.token}}
+	} else if as != nil {
 		options.HTTPHeader.Set("Cookie", as.cookie.Name+"="+as.cookie.Value)
 		if as.key != "" {
 			options.Subprotocols = append(options.Subprotocols, auth.KeyProtocol+as.key)
@@ -639,6 +641,34 @@ func TestATerminalEndsWithItsSession(t *testing.T) {
 	}
 }
 
+// Another role does not end the tokens of a user, and an operator can open
+// terminals too. The ones that it opened as an administrator are another thing.
+func TestATerminalEndsWithTheAccessToTheServer(t *testing.T) {
+	p := newPanel(t, func(deps *Dependencies) { deps.sessionCheck = 20 * time.Millisecond })
+	admin := p.setup()
+	var user User
+	p.do("POST", "/users", NewUser{Username: "second", Password: testPassword, Admin: true}, admin).decode(t, &user)
+	var created CreatedToken
+	second := p.do("POST", "/auth/login", LoginRequest{Username: "second", Password: testPassword}, nil).caller(t)
+	p.do("POST", "/account/tokens", NewAccessToken{Name: "robot", Scope: "all"}, second).decode(t, &created)
+	robot := &caller{token: created.Text}
+	p.engine.Add(docker.Container{Name: "agent", State: docker.StateRunning, HostAccess: []string{docker.HostPaths}})
+	conn, _, err := p.terminal(t, here+"/containers/agent/terminal", robot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, content := readMessage(t, conn); content != `{"type":"ready"}` {
+		t.Fatalf("the terminal of an administrator: %s", content)
+	}
+	no := false
+	if got := p.do("PATCH", "/users/"+itoa(user.ID), UserUpdate{Admin: &no, Roles: []ServerRole{{Server: 1, Role: string(rbac.Operator)}}}, admin); got.Code != http.StatusOK {
+		t.Fatal(got.Body)
+	}
+	if _, content := readMessage(t, conn); !strings.Contains(content, `"code":"auth.required"`) {
+		t.Errorf("the terminal after another role: %s", content)
+	}
+}
+
 // A browser answers the pings by itself. A client that does not could keep the
 // terminal, also after its user was deleted.
 func TestATerminalWhoseClientDoesNotAnswerCloses(t *testing.T) {
@@ -700,6 +730,25 @@ func TestWhoReadsTheLogOfThePanel(t *testing.T) {
 	}{"an administrator": {admin, http.StatusOK}, "an operator": {operator, http.StatusForbidden}, "a viewer": {viewer, http.StatusForbidden}} {
 		got := p.do("GET", here+"/containers/panel/logs?tail=10", nil, tc.as)
 		if got.Code != tc.status || strings.Contains(got.Body.String(), "login.success") != (tc.status == http.StatusOK) {
+			t.Errorf("%s: %d %s", name, got.Code, got.Body)
+		}
+	}
+}
+
+// A build can write a password. The log of a release has the same rule.
+func TestWhoReadsWhatABuildSays(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	p.engine.Add(docker.Container{Name: "opendeploy-build-abc-builder", OfBuild: true, State: docker.StateExited})
+	p.engine.LogLines = []docker.LogLine{{Time: time.Now(), Stream: "stdout", Text: "NPM_TOKEN=secret"}}
+	for name, tc := range map[string]struct {
+		as     *caller
+		status int
+	}{"an administrator": {admin, http.StatusOK}, "an operator": {operator, http.StatusOK}, "a viewer": {viewer, http.StatusForbidden}} {
+		got := p.do("GET", here+"/containers/opendeploy-build-abc-builder/logs?tail=10", nil, tc.as)
+		if got.Code != tc.status || strings.Contains(got.Body.String(), "NPM_TOKEN") != (tc.status == http.StatusOK) {
 			t.Errorf("%s: %d %s", name, got.Code, got.Body)
 		}
 	}

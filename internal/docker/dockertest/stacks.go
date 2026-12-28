@@ -41,6 +41,9 @@ func (f *Fake) checkStack(spec docker.StackSpec, options docker.ChangeOptions) (
 				return plan, &docker.ServiceError{Service: service.Name, Reason: &docker.HostAccessError{Reasons: reasons}}
 			}
 			plan.Access = append(plan.Access, docker.StackAccess{Kind: docker.KindService, Name: service.Name, Reasons: reasons})
+			if slices.Contains(f.Unsure, service.Container.Image) {
+				plan.Unsure = append(plan.Unsure, service.Container.Image)
+			}
 		}
 		if image := service.Container.Image; !slices.Contains(f.Pulled, image) && !slices.Contains(plan.Missing, image) {
 			plan.Missing = append(plan.Missing, image)

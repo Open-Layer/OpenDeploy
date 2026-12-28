@@ -234,12 +234,49 @@ func (c *Client) RemoveImage(ctx context.Context, id string, force bool) (ImageR
 // progressEvery limits how often the download of a layer reports.
 const progressEvery = 200 * time.Millisecond
 
+// isSure says whether nobody without access to the server could have given its
+// name to an image that is there, with its identifier.
+func (c *Client) isSure(ctx context.Context, reference, id string) (bool, error) {
+	if strings.HasPrefix(reference, "sha256:") || strings.Contains(reference, "@") || longID.MatchString(reference) {
+		// It is not a name.
+		return true, nil
+	}
+	if RegistryOf(reference) == "localhost" && c.api.podman(ctx) {
+		// See mayTake.
+		return true, nil
+	}
+	c.changingMu.Lock()
+	downloaded := c.downloaded[canonicalName(reference)]
+	c.changingMu.Unlock()
+	if downloaded != "" && downloaded == id {
+		return true, nil
+	}
+	return c.reservedName(ctx, reference)
+}
+
 // PullImage downloads an image and sends its progress. The image gets the
 // name, so the rule of TagImage is also for this.
 func (c *Client) PullImage(ctx context.Context, reference string, credentials *Credentials, options ChangeOptions, send func(PullProgress) error) error {
 	if err := c.mayTake(ctx, reference, options); err != nil {
 		return err
 	}
+	if !options.AllowHostAccess {
+		return c.pull(ctx, reference, credentials, send)
+	}
+	defer c.ReserveImages([]string{reference})()
+	if err := c.pull(ctx, reference, credentials, send); err != nil {
+		return err
+	}
+	// Without the identifier, the name only is not a sure one.
+	if image, err := c.imageDefaults(ctx, reference); err == nil {
+		c.changingMu.Lock()
+		defer c.changingMu.Unlock()
+		c.downloaded[canonicalName(reference)] = image.id
+	}
+	return nil
+}
+
+func (c *Client) pull(ctx context.Context, reference string, credentials *Credentials, send func(PullProgress) error) error {
 	auth, err := encodeAuth(credentials)
 	if err != nil {
 		return fmt.Errorf("docker: %w", err)

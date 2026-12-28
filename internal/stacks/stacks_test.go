@@ -272,3 +272,33 @@ func TestAStackAndItsDeploymentAgree(t *testing.T) {
 		}
 	}
 }
+
+// Anybody could have put there the image of a service with access to the server,
+// so the panel downloads it again. With pull_policy: never, the file says that
+// the one of the server is the good one.
+func TestAnImageThatIsNotSure(t *testing.T) {
+	for policy, want := range map[string]int{"": 1, ", pull_policy: missing": 1, ", pull_policy: never": 0} {
+		engine := &dockertest.Fake{Pulled: []string{"agent:1", "nginx:1"}, Unsure: []string{"agent:1", "nginx:1"}}
+		s, _, stop := start(t, t.TempDir(), engine)
+		file := "services: {agent: {image: 'agent:1', privileged: true" + policy + "}, web: {image: 'nginx:1'}}"
+		if err := s.Deploy(t.Context(), Request{Source: Source{Name: "shop", File: file}, New: true}, docker.ChangeOptions{AllowHostAccess: true}); err != nil {
+			t.Fatal(err)
+		}
+		for got, err := s.Get(t.Context(), "shop"); err != nil || got.State != store.StackDeployed; got, err = s.Get(t.Context(), "shop") {
+			if err != nil || got.State == store.StackFailed {
+				t.Fatalf("%q: %+v, %v", policy, got.Deployment, err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		stop()
+		var pulled []string
+		for _, change := range engine.Changes {
+			if change.Method == "PullImage" {
+				pulled = append(pulled, change.Target)
+			}
+		}
+		if len(pulled) != want || want == 1 && pulled[0] != "agent:1" {
+			t.Errorf("%q: it downloaded %q", policy, pulled)
+		}
+	}
+}

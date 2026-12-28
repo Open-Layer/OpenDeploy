@@ -210,7 +210,7 @@ func (s *Service) run(d *deployment, stack docker.StackSpec, plan docker.StackPl
 			continue
 		}
 		// An identifier is not the name of something to download.
-		again := (pull || service.PullPolicy == docker.PullAlways) && !strings.HasPrefix(image, "sha256:")
+		again := (pull || service.PullPolicy == docker.PullAlways || slices.Contains(plan.Unsure, image)) && !strings.HasPrefix(image, "sha256:")
 		if !again && !slices.Contains(plan.Missing, image) {
 			continue
 		}

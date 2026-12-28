@@ -54,8 +54,27 @@ func (f *fixture) request(op *spec.Operation, from string, run func(ctx context.
 	ended(run(ctx))
 }
 
+// registered gives an operation the fields of an input, as the API does.
+func registered(op spec.Operation) *spec.Operation {
+	reg := spec.NewRegistry(spec.Info{}, "")
+	op.Tag, op.Summary = "Tests", "Is for the tests."
+	spec.Handle(reg, op, func(context.Context, *struct {
+		ID   string `path:"id"`
+		Body struct {
+			Name string `json:"name"`
+			Tags []struct {
+				Color string `json:"color"`
+			} `json:"tags"`
+			Labels map[string]string `json:"labels"`
+		}
+	}) (spec.None, error) {
+		return spec.None{}, nil
+	})
+	return reg.Operations()[0]
+}
+
 var (
-	stop   = &spec.Operation{ID: "containers.stop", Method: http.MethodPost, Path: "/containers/{id}/stop", Permission: "containers.run"}
+	stop   = registered(spec.Operation{ID: "containers.stop", Method: http.MethodPost, Path: "/containers/{id}/stop", Permission: "containers.run"})
 	see    = &spec.Operation{ID: "containers.get", Method: http.MethodGet, Path: "/containers/{id}", Permission: "resources.read"}
 	login  = &spec.Operation{ID: "auth.login", Method: http.MethodPost, Path: "/auth/login", Permission: spec.Public}
 	notice = &spec.Operation{ID: "webhooks.receive", Method: http.MethodPost, Path: "/hooks/git/{key}", Permission: spec.Public}
@@ -207,12 +226,13 @@ func TestAUserDoesNotFillTheLog(t *testing.T) {
 			r.SetPathValue("name", fmt.Sprintf("invented-%d", i))
 			ctx, ended := f.Watch(r, remove)
 			From(ctx).By(who, "")
+			From(ctx).On(int64(i+1), "")
 			ended(spec.Forbidden("auth.forbidden", "no"))
 		}
 	}
 	refused("ana", 3*maxProblems)
 	got := f.all(t)
-	if len(got) != maxProblems+1 || got[0].Times != 2*maxProblems || got[0].Username != "ana" || got[0].Remote != "" || len(got[0].Facts) != 0 {
+	if len(got) != maxProblems+1 || got[0].Times != 2*maxProblems || got[0].Username != "ana" || got[0].Remote != "" || got[0].Server != 0 || len(got[0].Facts) != 0 {
 		t.Fatalf("%d entries, and the last one is %+v", len(got), got[0])
 	}
 	// The ones of the others are whole, and so is what works.

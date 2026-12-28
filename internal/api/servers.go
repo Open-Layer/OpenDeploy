@@ -37,12 +37,11 @@ func on(ctx context.Context) *servers.Server {
 // that the server exists.
 func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context.Context, error) {
 	if id, err := strconv.ParseInt(r.PathValue(auth.ServerParam), 10, 64); err == nil && op.HasParam(auth.ServerParam) {
-		// The audit log says it also when the user cannot see the server.
-		name := ""
+		// The audit log says it also when the user cannot see the server. Of a
+		// number that no server has, there is nothing to say.
 		if server, found := deps.Servers.Get(id); found {
-			name = server.View().Name
+			audit.From(r.Context()).On(id, server.View().Name)
 		}
-		audit.From(r.Context()).On(id, name)
 	}
 	ctx, err := deps.Auth.Authorize(r, op)
 	if err != nil || !op.HasParam(auth.ServerParam) {

@@ -31,6 +31,9 @@ const (
 	BasePath = "/api/v1"
 	// HealthPath is the path that says whether the panel works.
 	HealthPath = BasePath + "/health"
+	// HooksPath is where the servers of Git say that somebody pushed. The key of
+	// each webhook comes after it.
+	HooksPath = BasePath + "/hooks/git/"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
 	ContractVersion = "0.9.0"

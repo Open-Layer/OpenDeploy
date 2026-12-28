@@ -725,7 +725,7 @@ const es: Messages = {
       host_volume: 'un volumen que es una ruta del servidor',
       panel: 'los datos de este panel',
       shared_volume: 'un volumen de otro contenedor que lo tiene',
-      shared_processes: 'los procesos o la memoria de otro contenedor que lo tiene',
+      shared_processes: 'los procesos, la memoria o la red de otro contenedor que lo tiene',
       stack_labels: 'las etiquetas de un stack',
       podman_labels: 'etiquetas que Podman obedece',
       address_range: 'un rango de direcciones elegido a mano',
@@ -2349,6 +2349,8 @@ const esProblems: Record<string, string> = {
   'stack.canceled': 'Alguien detuvo el despliegue.',
   'stack.not_deploying': 'No se está desplegando nada en este stack.',
   'image.missing': 'El servidor no tiene esta imagen.',
+  'image.unsure':
+    'El servidor tiene una imagen con este nombre que cualquiera pudo poner ahí, y el panel no pudo volver a descargarla. Un contenedor con acceso al servidor necesita una que sea segura: si esta es tuya, escribe su identificador (sha256:…) como imagen.',
   'image.name_reserved': 'Solo un administrador puede dar este nombre a una imagen: lo usa un contenedor con acceso al servidor, o es de las imágenes que se construyeron en el servidor.',
   'image.not_found': 'Esta imagen no existe, o necesita un registro con credenciales.',
   'registry.denied': 'El registro no aceptó las credenciales del panel.',

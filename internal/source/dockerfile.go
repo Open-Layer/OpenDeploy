@@ -1,11 +1,13 @@
 package source
 
 import (
+	"encoding/csv"
 	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Dockerfile is what the panel reads of a Dockerfile. Docker is who builds it:
@@ -24,7 +26,7 @@ type Dockerfile struct {
 
 var (
 	directive = regexp.MustCompile(`^#\s*([A-Za-z]+)\s*=\s*(\S+)\s*$`)
-	heredoc   = regexp.MustCompile(`<<-?\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?`)
+	heredoc   = regexp.MustCompile(`^\d*<<(-?)([^<]+)$`)
 	variable  = regexp.MustCompile(`\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?([-+])([^{}]*))?\}|([A-Za-z_][A-Za-z0-9_]*))`)
 )
 
@@ -114,18 +116,15 @@ func ReadDockerfile(text string, args map[string]string) (Dockerfile, error) {
 		instruction, rest := strings.ToUpper(words[0]), words[1:]
 		// The text of a heredoc has no instructions.
 		if instruction == "RUN" || instruction == "COPY" || instruction == "ADD" {
-			for _, found := range heredoc.FindAllStringSubmatch(line, -1) {
-				for i++; i < len(lines) && strings.TrimLeft(lines[i], "\t") != found[1]; i++ {
-				}
-			}
+			i = afterHeredocs(lines, i, shellWords(line, escape))
 		}
 		flags := map[string]string{}
 		for len(rest) > 0 && strings.HasPrefix(rest[0], "--") {
 			name, value, _ := strings.Cut(rest[0][2:], "=")
 			flags[name], rest = value, rest[1:]
 			if instruction == "RUN" && name == "mount" {
-				for option := range strings.SplitSeq(value, ",") {
-					if from, found := strings.CutPrefix(option, "from="); found {
+				for _, option := range mountOptions(value) {
+					if key, from, _ := strings.Cut(option, "="); strings.EqualFold(strings.TrimSpace(key), "from") {
 						addImage(replace(from))
 					}
 				}
@@ -179,4 +178,69 @@ func ReadDockerfile(text string, args map[string]string) (Dockerfile, error) {
 	// The ones without a name have a number, which nobody has to see.
 	out.Stages = slices.DeleteFunc(out.Stages, func(name string) bool { _, err := strconv.Atoi(name); return err == nil })
 	return out, nil
+}
+
+// shellWords divides an instruction in its words, as a shell does, with their
+// quotes.
+func shellWords(line, escape string) (words []string) {
+	var word strings.Builder
+	quote, escaped := rune(0), false
+	for _, letter := range line {
+		switch {
+		case escaped:
+			escaped = false
+		case string(letter) == escape && quote != '\'':
+			escaped = true
+		case quote != 0:
+			if letter == quote {
+				quote = 0
+			}
+		case letter == '"' || letter == '\'':
+			quote = letter
+		case unicode.IsSpace(letter):
+			if word.Len() > 0 {
+				words = append(words, word.String())
+				word.Reset()
+			}
+			continue
+		}
+		word.WriteRune(letter)
+	}
+	if word.Len() > 0 {
+		words = append(words, word.String())
+	}
+	return words
+}
+
+// afterHeredocs returns the last line of the texts that an instruction starts, as
+// "<<EOF". Only a whole word starts one, so the one of "$((1 << size))" does not.
+// Without its end it is not a text either: BuildKit refuses it, and the panel does
+// not have to miss the instructions that come next.
+func afterHeredocs(lines []string, at int, words []string) int {
+	for _, word := range words {
+		found := heredoc.FindStringSubmatch(word)
+		if found == nil {
+			continue
+		}
+		name := strings.NewReplacer(`"`, "", `'`, "").Replace(found[2])
+		end := slices.IndexFunc(lines[at+1:], func(line string) bool {
+			if found[1] != "" {
+				line = strings.TrimLeft(line, "\t")
+			}
+			return line == name
+		})
+		if name == "" || end < 0 {
+			return at
+		}
+		at += 1 + end
+	}
+	return at
+}
+
+// mountOptions divides the value of a mount, which is a line of a CSV file.
+func mountOptions(value string) []string {
+	if options, err := csv.NewReader(strings.NewReader(value)).Read(); err == nil {
+		return options
+	}
+	return strings.Split(value, ",")
 }

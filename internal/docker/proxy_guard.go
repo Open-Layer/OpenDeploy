@@ -74,8 +74,9 @@ func (c *Client) nearProxy(ctx context.Context, plan blueprint) ([]string, error
 		reasons = append(reasons, HostPanel)
 	}
 	if plan.config != nil && c.api.podman(ctx) {
-		for name := range plan.config.Labels {
-			if podmanObeys(name) {
+		for name, value := range plan.config.Labels {
+			// The empty ones are how the panel takes away the ones of an image.
+			if value != "" && podmanObeys(name) {
 				reasons = append(reasons, HostLabels)
 				break
 			}

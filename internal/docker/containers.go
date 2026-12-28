@@ -17,6 +17,10 @@ var (
 	// ErrImageMissing says that the image is not in the engine. It has to be
 	// pulled first.
 	ErrImageMissing = errors.New("docker: the image is not in the engine")
+	// ErrImageUnsure says that a container with access to the server would start
+	// from an image that anybody could have put there with that name. It has to be
+	// downloaded again, or named by its identifier.
+	ErrImageUnsure = errors.New("docker: somebody could have given this name to another image of the server")
 	// ErrNameTaken says that another container has the name.
 	ErrNameTaken = errors.New("docker: another container has this name")
 	// ErrNameReserved says that a container with access to the server uses
@@ -98,8 +102,9 @@ const (
 	// HostShared is a volume that a container with access to the server uses
 	// too. Whoever writes in it can decide what that one does.
 	HostShared = "shared_volume"
-	// HostProcesses are the processes or the memory of a container with
-	// access to the server. They open the files that it has.
+	// HostProcesses are the processes, the memory or the network of a container
+	// with access to the server. The first ones open the files that it has, and
+	// in its network is what others tell it.
 	HostProcesses = "shared_processes"
 	// HostStack are the labels that say that something is of a stack. The next
 	// deployment of the stack gives its volumes to the new containers, which
@@ -267,6 +272,9 @@ type Container struct {
 	// Pod is as in ContainerSummary.
 	Pod  string
 	Self bool
+	// OfBuild says that it is a step of a build, which can write a password in
+	// its log.
+	OfBuild bool
 }
 
 // ContainerNetwork is the connection of a container to a network.

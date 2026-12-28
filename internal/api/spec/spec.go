@@ -102,6 +102,21 @@ func (op *Operation) Changes() bool { return op.Method != http.MethodGet && !op.
 // HasParam says whether the path of the operation has a parameter.
 func (op *Operation) HasParam(name string) bool { return strings.Contains(op.Path, "{"+name+"}") }
 
+var listIndex = regexp.MustCompile(`\[\d+\]`)
+
+// Own returns the path of a field without the places in its lists, as
+// "tags.name", when every part of it is a name of the operation. Otherwise a part
+// of it is something that the client wrote, as the name of a label.
+func (op *Operation) Own(field string) (string, bool) {
+	field = listIndex.ReplaceAllString(field, "")
+	for part := range strings.SplitSeq(field, ".") {
+		if op.input == nil || !op.input.names[part] {
+			return "", false
+		}
+	}
+	return field, true
+}
+
 func (op *Operation) successStatus() int {
 	switch {
 	case op.Status != 0:

@@ -36,6 +36,8 @@ type Fake struct {
 
 	// Pulled are the names of the images that containers can use.
 	Pulled []string
+	// Unsure are the ones of them that anybody could have put there.
+	Unsure []string
 	// StoredImages, StoredVolumes and StoredNetworks are what the engine
 	// has. Creating and deleting changes them.
 	StoredImages   []docker.Image

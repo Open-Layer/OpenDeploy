@@ -253,7 +253,7 @@ func TestANameIsNotAPath(t *testing.T) {
 			"tag an image":      func() error { return c.TagImage(ctx, name, "good:1", everything) },
 			"delete an image":   func() error { _, err := c.RemoveImage(ctx, name, true); return err },
 			"describe a volume": func() error { _, err := c.Volume(ctx, name); return err },
-			"delete a volume":   func() error { return c.RemoveVolume(ctx, name) },
+			"delete a volume":   func() error { return c.RemoveVolume(ctx, name, everything) },
 			"describe a network": func() error {
 				_, err := c.Network(ctx, name)
 				return err

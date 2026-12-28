@@ -28,6 +28,9 @@ type Options struct {
 	// QuietPaths are the paths whose successful requests only reach the log
 	// at the debug level, as the health check that runs twice a minute.
 	QuietPaths []string
+	// SecretPaths are the paths whose last part is a secret, so the log does not
+	// have it. Each one ends with a slash.
+	SecretPaths []string
 	// ProxyHeader is where the proxy of the panel says that it is the proxy,
 	// with ProxySecret. Then the panel believes the address of the client that
 	// it says.
@@ -41,6 +44,7 @@ type Server struct {
 	log        *slog.Logger
 	registry   *spec.Registry
 	quietPaths []string
+	secret     []string
 	proxy      forwarding
 	handler    http.Handler
 
@@ -57,6 +61,7 @@ func New(opts Options) *Server {
 		log:        opts.Logger,
 		registry:   opts.Registry,
 		quietPaths: opts.QuietPaths,
+		secret:     opts.SecretPaths,
 		proxy:      forwarding{header: opts.ProxyHeader, secret: opts.ProxySecret},
 		bound:      make(chan struct{}),
 	}

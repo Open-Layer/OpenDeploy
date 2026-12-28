@@ -130,7 +130,7 @@ func (s *Server) logged(next http.Handler) http.Handler {
 			}
 			s.log.Log(r.Context(), level, "request",
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", s.shown(r.URL.Path),
 				"status", rec.status,
 				"bytes", rec.bytes,
 				"ms", time.Since(start).Milliseconds(),
@@ -140,6 +140,16 @@ func (s *Server) logged(next http.Handler) http.Handler {
 
 		next.ServeHTTP(rec, r)
 	})
+}
+
+// shown is a path as the log has it.
+func (s *Server) shown(path string) string {
+	for _, prefix := range s.secret {
+		if strings.HasPrefix(path, prefix) {
+			return prefix + "…"
+		}
+	}
+	return path
 }
 
 // remoteIP is the address of the other end of the connection. The server

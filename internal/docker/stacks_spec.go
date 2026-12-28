@@ -79,10 +79,7 @@ func (s StackSpec) blueprint(service StackService, c stackContainer) (blueprint,
 	spec.Labels[composeProject], spec.Labels[composeService] = s.Name, service.Name
 	spec.Labels[composeNumber], spec.Labels[composeOneOff] = strconv.Itoa(c.number), "False"
 	spec.Labels[composeDependsOn] = dependencyLabel(service.DependsOn)
-	if _, written := spec.Labels[proxyLabel]; !written && c.image.labels[proxyLabel] != "" {
-		// The panel tells its proxy by it, and an image can say anything.
-		spec.Labels[proxyLabel] = ""
-	}
+	spec.Labels = withoutStackOf(c.image.labels, spec.Labels, nil)
 
 	base := newBaseline()
 	if service.NetworkMode != "" {

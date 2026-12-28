@@ -300,7 +300,7 @@ func (b *packing) create(ctx context.Context, p phase) (string, error) {
 		return "", translate(err)
 	}
 	b.containers = append(b.containers, created.ID)
-	return created.ID, nil
+	return created.ID, onlyItsLabels(ctx, b.api, created.ID, config.Labels)
 }
 
 // variables gives a phase the environment of the build, as files.

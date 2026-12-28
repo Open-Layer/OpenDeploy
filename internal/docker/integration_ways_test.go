@@ -120,6 +120,39 @@ func TestIntegrationAnImageOfTheServer(t *testing.T) {
 	}
 }
 
+// Whoever can give names to the images can leave one for an administrator.
+func TestIntegrationAnImageThatSomebodyLeft(t *testing.T) {
+	c, ctx := engine(t)
+	needImage(ctx, t, c)
+	tag := testName(t) + ":1"
+	if err := c.TagImage(ctx, shellImage, tag, ChangeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	cleanup(t, func(ctx context.Context) { _, _ = c.RemoveImage(ctx, tag, true) })
+	image, err := c.Image(ctx, tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := ContainerSpec{Name: testName(t), Image: tag, Command: []string{"sleep", "60"}, Labels: testLabels, Mounts: []MountSpec{{Type: MountBind, Source: "/etc/hostname", Target: "/of-the-server", ReadOnly: true}}}
+	cleanup(t, func(ctx context.Context) {
+		_ = c.RemoveContainer(ctx, spec.Name, RemoveOptions{Force: true, AllowHostAccess: true})
+	})
+	if _, err := c.CreateContainer(ctx, spec, everything); !errors.Is(err, ErrImageUnsure) {
+		t.Errorf("by its name: %v", err)
+	}
+	if _, err := c.Container(ctx, spec.Name); !errors.Is(err, ErrNotFound) {
+		t.Errorf("it left the container: %v", err)
+	}
+	stack := StackSpec{Name: testName(t), Key: []byte("test"), Services: []StackService{{Name: "web", Replicas: 1, NetworkMode: "none", Container: ContainerSpec{Image: tag}, Mounts: []StackMount{{MountSpec: spec.Mounts[0]}}}}}
+	if plan, err := c.CheckStack(ctx, stack, everything); err != nil || !slices.Equal(plan.Unsure, []string{tag}) {
+		t.Errorf("a stack is not sure of %q, %v", plan.Unsure, err)
+	}
+	spec.Image = image.ID
+	if _, err := c.CreateContainer(ctx, spec, everything); err != nil {
+		t.Errorf("by its identifier: %v", err)
+	}
+}
+
 // BuildKit does not give the server to a Dockerfile, and Buildah does.
 func TestIntegrationADockerfileAsksForTheServer(t *testing.T) {
 	c, ctx := engine(t)

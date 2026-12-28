@@ -36,6 +36,10 @@ type param struct {
 	required bool
 }
 
+// maxUnknownName is how much an answer says of the name of a field that does not
+// exist.
+const maxUnknownName = 100
+
 type bodySpec struct {
 	index    int
 	typ      reflect.Type // without the pointer
@@ -45,13 +49,15 @@ type bodySpec struct {
 type inputSpec struct {
 	params []param
 	body   *bodySpec
+	// names are the ones of the parameters, and of every field inside the body.
+	names map[string]bool
 }
 
 func buildInput(t reflect.Type) (*inputSpec, error) {
 	if t.Kind() != reflect.Struct {
 		return nil, fmt.Errorf("the input must be a struct, and %s is not", t)
 	}
-	in := &inputSpec{}
+	in := &inputSpec{names: map[string]bool{}}
 	for i := range t.NumField() {
 		f := t.Field(i)
 		if !f.IsExported() {
@@ -65,10 +71,11 @@ func buildInput(t reflect.Type) (*inputSpec, error) {
 			if bodyType.Kind() != reflect.Struct {
 				return nil, fmt.Errorf("the body must be a struct, and %s is not", bodyType)
 			}
-			if err := checkBodyTags(bodyType, map[reflect.Type]bool{}); err != nil {
+			if err := checkBodyTags(bodyType, map[reflect.Type]bool{}, in.names); err != nil {
 				return nil, err
 			}
 			in.body = &bodySpec{index: i, typ: bodyType, optional: optional}
+			in.names["body"] = true
 			continue
 		}
 
@@ -92,6 +99,7 @@ func buildInput(t reflect.Type) (*inputSpec, error) {
 		}
 		p.rules = ru
 		in.params = append(in.params, p)
+		in.names[p.name] = true
 	}
 	return in, nil
 }
@@ -116,8 +124,8 @@ func supportedParam(t reflect.Type, in string) bool {
 }
 
 // checkBodyTags fails when a tag of a body type is wrong, so the mistake
-// shows when the program starts.
-func checkBodyTags(t reflect.Type, seen map[reflect.Type]bool) error {
+// shows when the program starts. It adds the names of the fields to names.
+func checkBodyTags(t reflect.Type, seen map[reflect.Type]bool, names map[string]bool) error {
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
 		t = t.Elem()
 	}
@@ -133,7 +141,10 @@ func checkBodyTags(t reflect.Type, seen map[reflect.Type]bool) error {
 		if _, err := parseRules(f.Tag); err != nil {
 			return fmt.Errorf("the field %s of %s: %w", f.Name, t, err)
 		}
-		if err := checkBodyTags(f.Type, seen); err != nil {
+		if name, _, skip := jsonName(f); !skip {
+			names[name] = true
+		}
+		if err := checkBodyTags(f.Type, seen, names); err != nil {
 			return err
 		}
 	}
@@ -257,8 +268,9 @@ func bodyError(err error) error {
 	case errors.As(err, &wrongType):
 		return Invalid(wrongType.Field, "invalid_type", "it must be a JSON "+jsonKind(wrongType.Type))
 	case strings.HasPrefix(err.Error(), "json: unknown field "):
-		name := strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`)
-		return Invalid(name, "unknown", "the body does not have this field")
+		// Whoever sent the name chose it, so it can be as long as the body.
+		name := []rune(strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`))
+		return Invalid(string(name[:min(len(name), maxUnknownName)]), "unknown", "the body does not have this field")
 	default:
 		return BadRequest("request.invalid_json", "the body is not valid JSON")
 	}

@@ -1017,6 +1017,24 @@ func TestGuessingTheCurrentPasswordIsSlowedDown(t *testing.T) {
 	wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
 }
 
+// Whoever took the session of somebody can have many addresses, and nobody else
+// can make the user wait.
+func TestGuessingTheCurrentPasswordFromManyAddresses(t *testing.T) {
+	f := newFixture(t)
+	ana, luis := f.as(t, f.user(t, "ana", rbac.Viewer)), f.as(t, f.user(t, "luis", rbac.Viewer))
+	guess := func(who context.Context, password string, address int) error {
+		_, err := f.ChangePassword(who, password, "a brand new password", Client{Remote: fmt.Sprintf("198.51.100.%d", address)})
+		return err
+	}
+	for i := range 21 {
+		wantField(t, guess(ana, "not my password, sorry", i+1), "currentPassword", "wrong")
+	}
+	wantError(t, guess(ana, goodPassword, 99), http.StatusTooManyRequests, "auth.throttled")
+	if err := guess(luis, goodPassword, 1); err != nil {
+		t.Errorf("another user: %v", err)
+	}
+}
+
 func TestRecoverAccess(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

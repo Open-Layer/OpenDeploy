@@ -17,7 +17,7 @@ type Volumes interface {
 	// CreateVolume creates a volume.
 	CreateVolume(ctx context.Context, spec VolumeSpec, options ChangeOptions) error
 	// RemoveVolume deletes a volume that no container uses, with its data.
-	RemoveVolume(ctx context.Context, name string) error
+	RemoveVolume(ctx context.Context, name string, options ChangeOptions) error
 }
 
 // Volume is a place where containers keep data.

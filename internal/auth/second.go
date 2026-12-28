@@ -52,7 +52,10 @@ func (s *Service) proven(ctx context.Context, password, field string, client Cli
 			release()
 		}
 	}()
-	if wait := s.logins.wait(pair); wait > 0 {
+	// Whoever has a session of somebody else could use many addresses. Only the
+	// ones with a session count here, so nobody else can keep the user waiting.
+	account := strconv.FormatInt(user.ID, 10)
+	if wait := max(s.logins.wait(pair), s.proofs.wait(account)); wait > 0 {
 		return store.User{}, nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
 	}
 	matches := false
@@ -63,10 +66,12 @@ func (s *Service) proven(ctx context.Context, password, field string, client Cli
 	}
 	if !matches {
 		s.logins.fail(pair)
+		s.proofs.fail(account)
 		s.event(slog.LevelWarn, "password.check_failed", "user", user.Username, "remote", client.Remote)
 		return store.User{}, nil, invalid(spec.FieldError{Field: field, Code: "wrong", Detail: "it is not your current password"})
 	}
 	s.logins.succeed(pair)
+	s.proofs.succeed(account)
 	return user, release, nil
 }
 

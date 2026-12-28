@@ -44,7 +44,7 @@ func TestIntegrationProxy(t *testing.T) {
 	}
 	cleanup(t, func(ctx context.Context) {
 		_ = c.RemoveProxy(ctx)
-		_ = c.RemoveVolume(ctx, ProxyName)
+		_ = c.RemoveVolume(ctx, ProxyName, everything)
 	})
 
 	spec := ProxySpec{Address: "127.0.0.1", HTTPPort: 19880, HTTPSPort: 19843, Networks: []string{name + "-a", "it-is-not-there"}, Config: caddyConfig(name + "-a:3000")}

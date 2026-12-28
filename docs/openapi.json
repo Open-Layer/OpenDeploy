@@ -10987,7 +10987,7 @@
     },
     "/servers/{server}/containers/{id}/logs": {
       "get": {
-        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has. The log of the panel itself says who logs in, so it needs the permission `users.manage` too. The one of the proxy says who visits the applications, and needs `domains.manage`.",
+        "description": "It sends the last lines first, and then the new ones while the container runs. The stream ends when the container stops. A client that connects again sends the time of the last line that it has. The log of the panel itself says who logs in, so it needs the permission `users.manage` too. The one of the proxy says who visits the applications, and needs `domains.manage`. What a build says can have a password, and needs `secrets.read`.",
         "operationId": "containersLogs",
         "parameters": [
           {
@@ -14012,7 +14012,7 @@
     },
     "/servers/{server}/volumes/{name}": {
       "delete": {
-        "description": "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped.",
+        "description": "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped. The ones where the panel keeps something of its own need the permission `host.access`.",
         "operationId": "volumesDelete",
         "parameters": [
           {

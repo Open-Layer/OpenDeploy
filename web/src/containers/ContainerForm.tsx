@@ -137,11 +137,17 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
       try {
         result = await send(config)
       } catch (error) {
-        if (!(error instanceof ApiError) || error.code !== 'image.missing') {
+        if (!(error instanceof ApiError) || !['image.missing', 'image.unsure'].includes(error.code)) {
           throw error
         }
-        // Docker does not have the image yet. Get it, and try again.
-        await download(config.image, controller.signal)
+        // The server does not have the image yet, or anybody could have put there
+        // the one that it has. Get it, and try again.
+        try {
+          await download(config.image, controller.signal)
+        } catch (failed) {
+          // It can be an image that somebody made in the server.
+          throw error.code === 'image.unsure' && !controller.signal.aborted ? error : failed
+        }
         result = await send(config)
       }
       onDone(config.name, result)

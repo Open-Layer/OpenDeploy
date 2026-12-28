@@ -37,6 +37,9 @@ type Client struct {
 	changing   map[string]bool
 	// reserved counts who needs that the name of an image stays as it is.
 	reserved map[string]int
+	// downloaded has the identifiers of the images that somebody who can give
+	// access to the server downloaded, by their name.
+	downloaded map[string]string
 	// ports are the ones of ReservePorts.
 	ports []uint16
 	// copierTried is when it built the image of the copies again.
@@ -84,7 +87,7 @@ func NewRemote(door Door, userAgent, self string) (*Client, error) {
 }
 
 func newClient(api *client.Client, self string) *Client {
-	return &Client{api: steady{adapted{guarded{api}, &kind{}}}, self: self, changing: map[string]bool{}, reserved: map[string]int{}}
+	return &Client{api: steady{adapted{guarded{api}, &kind{}}}, self: self, changing: map[string]bool{}, reserved: map[string]int{}, downloaded: map[string]string{}}
 }
 
 // Close releases the connections to the daemon.
@@ -164,7 +167,7 @@ func Message(err error) string {
 		return ""
 	}
 	text := err.Error()
-	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid, ErrDenied, ErrFailed, ErrNameTaken, ErrPortTaken, ErrPortNeedsRoot, ErrImageMissing, ErrResourceChanged, ErrResourceMissing, ErrResourceUsed, ErrProxyConfig} {
+	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid, ErrDenied, ErrFailed, ErrNameTaken, ErrPortTaken, ErrPortNeedsRoot, ErrImageMissing, ErrImageUnsure, ErrResourceChanged, ErrResourceMissing, ErrResourceUsed, ErrProxyConfig} {
 		text = strings.TrimPrefix(text, known.Error()+": ")
 	}
 	text = strings.TrimPrefix(text, "docker: ")

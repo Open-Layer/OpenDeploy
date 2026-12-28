@@ -426,7 +426,31 @@ func (c *Client) CheckStack(ctx context.Context, spec StackSpec, options ChangeO
 	if err != nil {
 		return StackPlan{}, err
 	}
-	return StackPlan{Removed: d.removed(), Missing: d.missing, Access: d.access}, nil
+	unsure, err := d.unsure(ctx)
+	return StackPlan{Removed: d.removed(), Missing: d.missing, Unsure: unsure, Access: d.access}, err
+}
+
+// unsure lists the images that a service with access to the server would start
+// from, and that somebody without that access could have left there.
+func (d *deployment) unsure(ctx context.Context) (list []string, err error) {
+	for _, access := range d.access {
+		if access.Kind != KindService {
+			continue
+		}
+		reference := d.services[access.Name].Container.Image
+		image, here := d.images[reference]
+		if !here || slices.Contains(list, reference) {
+			continue
+		}
+		sure, err := d.c.isSure(ctx, reference, image.id)
+		if err != nil {
+			return nil, err
+		}
+		if !sure {
+			list = append(list, reference)
+		}
+	}
+	return list, nil
 }
 
 // removed lists the services that the project has and the stack does not.
@@ -1175,7 +1199,7 @@ func (c *Client) RemoveStack(ctx context.Context, project string, volumes bool, 
 		}
 	}
 	for _, item := range data.Items {
-		if err := c.RemoveVolume(ctx, item.Name); err != nil && !errors.Is(err, ErrNotFound) {
+		if err := c.RemoveVolume(ctx, item.Name, options); err != nil && !errors.Is(err, ErrNotFound) {
 			return &ResourceError{Kind: ResourceVolume, Name: item.Name, Reason: err}
 		}
 	}
@@ -1185,7 +1209,7 @@ func (c *Client) RemoveStack(ctx context.Context, project string, volumes bool, 
 		if found, err := c.api.VolumeInspect(ctx, name, client.VolumeInspectOptions{}); err == nil {
 			if _, marked := found.Volume.Labels[anonymousVolume]; marked {
 				// It stays if a container of somebody else uses it.
-				_ = c.RemoveVolume(ctx, name)
+				_ = c.RemoveVolume(ctx, name, options)
 			}
 		}
 	}

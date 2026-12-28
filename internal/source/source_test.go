@@ -238,6 +238,31 @@ EXPOSE $PORT 8443/TCP 53/udp nothing
 	}
 }
 
+// What only looks like the start of a text, or a text that does not end, hides no
+// image from the panel.
+func TestTheTextsOfADockerfile(t *testing.T) {
+	for _, test := range []struct {
+		step string
+		want []string
+	}{
+		{"RUN echo $((1 << SHIFT))", []string{"base:1", "last:1"}},
+		{"RUN cat <<< \"text\" > /x", []string{"base:1", "last:1"}},
+		{"RUN cat <<EOF", []string{"base:1", "last:1"}},
+		{"RUN echo '<<EOF'\nFROM other:1\nEOF", []string{"base:1", "other:1", "last:1"}},
+		{"RUN cat <<EOF > /x\nFROM no:1\nEOF", []string{"base:1", "last:1"}},
+		{"COPY <<-'EOF' /x\nFROM no:1\n\tEOF", []string{"base:1", "last:1"}},
+		{"RUN cat <<EOF\nFROM no:1\n\tEOF\nEOF", []string{"base:1", "last:1"}},
+		{"RUN 3<<one cat <<\"two\"\nFROM no:1\none\nFROM no:2\ntwo", []string{"base:1", "last:1"}},
+		{"RUN --mount=type=bind,FROM=tools:1,target=/x true", []string{"base:1", "tools:1", "last:1"}},
+		{`RUN --mount="type=bind","from=tools:1",target=/x true`, []string{"base:1", "tools:1", "last:1"}},
+	} {
+		got, err := ReadDockerfile("FROM base:1 AS first\n"+test.step+"\nFROM last:1\nEXPOSE 80\n", nil)
+		if err != nil || !slices.Equal(got.Images, test.want) || !slices.Equal(got.Ports, []string{"80/tcp"}) {
+			t.Errorf("%q: %q %q, %v, want %q", test.step, got.Images, got.Ports, err, test.want)
+		}
+	}
+}
+
 // A few lines of a Dockerfile cannot fill the memory of the panel.
 func TestDockerfileThatGrows(t *testing.T) {
 	text := "FROM a\nENV A0=xxxxxxxxxx\n"

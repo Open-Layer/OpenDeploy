@@ -76,7 +76,7 @@ func TestIntegrationVolumes(t *testing.T) {
 	if err := c.CreateVolume(ctx, VolumeSpec{Name: name, Labels: testLabels}, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	cleanup(t, func(ctx context.Context) { _ = c.RemoveVolume(ctx, name) })
+	cleanup(t, func(ctx context.Context) { _ = c.RemoveVolume(ctx, name, everything) })
 	if err := c.CreateVolume(ctx, VolumeSpec{Name: name}, ChangeOptions{}); !errors.Is(err, ErrNameTaken) {
 		t.Errorf("the same name twice: %v", err)
 	}
@@ -101,13 +101,13 @@ func TestIntegrationVolumes(t *testing.T) {
 		t.Errorf("sizes = %v, %v", sizes, err)
 	}
 
-	if err := c.RemoveVolume(ctx, name); !errors.Is(err, ErrConflict) {
+	if err := c.RemoveVolume(ctx, name, everything); !errors.Is(err, ErrConflict) {
 		t.Errorf("remove a volume in use: %v", err)
 	}
 	if err := c.RemoveContainer(ctx, box.Name, RemoveOptions{Force: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.RemoveVolume(ctx, name); err != nil {
+	if err := c.RemoveVolume(ctx, name, everything); err != nil {
 		t.Errorf("remove: %v", err)
 	}
 	if _, err := c.Volume(ctx, name); !errors.Is(err, ErrNotFound) {

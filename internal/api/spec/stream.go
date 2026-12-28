@@ -14,6 +14,10 @@ import (
 // browsers keep the connection open.
 const heartbeat = 15 * time.Second
 
+// streamWrite is how long a client can take to read what it receives. One that
+// does not read is gone: it would keep the stream open after its session ends.
+var streamWrite = 20 * time.Second
+
 // Run produces the events of a stream until it ends or its context is done.
 type Run[Event any] func(send func(Event) error) error
 
@@ -89,8 +93,7 @@ func newEventStream(w http.ResponseWriter) *eventStream {
 			case <-ticker.C:
 				s.mu.Lock()
 				if !s.closed {
-					_, _ = s.w.Write([]byte(": ping\n\n"))
-					_ = s.control.Flush()
+					_ = s.write([]byte(": ping\n\n"))
 				}
 				s.mu.Unlock()
 			}
@@ -121,10 +124,22 @@ func (s *eventStream) send(name string, event any) error {
 	if s.closed {
 		return errStreamClosed
 	}
+	return s.write(message)
+}
+
+// write needs the lock. When the client does not read, the connection ends, and
+// with it the context of the request.
+func (s *eventStream) write(message []byte) error {
+	_ = s.control.SetWriteDeadline(time.Now().Add(streamWrite))
 	if _, err := s.w.Write(message); err != nil {
 		return err
 	}
-	return s.control.Flush()
+	if err := s.control.Flush(); err != nil {
+		return err
+	}
+	// Nothing ends while there is nothing to say.
+	_ = s.control.SetWriteDeadline(time.Time{})
+	return nil
 }
 
 func (s *eventStream) close() {

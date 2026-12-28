@@ -729,7 +729,7 @@ export const en = {
       host_volume: 'a volume that is a path of the server',
       panel: 'the data of this panel',
       shared_volume: 'a volume of another container that has it',
-      shared_processes: 'the processes or the memory of another container that has it',
+      shared_processes: 'the processes, the memory or the network of another container that has it',
       stack_labels: 'the labels of a stack',
       podman_labels: 'labels that Podman obeys',
       address_range: 'a range of addresses chosen by hand',
@@ -2355,6 +2355,8 @@ const enProblems: Record<string, string> = {
   'stack.canceled': 'Somebody stopped the deployment.',
   'stack.not_deploying': 'Nothing is being deployed in this stack.',
   'image.missing': 'The server does not have this image.',
+  'image.unsure':
+    'The server has an image with this name that anybody could have put there, and the panel could not download it again. A container with access to the server needs one that is sure: if this one is yours, write its identifier (sha256:…) as the image.',
   'image.name_reserved': 'Only an administrator can give this name to an image: a container with access to the server uses it, or it is of the images that were built on the server.',
   'image.not_found': 'This image does not exist, or it needs a registry with credentials.',
   'registry.denied': 'The registry did not accept the credentials of the panel.',

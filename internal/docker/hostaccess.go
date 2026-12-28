@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -102,7 +103,7 @@ func joinsStack(labels, before map[string]string, options ChangeOptions) error {
 // image either. before are the ones that the container had, if it existed.
 func withoutStackOf(image, labels, before map[string]string) map[string]string {
 	for name := range image {
-		if _, written := labels[name]; written || !strings.HasPrefix(name, composePrefix) && name != proxyLabel && !podmanObeys(name) {
+		if _, written := labels[name]; written || !saysWhose(name) {
 			continue
 		}
 		if labels = maps.Clone(labels); labels == nil {
@@ -111,6 +112,31 @@ func withoutStackOf(image, labels, before map[string]string) map[string]string {
 		labels[name] = before[name]
 	}
 	return labels
+}
+
+// saysWhose recognizes the labels that say whose a container is, or what the
+// server has to do with it.
+func saysWhose(name string) bool {
+	return strings.HasPrefix(name, composePrefix) || name == proxyLabel || podmanObeys(name)
+}
+
+// onlyItsLabels fails when a new container has a label of these that its creation
+// did not ask for. It comes from an image that got the name after the panel looked
+// at the one that had it, and nobody started the container yet.
+func onlyItsLabels(ctx context.Context, api steady, id string, labels map[string]string) error {
+	result, err := api.ContainerInspect(ctx, id, client.ContainerInspectOptions{})
+	if err != nil {
+		return translate(err)
+	}
+	if result.Container.Config == nil {
+		return fmt.Errorf("%w: the engine does not describe the new container", ErrFailed)
+	}
+	for name, value := range result.Container.Config.Labels {
+		if asked, written := labels[name]; saysWhose(name) && (!written || asked != value) {
+			return fmt.Errorf("%w: somebody gave the name of the image to another one", ErrBusy)
+		}
+	}
+	return nil
 }
 
 // neighbours are the containers of the engine, to know what one shares with the
@@ -196,12 +222,13 @@ func (n *neighbours) haveAccess(ctx context.Context, host *container.HostConfig)
 	return n.shareVolume(ctx, volumes)
 }
 
-// shareSpace says whether a container has its processes or its memory together
-// with one that has access to the server, as has tells.
+// shareSpace says whether a container has its processes, its memory or its
+// network together with one that has access to the server, as has tells.
 //
 // Whoever sees the processes of a container opens its files through /proc,
-// also the paths of the server and the socket of Docker that it has. And
-// whoever shares its memory can change what it reads there.
+// also the paths of the server and the socket of Docker that it has. Whoever
+// shares its memory can change what it reads there. And whoever shares its network
+// reaches what it only shows to itself, and reads what others tell it.
 func (n *neighbours) shareSpace(ctx context.Context, id string, host *container.HostConfig, has func(context.Context, *container.HostConfig) (bool, error)) (bool, error) {
 	if id == "" && !slices.ContainsFunc(namespaces, func(space namespace) bool {
 		_, other, _ := space.of(host)
@@ -383,6 +410,7 @@ var namespaces = []namespace{
 		share: func(host *container.HostConfig, id string) {
 			host.NetworkMode = container.NetworkMode(withContainer + id)
 		},
+		inside: true,
 	},
 	{
 		reason: HostPID,

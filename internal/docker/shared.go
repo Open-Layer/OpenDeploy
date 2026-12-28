@@ -164,8 +164,8 @@ func (s *sharedEngine) CreateVolume(ctx context.Context, spec VolumeSpec, option
 	return err
 }
 
-func (s *sharedEngine) RemoveVolume(ctx context.Context, name string) error {
-	err := s.Engine.RemoveVolume(ctx, name)
+func (s *sharedEngine) RemoveVolume(ctx context.Context, name string, options ChangeOptions) error {
+	err := s.Engine.RemoveVolume(ctx, name, options)
 	s.changed(err)
 	return err
 }

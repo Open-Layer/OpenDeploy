@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -243,6 +244,9 @@ type Service struct {
 	accounts  *throttle
 	// codes counts the wrong codes of a user whose password was correct.
 	codes *throttle
+	// proofs counts the wrong passwords of whoever already has the session of a
+	// user, from any address.
+	proofs *throttle
 	// pairings are the second factors that their users did not finish to turn on.
 	pairingsMu sync.Mutex
 	pairings   map[int64]pairing
@@ -273,6 +277,7 @@ func newService(opts Options, hasher *Hasher, now func() time.Time) *Service {
 		addresses:  newThrottle(now, 20),
 		accounts:   newThrottle(now, 50),
 		codes:      newThrottle(now, 5),
+		proofs:     newThrottle(now, 20),
 		pairings:   map[int64]pairing{},
 		checking:   make(chan struct{}, 1),
 	}
@@ -617,14 +622,14 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 // as a stream, is still valid and still has a permission. A stream asks from
 // time to time, so it ends when its user logs out, is disabled or loses the
 // role that allowed it.
-func (s *Service) SessionAlive(ctx context.Context, permission string) bool {
+func (s *Service) SessionAlive(ctx context.Context, permissions ...string) bool {
 	principal := PrincipalFrom(ctx)
 	if principal == nil {
 		return false
 	}
 	if principal.token != nil {
 		token, user, err := s.store.TokenWithUser(ctx, principal.token)
-		return err == nil && s.valid(token, user) && stillAllowed(principalOfToken(token, user, principal.Server), permission)
+		return err == nil && s.valid(token, user) && stillAllowed(principalOfToken(token, user, principal.Server), permissions)
 	}
 	session, user, err := s.store.SessionWithUser(ctx, principal.session)
 	if err != nil {
@@ -638,14 +643,16 @@ func (s *Service) SessionAlive(ctx context.Context, permission string) bool {
 	if now.Sub(session.LastUsedAt) >= touchInterval {
 		_ = s.store.TouchSession(ctx, principal.session, now)
 	}
-	return stillAllowed(principalOf(user, principal.Server, principal.session), permission)
+	return stillAllowed(principalOf(user, principal.Server, principal.session), permissions)
 }
 
-func stillAllowed(current *Principal, permission string) bool {
+func stillAllowed(current *Principal, permissions []string) bool {
 	if current.Server != 0 && !current.Sees(current.Server) {
 		return false
 	}
-	return permission == spec.Authenticated || current.Can(rbac.Permission(permission))
+	return !slices.ContainsFunc(permissions, func(permission string) bool {
+		return permission != spec.Authenticated && !current.Can(rbac.Permission(permission))
+	})
 }
 
 // Logout ends the session of the request.

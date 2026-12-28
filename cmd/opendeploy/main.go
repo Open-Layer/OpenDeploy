@@ -258,7 +258,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		Logger:     logger,
 		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Log: logger, Audit: recorder}),
 		UI:         ui,
-		QuietPaths: []string{api.HealthPath},
+		QuietPaths: []string{api.HealthPath}, SecretPaths: []string{api.HooksPath},
 
 		ProxyHeader: proxy.Header, ProxySecret: secretOf(inside),
 	})

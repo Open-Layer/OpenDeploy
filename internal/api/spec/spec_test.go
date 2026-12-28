@@ -442,6 +442,38 @@ func TestRawOperation(t *testing.T) {
 	}
 }
 
+// Whoever does not read what it receives would keep the stream, also after its
+// session ends.
+func TestAClientThatDoesNotReadLosesItsStream(t *testing.T) {
+	defer func(before time.Duration) { streamWrite = before }(streamWrite)
+	streamWrite = 100 * time.Millisecond
+	ended := make(chan error, 1)
+	reg := NewRegistry(Info{}, "/api")
+	Stream(reg, Operation{ID: "words.follow", Method: "GET", Path: "/words", Tag: "Words", Summary: "Sends words.", Permission: Public},
+		func(context.Context, *struct{}) (Run[string], error) {
+			return func(send func(string) error) (err error) {
+				for err == nil {
+					err = send(strings.Repeat("a word ", 10_000))
+				}
+				ended <- err
+				return err
+			}, nil
+		})
+	server := httptest.NewServer(reg.Handler())
+	defer server.Close()
+	defer server.CloseClientConnections()
+	answer, err := http.Get(server.URL + "/api/words")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = answer.Body.Close() }()
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Error("the stream goes on with a client that does not read")
+	}
+}
+
 func TestStream(t *testing.T) {
 	reg, _ := newTestRegistry(t)
 
@@ -713,8 +745,12 @@ func TestOpenAPI(t *testing.T) {
 	if got := len(required); got != 4 {
 		t.Errorf("required = %v, want id, made, name and owner", required)
 	}
-	if got := path(t, widget, "additionalProperties"); got != false {
-		t.Errorf("additionalProperties = %v", got)
+	// An answer can have more fields one day, and a request cannot.
+	if got, ok := widget.(map[string]any)["additionalProperties"]; ok {
+		t.Errorf("additionalProperties of an answer = %v", got)
+	}
+	if got := path(t, doc, "components", "schemas", "NewWidget", "additionalProperties"); got != false {
+		t.Errorf("additionalProperties of a request = %v", got)
 	}
 	if got := path(t, widget, "properties", "id", "description"); got != "The identifier of the widget." {
 		t.Errorf("description = %v", got)

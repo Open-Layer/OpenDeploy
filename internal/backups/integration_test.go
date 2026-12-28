@@ -114,7 +114,7 @@ func newReal(t *testing.T) *real {
 		if list, err := engine.Volumes(ctx); err == nil {
 			for _, v := range list {
 				if strings.HasPrefix(v.Name, r.name) {
-					if err := engine.RemoveVolume(ctx, v.Name); err != nil {
+					if err := engine.RemoveVolume(ctx, v.Name, everything()); err != nil {
 						t.Errorf("clean up: %v", err)
 					}
 				}

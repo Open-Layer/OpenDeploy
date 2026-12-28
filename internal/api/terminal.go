@@ -128,6 +128,7 @@ func (t *terminalSession) run(ctx context.Context) {
 	// Whatever happens, nothing of the connection stays.
 	defer func() { _ = t.conn.CloseNow() }()
 
+	ctx, used := withUsed(ctx, string(rbac.ContainersExec))
 	opening, cancel := context.WithTimeout(ctx, terminalOpen)
 	term, err := on(ctx).Engine.OpenTerminal(opening, t.in.ID, docker.TerminalOptions{
 		Command:         t.in.Shell,
@@ -198,7 +199,7 @@ func (t *terminalSession) run(ctx context.Context) {
 				return
 			case <-check.C:
 			}
-			if t.deps.Auth.SessionAlive(ctx, string(rbac.ContainersExec)) {
+			if t.deps.Auth.SessionAlive(ctx, used.all()...) {
 				continue
 			}
 			over.Store(true)

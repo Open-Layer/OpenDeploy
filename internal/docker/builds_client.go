@@ -186,7 +186,8 @@ func (c *Client) buildWithDockerfile(ctx context.Context, spec BuildSpec, option
 const cleanTime = time.Minute
 
 // CleanBuilds deletes the containers and the volumes of the builds that did
-// not end.
+// not end. An image and a person can write the label of the builds too, but only
+// the panel has their names.
 func (c *Client) CleanBuilds(ctx context.Context) error {
 	filter := make(client.Filters).Add("label", buildLabel)
 	containers, err := c.api.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: filter})
@@ -194,13 +195,18 @@ func (c *Client) CleanBuilds(ctx context.Context) error {
 		return translate(err)
 	}
 	for _, item := range containers.Items {
-		c.discard(ctx, item.ID)
+		if strings.HasPrefix(ownName(item.Names), buildVolumes) {
+			c.discard(ctx, item.ID)
+		}
 	}
 	volumes, err := c.api.VolumeList(ctx, client.VolumeListOptions{Filters: filter})
 	if err != nil {
 		return translate(err)
 	}
 	for _, item := range volumes.Items {
+		if !strings.HasPrefix(item.Name, buildVolumes) {
+			continue
+		}
 		if _, err := c.api.VolumeRemove(ctx, item.Name, client.VolumeRemoveOptions{}); err != nil {
 			return translate(err)
 		}
@@ -216,6 +222,9 @@ func (c *Client) ForgetBuilds(ctx context.Context, stack string) error {
 		return translate(err)
 	}
 	for _, item := range volumes.Items {
+		if !strings.HasPrefix(item.Name, cacheVolumes) {
+			continue
+		}
 		if _, err := c.api.VolumeRemove(ctx, item.Name, client.VolumeRemoveOptions{}); err != nil {
 			return translate(err)
 		}

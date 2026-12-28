@@ -153,6 +153,8 @@ func dockerError(err error, kind string) error {
 		return spec.Conflict("container.is_panel", "the panel does not change its own container")
 	case errors.Is(err, docker.ErrImageMissing):
 		return spec.NotFound("image.missing", message)
+	case errors.Is(err, docker.ErrImageUnsure):
+		return spec.Conflict("image.unsure", message)
 	case errors.Is(err, docker.ErrNameTaken):
 		return spec.Conflict(kind+".name_taken", message)
 	case errors.Is(err, docker.ErrNameReserved):

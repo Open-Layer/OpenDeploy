@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -43,6 +44,33 @@ func (p *panel) audit(as *caller, query string) []AuditEntry {
 	var page AuditPage
 	got.decode(p.t, &page)
 	return page.Entries
+}
+
+// Whoever asks chooses the names of the fields and the numbers of the servers.
+// With another one each time, there would be another entry each time.
+func TestNobodyWritesInTheAuditLog(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, viewer := p.member(admin, "vera", rbac.Viewer)
+	_, operator := p.member(admin, "oscar", rbac.Operator)
+	long := strings.Repeat("A", 100_000)
+	for i := range 20 {
+		field := fmt.Sprintf("hunter%d%s", i, long)
+		p.do("POST", "/auth/login", map[string]int{field: 1}, nil)
+		p.do("PATCH", "/account", map[string]int{field: 1}, viewer)
+		p.do("GET", fmt.Sprintf("/servers/%d/containers", 500+i), nil, viewer)
+		p.do("POST", here+"/stacks", map[string]string{"name": "shop", "variables": "", "file": fmt.Sprintf("services:\n  web:\n    image: nginx:1.29\n    hunter%d-is-the-password: x\n", i)}, operator)
+	}
+	want := map[string]string{"auth.login": "request.invalid", "account.update": "request.invalid", "stacks.create": "stack.invalid_file", audit.ActionRead: "server.not_found"}
+	for _, entry := range p.audit(admin, "?problems=true") {
+		if entry.Code != want[entry.Action] || entry.Times != 20 || strings.Contains(fmt.Sprint(entry), "hunter") {
+			t.Errorf("%s: %d times, %.100s", entry.Action, entry.Times, entry.Code)
+		}
+		delete(want, entry.Action)
+	}
+	if len(want) != 0 {
+		t.Errorf("the log does not have %v", want)
+	}
 }
 
 func factOf(e AuditEntry, name string) string {

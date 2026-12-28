@@ -166,12 +166,16 @@ func (a answer) code(t *testing.T) string {
 type caller struct {
 	cookie *http.Cookie
 	key    string
+	// token is an access token, in the place of the other two.
+	token string
 }
 
 // sign adds the session to a request, as a page of the panel does. Nobody has
 // no session.
 func (c *caller) sign(r *http.Request) {
-	if c != nil {
+	if c != nil && c.token != "" {
+		r.Header.Set("Authorization", "Bearer "+c.token)
+	} else if c != nil {
 		r.AddCookie(&http.Cookie{Name: c.cookie.Name, Value: c.cookie.Value})
 		r.Header.Set(auth.KeyHeader, c.key)
 	}
@@ -186,7 +190,7 @@ func (a answer) caller(t *testing.T) *caller {
 	if cookie == nil || started.Key == "" {
 		t.Fatalf("the answer starts no session: %d %s", a.Code, a.Body)
 	}
-	return &caller{cookie, started.Key}
+	return &caller{cookie: cookie, key: started.Key}
 }
 
 // sessionCookie returns the cookie of the session that an answer sets.

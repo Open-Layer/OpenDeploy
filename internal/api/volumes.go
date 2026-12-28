@@ -124,11 +124,12 @@ func registerVolumes(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "volumes.delete", Method: http.MethodDelete, Path: onServer + "/volumes/{name}", Tag: tagVolumes, Permission: write,
-		Timeout:     2 * time.Minute,
-		Summary:     "Deletes a volume and its data.",
-		Description: "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped.",
+		Timeout: 2 * time.Minute,
+		Summary: "Deletes a volume and its data.",
+		Description: "It cannot be undone. Docker refuses to delete a volume that a container uses, also when the container is stopped. " +
+			"The ones where the panel keeps something of its own need the permission `host.access`.",
 	}, func(ctx context.Context, in *volumeInput) (spec.None, error) {
-		err := on(ctx).Engine.RemoveVolume(ctx, in.Name)
+		err := on(ctx).Engine.RemoveVolume(ctx, in.Name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "volume.delete", "volume", in.Name, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindVolume)
 	})

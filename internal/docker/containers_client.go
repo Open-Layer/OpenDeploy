@@ -132,6 +132,7 @@ func (c *Client) Container(ctx context.Context, id string) (Container, error) {
 		Service:      base.config.Labels[composeService],
 		Self:         c.isSelf(inspected.ID),
 	}
+	_, out.OfBuild = base.config.Labels[buildLabel]
 	if state := inspected.State; state != nil {
 		out.State = string(state.Status)
 		out.ExitCode = state.ExitCode
@@ -336,6 +337,29 @@ func (c *Client) allowed(ctx context.Context, id string, host *container.HostCon
 	return nil
 }
 
+// startsFrom returns the image of a new container. One with access to the server
+// cannot start from what somebody without that access left there with its name.
+// release ends the protection of the name.
+func (c *Client) startsFrom(ctx context.Context, reference string, host *container.HostConfig) (image imageDefaults, release func(), err error) {
+	reasons, err := c.hostAccess(ctx, "", host)
+	if err != nil {
+		return imageDefaults{}, nil, err
+	}
+	release = c.ReserveImages([]string{reference})
+	image, err = c.imageDefaults(ctx, reference)
+	if err == nil && len(reasons) > 0 {
+		sure := false
+		if sure, err = c.isSure(ctx, reference, image.id); err == nil && !sure {
+			err = fmt.Errorf("%w: %s", ErrImageUnsure, reference)
+		}
+	}
+	if err != nil {
+		release()
+		return imageDefaults{}, nil, err
+	}
+	return image, release, nil
+}
+
 // CreateContainer creates a container and starts it. A container that cannot
 // start is deleted again, so the person can correct it and use the same name.
 func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec, options ChangeOptions) (ContainerChange, error) {
@@ -356,10 +380,11 @@ func (c *Client) CreateContainer(ctx context.Context, spec ContainerSpec, option
 	if err := joinsStack(spec.Labels, nil, options); err != nil {
 		return ContainerChange{}, err
 	}
-	image, err := c.imageDefaults(ctx, spec.Image)
+	image, release, err := c.startsFrom(ctx, spec.Image, plan.host)
 	if err != nil {
 		return ContainerChange{}, err
 	}
+	defer release()
 	plan.config.Labels = withoutStackOf(image.labels, plan.config.Labels, nil)
 
 	// From here on a person that closes the page must not leave the work
@@ -399,6 +424,10 @@ func (c *Client) create(ctx context.Context, plan blueprint) (ContainerChange, e
 		if errors.Is(err, ErrNotFound) && strings.Contains(strings.ToLower(err.Error()), "no such image") {
 			err = fmt.Errorf("%w: %s", ErrImageMissing, plan.config.Image)
 		}
+		return ContainerChange{}, err
+	}
+	if err := onlyItsLabels(ctx, c.api, created.ID, plan.config.Labels); err != nil {
+		c.discard(ctx, created.ID)
 		return ContainerChange{}, err
 	}
 	for _, name := range slices.Sorted(maps.Keys(plan.others)) {
@@ -489,10 +518,11 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 	if pod := more[old.ID].PodName; pod != "" {
 		return ContainerChange{}, fmt.Errorf("%w: %s", ErrInPod, pod)
 	}
-	next, err := c.imageDefaults(ctx, spec.Image)
+	next, release, err := c.startsFrom(ctx, spec.Image, plan.host)
 	if err != nil {
 		return ContainerChange{}, err
 	}
+	defer release()
 	plan.config.Labels = withoutStackOf(next.labels, plan.config.Labels, old.Config.Labels)
 	return c.recreate(ctx, old, plan)
 }

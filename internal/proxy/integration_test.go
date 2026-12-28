@@ -131,7 +131,7 @@ func prepare(t *testing.T, engine docker.Engine, panel *PanelAccess, stacks ...s
 		if err := outside.RemoveProxy(ctx); err != nil {
 			t.Errorf("clean up: %v", err)
 		}
-		if err := outside.RemoveVolume(ctx, docker.ProxyName); err != nil && !errors.Is(err, docker.ErrNotFound) {
+		if err := outside.RemoveVolume(ctx, docker.ProxyName, docker.ChangeOptions{AllowHostAccess: true}); err != nil && !errors.Is(err, docker.ErrNotFound) {
 			t.Errorf("clean up: %v", err)
 		}
 		_ = db.Close()

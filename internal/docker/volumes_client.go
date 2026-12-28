@@ -128,8 +128,12 @@ func (c *Client) createVolume(ctx context.Context, spec VolumeSpec, options Chan
 	return translate(err)
 }
 
-// RemoveVolume deletes a volume.
-func (c *Client) RemoveVolume(ctx context.Context, name string) error {
+// RemoveVolume deletes a volume. The ones of the panel can have the only copy of
+// something, as the keys of the proxy.
+func (c *Client) RemoveVolume(ctx context.Context, name string, options ChangeOptions) error {
+	if ofThePanel(name) && !options.AllowHostAccess {
+		return &HostAccessError{Reasons: []string{HostPanel}}
+	}
 	_, err := c.api.VolumeRemove(ctx, name, client.VolumeRemoveOptions{})
 	return translate(err)
 }

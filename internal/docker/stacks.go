@@ -130,6 +130,10 @@ type StackPlan struct {
 	Removed []string
 	// Missing are the images that the engine does not have.
 	Missing []string
+	// Unsure are the images of the services with access to the server that are
+	// there with a name that anybody could have given them. They have to be
+	// downloaded again.
+	Unsure []string
 	// Access is what gives the stack access to the server. The options allow
 	// it: without them, the check fails with a HostAccessError.
 	Access []StackAccess

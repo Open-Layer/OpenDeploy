@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -65,12 +66,43 @@ func (l *streamLimits) open(user int64) (done func(), ok bool) {
 	}, true
 }
 
+// usedPermissions are the ones that decided what a live view shows, or what
+// somebody can do in it. It ends when its user loses one of them.
+type usedPermissions struct {
+	mu   sync.Mutex
+	list []string
+}
+
+type usedKey struct{}
+
+// withUsed gives a context where can notes the permissions, from the one of the
+// operation.
+func withUsed(ctx context.Context, first string) (context.Context, *usedPermissions) {
+	used := &usedPermissions{list: []string{first}}
+	return context.WithValue(ctx, usedKey{}, used), used
+}
+
+func (u *usedPermissions) add(permission string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if !slices.Contains(u.list, permission) {
+		u.list = append(u.list, permission)
+	}
+}
+
+func (u *usedPermissions) all() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.list)
+}
+
 // stream registers an operation that answers with events until its client
 // goes away. On top of spec.Stream:
 //
 //   - It refuses a new stream when too many are open.
 //   - It ends a stream when the session of its user is not valid anymore, or
-//     lost the permission of the operation. The context of run ends then.
+//     lost the permission of the operation, or another one that open used. The
+//     context of run ends then.
 //
 // open can still fail with a normal error. run sends the events and returns
 // when its context ends.
@@ -89,6 +121,7 @@ func stream[In, Event any](
 		if !ok {
 			return nil, spec.TooManyRequests("stream.limit", "too many live views are open", 5*time.Second)
 		}
+		ctx, used := withUsed(ctx, op.Permission)
 		run, err := open(ctx, in)
 		if err != nil {
 			release()
@@ -96,7 +129,7 @@ func stream[In, Event any](
 		}
 		return func(send func(Event) error) error {
 			defer release()
-			return deps.whileSessionLives(ctx, op.Permission, func(ctx context.Context) error {
+			return deps.whileSessionLives(ctx, used, func(ctx context.Context) error {
 				return run(ctx, send)
 			})
 		}, nil
@@ -106,7 +139,7 @@ func stream[In, Event any](
 // whileSessionLives runs a stream with a context that ends when the session
 // of the request does, or when somebody deletes the server that it is about. The
 // stream then tells its client to log in again, or that the server is gone.
-func (deps Dependencies) whileSessionLives(ctx context.Context, permission string, run func(ctx context.Context) error) error {
+func (deps Dependencies) whileSessionLives(ctx context.Context, used *usedPermissions, run func(ctx context.Context) error) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var gone <-chan struct{}
@@ -124,7 +157,7 @@ func (deps Dependencies) whileSessionLives(ctx context.Context, permission strin
 				cancel(errServerGone)
 				return
 			case <-ticker.C:
-				if !deps.Auth.SessionAlive(ctx, permission) {
+				if !deps.Auth.SessionAlive(ctx, used.all()...) {
 					cancel(errSessionEnded)
 					return
 				}
