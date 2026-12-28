@@ -6,6 +6,8 @@ To install a known application without writing a file, see the [catalog](catalog
 
 ## What each role can do
 
+The roles are the ones on the server of the stack. See [Several servers](servers.md).
+
 | Action | Administrator | Operator | Viewer |
 |---|---|---|---|
 | See the stacks and how they are | Yes | Yes | Yes |

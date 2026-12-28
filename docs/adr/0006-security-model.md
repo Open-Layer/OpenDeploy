@@ -8,6 +8,7 @@
 - Added on 2026-12-27 with the stacks of [ADR 0009](0009-docker-compose.md), and approved by the maintainer directly on the same day, without a decision issue: the processes and the memory shared with a container that has access to the host, the labels of a stack, and the start error that a viewer does not see.
 - Changed on 2026-12-27 by the maintainer directly, without a decision issue: only an administrator deletes a container that has access to the host.
 - Added on 2026-12-27 with the catalog of [ADR 0010](0010-application-catalog.md), whose permissions the maintainer approved directly on the same day: only an administrator changes the templates, and a viewer does not see their files.
+- Added on 2026-12-28 with the several servers of [ADR 0011](0011-several-servers.md), which the maintainer approved directly on the same day: a role for each server, the SSH key of the panel, the two commands that only read on the other servers, and the permission to manage servers.
 
 ## Context
 
@@ -71,6 +72,8 @@ The audit log, two-factor authentication and API keys belong to v0.8.0 ([ADR 000
 
 There are three fixed roles. The server enforces them on every request. The interface only hides what a user cannot do.
 
+An administrator is one of the whole panel. An operator or a viewer is one of a server: each user has a role on each server, or none ([ADR 0011](0011-several-servers.md)). In the rest of this document, the host is the one of the server that the request is about.
+
 | Permission | Administrator | Operator | Viewer |
 |---|---|---|---|
 | See resources, logs and statistics | Yes | Yes | Yes |
@@ -84,8 +87,11 @@ There are three fixed roles. The server enforces them on every request. The inte
 | Registries and their credentials | Yes | No | No |
 | Create, edit and delete templates of the catalog | Yes | No | No |
 | Users and roles | Yes | No | No |
+| Add, edit and delete servers | Yes | No | No |
 | Settings of the system | Yes | No | No |
 
+- The permission of an operation about a server is the one that the user has on that server. To whoever has no role there, the panel answers that the server does not exist, before it looks at anything else. A test calls every one of those operations with a user of another server.
+- A user of one server does not see the names, the number or the state of the others.
 - The options that give access to the host are: privileged mode, mounting paths of the host (the Docker socket included), the network, PID, IPC and user namespaces of the host, devices, added capabilities and changes to the security profiles. Only an administrator can create or recreate a container that uses any of them.
 - What leads to the same place by another way counts too:
   - A volume that is, or could be, a path or a device of the host. The local driver gives its options to `mount`, and with `bind` the kernel ignores the type of the file system. So only the options that are known to be safe are free: a size, memory, and a folder of another server. The options of any other driver count as access.
@@ -118,13 +124,22 @@ There are three fixed roles. The server enforces them on every request. The inte
 - The panel finds the registry of an image with the same rules as Docker. With others, it could give Docker the password of one registry for an image of another.
 - A stored password belongs to the address of its registry. The encryption includes the address, and another address needs the password again. Otherwise who can edit a registry could send its password to a server of their own.
 - Every download of an image uses the credentials of its registry, whoever starts it. An operator can use the images of a private registry, and only an administrator sees or changes the registries.
-- The log never contains passwords, tokens, cookies or the values of environment variables.
+- The SSH key of the panel for the other servers has the same protection as the credentials of the registries. The API returns only its public half, and the log has none.
+- A registry is used on every server, or only on one, and Docker receives its password only there. One whose address is the server itself, as `localhost`, is always of one server. Otherwise an operator of another one could listen at that address and receive the password.
+- The log never contains passwords, tokens, cookies, the SSH key or the values of environment variables.
 - The events of Docker reach the panel without the commands that run inside the containers, because a command can hold a secret.
 
 **Command execution**
 
 - The backend never runs a shell or an external program. It reaches Docker only through the official SDK.
+- On the other servers it runs two commands with a fixed text, which only read: one says what the system is and whether it has Docker, and the other one how much processor, memory and disk it uses. Nothing that a person writes is part of them. One package has them, and a test fails if another one uses SSH or runs programs.
 - The interactive terminal is the only way to run commands. It runs them inside a container that already exists, and it needs its permission. The log records who opened each terminal and in which container.
+
+**The other servers**
+
+- The panel keeps the fingerprint of each server from the first time. If it is another one later, the panel does not connect, and an administrator decides.
+- If a server refuses the key, the panel does not try again by itself.
+- What a server says is never trusted. It has limits of size and time, and it only counts for that server.
 
 **The panel itself**
 
@@ -139,14 +154,14 @@ There are three fixed roles. The server enforces them on every request. The inte
 
 ## Consequences
 
-- An administrator has the power of root on the server. The role must go only to people who would have that access anyway.
+- An administrator has the power of root on the server of the panel, and on every other server that it manages. The role must go only to people who would have that access anyway.
 - An operator can run any image and any command inside containers, but cannot reach the host through the options of Docker. A flaw in the kernel or in the container runtime could still allow it.
 - An operator can connect containers to any network. A container that offers the API of Docker in a network, without asking who calls, gives the host to all the containers of that network. The panel cannot see that. Such a proxy needs an administrator that trusts every operator.
 - The browser shows a warning until the operator installs a trusted certificate. Automatic certificates arrive with the reverse proxy in v0.6.0.
 - Until the first administrator exists, whoever reaches the panel can become it, and has the power of root on the server. So the installation guide publishes the panel only on the server itself, and asks to create the administrator as soon as the panel starts.
-- Who can read the data directory of the panel can take control of it. It is as sensitive as the Docker socket.
+- Who can read the data directory of the panel, or one of its backups, can take control of it and enter all its servers. It is as sensitive as the Docker socket of all of them.
 - The panel only sees the address of who connects to it. Behind a proxy or a tunnel every login comes from the same address, so the failures of one person can make the others wait. The panel does not trust the headers in which a proxy says another address, because anybody can write them.
 - A program that calls the API has to send the two halves of a session. API keys, which are simpler for programs, arrive in v0.8.0.
-- If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again. The next deployment of each stack creates its containers again, because their fingerprints come from that key.
+- If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again. The next deployment of each stack creates its containers again, because their fingerprints come from that key. The panel creates another SSH key, and each server needs its line.
 - Once an administrator deletes a container with access to the host, nothing protects its volumes and the name of its image. Whoever creates it again checks them first, or uses new ones.
 - A container that Docker deletes when it ends can also end by itself, or because of another one whose processes it shares. The panel cannot prevent that, so a container with access to the host should not be one of those if its volumes matter.

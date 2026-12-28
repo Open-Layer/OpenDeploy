@@ -2,7 +2,7 @@
 
 Lightweight, self-hosted panel to manage Docker, on its way to a complete platform to deploy applications.
 
-> **Status:** in development. Everything of v0.1.0, v0.2.0 and v0.3.0 is implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md).
+> **Status:** in development. Everything of v0.1.0 to v0.4.0 is implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md).
 
 ## What it does
 
@@ -10,17 +10,18 @@ Lightweight, self-hosted panel to manage Docker, on its way to a complete platfo
 - **Containers:** create, edit, start, stop and delete them, with their logs, statistics and an interactive terminal in real time.
 - **Catalog:** [applications that you install in one step](docs/catalog.md), as WordPress, Gitea or PostgreSQL, and your own templates.
 - **Stacks:** applications of several containers from a [Docker Compose file](docs/stacks.md), with an editor. An update that does not start goes back.
+- **Several servers:** [add them with SSH](docs/servers.md), without installing anything on them, and see how all of them are in one page.
 - **Images, volumes and networks:** manage them, and public and private registries.
 - **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
-- **Access:** native authentication, users, and three roles: administrator, operator and viewer.
+- **Access:** native authentication, users, and three roles: administrator, operator and viewer. The last two are for each server.
 - **Interface:** English and Spanish, light and dark themes, on a computer or a phone.
 - **API:** a REST API documented with OpenAPI, which the panel also shows.
 
-Later versions add several servers, deployments from Git, a reverse proxy with domains and certificates, backups, monitoring and Podman. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
+Later versions add deployments from Git, a reverse proxy with domains and certificates, backups, monitoring and Podman. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
 
 ## Know before you use it
 
-OpenDeploy controls Docker through its socket. Whoever manages the panel as an administrator has the power of the root user of the server. See the [security model](docs/adr/0006-security-model.md).
+OpenDeploy controls Docker through its socket. Whoever manages the panel as an administrator has the power of the root user of the server, and of the other servers that it manages. See the [security model](docs/adr/0006-security-model.md).
 
 The Compose files of the stacks and their variables are stored as plain text, with the passwords that you write in them. Protect the data of the panel and its backups.
 
@@ -46,6 +47,7 @@ make build
 - [Installation, upgrades and backups](deploy/README.md)
 - [Stacks and Compose files](docs/stacks.md)
 - [Application catalog](docs/catalog.md)
+- [Several servers](docs/servers.md)
 - [Releases](docs/releases.md)
 - [Agent instructions](AGENTS.md)
 - [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)

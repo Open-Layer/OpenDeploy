@@ -177,6 +177,21 @@ They only read, and nothing that a person writes in the panel becomes part of th
 - The end-to-end tests use two servers. The second one is a container with its own Docker and SSH, which is only for the tests.
 - Before the version, the guide is followed on a second clean server.
 
+**What was found while building it**
+
+Added on 2026-12-28, after the approval. It changes no decision.
+
+- OpenSSH needs two options to join the panel to the socket of Docker: `AllowStreamLocalForwarding`, and `AllowTcpForwarding` too. Most systems allow both. Alpine Linux closes the second one, and the panel says it.
+- A deployment that lost its connection in the middle went on when it came back, against a real Docker.
+- The integration tests give the same results against Docker and through a real OpenSSH. They took about 9 % more time through it, on a machine where a request to Docker takes about 65 ms.
+- Somebody can have a page open when its server goes away. The page keeps what it had, and what the person was writing in it. It says that the server is not there, and loads again when it is back.
+
+An independent review of the security found these, which are fixed:
+
+- A server under the control of somebody else could fill the memory of the panel with an answer without an end, or stop it with one that was empty. What a server says has a limit now, also under SSH.
+- What was changing on a server could go on in another one, when an administrator changed the address in the middle. The panel enters a server that changes with a new connection, and does not do it while something changes there. An administrator can insist: what does not end in a few seconds is left in the middle.
+- The registries at `localhost` have more names than that one, as `127.1` or `ip6-localhost`. All of them are of one server.
+
 ## Risks
 
 | Risk | What reduces it |

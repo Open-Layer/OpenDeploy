@@ -51,4 +51,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - A stack says what to do after its installation, and has a button to open its application.
 - A template that has access to the server says it before it is installed, and an administrator has to confirm it. The review of a stack says it too.
 - Guide of the catalog, in `docs/catalog.md`: what each role can do, and how to write a template.
+- Several servers: the panel manages the Docker of other servers, which it enters with SSH. A form adds one: it shows the key of the panel, tests the connection, and says whether the server has Docker. Nothing is installed on them.
+- A page with all the servers: whether each one is connected, its processor, memory and disk, and how many containers run or have a problem.
+- A role for each server. Who is an operator on one can be a viewer on another, and does not know that the rest exist. The administrators are of the whole panel. The users of before keep their role on the server of the panel.
+- A registry is for every server, or only for one.
+- A deployment that loses the connection with its server waits up to one minute for it, and goes on.
+- Guide of the servers, in `docs/servers.md`.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

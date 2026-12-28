@@ -22,6 +22,7 @@ Know this before you install one:
 
 - **Who can reach it.** Docker opens the ports by itself, so a firewall such as `ufw` does not stop them. The databases start with only the server itself, and the applications with a page start with everybody who reaches the server.
 - **The first person who opens some applications creates their administrator.** The form says which ones. On a server that everybody reaches, choose **Only the server itself**, open the application through an SSH tunnel, create the administrator, and then change `ADDRESS` in the variables of the stack.
+- **Where it goes.** With [several servers](servers.md), the application is installed on the one that the side menu shows.
 - **There is no HTTPS yet.** What people write in the applications travels without encryption until v0.6.0 adds certificates.
 - **Access to the server.** The ten applications of the project do not have it. When a template of your own asks for it, the panel says what it asks for and an administrator has to confirm it. Its images are then downloaded again, so nobody without that access can put another one in their place. An image that is in no registry cannot be installed like this: create the stack from its file.
 - **The passwords** stay in the variables of the stack, as plain text. Many applications only read them the first time: changing them there later does not change the one of the application.

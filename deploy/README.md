@@ -27,7 +27,7 @@ Run the commands from the root of the source code.
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.3.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.4.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -100,7 +100,7 @@ Check that the file has at least `./opendeploy.db` and `./secret.key`:
 tar -tf opendeploy-backup.tar
 ```
 
-Whoever has this file can take control of the panel, and read the passwords in the files and the variables of the stacks. Protect it like the password of root, and keep a copy outside the server. `deploy/.env` is not in it.
+Whoever has this file can take control of the panel, read the passwords in the files and the variables of the stacks, and enter the [other servers](../docs/servers.md) of the panel. Protect it like the password of root of all of them, and keep a copy outside the server. `deploy/.env` is not in it.
 
 The backup only has the data of the panel. The files of the stacks are in it, and the images, the volumes and the rest of Docker are not.
 
@@ -132,7 +132,7 @@ This replaces the data of the panel with the ones of a backup. On another server
    docker compose -f deploy/compose.yaml start
    ```
 
-The users, their passwords, the registries and the files of the stacks are the ones of the backup, and what changed after it is lost. The containers do not change: a stack that somebody deployed after the backup keeps running, and the panel shows it with the file from before, or as a project from outside if it was new.
+The users, their passwords, the registries, the servers and the files of the stacks are the ones of the backup, and what changed after it is lost. The panel connects to the other servers by itself, unless somebody created another SSH key after the backup: then each one needs the line of the key again. The containers do not change: a stack that somebody deployed after the backup keeps running, and the panel shows it with the file from before, or as a project from outside if it was new.
 
 ## Go back to the previous version
 
@@ -240,8 +240,8 @@ The volume `opendeploy_data` holds everything that the panel stores, in `/data`.
 
 | File | Content |
 |---|---|
-| `opendeploy.db` | The users with the hashes of their passwords, the sessions, the registries with their encrypted credentials, the stacks with their files and variables as plain text, and the templates that somebody wrote. |
-| `secret.key` | The key that encrypts those credentials. Without it, they have to be written again, and the next deployment of each stack creates its containers again. |
+| `opendeploy.db` | The users with the hashes of their passwords, the sessions, the registries with their encrypted credentials, the servers and the encrypted SSH key that enters them, the stacks with their files and variables as plain text, and the templates that somebody wrote. |
+| `secret.key` | The key that encrypts those credentials and the SSH key. Without it, they have to be written again, the panel creates another SSH key that each server needs, and the next deployment of each stack creates its containers again. |
 | `tls/` | The certificate that the panel created, and its key. |
 | `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
 
@@ -266,6 +266,10 @@ When nobody can log in, give a user a new password from the server. The command 
 ```bash
 docker compose -f deploy/compose.yaml exec opendeploy /opendeploy admin reset-password USERNAME
 ```
+
+## Other servers
+
+The panel also manages the Docker of other servers, which it enters with SSH. Nothing is installed on them. [Several servers](../docs/servers.md) says how to add one, and what to do when it does not connect.
 
 ## Stop and remove
 
@@ -296,6 +300,7 @@ docker compose -f deploy/compose.yaml logs --tail 20
 | `Bind for … failed: port is already allocated` | Something else uses the port. Choose another one in `OPENDEPLOY_PORT`. |
 | The container restarts again and again, and the log has `the database comes from a newer version of OpenDeploy` | An older version started with the data of a newer one. Use the newer version, or [go back with a backup](#go-back-to-the-previous-version). |
 | Nobody can log in | [Give a user a new password](#users-and-access). |
+| The panel does not enter any of the other servers after restoring a backup | The SSH key is not the one that they have. In **Servers**, copy the line of **SSH key** to each one. |
 | The credentials of the registries cannot be read | `secret.key` is not the one that encrypted them. Restore it with its database, or write the credentials again. |
 
 ## Limits
@@ -303,6 +308,6 @@ docker compose -f deploy/compose.yaml logs --tail 20
 - The panel cannot stop, change or upgrade its own container. Do that from the server.
 - A cleanup of unused images, from the panel or with `docker image prune -a`, deletes the image of the previous version. Going back then needs to build it again.
 - When the panel stops, the deployment of a stack that is running stops too, and the stack says that it was interrupted. Deploy it again.
-- The panel manages the Docker of its own server, and nothing else. Other servers arrive in v0.4.0.
+- The panel only reaches the other servers that it can enter with SSH. See [Several servers](../docs/servers.md#what-it-does-not-do).
 
 Use documented, reproducible procedures. Do not commit real secrets, access production without authorization, or execute destructive operations without explicit approval.

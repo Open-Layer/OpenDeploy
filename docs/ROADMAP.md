@@ -4,7 +4,7 @@ This page tracks what OpenDeploy includes, version by version, and what is done.
 
 A box is checked only when the feature is implemented and verified. Update this page in the same change that completes a feature.
 
-Last update: 2026-12-27.
+Last update: 2026-12-28.
 
 ## Summary
 
@@ -13,7 +13,7 @@ Last update: 2026-12-27.
 | v0.1.0 | Complete Docker administration (MVP) | In progress |
 | v0.2.0 | Docker Compose | Implemented, without a release |
 | v0.3.0 | Application catalog | Implemented |
-| v0.4.0 | Multi-server administration | Not started |
+| v0.4.0 | Multi-server administration | Implemented |
 | v0.5.0 | Deployments from Git | Not started |
 | v0.6.0 | Reverse proxy, domains and SSL | Not started |
 | v0.7.0 | Backups and restoration | Not started |
@@ -73,7 +73,7 @@ Each box says whether everything that is built so far meets the requirement.
 
 - [x] Native authentication, without external providers
 - [x] Role-based access control (RBAC)
-- [x] Security from the first version (independent reviews of v0.1.0, v0.2.0 and v0.3.0; what they found is fixed)
+- [x] Security from the first version (independent reviews of v0.1.0 to v0.4.0; what they found is fixed)
 - [x] Versioned database migrations
 - [x] API documented with OpenAPI
 - [x] Unit tests
@@ -176,11 +176,14 @@ Each box says whether everything that is built so far meets the requirement.
 
 ## v0.4.0 — Multi-server administration
 
-- [ ] Administration of several servers
-- [ ] Connection over SSH, without an agent, from a form of the panel
-- [ ] Detection of Docker on each server
-- [ ] Centralized dashboard
-- [ ] Permissions per server
+- [x] Administration of several servers
+- [x] Connection over SSH, without an agent, from a form of the panel
+- [x] Detection of Docker on each server
+- [x] Centralized dashboard
+- [x] Permissions per server
+- [x] A deployment goes on when the connection comes back
+- [x] Guide of the servers, in [docs/servers.md](servers.md)
+- [ ] The guide, followed on a second clean server (it was verified with a container that has its own SSH and Docker)
 
 ## v0.5.0 — Deployments from Git
 

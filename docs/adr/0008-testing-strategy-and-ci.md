@@ -20,8 +20,8 @@ Tests that manage real containers can damage what runs on a machine, and `AGENTS
 **Levels**
 
 1. **Unit tests** run without Docker and without network. The code reaches Docker through an interface, and the tests replace it. They cover the access control, the sessions, the encryption, the migrations and each handler of the API.
-2. **Integration tests** use a real Docker Engine. They only run when they are asked for, with the `integration` build tag.
-3. **End-to-end tests** drive a real browser with Playwright against a panel started for the test, with an empty data directory.
+2. **Integration tests** use a real Docker Engine. They only run when they are asked for, with the `integration` build tag. Since v0.4.0 they run twice: with Docker, and through a real OpenSSH, as if that Docker were the one of another server ([ADR 0011](0011-several-servers.md)).
+3. **End-to-end tests** drive a real browser with Playwright against a panel started for the test, with an empty data directory. When there is a Docker, some of them use a second server, a container that has its own SSH and Docker.
 
 **Safeguards**
 

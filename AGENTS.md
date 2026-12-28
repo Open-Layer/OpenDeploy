@@ -37,9 +37,12 @@ v0.3.0 adds an application catalog: templates that are
 installed as stacks, and templates of the users. See
 docs/adr/0010-application-catalog.md.
 
-Later versions add several servers, deployments from
-Git, a reverse proxy with domains and certificates,
-backups, monitoring and Podman.
+v0.4.0 adds several servers, which the panel enters with
+SSH. See docs/adr/0011-several-servers.md.
+
+Later versions add deployments from Git, a reverse proxy
+with domains and certificates, backups, monitoring and
+Podman.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -63,7 +66,18 @@ completes a feature.
   docs/adr/0003-technology-stack-and-dependencies.md.
 - The backend never runs a shell or an external
   program. It reaches Docker only through the official
-  SDK.
+  SDK. On the other servers it runs two fixed commands
+  that only read, and nothing that a person writes is
+  part of them.
+- internal/remote is the only package that uses SSH. Do
+  not add a command to it without an ADR. See
+  docs/adr/0011-several-servers.md.
+- The private SSH key of the panel is never returned by
+  the API nor written to the log.
+- An operation about a server has it in its path, and
+  its permission is the one of the user on that server.
+  Whoever has no role there gets the answer of a server
+  that does not exist.
 - Every operation of the API declares its permission.
   The server enforces the roles, not the interface. See
   docs/adr/0006-security-model.md.
@@ -119,8 +133,11 @@ third-party software to the image, run `make notices`.
 
 `make integration` runs the tests that need a real
 Docker. It needs ODTEST_DOCKER_HOST, and only runs on a
-disposable machine. With the same variable, `make e2e`
-runs also the end-to-end tests that need Docker.
+disposable machine. `make integration-ssh` runs them again
+through SSH, as if that Docker were the one of another
+server. With the same variable, `make e2e` runs also the
+end-to-end tests that need Docker. They start a second
+server on a port of that machine, ODTEST_SERVER_PORT.
 `make templates` installs every template of the catalog,
 with about 3 GB of downloads. The Makefile explains
 them.
@@ -134,7 +151,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0, v0.2.0 and v0.3.0 is
+Everything in the scope of v0.1.0 to v0.4.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.
