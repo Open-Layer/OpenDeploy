@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"math/big"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,8 +34,8 @@ func TestMain(m *testing.M) { os.Exit(dockertest.Run(m)) }
 // server of each name for the answer of the challenge, as the real one does.
 const authority = "ghcr.io/letsencrypt/pebble:2.10.3@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef"
 
-// certificateOfPebble creates the certificate of its API. It is the root too.
-func certificateOfPebble(t *testing.T) (certificate, key string) {
+// certificateOf creates a certificate for a name, which is its own root too.
+func certificateOf(t *testing.T, name string) (certificate, key string) {
 	t.Helper()
 	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -42,7 +43,7 @@ func certificateOfPebble(t *testing.T) (certificate, key string) {
 	}
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "The authority of the tests"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(0, 0, 2),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, DNSNames: []string{"pebble"},
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, DNSNames: []string{name},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &private.PublicKey, private)
 	if err != nil {
@@ -88,19 +89,19 @@ func run(ctx context.Context, t *testing.T, engine docker.Engine, container stri
 	return strings.TrimSpace(string(content))
 }
 
-// The whole way of a domain: the proxy enters the network of the application,
-// an authority checks the name through it and signs the certificate, and a
-// client that only trusts that authority gets the answer of the application.
-func TestIntegrationDomains(t *testing.T) {
-	engine := dockertest.Real(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-	if _, err := engine.Proxy(ctx); !errors.Is(err, docker.ErrNotFound) {
-		cancel()
-		t.Skipf("this Docker already has a proxy: %v", err)
-	}
+const labels = "labels: {io.opendeploy.test: '1'}"
+
+func newName() string {
 	var random [4]byte
 	_, _ = rand.Read(random[:])
-	name := "opendeploy-test-" + hex.EncodeToString(random[:])
+	return "opendeploy-test-" + hex.EncodeToString(random[:])
+}
+
+// prepare creates the service of a server, and deletes at the end its proxy and
+// the stacks of the test, from the last one.
+func prepare(t *testing.T, engine docker.Engine, panel *PanelAccess, stacks ...string) (context.Context, *Service) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	dir := t.TempDir()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	db, err := store.Open(ctx, dir, log)
@@ -112,30 +113,156 @@ func TestIntegrationDomains(t *testing.T) {
 		t.Fatal(err)
 	}
 	background, stop := context.WithCancel(ctx)
-	s := New(background, Options{Store: db, Box: box, Server: store.LocalServer, Engine: engine, Log: log, Explain: func(err error) error { return err }})
+	s := New(background, Options{Store: db, Box: box, Server: store.LocalServer, Engine: engine, Log: log, Panel: panel, Explain: func(err error) error { return err }})
 	t.Cleanup(func() {
 		stop()
 		s.Wait(10 * time.Second)
 		cancel()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		all := docker.ChangeOptions{AllowHostAccess: true}
-		for _, stack := range []string{name + "-ca", name} {
-			if err := engine.RemoveStack(ctx, stack, true, all); err != nil && !errors.Is(err, docker.ErrNotFound) {
+		// As the panel itself, the engine would not delete its own container.
+		outside := dockertest.Real(t)
+		defer func() { _ = outside.Close() }()
+		for _, stack := range slices.Backward(stacks) {
+			if err := outside.RemoveStack(ctx, stack, true, docker.ChangeOptions{AllowHostAccess: true}); err != nil && !errors.Is(err, docker.ErrNotFound) {
 				t.Errorf("clean up: %v", err)
 			}
 		}
-		if err := engine.RemoveProxy(ctx); err != nil {
+		if err := outside.RemoveProxy(ctx); err != nil {
 			t.Errorf("clean up: %v", err)
 		}
-		if err := engine.RemoveVolume(ctx, docker.ProxyName); err != nil && !errors.Is(err, docker.ErrNotFound) {
+		if err := outside.RemoveVolume(ctx, docker.ProxyName); err != nil && !errors.Is(err, docker.ErrNotFound) {
 			t.Errorf("clean up: %v", err)
 		}
 		_ = db.Close()
 		_ = engine.Close()
 	})
+	return ctx, s
+}
 
-	const labels = "labels: {io.opendeploy.test: '1'}"
+func needsNoProxy(t *testing.T, engine docker.Engine) {
+	t.Helper()
+	if _, err := engine.Proxy(context.Background()); !errors.Is(err, docker.ErrNotFound) {
+		t.Skipf("this Docker already has a proxy: %v", err)
+	}
+}
+
+// addressIn returns the address of the proxy in a network.
+func addressIn(ctx context.Context, t *testing.T, engine docker.Engine, network string) string {
+	t.Helper()
+	proxy, err := engine.Container(ctx, docker.ProxyName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, place := range proxy.Networks {
+		if place.Name == network {
+			return place.IPAddress
+		}
+	}
+	t.Fatalf("the proxy is not in %s", network)
+	return ""
+}
+
+// The panel speaks HTTPS with a certificate that nobody signed. The proxy only
+// trusts that one, says who asks, and gives the secret to nobody else.
+func TestIntegrationPanelDomain(t *testing.T) {
+	outside := dockertest.Real(t)
+	needsNoProxy(t, outside)
+	name := newName()
+	certificate, key := certificateOf(t, "localhost")
+	block, _ := pem.Decode([]byte(certificate))
+	access := &PanelAccess{Port: 9700, Secret: "the secret of the tests", Certificate: block.Bytes, Name: "localhost"}
+
+	// A program in the place of the panel, which answers with what it receives.
+	file := func(certificate, key string) string {
+		return `
+services:
+  panel:
+    image: '` + docker.ProxyImage + `'
+    init: true
+    command: caddy run --adapter caddyfile --config /etc/caddy/Caddyfile
+    configs: [{source: config, target: /etc/caddy/Caddyfile}, {source: certificate, target: /certificate.pem}, {source: key, target: /key.pem}]
+    ` + labels + `
+  client: {image: 'curlimages/curl:8.17.0', init: true, command: sleep 900, ` + labels + `}
+networks: {default: {name: '` + name + `', ` + labels + `}}
+configs:
+  config:
+    content: |
+      {
+        admin off
+        auto_https off
+      }
+      :9700 {
+        tls /certificate.pem /key.pem
+        respond "{http.request.host} {http.request.header.OpenDeploy-Proxy} {http.request.header.X-Forwarded-For} {http.request.header.X-Forwarded-Proto}"
+      }
+  certificate:
+    content: |
+      ` + indented(certificate) + `
+  key:
+    content: |
+      ` + indented(key) + "\n"
+	}
+	ctx := context.Background()
+	deploy(ctx, t, outside, name, file(certificate, key))
+	self, err := outside.Container(ctx, name+"-panel-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := dockertest.RealAs(t, self.ID)
+	ctx, s := prepare(t, engine, access, name)
+	if _, err := s.Turn(ctx, Settings{Address: "127.0.0.1", HTTPPort: 19880, HTTPSPort: 19843}); err != nil {
+		t.Fatal(err)
+	}
+	host := name + ".example.com"
+	if _, err := s.SetDomain(ctx, 0, Draft{Host: host, Kind: KindPanel, TLS: TLSInternal}, true); err != nil {
+		t.Fatal(err)
+	}
+	client := name + "-client-1"
+	from := ""
+	if found, err := engine.Container(ctx, client); err != nil {
+		t.Fatal(err)
+	} else if len(found.Networks) == 1 {
+		from = found.Networks[0].IPAddress
+	}
+	ask := func(options ...string) string {
+		address := addressIn(ctx, t, engine, name)
+		return run(ctx, t, engine, client, append([]string{"curl", "-sk", "-m", "20", "--resolve", "*:443:" + address}, options...)...)
+	}
+	// What the client writes about itself does not reach the panel.
+	want := host + " " + access.Secret + " " + from + " https"
+	if got := ask("-H", "OpenDeploy-Proxy: forged", "-H", "X-Forwarded-For: 192.0.2.1", "https://"+host+"/"); got != want {
+		t.Errorf("the panel received %q, want %q", got, want)
+	}
+
+	// Another program with another certificate, as one that takes the address of the panel.
+	forged, forgedKey := certificateOf(t, "localhost")
+	deploy(ctx, t, outside, name, file(forged, forgedKey))
+	if self, err = outside.Container(ctx, name+"-panel-1"); err != nil {
+		t.Fatal(err)
+	}
+	other := dockertest.RealAs(t, self.ID)
+	defer func() { _ = other.Close() }()
+	s.changing.Lock()
+	s.Engine = other
+	s.changing.Unlock()
+	if _, err := s.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask("-o", "/dev/null", "-w", "%{http_code}", "https://"+host+"/"); got != "502" && got != "503" {
+		t.Errorf("the proxy spoke with a program that is not the panel: %q", got)
+	}
+}
+
+// The whole way of a domain: the proxy enters the network of the application,
+// an authority checks the name through it and signs the certificate, and a
+// client that only trusts that authority gets the answer of the application.
+func TestIntegrationDomains(t *testing.T) {
+	engine := dockertest.Real(t)
+	needsNoProxy(t, engine)
+	name := newName()
+	ctx, s := prepare(t, engine, nil, name, name+"-ca")
+
 	deploy(ctx, t, engine, name, `
 services:
   web: {image: 'busybox:stable', init: true, command: 'sh -c "mkdir /www; echo this is $$HOSTNAME > /www/index.html; exec httpd -f -p 3000 -h /www"', hostname: web, `+labels+`}
@@ -152,16 +279,7 @@ networks: {default: {name: '`+name+`', `+labels+`}}
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxy, err := engine.Container(ctx, docker.ProxyName)
-	if err != nil {
-		t.Fatal(err)
-	}
-	address := ""
-	for _, network := range proxy.Networks {
-		if network.Name == name {
-			address = network.IPAddress
-		}
-	}
+	address := addressIn(ctx, t, engine, name)
 	client := name + "-client-1"
 	ask := func(options ...string) string {
 		return run(ctx, t, engine, client, append([]string{"curl", "-s", "-m", "20", "--resolve", "*:80:" + address, "--resolve", "*:443:" + address}, options...)...)
@@ -174,7 +292,7 @@ networks: {default: {name: '`+name+`', `+labels+`}}
 	}
 
 	// The authority. It reaches the names through the proxy.
-	certificate, key := certificateOfPebble(t)
+	certificate, key := certificateOf(t, "pebble")
 	deploy(ctx, t, engine, name+"-ca", `
 services:
   pebble:
