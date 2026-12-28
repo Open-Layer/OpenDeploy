@@ -45,11 +45,11 @@ Last update: 2026-12-27.
 - [x] Testing strategy and CI/CD — [ADR 0008](adr/0008-testing-strategy-and-ci.md)
 - [x] How to run Docker Compose — [ADR 0009](adr/0009-docker-compose.md)
 - [x] Application catalog — [ADR 0010](adr/0010-application-catalog.md)
+- [x] Several servers, over SSH — [ADR 0011](adr/0011-several-servers.md)
 
 **Pending.** Each one needs an ADR before its version starts.
 
 - [ ] Registry where the image is published (first release)
-- [ ] Remote agent and its protocol (v0.4.0)
 - [ ] Access to Git providers, and builds without a Dockerfile (v0.5.0)
 - [ ] Reverse proxy (v0.6.0)
 - [ ] Format and storage of the backups (v0.7.0)
@@ -177,7 +177,8 @@ Each box says whether everything that is built so far meets the requirement.
 ## v0.4.0 — Multi-server administration
 
 - [ ] Administration of several servers
-- [ ] Remote agent of OpenDeploy
+- [ ] Connection over SSH, without an agent, from a form of the panel
+- [ ] Detection of Docker on each server
 - [ ] Centralized dashboard
 - [ ] Permissions per server
 

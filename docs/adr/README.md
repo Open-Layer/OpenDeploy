@@ -56,3 +56,4 @@ Link related ADRs when applicable.
 | [0008](0008-testing-strategy-and-ci.md) | Testing strategy and CI/CD | Accepted |
 | [0009](0009-docker-compose.md) | Docker Compose | Accepted |
 | [0010](0010-application-catalog.md) | Application catalog | Accepted |
+| [0011](0011-several-servers.md) | Several servers | Accepted |
