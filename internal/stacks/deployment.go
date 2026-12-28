@@ -177,6 +177,15 @@ func (s *Service) Follow(ctx context.Context, name string, send func(Deployment)
 
 // run downloads the images of a stack and deploys it.
 func (s *Service) run(d *deployment, stack docker.StackSpec, plan docker.StackPlan, pull bool, options docker.ChangeOptions) error {
+	// Nobody can put another image in the place of one that will have access
+	// to the server, between its download and its container.
+	if len(plan.Access) > 0 {
+		var images []string
+		for _, service := range stack.Services {
+			images = append(images, service.Container.Image)
+		}
+		defer s.Engine.ReserveImages(images)()
+	}
 	users, order := map[string][]string{}, []string{}
 	for _, service := range stack.Services {
 		image := service.Container.Image

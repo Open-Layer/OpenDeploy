@@ -1,0 +1,46 @@
+services:
+  cache:
+    image: valkey/valkey:9
+    restart: unless-stopped
+    command: [valkey-server, --requirepass, "${PASSWORD:?}", --appendonly, "yes"]
+    environment:
+      # The client reads it, for the health check and for a terminal.
+      VALKEYCLI_AUTH: ${PASSWORD:?}
+    ports:
+      - ${ADDRESS:-127.0.0.1}:${PORT:-6379}:6379
+    volumes:
+      - data:/data
+    healthcheck:
+      test: [CMD-SHELL, "valkey-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+      start_interval: 2s
+
+volumes:
+  data:
+
+x-opendeploy:
+  title: Valkey
+  category: database
+  website: https://valkey.io
+  description:
+    en: A very fast store in memory, for caches and queues. It works with the clients made for Redis.
+    es: Un almacén en memoria muy rápido, para cachés y colas. Funciona con los clientes hechos para Redis.
+  variables:
+    PORT:
+      type: port
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password, es: Contraseña }
+  after:
+    en: >-
+      It keeps a copy of the data on the disk, so they are there after a restart.
+    es: >-
+      Guarda una copia de los datos en el disco, así que siguen ahí después de un reinicio.

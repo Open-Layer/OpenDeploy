@@ -1,0 +1,41 @@
+services:
+  web:
+    image: adminer:6
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: ${SERVER:-db}
+    ports:
+      - ${ADDRESS:-0.0.0.0}:${PORT:-8080}:8080
+    healthcheck:
+      test: [CMD, wget, --quiet, --spider, "http://localhost:8080/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+x-opendeploy:
+  title: Adminer
+  category: tools
+  website: https://www.adminer.org
+  description:
+    en: See and change the data of your databases in the browser.
+    es: Ver y cambiar los datos de tus bases de datos en el navegador.
+  variables:
+    PORT:
+      type: port
+      opens: http
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    SERVER:
+      label: { en: Server that it suggests, es: Servidor que sugiere }
+      help:
+        en: The name of the container of a database, or an address.
+        es: El nombre del contenedor de una base de datos, o una dirección.
+  after:
+    en: >-
+      To reach the database of another stack, connect the container of Adminer to the network of that stack, in the page of the networks. Then write the name of the container of the database as the server.
+    es: >-
+      Para llegar a la base de datos de otro stack, conecta el contenedor de Adminer a la red de ese stack, en la página de redes. Luego escribe el nombre del contenedor de la base de datos como servidor.

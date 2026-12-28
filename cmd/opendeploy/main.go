@@ -16,6 +16,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/config"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
@@ -155,6 +156,11 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		logger.Error("could not prepare the stacks", "error", err)
 		return 1
 	}
+	templates, err := catalog.New(ctx, db)
+	if err != nil {
+		logger.Error("could not read the catalog", "error", err)
+		return 1
+	}
 	// Docker gives a container ten seconds to stop. A deployment that is
 	// running needs less to go back.
 	defer applications.Wait(8 * time.Second)
@@ -171,7 +177,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Engine: engine, Registries: images, Stacks: applications, Host: host, Log: logger}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Engine: engine, Registries: images, Catalog: templates, Stacks: applications, Host: host, Log: logger}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 	})

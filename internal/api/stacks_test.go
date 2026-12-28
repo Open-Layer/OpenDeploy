@@ -204,12 +204,27 @@ func TestAStackThatCannotBeDeployed(t *testing.T) {
 	if got := p.do("GET", "/stacks/shop", nil, operator); got.Code != http.StatusNotFound {
 		t.Errorf("a text that cannot be deployed was stored: %d %s", got.Code, got.Body)
 	}
-	// An administrator can.
-	private := StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', privileged: true}}"}
-	if got := p.do("POST", "/stacks", NewStack{StackDraft: private}, admin); got.Code != http.StatusAccepted {
+	// An administrator can, and knows it before.
+	private := StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', privileged: \"${ROOT:-true}\"}}"}
+	var check StackCheck
+	p.do("POST", "/stacks/check", private, admin).decode(t, &check)
+	if len(check.Access) != 1 || check.Access[0].Field != "services.web" || !slices.Equal(check.Access[0].Reasons, []string{"privileged"}) {
+		t.Errorf("the access: %+v", check.Access)
+	}
+	// The image comes again from its registry, and nobody takes its name.
+	if got := p.do("POST", "/stacks", NewStack{StackDraft: private, Pull: true}, admin); got.Code != http.StatusAccepted {
 		t.Errorf("an administrator: %d %s", got.Code, got.Body)
 	}
 	p.settled("shop", admin)
+	var steps []string
+	p.engine.Set(func(f *fakeEngine) {
+		for _, change := range f.Changes {
+			steps = append(steps, change.Method)
+		}
+	})
+	if want := []string{"ReserveImages", "PullImage", "DeployStack", "ReleaseImages"}; !slices.Equal(steps, want) {
+		t.Errorf("the deployment did %v, want %v", steps, want)
+	}
 	if got := p.do("POST", "/stacks", NewStack{StackDraft: private}, admin); got.Code != http.StatusConflict || got.code(t) != "stack.name_taken" {
 		t.Errorf("the same name again: %d %s", got.Code, got.Body)
 	}

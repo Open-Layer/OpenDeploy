@@ -47,6 +47,10 @@ const (
 	SystemPrune Permission = "system.prune"
 	// RegistriesManage manages the registries and their credentials.
 	RegistriesManage Permission = "registries.manage"
+	// TemplatesManage creates, edits and deletes the custom templates of the
+	// catalog. Whoever can change a template chooses what an administrator
+	// installs with it.
+	TemplatesManage Permission = "templates.manage"
 	// UsersManage manages the users and their roles.
 	UsersManage Permission = "users.manage"
 	// SettingsManage changes the settings of the panel.
@@ -63,6 +67,7 @@ var Permissions = []Permission{
 	HostAccess,
 	SystemPrune,
 	RegistriesManage,
+	TemplatesManage,
 	UsersManage,
 	SettingsManage,
 }

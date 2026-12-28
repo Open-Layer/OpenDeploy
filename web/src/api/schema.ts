@@ -507,6 +507,8 @@ export interface NewStack {
   /** Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted. */
   import?: boolean;
   name: string;
+  /** Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image. */
+  pull?: boolean;
   /** As in a .env file. They take the place of ${NAME} in the file. */
   variables?: string;
 }
@@ -688,7 +690,26 @@ export interface SetupRequest {
   username: string;
 }
 
+export interface StackAbout {
+  /** What to do once it is installed. Empty for a user without the permission secrets.read. */
+  after: TemplateText;
+  /** What a browser can open. */
+  pages: StackWebPage[];
+  title: string;
+  /** It can be empty. */
+  website: string;
+}
+
+export interface StackAccess {
+  /** As "services.web" or "volumes.data". */
+  field: string;
+  /** The same ones that a container has in hostAccess. */
+  reasons: string[];
+}
+
 export interface StackCheck {
+  /** What gives the stack access to the server. Whoever does not have the permission host.access gets an error in place of this. */
+  access: StackAccess[];
   /** The services of a profile that is not in COMPOSE_PROFILES. They are not deployed. */
   disabled: string[];
   /** The images that the server does not have. The deployment downloads them. */
@@ -719,6 +740,8 @@ export interface StackDeployment {
 }
 
 export interface StackDetail {
+  /** What its file says about the application. Null when it says nothing, as for a stack that does not come from the catalog. */
+  about: StackAbout | null;
   containers: number;
   /** The last deployment that worked. Null when none did. */
   deployedAt: string | null;
@@ -820,6 +843,12 @@ export interface StackUpdate {
   variables?: string;
 }
 
+export interface StackWebPage {
+  /** The port of the server. */
+  port: number;
+  scheme: "http" | "https";
+}
+
 export interface Status {
   /** True while the panel has no users. Whoever opens it then creates the first administrator. */
   setupRequired: boolean;
@@ -831,6 +860,75 @@ export interface Subnet {
   /** The part of the range that Docker gives by itself. Without it, all of it. */
   ipRange?: string;
   range: string;
+}
+
+export interface TemplateDetail {
+  /** What to do once it is installed. Its texts can be empty. */
+  after: TemplateText;
+  category: "database" | "web" | "data" | "tools" | "other";
+  /** Whether somebody wrote it in this panel. The others come with the panel, and cannot change. */
+  custom: boolean;
+  /** Its texts can be empty. */
+  description: TemplateText;
+  /** A Compose file. */
+  file: string;
+  /** A name for the templates of the project, as "wordpress", and a number for the custom ones. */
+  id: string;
+  name: string;
+  /** The variables of the file, in the order that the template says. */
+  questions: TemplateQuestion[];
+  /** When somebody changed it. Null for a template of the project. */
+  updatedAt: string | null;
+  /** The one of the application. It can be empty. */
+  website: string;
+}
+
+export interface TemplateDraft {
+  /** A Compose file. Its field x-opendeploy describes the application and its questions, and can be left out. */
+  file: string;
+  /** Without it, the template has the title that its file says. */
+  name?: string;
+}
+
+export interface TemplateQuestion {
+  /** The answers of a question of the type "choice". */
+  choices: string[];
+  /** What the file uses without an answer. It can be empty. */
+  default: string;
+  /** The length of the password that the client has to make. Zero when the person writes it. */
+  generate: number;
+  /** Its texts can be empty. */
+  help: TemplateText;
+  /** Its texts are empty when the template does not have them. */
+  label: TemplateText;
+  /** The name of the variable. */
+  name: string;
+  /** "http" or "https" when a browser can open the port. Empty when it cannot. */
+  opens: string;
+  /** Whether the file cannot be deployed without an answer. */
+  required: boolean;
+  type: "text" | "number" | "port" | "password" | "boolean" | "address" | "choice";
+}
+
+export interface TemplateSummary {
+  category: "database" | "web" | "data" | "tools" | "other";
+  /** Whether somebody wrote it in this panel. The others come with the panel, and cannot change. */
+  custom: boolean;
+  /** Its texts can be empty. */
+  description: TemplateText;
+  /** A name for the templates of the project, as "wordpress", and a number for the custom ones. */
+  id: string;
+  name: string;
+  /** When somebody changed it. Null for a template of the project. */
+  updatedAt: string | null;
+  /** The one of the application. It can be empty. */
+  website: string;
+}
+
+export interface TemplateText {
+  en: string;
+  /** The same as the other one when the template has only one. */
+  es: string;
 }
 
 export interface User {
@@ -1420,6 +1518,50 @@ export interface Operations {
     body: PruneRequest;
     result: PruneReport;
   };
+  /** Adds a custom template. */
+  templatesCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: TemplateDraft;
+    result: TemplateDetail;
+  };
+  /** Deletes a custom template. */
+  templatesDelete: {
+    path: {
+      /** The identifier of the template. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Returns a template with its file and its questions. */
+  templatesGet: {
+    path: {
+      /** The identifier of the template. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: TemplateDetail;
+  };
+  /** Lists the templates of the project and the custom ones. */
+  templatesList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: TemplateSummary[];
+  };
+  /** Changes a custom template. */
+  templatesUpdate: {
+    path: {
+      /** The identifier of the template. */
+      id: string;
+    };
+    query: Record<string, never>;
+    body: TemplateDraft;
+    result: TemplateDetail;
+  };
   /** Creates a user. */
   usersCreate: {
     path: Record<string, never>;
@@ -1518,10 +1660,10 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "system.prune" | "users.manage";
+export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "registries.manage", "users.manage", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "registries.manage", "templates.manage", "users.manage", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -1589,6 +1731,11 @@ export const operations = {
   systemMetrics: { id: "system.metrics", method: "GET", path: "/system/metrics", permission: "resources.read", kind: "stream" },
   systemOverview: { id: "system.overview", method: "GET", path: "/system/overview", permission: "resources.read", kind: "json" },
   systemPrune: { id: "system.prune", method: "POST", path: "/system/prune", permission: "system.prune", kind: "json" },
+  templatesCreate: { id: "templates.create", method: "POST", path: "/templates", permission: "templates.manage", kind: "json" },
+  templatesDelete: { id: "templates.delete", method: "DELETE", path: "/templates/{id}", permission: "templates.manage", kind: "json" },
+  templatesGet: { id: "templates.get", method: "GET", path: "/templates/{id}", permission: "secrets.read", kind: "json" },
+  templatesList: { id: "templates.list", method: "GET", path: "/templates", permission: "resources.read", kind: "json" },
+  templatesUpdate: { id: "templates.update", method: "PUT", path: "/templates/{id}", permission: "templates.manage", kind: "json" },
   usersCreate: { id: "users.create", method: "POST", path: "/users", permission: "users.manage", kind: "json" },
   usersDelete: { id: "users.delete", method: "DELETE", path: "/users/{id}", permission: "users.manage", kind: "json" },
   usersGet: { id: "users.get", method: "GET", path: "/users/{id}", permission: "users.manage", kind: "json" },

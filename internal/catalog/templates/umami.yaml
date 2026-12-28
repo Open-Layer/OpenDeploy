@@ -1,0 +1,67 @@
+services:
+  web:
+    image: umamisoftware/umami:3
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://umami:${DB_PASSWORD:?}@db:5432/umami
+      APP_SECRET: ${APP_SECRET:?}
+    ports:
+      - ${ADDRESS:-0.0.0.0}:${PORT:-3000}:3000
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, "http://localhost:3000/api/heartbeat"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+      start_interval: 2s
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: umami
+      POSTGRES_DB: umami
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=umami]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 1m
+      start_interval: 2s
+
+volumes:
+  data:
+
+x-opendeploy:
+  title: Umami
+  category: data
+  website: https://umami.is
+  description:
+    en: Visits of your sites, without cookies and without giving the data to others.
+    es: Las visitas de tus sitios, sin cookies y sin entregar los datos a otros.
+  variables:
+    PORT:
+      type: port
+      opens: http
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    DB_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the database, es: Contraseña de la base de datos }
+      help: { en: "Only letters and digits: it is part of an address.", es: "Solo letras y números: forma parte de una dirección." }
+    APP_SECRET:
+      type: password
+      generate: 32
+      label: { en: Key for the sessions, es: Clave para las sesiones }
+  after:
+    en: >-
+      Open it now, enter with the user admin and the password umami, and change that password: everybody knows it.
+    es: >-
+      Ábrelo ahora, entra con el usuario admin y la contraseña umami, y cambia esa contraseña: todo el mundo la conoce.

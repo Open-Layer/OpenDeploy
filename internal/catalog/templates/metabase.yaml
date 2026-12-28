@@ -1,0 +1,66 @@
+services:
+  web:
+    image: metabase/metabase:v0.66.x
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: db
+      MB_DB_PORT: "5432"
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: metabase
+      MB_DB_PASS: ${DB_PASSWORD:?}
+    ports:
+      - ${ADDRESS:-0.0.0.0}:${PORT:-3000}:3000
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: metabase
+      POSTGRES_DB: metabase
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=metabase]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 1m
+      start_interval: 2s
+
+volumes:
+  data:
+
+x-opendeploy:
+  title: Metabase
+  category: data
+  website: https://www.metabase.com
+  description:
+    en: Questions and dashboards over your databases, without writing SQL.
+    es: Preguntas y tableros sobre tus bases de datos, sin escribir SQL.
+  variables:
+    PORT:
+      type: port
+      opens: http
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    DB_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the database, es: Contraseña de la base de datos }
+  after:
+    en: >-
+      It needs some minutes to start the first time, and about 1 GB of memory. Then open it: the first person who does creates its administrator.
+    es: >-
+      La primera vez tarda unos minutos en arrancar, y necesita cerca de 1 GB de memoria. Después ábrelo: la primera persona que entra crea su administrador.

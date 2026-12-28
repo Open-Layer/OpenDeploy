@@ -32,6 +32,21 @@ type StackDetail struct {
 	Networks   []string           `json:"networks" doc:"The networks that it created."`
 	Volumes    []string           `json:"volumes" doc:"The volumes that it created. They stay when the stack is deleted, unless the request says otherwise."`
 	Deployment *StackDeployment   `json:"deployment" doc:"The last deployment. Null for a project that the panel does not have."`
+	About      *StackAbout        `json:"about" doc:"What its file says about the application. Null when it says nothing, as for a stack that does not come from the catalog."`
+}
+
+// StackAbout is what the file of a stack says about its application.
+type StackAbout struct {
+	Title   string         `json:"title"`
+	Website string         `json:"website" doc:"It can be empty."`
+	After   TemplateText   `json:"after" doc:"What to do once it is installed. Empty for a user without the permission secrets.read."`
+	Pages   []StackWebPage `json:"pages" doc:"What a browser can open."`
+}
+
+// StackWebPage is a page of an application.
+type StackWebPage struct {
+	Scheme string `json:"scheme" enum:"http,https"`
+	Port   int    `json:"port" doc:"The port of the server."`
 }
 
 // StackDeployment is how a deployment goes, or how it ended.
@@ -84,6 +99,7 @@ type StackDraft struct {
 type NewStack struct {
 	StackDraft
 	Import bool `json:"import,omitempty" doc:"Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted."`
+	Pull   bool `json:"pull,omitempty" doc:"Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image."`
 }
 
 // StackUpdate is another text for a stack.
@@ -108,6 +124,13 @@ type StackCheck struct {
 	Missing  []string            `json:"missing" doc:"The images that the server does not have. The deployment downloads them."`
 	Unset    []string            `json:"unset" doc:"The variables that the file uses and that have no value. They are empty."`
 	Disabled []string            `json:"disabled" doc:"The services of a profile that is not in COMPOSE_PROFILES. They are not deployed."`
+	Access   []StackAccess       `json:"access" doc:"What gives the stack access to the server. Whoever does not have the permission host.access gets an error in place of this."`
+}
+
+// StackAccess is a part of a file that has access to the server.
+type StackAccess struct {
+	Field   string   `json:"field" doc:"As \"services.web\" or \"volumes.data\"."`
+	Reasons []string `json:"reasons" doc:"The same ones that a container has in hostAccess."`
 }
 
 type stackInput struct {
@@ -142,6 +165,15 @@ func stackOf(s stacks.Detail, secrets bool) StackDetail {
 	}
 	for _, c := range s.Containers {
 		out.Members = append(out.Members, containerSummaryOf(c))
+	}
+	if s.About != nil {
+		out.About = &StackAbout{Title: s.About.Title, Website: s.About.Website, Pages: []StackWebPage{}}
+		if secrets {
+			out.About.After = templateTextOf(s.About.After)
+		}
+		for _, page := range s.About.Pages {
+			out.About.Pages = append(out.About.Pages, StackWebPage{Scheme: page.Scheme, Port: page.Port})
+		}
 	}
 	if s.Deployment != nil {
 		deployment := deploymentOf(*s.Deployment, secrets)
@@ -190,9 +222,12 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return StackCheck{}, err
 		}
-		out := StackCheck{Services: []StackCheckService{}, Removed: list(check.Removed), Missing: list(check.Missing), Unset: list(check.Unset), Disabled: list(check.Disabled)}
+		out := StackCheck{Services: []StackCheckService{}, Access: []StackAccess{}, Removed: list(check.Removed), Missing: list(check.Missing), Unset: list(check.Unset), Disabled: list(check.Disabled)}
 		for _, s := range check.Services {
 			out.Services = append(out.Services, StackCheckService{Name: s.Name, Image: s.Image, Replicas: s.Replicas})
+		}
+		for _, a := range check.Access {
+			out.Access = append(out.Access, StackAccess{Field: a.Kind + "s." + a.Name, Reasons: a.Reasons})
 		}
 		return out, nil
 	})
@@ -222,7 +257,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 			"When a project of Docker Compose has the name, the answer has the code `stack.exists_outside`, unless the request imports it.",
 	}, func(ctx context.Context, in *struct{ Body NewStack }) (StackDetail, error) {
 		return deploy(ctx, "stack.create", stacks.Request{
-			Source: stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables}, New: true, Import: in.Body.Import,
+			Source: stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables}, New: true, Import: in.Body.Import, Pull: in.Body.Pull,
 		}, false)
 	})
 

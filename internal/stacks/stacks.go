@@ -51,6 +51,8 @@ type Service struct {
 	// last has the last deployment of each stack since the panel started.
 	last map[string]*deployment
 	jobs sync.WaitGroup
+	// abouts has what the text of each stack says about it.
+	abouts compose.Memo[*compose.Installed]
 }
 
 // New creates the service. The deployments end when ctx does: call Wait then.
@@ -111,6 +113,9 @@ type Detail struct {
 	// Deployment is the last one, or nil for a stack that the panel does not
 	// have.
 	Deployment *Deployment
+	// About is what its file says about itself, or nil when it says nothing,
+	// as for a stack that does not come from the catalog.
+	About *compose.Installed
 }
 
 // Source is what a person writes for a stack.
@@ -131,6 +136,8 @@ type Check struct {
 	Unset []string
 	// Disabled are the services of a profile that is not active.
 	Disabled []string
+	// Access is what gives the stack access to the server.
+	Access []docker.StackAccess
 }
 
 // CheckedService is a service of a text.
@@ -265,6 +272,9 @@ func (s *Service) Get(ctx context.Context, name string) (Detail, error) {
 	if managed {
 		out.Summary = summaryOf(stored)
 		out.State, out.Deployment = deployment.State, &deployment
+		if out.About, err = s.about(ctx, name); err != nil {
+			return Detail{}, err
+		}
 	}
 	summarize(&out.Summary, containers)
 
@@ -287,6 +297,28 @@ func (s *Service) Get(ctx context.Context, name string) (Detail, error) {
 		}
 	}
 	return out, nil
+}
+
+// about reads what the file of a stack says about itself. The one that is
+// deployed says it: another one that failed is not what runs.
+func (s *Service) about(ctx context.Context, name string) (*compose.Installed, error) {
+	texts, err := s.Store.StackTexts(ctx, name)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, notFound()
+	}
+	if err != nil {
+		return nil, err
+	}
+	text := texts.Last
+	if texts.Deployed != nil {
+		text = *texts.Deployed
+	}
+	return s.abouts.Get(name, text.File+"\x00"+text.Variables, func() *compose.Installed {
+		if about, found := compose.About(compose.Source{Name: name, File: text.File, Variables: text.Variables}); found {
+			return &about
+		}
+		return nil
+	}), nil
 }
 
 // Texts returns what people wrote for a stack.
@@ -320,25 +352,31 @@ func (s *Service) unmanaged(ctx context.Context, name string) error {
 	return spec.Conflict("stack.not_managed", "the panel does not have the file of this stack: import it first")
 }
 
+// Unusable turns what the reader of Compose files says about a file into the
+// error that a person sees. Another error stays as it is.
+func Unusable(err error) error {
+	var invalid *compose.Error
+	if !errors.As(err, &invalid) {
+		return err
+	}
+	out := &spec.Error{Status: http.StatusUnprocessableEntity, Code: "stack.invalid_file", Detail: invalid.Detail}
+	if invalid.InVariables {
+		out.Code = "stack.invalid_variables"
+	}
+	if out.Detail == "" {
+		out.Detail = "the panel cannot use this file"
+	}
+	for _, problem := range invalid.Problems {
+		out.Fields = append(out.Fields, spec.FieldError{Field: problem.Field, Code: problem.Code, Detail: problem.Detail})
+	}
+	return out
+}
+
 // read turns a text into what the engine needs.
 func (s *Service) read(ctx context.Context, source Source) (compose.Stack, error) {
 	stack, err := compose.Load(ctx, compose.Source{Name: source.Name, File: source.File, Variables: source.Variables})
-	var invalid *compose.Error
-	if errors.As(err, &invalid) {
-		out := &spec.Error{Status: http.StatusUnprocessableEntity, Code: "stack.invalid_file", Detail: invalid.Detail}
-		if invalid.InVariables {
-			out.Code = "stack.invalid_variables"
-		}
-		if out.Detail == "" {
-			out.Detail = "the panel cannot use this file"
-		}
-		for _, problem := range invalid.Problems {
-			out.Fields = append(out.Fields, spec.FieldError{Field: problem.Field, Code: problem.Code, Detail: problem.Detail})
-		}
-		return compose.Stack{}, out
-	}
 	if err != nil {
-		return compose.Stack{}, err
+		return compose.Stack{}, Unusable(err)
 	}
 	stack.Spec.Key = s.Key
 	return stack, nil
@@ -354,7 +392,7 @@ func (s *Service) Check(ctx context.Context, source Source, options docker.Chang
 	if err != nil {
 		return Check{}, s.Explain(err)
 	}
-	out := Check{Removed: plan.Removed, Missing: plan.Missing, Unset: stack.Unset, Disabled: stack.Disabled}
+	out := Check{Removed: plan.Removed, Missing: plan.Missing, Access: plan.Access, Unset: stack.Unset, Disabled: stack.Disabled}
 	for _, service := range stack.Spec.Services {
 		out.Services = append(out.Services, CheckedService{Name: service.Name, Image: service.Container.Image, Replicas: service.Replicas})
 	}
@@ -474,5 +512,6 @@ func (s *Service) Remove(ctx context.Context, name string, volumes bool, options
 	s.mu.Lock()
 	delete(s.last, name)
 	s.mu.Unlock()
+	s.abouts.Forget(name)
 	return nil
 }

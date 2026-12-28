@@ -18,6 +18,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
@@ -80,7 +81,11 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 		stop()
 		applications.Wait(5 * time.Second)
 	})
-	deps := Dependencies{Store: db, Auth: access, Engine: engine, Registries: images, Stacks: applications, Host: host, Log: audit}
+	templates, err := catalog.New(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := Dependencies{Store: db, Auth: access, Engine: engine, Registries: images, Catalog: templates, Stacks: applications, Host: host, Log: audit}
 	for _, apply := range change {
 		apply(&deps)
 	}

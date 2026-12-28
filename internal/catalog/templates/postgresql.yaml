@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_DB: ${DB_NAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    ports:
+      - ${ADDRESS:-127.0.0.1}:${PORT:-5432}:5432
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, --host=127.0.0.1, "--username=${DB_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 1m
+      start_interval: 2s
+
+volumes:
+  data:
+
+x-opendeploy:
+  title: PostgreSQL
+  category: database
+  website: https://www.postgresql.org
+  description:
+    en: A relational database for applications that need solid data.
+    es: Una base de datos relacional para aplicaciones que necesitan datos sólidos.
+  variables:
+    PORT:
+      type: port
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    DB_NAME:
+      label: { en: Name of the database, es: Nombre de la base de datos }
+    DB_USER:
+      label: { en: User, es: Usuario }
+    DB_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the database, es: Contraseña de la base de datos }
+  after:
+    en: >-
+      The name of the database, the user and the password only have an effect the first time. To change them later, do it inside PostgreSQL.
+    es: >-
+      El nombre de la base de datos, el usuario y la contraseña solo tienen efecto la primera vez. Para cambiarlos después, hazlo dentro de PostgreSQL.

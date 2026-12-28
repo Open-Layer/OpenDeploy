@@ -1822,6 +1822,10 @@
             "pattern": "^[a-z0-9][a-z0-9_-]*$",
             "type": "string"
           },
+          "pull": {
+            "description": "Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image.",
+            "type": "boolean"
+          },
           "variables": {
             "description": "As in a .env file. They take the place of ${NAME} in the file.",
             "maxLength": 262144,
@@ -2426,9 +2430,67 @@
         ],
         "type": "object"
       },
+      "StackAbout": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/TemplateText",
+            "description": "What to do once it is installed. Empty for a user without the permission secrets.read."
+          },
+          "pages": {
+            "description": "What a browser can open.",
+            "items": {
+              "$ref": "#/components/schemas/StackWebPage"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "website": {
+            "description": "It can be empty.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "after",
+          "pages",
+          "title",
+          "website"
+        ],
+        "type": "object"
+      },
+      "StackAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "description": "As \"services.web\" or \"volumes.data\".",
+            "type": "string"
+          },
+          "reasons": {
+            "description": "The same ones that a container has in hostAccess.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "field",
+          "reasons"
+        ],
+        "type": "object"
+      },
       "StackCheck": {
         "additionalProperties": false,
         "properties": {
+          "access": {
+            "description": "What gives the stack access to the server. Whoever does not have the permission host.access gets an error in place of this.",
+            "items": {
+              "$ref": "#/components/schemas/StackAccess"
+            },
+            "type": "array"
+          },
           "disabled": {
             "description": "The services of a profile that is not in COMPOSE_PROFILES. They are not deployed.",
             "items": {
@@ -2465,6 +2527,7 @@
           }
         },
         "required": [
+          "access",
           "disabled",
           "missing",
           "removed",
@@ -2549,6 +2612,17 @@
       "StackDetail": {
         "additionalProperties": false,
         "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackAbout"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its file says about the application. Null when it says nothing, as for a stack that does not come from the catalog."
+          },
           "containers": {
             "type": "integer"
           },
@@ -2625,6 +2699,7 @@
           }
         },
         "required": [
+          "about",
           "containers",
           "deployedAt",
           "deployment",
@@ -2887,6 +2962,27 @@
         ],
         "type": "object"
       },
+      "StackWebPage": {
+        "additionalProperties": false,
+        "properties": {
+          "port": {
+            "description": "The port of the server.",
+            "type": "integer"
+          },
+          "scheme": {
+            "enum": [
+              "http",
+              "https"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "port",
+          "scheme"
+        ],
+        "type": "object"
+      },
       "Status": {
         "additionalProperties": false,
         "properties": {
@@ -2923,6 +3019,229 @@
         },
         "required": [
           "range"
+        ],
+        "type": "object"
+      },
+      "TemplateDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/TemplateText",
+            "description": "What to do once it is installed. Its texts can be empty."
+          },
+          "category": {
+            "enum": [
+              "database",
+              "web",
+              "data",
+              "tools",
+              "other"
+            ],
+            "type": "string"
+          },
+          "custom": {
+            "description": "Whether somebody wrote it in this panel. The others come with the panel, and cannot change.",
+            "type": "boolean"
+          },
+          "description": {
+            "$ref": "#/components/schemas/TemplateText",
+            "description": "Its texts can be empty."
+          },
+          "file": {
+            "description": "A Compose file.",
+            "type": "string"
+          },
+          "id": {
+            "description": "A name for the templates of the project, as \"wordpress\", and a number for the custom ones.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "questions": {
+            "description": "The variables of the file, in the order that the template says.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateQuestion"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "description": "When somebody changed it. Null for a template of the project.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "description": "The one of the application. It can be empty.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "after",
+          "category",
+          "custom",
+          "description",
+          "file",
+          "id",
+          "name",
+          "questions",
+          "updatedAt",
+          "website"
+        ],
+        "type": "object"
+      },
+      "TemplateDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "A Compose file. Its field x-opendeploy describes the application and its questions, and can be left out.",
+            "maxLength": 262144,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Without it, the template has the title that its file says.",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "TemplateQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "description": "The answers of a question of the type \"choice\".",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {
+            "description": "What the file uses without an answer. It can be empty.",
+            "type": "string"
+          },
+          "generate": {
+            "description": "The length of the password that the client has to make. Zero when the person writes it.",
+            "type": "integer"
+          },
+          "help": {
+            "$ref": "#/components/schemas/TemplateText",
+            "description": "Its texts can be empty."
+          },
+          "label": {
+            "$ref": "#/components/schemas/TemplateText",
+            "description": "Its texts are empty when the template does not have them."
+          },
+          "name": {
+            "description": "The name of the variable.",
+            "type": "string"
+          },
+          "opens": {
+            "description": "\"http\" or \"https\" when a browser can open the port. Empty when it cannot.",
+            "type": "string"
+          },
+          "required": {
+            "description": "Whether the file cannot be deployed without an answer.",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "number",
+              "port",
+              "password",
+              "boolean",
+              "address",
+              "choice"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "choices",
+          "default",
+          "generate",
+          "help",
+          "label",
+          "name",
+          "opens",
+          "required",
+          "type"
+        ],
+        "type": "object"
+      },
+      "TemplateSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "database",
+              "web",
+              "data",
+              "tools",
+              "other"
+            ],
+            "type": "string"
+          },
+          "custom": {
+            "description": "Whether somebody wrote it in this panel. The others come with the panel, and cannot change.",
+            "type": "boolean"
+          },
+          "description": {
+            "$ref": "#/components/schemas/TemplateText",
+            "description": "Its texts can be empty."
+          },
+          "id": {
+            "description": "A name for the templates of the project, as \"wordpress\", and a number for the custom ones.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "When somebody changed it. Null for a template of the project.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "description": "The one of the application. It can be empty.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "custom",
+          "description",
+          "id",
+          "name",
+          "updatedAt",
+          "website"
+        ],
+        "type": "object"
+      },
+      "TemplateText": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "es": {
+            "description": "The same as the other one when the template has only one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "en",
+          "es"
         ],
         "type": "object"
       },
@@ -3112,7 +3431,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5185,6 +5504,178 @@
         "x-permission": "resources.read"
       }
     },
+    "/templates": {
+      "get": {
+        "operationId": "templatesList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the templates of the project and the custom ones.",
+        "tags": [
+          "Templates"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "description": "A file that the panel cannot use has the code `stack.invalid_file`, as in a stack, and the errors name each field. What depends on the answers is only known when somebody installs it.",
+        "operationId": "templatesCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds a custom template.",
+        "tags": [
+          "Templates"
+        ],
+        "x-permission": "templates.manage"
+      }
+    },
+    "/templates/{id}": {
+      "delete": {
+        "description": "The stacks that were installed from it stay as they are.",
+        "operationId": "templatesDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the template.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a custom template.",
+        "tags": [
+          "Templates"
+        ],
+        "x-permission": "templates.manage"
+      },
+      "get": {
+        "description": "To install it, create a stack with this file, and the answers as its variables. People can write passwords in the file of a custom template, so it needs the permission to see the values of the environment variables.",
+        "operationId": "templatesGet",
+        "parameters": [
+          {
+            "description": "The identifier of the template.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns a template with its file and its questions.",
+        "tags": [
+          "Templates"
+        ],
+        "x-permission": "secrets.read"
+      },
+      "put": {
+        "description": "The stacks that were installed from it stay as they are. The templates of the project cannot change: the answer has the code `template.read_only`.",
+        "operationId": "templatesUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the template.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a custom template.",
+        "tags": [
+          "Templates"
+        ],
+        "x-permission": "templates.manage"
+      }
+    },
     "/users": {
       "get": {
         "operationId": "usersList",
@@ -5548,6 +6039,10 @@
     {
       "description": "The users and their roles, for administrators.",
       "name": "Users"
+    },
+    {
+      "description": "The catalog of applications. Installing one is creating a stack with its file.",
+      "name": "Templates"
     },
     {
       "description": "The applications of several containers that a Compose file describes.",

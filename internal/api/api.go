@@ -15,6 +15,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
@@ -29,7 +30,7 @@ const (
 	HealthPath = BasePath + "/health"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.2.0"
+	ContractVersion = "0.3.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -43,6 +44,7 @@ const (
 	tagUsers  = "Users"
 	tagSystem = "System"
 
+	tagTemplates  = "Templates"
 	tagStacks     = "Stacks"
 	tagContainers = "Containers"
 	tagImages     = "Images"
@@ -68,6 +70,8 @@ type Dependencies struct {
 	Engine docker.Engine
 	// Registries keeps the registries of images and their credentials.
 	Registries *registries.Service
+	// Catalog has the templates of applications.
+	Catalog *catalog.Service
 	// Stacks keeps the stacks and deploys them.
 	Stacks *stacks.Service
 	// Host measures the server.
@@ -113,6 +117,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagMeta, Description: "The panel itself."},
 		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},
 		{Name: tagUsers, Description: "The users and their roles, for administrators."},
+		{Name: tagTemplates, Description: "The catalog of applications. Installing one is creating a stack with its file."},
 		{Name: tagStacks, Description: "The applications of several containers that a Compose file describes."},
 		{Name: tagContainers, Description: "The containers of Docker, with their logs, their statistics and a terminal."},
 		{Name: tagImages, Description: "The images that Docker has."},
@@ -141,6 +146,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerAuth(reg, deps)
 	registerUsers(reg, deps)
 	registerSystem(reg, deps)
+	registerTemplates(reg, deps)
 	registerStacks(reg, deps)
 	registerContainers(reg, deps)
 	registerImages(reg, deps)

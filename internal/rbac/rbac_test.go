@@ -21,6 +21,7 @@ var table = []struct {
 	{HostAccess, true, false, false},
 	{SystemPrune, true, false, false},
 	{RegistriesManage, true, false, false},
+	{TemplatesManage, true, false, false},
 	{UsersManage, true, false, false},
 	{SettingsManage, true, false, false},
 }

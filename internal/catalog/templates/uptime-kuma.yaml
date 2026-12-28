@@ -1,0 +1,33 @@
+services:
+  web:
+    # The image has its own health check.
+    image: louislam/uptime-kuma:2
+    restart: unless-stopped
+    ports:
+      - ${ADDRESS:-0.0.0.0}:${PORT:-3001}:3001
+    volumes:
+      - data:/app/data
+
+volumes:
+  data:
+
+x-opendeploy:
+  title: Uptime Kuma
+  category: tools
+  website: https://uptimekuma.org
+  description:
+    en: Checks your sites and services, and tells you when one stops.
+    es: Revisa tus sitios y servicios, y te avisa cuando uno se cae.
+  variables:
+    PORT:
+      type: port
+      opens: http
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+  after:
+    en: >-
+      Open it now: the first person who does creates its administrator.
+    es: >-
+      Ábrelo ahora: la primera persona que entra crea su administrador.
