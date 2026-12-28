@@ -3,6 +3,7 @@ import type { Permission } from '../../api/schema.ts'
 import type { MessageKey } from '../../i18n/messages.ts'
 import {
   ApiIcon,
+  AuditIcon,
   BackupsIcon,
   CatalogIcon,
   ContainersIcon,
@@ -56,6 +57,7 @@ const docker: readonly Section[] = [
 
 const administration: readonly Section[] = [
   { path: '/users', label: 'nav.users', icon: UsersIcon, permission: 'users.manage' },
+  { path: '/audit', label: 'nav.audit', icon: AuditIcon, permission: 'audit.read' },
   { path: '/settings', label: 'nav.settings', icon: SettingsIcon },
   { path: '/api-docs', label: 'nav.api', icon: ApiIcon },
 ]

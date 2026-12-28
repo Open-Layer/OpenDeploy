@@ -7,6 +7,7 @@ import { panelSections, serverSections, type Section } from './components/layout
 import { EngineEventsProvider } from './docker/EngineEvents.tsx'
 import { gitPath, newFromGitPath } from './git/controls.tsx'
 import { ApiPage } from './pages/ApiPage.tsx'
+import { AuditPage } from './pages/AuditPage.tsx'
 import { BackupsPage } from './pages/BackupsPage.tsx'
 import { CatalogPage } from './pages/CatalogPage.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
@@ -57,6 +58,7 @@ const panelPages: Record<string, () => ReactNode> = {
   '/registries': () => <RegistriesPage />,
   [gitPath]: () => <GitPage />,
   '/users': () => <UsersPage />,
+  '/audit': () => <AuditPage />,
   '/settings': () => <SettingsPage />,
   '/api-docs': () => <ApiPage />,
 }

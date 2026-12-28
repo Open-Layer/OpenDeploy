@@ -2,7 +2,10 @@ import { expect, test } from './support.ts'
 
 // The layout, on a computer and on a phone. This file runs once for each.
 
-const pages = ['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/servers', '/users', '/settings', '/api-docs', '/no-such-page']
+const pages = [
+  ...['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/volumes', '/networks', '/backups', '/system'],
+  ...['/registries', '/git', '/servers', '/users', '/audit', '/settings', '/api-docs', '/no-such-page'],
+]
 
 test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {
   await page.goto('/')
@@ -72,7 +75,7 @@ test('a long name does not make the page wider', async ({ page }) => {
       ],
     }),
   )
-  await page.route('**/api/v1/servers/1/images', (route) => route.fulfill({ json: [{ id: 'sha256:1', tags: [name], digests: [], created, size: 1000, usedBy: [] }] }))
+  await page.route('**/api/v1/servers/1/images', (route) => route.fulfill({ json: [{ id: 'sha256:1', tags: [name, `${name}:2`], digests: [], created, size: 1000, usedBy: [] }] }))
   for (const path of ['/containers', '/images']) {
     await page.goto(path)
     await expect(page.getByRole('main').getByRole('group', { name: /a-long-name/ })).toBeVisible()

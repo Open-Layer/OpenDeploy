@@ -1,13 +1,15 @@
 import { useCallback, useState, type FormEvent } from 'react'
+import { TokensOfUser } from '../access/Tokens.tsx'
 import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { AccessModel, User } from '../api/schema.ts'
-import { CheckIcon, KeyIcon, MoreIcon, PencilIcon, PlusIcon, TrashIcon } from '../components/icons.tsx'
+import { ApiIcon, CheckIcon, KeyIcon, MoreIcon, PencilIcon, PlusIcon, ShieldIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Avatar } from '../components/ui/Avatar.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
+import { Confirm } from '../components/ui/Confirm.tsx'
 import { CheckField, FormError, PasswordField, TextField } from '../components/ui/Field.tsx'
 import { ActionMenu } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
@@ -27,7 +29,7 @@ function nameOf(user: User): string {
   return user.displayName || user.username
 }
 
-type Dialog = { kind: 'create' } | { kind: 'edit' | 'password' | 'delete'; user: User }
+type Dialog = { kind: 'create' } | { kind: 'edit' | 'password' | 'tokens' | 'second' | 'delete'; user: User }
 
 interface DialogProps {
   onClose: () => void
@@ -296,6 +298,11 @@ function UserCard({ user, self, onAction }: UserCardProps) {
           actions={[
             { label: t('users.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => onAction({ kind: 'edit', user }) },
             { label: t('users.setPassword'), icon: <KeyIcon className="size-4" />, onSelect: () => onAction({ kind: 'password', user }) },
+            ...(user.tokens > 0 ? [{ label: t('users.tokens'), icon: <ApiIcon className="size-4" />, onSelect: () => onAction({ kind: 'tokens', user }) }] : []),
+            // Each one turns off its own in the settings, with a code.
+            ...(user.secondFactor && !self
+              ? [{ label: t('users.second'), icon: <ShieldIcon className="size-4" />, onSelect: () => onAction({ kind: 'second', user }) }]
+              : []),
             ...(self
               ? []
               : [
@@ -316,6 +323,8 @@ function UserCard({ user, self, onAction }: UserCardProps) {
         <Badge tone={user.disabled ? 'warn' : 'ok'} dot>
           {t(user.disabled ? 'users.disabled' : 'users.active')}
         </Badge>
+        {user.secondFactor && <Badge>{t('users.secondFactor')}</Badge>}
+        {user.tokens > 0 && <Badge>{t('users.tokenCount', { count: user.tokens })}</Badge>}
       </div>
       <p className="text-xs text-muted">
         {user.lastLoginAt ? t('users.lastLogin', { when: formatDateTime(locale, user.lastLoginAt) }) : t('users.neverLoggedIn')}
@@ -382,10 +391,14 @@ export function UsersPage() {
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
 
+  const toast = useToast()
+
   const titles = {
     create: t('users.createTitle'),
     edit: dialog && 'user' in dialog ? t('users.editTitle', { name: nameOf(dialog.user) }) : '',
     password: dialog && 'user' in dialog ? t('users.passwordTitle', { name: nameOf(dialog.user) }) : '',
+    tokens: dialog && 'user' in dialog ? t('users.tokensTitle', { name: nameOf(dialog.user) }) : '',
+    second: dialog && 'user' in dialog ? t('users.secondTitle', { name: nameOf(dialog.user) }) : '',
     delete: dialog && 'user' in dialog ? t('users.deleteTitle', { name: nameOf(dialog.user) }) : '',
   }
 
@@ -420,6 +433,20 @@ export function UsersPage() {
           <EditDialog user={dialog.user} self={dialog.user.id === session?.user.id} onClose={close} onDone={users.reload} />
         )}
         {dialog?.kind === 'password' && <PasswordDialog user={dialog.user} onClose={close} onDone={users.reload} />}
+        {dialog?.kind === 'tokens' && <TokensOfUser user={dialog.user} onClose={close} onDone={users.reload} />}
+        {dialog?.kind === 'second' && (
+          <Confirm
+            body={t('users.secondBody')}
+            submit={t('users.second')}
+            submitting={t('common.saving')}
+            onClose={close}
+            onConfirm={async () => {
+              await call('usersResetSecondFactor', { path: { id: dialog.user.id } })
+              toast.success(t('users.secondDone', { name: nameOf(dialog.user) }))
+              users.reload()
+            }}
+          />
+        )}
         {dialog?.kind === 'delete' && <DeleteDialog user={dialog.user} onClose={close} onDone={users.reload} />}
       </Modal>
     </>

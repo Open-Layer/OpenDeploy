@@ -1,10 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
+import { SecondFactorSection } from '../access/SecondFactor.tsx'
+import { TokensSection } from '../access/Tokens.tsx'
 import { call } from '../api/client.ts'
 import type { Session } from '../api/schema.ts'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { useRememberPreference } from '../components/layout/Preferences.tsx'
 import { Button } from '../components/ui/Button.tsx'
-import { Card } from '../components/ui/Card.tsx'
+import { Section } from '../components/ui/Card.tsx'
 import { FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -15,16 +17,6 @@ import { RoleBadges } from '../servers/Access.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 import { useTheme } from '../theme/ThemeProvider.tsx'
 import { themeChoices } from '../theme/theme.ts'
-
-function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
-  return (
-    <Card className="p-5">
-      <h2 className="text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
-      {help && <p className="mt-1 text-[13px] text-muted">{help}</p>}
-      <div className="mt-4 flex flex-col gap-4">{children}</div>
-    </Card>
-  )
-}
 
 function Profile({ session }: { session: Session }) {
   const i18n = useI18n()
@@ -188,7 +180,7 @@ function Password({ session }: { session: Session }) {
   )
 }
 
-/** The account of the user: its name, how the panel looks, and its password. */
+/** The account of the user: its name, how the panel looks, and how it enters. */
 export function SettingsPage() {
   const { t } = useI18n()
   const { session } = useSession()
@@ -204,7 +196,13 @@ export function SettingsPage() {
           <Profile session={session} />
           <Appearance session={session} />
         </div>
-        <Password session={session} />
+        <div className="flex flex-col gap-4">
+          <Password session={session} />
+          <SecondFactorSection session={session} />
+        </div>
+        <div className="lg:col-span-2">
+          <TokensSection />
+        </div>
       </div>
     </>
   )

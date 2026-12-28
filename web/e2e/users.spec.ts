@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { permissions } from '../src/api/schema.ts'
 import { api, asAdmin, createUser, expect, newPassword, test } from './support.ts'
 
 // The administration of the users, as the first administrator.
@@ -130,7 +131,7 @@ test('the page shows what each role can do', async ({ page }) => {
   await page.goto('/users')
   const table = page.getByRole('table')
   await expect(table.getByRole('columnheader')).toHaveText(['Permission', 'Administrator', 'Operator', 'Viewer'])
-  await expect(table.getByRole('row')).toHaveCount(15)
+  await expect(table.getByRole('row')).toHaveCount(permissions.length + 1)
 
   // Each cell has a mark for the eye and a word for a screen reader.
   const terminal = table.getByRole('row', { name: /Use the interactive terminal/ })
@@ -141,4 +142,6 @@ test('the page shows what each role can do', async ({ page }) => {
   await expect(templates.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
   const users = table.getByRole('row', { name: /Manage users and roles/ })
   await expect(users.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
+  const audit = table.getByRole('row', { name: /See the audit log/ })
+  await expect(audit.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
 })

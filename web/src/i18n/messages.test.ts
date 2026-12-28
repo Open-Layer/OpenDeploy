@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { permissions, roles } from '../api/schema.ts'
+import { auditActions, auditAreas, auditFacts, permissions, roles } from '../api/schema.ts'
 import {
+  auditNames,
   catalog,
   detectLocale,
   fieldProblemMessage,
@@ -14,6 +15,7 @@ import {
   placeholdersOf,
   problemMessage,
   problems,
+  reasonMessage,
   translate,
 } from './messages.ts'
 
@@ -69,6 +71,26 @@ test('every language names every permission and every role of the API', () => {
       assert.ok(lookup(catalog[locale], `roles.${role}`), `"${locale}" has no name for the role ${role}`)
     }
   }
+})
+
+test('every language names everything that the audit log can say', () => {
+  for (const locale of locales) {
+    const { actions, areas, facts } = auditNames[locale]
+    assert.deepEqual(Object.keys(actions).sort(), [...auditActions].sort(), `the actions of "${locale}" are not the ones of the API`)
+    assert.deepEqual(Object.keys(areas).sort(), [...auditAreas].sort(), `the areas of "${locale}" are not the ones of the API`)
+    assert.deepEqual(Object.keys(facts).sort(), [...auditFacts].sort(), `the facts of "${locale}" are not the ones of the API`)
+    for (const [name, text] of [actions, areas, facts].flatMap((group) => Object.entries(group))) {
+      assert.ok(text.trim() !== '', `${name} is empty in "${locale}"`)
+    }
+  }
+})
+
+test('the audit log says why with the code of an error or the one of a field', () => {
+  assert.equal(reasonMessage('es', 'auth.forbidden'), problems.es['auth.forbidden'])
+  assert.equal(reasonMessage('es', 'days.too_large'), fieldProblems.es.too_large)
+  assert.equal(reasonMessage('es', 'server.tags[2].too_long'), fieldProblems.es['tags.too_long'])
+  assert.equal(reasonMessage('es', 'code.wrong'), fieldProblems.es['code.wrong'])
+  assert.equal(reasonMessage('es', 'a_code_that_nobody_knows'), 'a_code_that_nobody_knows')
 })
 
 test('fieldProblemMessage prefers the message of the field', () => {

@@ -363,6 +363,14 @@ export const LinkIcon = icon(
   </>,
 )
 
+export const AuditIcon = icon(
+  <>
+    <path d="M8.5 5H7a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 17 5h-1.5" />
+    <rect x="8.5" y="3.5" width="7" height="3.5" rx="1" />
+    <path d="m9 13.5 2 2 4-4" />
+  </>,
+)
+
 export const ApiIcon = icon(
   <>
     <path d="M9 4.5c-2 0-3 1-3 2.8v1.9c0 1.4-.7 2.3-2 2.8 1.3.5 2 1.4 2 2.8v1.9c0 1.8 1 2.8 3 2.8" />

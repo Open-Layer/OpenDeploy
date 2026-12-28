@@ -27,6 +27,17 @@ export function CardHeader({ title, icon, aside, level = 2 }: CardHeaderProps) {
   )
 }
 
+/** A card with a title, for a part of the settings. */
+export function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
+  return (
+    <Card className="p-5">
+      <h2 className="text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
+      {help && <p className="mt-1 text-[13px] text-muted">{help}</p>}
+      <div className="mt-4 flex flex-col gap-4">{children}</div>
+    </Card>
+  )
+}
+
 export function CardBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cx('px-5 pt-3 pb-5', className)} {...props} />
 }

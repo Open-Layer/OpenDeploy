@@ -1,8 +1,8 @@
 // The translations of the interface, without a library: a tree of texts for
 // each language, values between braces, and the plural rules of the browser.
 
-import { en, enFieldProblems, enPermissions, enProblems } from '../locales/en.ts'
-import { es, esFieldProblems, esPermissions, esProblems } from '../locales/es.ts'
+import { en, enAudit, enFieldProblems, enPermissions, enProblems } from '../locales/en.ts'
+import { es, esAudit, esFieldProblems, esPermissions, esProblems } from '../locales/es.ts'
 
 /** A text with a form for one and a form for the other numbers. */
 export interface Plural {
@@ -33,6 +33,10 @@ export const catalog: Record<Locale, Messages> = { en, es }
 export const problems: Record<Locale, Record<string, string>> = { en: enProblems, es: esProblems }
 export const fieldProblems: Record<Locale, Record<string, string>> = { en: enFieldProblems, es: esFieldProblems }
 export const permissionNames: Record<Locale, Record<string, string>> = { en: enPermissions, es: esPermissions }
+
+/** The groups of names of the audit log: what somebody did, its kind, and what it was about. */
+export type AuditGroup = 'actions' | 'areas' | 'facts'
+export const auditNames: Record<Locale, Record<AuditGroup, Record<string, string>>> = { en: enAudit, es: esAudit }
 
 export const localeKey = 'opendeploy.locale'
 
@@ -118,6 +122,24 @@ export function fieldProblemMessage(locale: Locale, field: string, code: string)
 /** Returns what a permission of the roles allows. */
 export function permissionName(locale: Locale, permission: string): string {
   return permissionNames[locale][permission] ?? permissionNames.en[permission] ?? permission
+}
+
+/** Returns the text for a name of the audit log, as the operation that somebody did. */
+export function auditName(locale: Locale, group: AuditGroup, name: string): string {
+  return auditNames[locale][group][name] ?? auditNames.en[group][name] ?? name
+}
+
+/**
+ * Returns why the panel refused something, for the audit log. The code can be
+ * the one of an error, or the one of a field after its name, as "days.too_large".
+ */
+export function reasonMessage(locale: Locale, code: string): string {
+  const found = problems[locale][code] ?? problems.en[code]
+  if (found !== undefined) {
+    return found
+  }
+  const dot = code.lastIndexOf('.')
+  return dot < 0 ? code : fieldProblemMessage(locale, code.slice(0, dot), code.slice(dot + 1))
 }
 
 /** The groups of texts for names that come from Docker. */

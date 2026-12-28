@@ -1,13 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { readStored, removeStored, writeStored } from '../lib/storage.ts'
 import {
+  auditName,
   detectLocale,
   fieldProblemMessage,
   localeKey,
   nameMessage,
   permissionName,
   problemMessage,
+  reasonMessage,
   translate,
+  type AuditGroup,
   type Locale,
   type MessageKey,
   type NameGroup,
@@ -27,6 +30,10 @@ interface I18nState {
   fieldProblem: (field: string, code: string) => string
   /** Returns what a permission of the roles allows. */
   permission: (name: string) => string
+  /** Returns the text for a name of the audit log. */
+  audit: (group: AuditGroup, name: string) => string
+  /** Returns why the panel refused something, for the audit log. */
+  reason: (code: string) => string
   /** Returns the text for a name that comes from Docker, or the name itself. */
   name: (group: NameGroup, name: string) => string
 }
@@ -59,6 +66,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       problem: (code) => problemMessage(locale, code),
       fieldProblem: (field, code) => fieldProblemMessage(locale, field, code),
       permission: (name) => permissionName(locale, name),
+      audit: (group, name) => auditName(locale, group, name),
+      reason: (code) => reasonMessage(locale, code),
       name: (group, name) => nameMessage(locale, group, name),
     }),
     [locale, setLocale, followBrowser],

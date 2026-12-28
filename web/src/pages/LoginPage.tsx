@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { call } from '../api/client.ts'
+import { CodeField } from '../access/CodeField.tsx'
+import { ApiError, call } from '../api/client.ts'
 import { AuthLayout } from '../components/layout/AuthLayout.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { FormError, PasswordField, TextField } from '../components/ui/Field.tsx'
@@ -13,6 +14,9 @@ export function LoginPage() {
   const { start, expired } = useSession()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  // The panel asks for a code only when the password is correct.
+  const [asksCode, setAsksCode] = useState(false)
+  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
 
@@ -21,11 +25,47 @@ export function LoginPage() {
     setBusy(true)
     setErrors(noErrors)
     try {
-      start(await call('authLogin', { body: { username, password } }))
+      start(await call('authLogin', { body: { username, password, ...(asksCode ? { code } : {}) } }))
     } catch (error) {
-      setErrors(formErrors(error, ['username', 'password'], i18n))
       setBusy(false)
+      const problem = error instanceof ApiError ? error.code : ''
+      if (problem === 'auth.code_required') {
+        setAsksCode(true)
+        // Without a code, the second answer of the panel is the same as the first one.
+        setErrors(asksCode ? { form: undefined, fields: { code: i18n.fieldProblem('code', 'required') } } : noErrors)
+        return
+      }
+      if (problem === 'auth.code_wrong') {
+        setErrors({ form: undefined, fields: { code: i18n.problem(problem) } })
+        return
+      }
+      if (problem === 'auth.invalid_credentials') {
+        back()
+      }
+      setErrors(formErrors(error, ['username', 'password'], i18n))
     }
+  }
+  const back = () => {
+    setAsksCode(false)
+    setCode('')
+    setErrors(noErrors)
+  }
+
+  if (asksCode) {
+    return (
+      <AuthLayout title={t('login.codeTitle')} subtitle={t('login.codeSubtitle')}>
+        <form key="code" onSubmit={submit} noValidate className="flex flex-col gap-4">
+          <FormError message={errors.form} />
+          <CodeField label={t('login.code')} help={t('login.codeHelp')} value={code} onChange={setCode} error={errors.fields.code} autoFocus />
+          <Button type="submit" variant="primary" disabled={busy} className="mt-1 h-10">
+            {busy ? t('login.submitting') : t('login.submit')}
+          </Button>
+          <Button variant="ghost" onClick={back} className="h-10">
+            {t('login.back')}
+          </Button>
+        </form>
+      </AuthLayout>
+    )
   }
 
   return (
