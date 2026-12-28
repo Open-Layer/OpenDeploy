@@ -241,14 +241,8 @@ func (s *Service) replacePassword(ctx context.Context, user store.User, password
 	if err != nil {
 		return err
 	}
-	if err := s.store.SetPassword(ctx, user.ID, hash); err != nil {
-		return notFound(err)
-	}
-	if _, err := s.store.DeleteUserSessions(ctx, user.ID); err != nil {
-		return err
-	}
 	// Whoever asks for this does not know who else can enter as the user.
-	return s.store.DeleteUserTokens(ctx, user.ID)
+	return notFound(s.store.ResetPassword(ctx, user.ID, hash))
 }
 
 // DeleteUser deletes a user and its sessions. Nobody deletes itself, and the

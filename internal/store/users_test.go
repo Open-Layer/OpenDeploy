@@ -218,7 +218,7 @@ func TestPasswordAndLogin(t *testing.T) {
 	s := openTest(t)
 	alice := mustCreate(t, s, "alice", "admin")
 
-	if err := s.SetPassword(ctx, alice.ID, "new-hash"); err != nil {
+	if err := s.ResetPassword(ctx, alice.ID, "new-hash"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RecordLogin(ctx, alice.ID); err != nil {
@@ -228,7 +228,7 @@ func TestPasswordAndLogin(t *testing.T) {
 	if err != nil || found.PasswordHash != "new-hash" || found.LastLoginAt == nil {
 		t.Errorf("unexpected user: %+v, %v", found, err)
 	}
-	if err := s.SetPassword(ctx, 9999, "x"); !errors.Is(err, ErrNotFound) {
+	if err := s.ResetPassword(ctx, 9999, "x"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }

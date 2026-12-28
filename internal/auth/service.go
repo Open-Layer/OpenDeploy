@@ -155,10 +155,13 @@ func (p *Principal) Can(permission rbac.Permission) bool {
 	switch {
 	case p == nil:
 		return false
+	case p.only != 0 && permission.OfPanel():
+		// A token of one server does not manage the panel, also when the path has
+		// its server: with another address, it would be another one.
+		return false
 	case p.Server != 0:
 		return rbac.Allows(p.roleOn(p.Server), permission)
 	case p.Admin && p.only != 0:
-		// A token of one server does not manage the panel.
 		return rbac.Allows(rbac.Least(rbac.Operator, p.limit), permission)
 	case p.Admin:
 		return rbac.Allows(rbac.Least(rbac.Admin, p.limit), permission)
@@ -411,9 +414,9 @@ func (s *Service) Login(ctx context.Context, username, password, code string, cl
 	if user.SecondFactor {
 		audit.From(ctx).About(user.Username)
 		if strings.TrimSpace(code) == "" {
-			// Every login of the user starts like this, so it is only in the log
-			// of the panel.
-			audit.From(ctx).Skip()
+			// Every login of the user starts like this. Without the rest, somebody
+			// else can have the password.
+			audit.From(ctx).Unless("login|" + pair)
 			s.event(slog.LevelInfo, "login.code_required", "user", user.Username, "remote", client.Remote)
 			return nil, spec.Unauthorized("auth.code_required", "write the code of your application too")
 		}
@@ -439,6 +442,7 @@ func (s *Service) Login(ctx context.Context, username, password, code string, cl
 	}
 	s.event(slog.LevelInfo, "login.success", "user", user.Username, "remote", client.Remote)
 	audit.From(ctx).By(user.Username, "")
+	audit.From(ctx).Answers("login|" + pair)
 	return login, nil
 }
 

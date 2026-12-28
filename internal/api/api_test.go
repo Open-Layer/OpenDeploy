@@ -472,6 +472,35 @@ func TestATokenNeverChangesWhoEnters(t *testing.T) {
 	}
 }
 
+// TestATokenOfOneServerDoesNotManageThePanel calls each operation about what
+// every server shares with the token of an administrator for one server. Some of
+// them have that server in their path.
+func TestATokenOfOneServerDoesNotManageThePanel(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	var created CreatedToken
+	p.do("POST", "/account/tokens", NewAccessToken{Name: "one", Scope: "all", Server: 1}, admin).decode(t, &created)
+	checked := 0
+	for _, op := range p.reg.Operations() {
+		if !rbac.Permission(op.Permission).OfPanel() || op.SessionOnly {
+			continue
+		}
+		checked++
+		path := regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(op.Path, "1")
+		r := httptest.NewRequest(op.Method, BasePath+strings.TrimPrefix(path, BasePath), strings.NewReader("{}"))
+		r.Header.Set("Authorization", "Bearer "+created.Text)
+		r.Header.Set("Content-Type", "application/json")
+		w := &answer{ResponseRecorder: httptest.NewRecorder()}
+		p.handler.ServeHTTP(w.ResponseRecorder, r)
+		if w.Code != http.StatusForbidden || w.code(t) != "auth.forbidden" {
+			t.Errorf("%s answered %d to the token of one server: %s", op.ID, w.Code, w.Body)
+		}
+	}
+	if checked < 30 {
+		t.Errorf("only %d operations are about the panel", checked)
+	}
+}
+
 func TestUsers(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()

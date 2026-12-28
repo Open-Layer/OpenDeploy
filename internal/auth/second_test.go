@@ -319,6 +319,8 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 		{"seeing", see, "1", rbac.SecretsRead, false},
 		{"seeing", see, "", rbac.RegistriesManage, false},
 		{"one server", one, other, rbac.HostAccess, true},
+		{"one server", one, other, rbac.ServersManage, false},
+		{"one server", one, other, rbac.DestinationsManage, false},
 		{"one server", one, "1", rbac.ResourcesRead, false},
 		{"one server", one, "", rbac.ServersManage, false},
 		{"one server", one, "", rbac.RegistriesManage, false},
@@ -413,6 +415,9 @@ func TestATokenEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	invalid("an administrator gave its user a new password", text)
+	// Not even a request that entered before creates another one.
+	_, _, err = f.CreateToken(asOlga, NewToken{Name: "late", Scope: ScopeAll})
+	wantError(t, err, http.StatusUnauthorized, "auth.required")
 
 	for _, strange := range []string{"", "odp_", "odp_nothing", strings.TrimPrefix(short, tokenPrefix)} {
 		invalid("nobody created it", strange)

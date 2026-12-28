@@ -87,14 +87,17 @@ func (s *Service) CreateToken(ctx context.Context, in NewToken) (text string, to
 	if in.Days > 0 {
 		record.ExpiresAt = s.now().Add(time.Duration(in.Days) * 24 * time.Hour)
 	}
-	token, err = s.store.AddToken(ctx, record)
+	token, err = s.store.AddToken(ctx, record, principal.session)
 	switch {
 	case errors.Is(err, store.ErrTokenName):
 		return "", token, spec.Conflict("token.name_taken", "another of your tokens has this name")
 	case errors.Is(err, store.ErrNoServer):
 		return "", token, NoServer()
+	case errors.Is(err, store.ErrNotFound):
+		// The session ended meanwhile, as with a new password.
+		return "", token, spec.Unauthorized("auth.required", "log in to use the panel")
 	case err != nil:
-		return "", token, notFound(err)
+		return "", token, err
 	}
 	s.event(slog.LevelInfo, "token.created", "user", principal.Username, "token", token.Name, "scope", token.Scope, "token_server", token.Server, "ends", in.Days > 0)
 	return text, token, nil

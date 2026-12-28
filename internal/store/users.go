@@ -338,15 +338,30 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, change UserChange) (Us
 	return updated, nil
 }
 
-// SetPassword replaces the hash of the password of a user.
-func (s *Store) SetPassword(ctx context.Context, id int64, hash string) error {
-	result, err := s.db.ExecContext(ctx,
+// ResetPassword replaces the hash of the password of a user, ends its sessions
+// and deletes its tokens, all at once.
+func (s *Store) ResetPassword(ctx context.Context, id int64, hash string) error {
+	wrong := func(err error) error { return fmt.Errorf("store: set the password of the user %d: %w", id, err) }
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return wrong(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx,
 		`UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`, hash, formatTime(s.now()), id)
 	if err != nil {
-		return fmt.Errorf("store: set the password of the user %d: %w", id, err)
+		return wrong(err)
 	}
-	if changed, err := result.RowsAffected(); err == nil && changed == 0 {
-		return ErrNotFound
+	if err := found(result); err != nil {
+		return err
+	}
+	for _, statement := range []string{`DELETE FROM sessions WHERE user_id = ?`, `DELETE FROM access_tokens WHERE user_id = ?`} {
+		if _, err := tx.ExecContext(ctx, statement, id); err != nil {
+			return wrong(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return wrong(err)
 	}
 	return nil
 }

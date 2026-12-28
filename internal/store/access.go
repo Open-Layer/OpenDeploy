@@ -191,16 +191,19 @@ func optional(at time.Time) any {
 	return formatTime(at)
 }
 
-// AddToken stores a token of a user that can log in.
-func (s *Store) AddToken(ctx context.Context, t AccessToken) (AccessToken, error) {
+// AddToken stores a token of a user that can log in. session is the hash of the
+// session that asks for it. Without that session it fails with ErrNotFound: a new
+// password ended it, and with it the tokens of the user.
+func (s *Store) AddToken(ctx context.Context, t AccessToken, session []byte) (AccessToken, error) {
 	var server any
 	if t.Server != 0 {
 		server = t.Server
 	}
 	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO access_tokens (user_id, name, token_hash, start, scope, server_id, created_at, expires_at)
-		SELECT id, ?, ?, ?, ?, ?, ?, ? FROM users WHERE id = ? AND disabled = 0`,
-		t.Name, t.Hash, t.Start, t.Scope, server, formatTime(s.now()), optional(t.ExpiresAt), t.UserID)
+		SELECT id, ?, ?, ?, ?, ?, ?, ? FROM users
+		WHERE id = ? AND disabled = 0 AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id)`,
+		t.Name, t.Hash, t.Start, t.Scope, server, formatTime(s.now()), optional(t.ExpiresAt), t.UserID, session)
 	switch {
 	case isUnique(err):
 		return AccessToken{}, ErrTokenName
@@ -274,12 +277,4 @@ func (s *Store) DeleteToken(ctx context.Context, id int64) error {
 		return fmt.Errorf("store: delete a token: %w", err)
 	}
 	return found(result)
-}
-
-// DeleteUserTokens deletes every token of a user.
-func (s *Store) DeleteUserTokens(ctx context.Context, user int64) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM access_tokens WHERE user_id = ?`, user); err != nil {
-		return fmt.Errorf("store: delete the tokens of the user %d: %w", user, err)
-	}
-	return nil
 }
