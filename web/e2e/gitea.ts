@@ -133,6 +133,9 @@ export class FakeGitea {
     const file = decodeURIComponent(rest)
     if (what === '') {
       send(200, describe(repository))
+    } else if (what === 'branches' && rest !== '') {
+      const last = this.#branches.get(`${repository}#${file}`)?.at(-1)
+      send(last ? 200 : 404, last ? { name: file, commit: { id: last.sha } } : { message: 'not found' })
     } else if (what === 'branches') {
       send(200, [...this.#branches.keys()].filter((key) => key.startsWith(`${repository}#`)).map((key) => ({ name: key.split('#')[1] })))
     } else if (what === 'hooks' && !this.allowsHooks) {

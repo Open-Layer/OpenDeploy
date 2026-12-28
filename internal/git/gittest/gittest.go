@@ -57,6 +57,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	branches map[string]map[string][]*Commit
+	tags     map[string]string
 	hooks    []Hook
 	requests []string
 	status   int
@@ -66,7 +67,7 @@ type Server struct {
 
 // New starts a server that ends with the test.
 func New(t testing.TB) *Server {
-	s := &Server{branches: map[string]map[string][]*Commit{}}
+	s := &Server{branches: map[string]map[string][]*Commit{}, tags: map[string]string{}}
 	server := httptest.NewServer(s)
 	t.Cleanup(server.Close)
 	s.URL = server.URL
@@ -90,6 +91,14 @@ func (s *Server) Commit(repository, branch, message string, files map[string]str
 	commit := &Commit{Hash: hex.EncodeToString(sum[:]), Message: message, At: time.Date(2026, 12, 28, 10, len(history), 0, 0, time.UTC), Files: files}
 	s.branches[repository][branch] = append(history, commit)
 	return commit.Hash
+}
+
+// Tag gives a name to a commit. As in Git, it wins over a branch with the same
+// name where any name is good.
+func (s *Server) Tag(name, hash string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tags[name] = hash
 }
 
 // Answer makes every request fail with a status, or work again with zero.
@@ -129,6 +138,9 @@ func (s *Server) Requests() []string {
 
 func (s *Server) find(repository, ref string) *Commit {
 	branches := s.branches[repository]
+	if hash, found := s.tags[ref]; found {
+		ref = hash
+	}
 	if history := branches[ref]; len(history) > 0 {
 		return history[len(history)-1]
 	}
@@ -238,6 +250,16 @@ func (s *Server) repository(w http.ResponseWriter, r *http.Request, kind git.Kin
 	case "":
 		answer(w, s.describe(name))
 	case "branches":
+		if detail != "" {
+			history := s.branches[name][detail]
+			if len(history) == 0 {
+				http.NotFound(w, r)
+				return
+			}
+			hash := history[len(history)-1].Hash
+			answer(w, map[string]any{"name": detail, "commit": map[string]any{map[bool]string{true: "sha", false: "id"}[kind == git.GitHub]: hash}})
+			return
+		}
 		list := []any{}
 		for branch := range s.branches[name] {
 			list = append(list, map[string]any{"name": branch})

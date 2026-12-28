@@ -204,9 +204,44 @@ func (c *Client) Branches(ctx context.Context, host Host, name string) ([]string
 	return out, nil
 }
 
+// head returns the hash of the last commit of a branch. It asks for the branch,
+// because a tag with its name can win over it where a server accepts any name,
+// and whoever creates tags cannot always push to the branch.
+func (c *Client) head(ctx context.Context, host Host, name, branch string) (string, error) {
+	in := call{path: host.base(name) + "/branches/" + escapePath(branch)}
+	if host.Kind == GitLab {
+		in.path = host.base(name) + "/repository/branches/" + url.PathEscape(branch)
+	}
+	var found struct {
+		Commit struct {
+			// GitHub says sha, and the others id.
+			SHA string `json:"sha"`
+			ID  string `json:"id"`
+		} `json:"commit"`
+	}
+	if err := c.ask(ctx, host, in, &found); err != nil {
+		return "", err
+	}
+	hash := found.Commit.SHA
+	if host.Kind != GitHub {
+		hash = found.Commit.ID
+	}
+	if !ValidHash(hash) {
+		return "", fmt.Errorf("%w: the branch has no commit", ErrStrange)
+	}
+	return hash, nil
+}
+
 // Commit describes a commit: the last one of a branch, or the one of a hash.
 func (c *Client) Commit(ctx context.Context, host Host, name, ref string) (Commit, error) {
 	var out Commit
+	if !ValidHash(ref) {
+		hash, err := c.head(ctx, host, name, ref)
+		if err != nil {
+			return Commit{}, err
+		}
+		ref = hash
+	}
 	if host.Kind == GitLab {
 		var found struct {
 			ID     string    `json:"id"`

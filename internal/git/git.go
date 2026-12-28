@@ -132,7 +132,8 @@ func NewClient(transport http.RoundTripper) *Client {
 var tokenHeaders = []string{"Authorization", "Private-Token"}
 
 // redirect decides what a server can send the panel to. GitHub keeps the
-// archives in another host, and that one must not have the token.
+// archives in another host, and that one must not have the token. What changes
+// something never leaves its host: it can have the secret of a webhook.
 func redirect(request *http.Request, via []*http.Request) error {
 	first := via[0].URL
 	if len(via) > 5 {
@@ -141,6 +142,9 @@ func redirect(request *http.Request, via []*http.Request) error {
 	same := request.URL.Scheme == first.Scheme && request.URL.Host == first.Host
 	if !same && request.URL.Scheme != "https" {
 		return errors.New("a redirection that is not HTTPS")
+	}
+	if !same && via[0].Method != http.MethodGet {
+		return errors.New("a redirection of a change to another host")
 	}
 	if !same {
 		for _, name := range tokenHeaders {
@@ -295,7 +299,7 @@ func (k Kind) ValidRepository(path string) bool {
 // ValidBranch says whether a text can be the name of a branch, by the rules of
 // Git.
 func ValidBranch(name string) bool {
-	if name == "" || len(name) > 250 || name == "@" || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") {
+	if name == "" || len(name) > 250 || name == "@" || ValidHash(name) || strings.HasPrefix(name, "-") || strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") {
 		return false
 	}
 	for _, bad := range []string{"..", "@{", "//"} {

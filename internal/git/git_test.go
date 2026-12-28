@@ -77,6 +77,11 @@ func TestTheThreeKinds(t *testing.T) {
 				t.Errorf("deleting the webhook: %v", err)
 			}
 
+			server.Tag("main", first)
+			if commit, err := client.Commit(ctx, host, "team/shop", "main"); err != nil || commit.Hash != last {
+				t.Errorf("a tag with the name of the branch won: %+v, %v", commit, err)
+			}
+			server.Tag("main", last)
 			if _, err := client.Commit(ctx, host, "team/shop", "no-such-branch"); !errors.Is(err, git.ErrNotFound) {
 				t.Errorf("a branch that does not exist: %v", err)
 			}
@@ -146,6 +151,26 @@ func TestTheTokenStaysAtHome(t *testing.T) {
 	}
 }
 
+// What changes something, as the webhook with its secret, never goes to another
+// host.
+func TestChangesStayAtHome(t *testing.T) {
+	other := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("the other host received %s %s", r.Method, r.URL)
+	}))
+	defer other.Close()
+	for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, other.URL, status) }))
+		defer server.Close()
+		client, host := git.NewClient(other.Client().Transport), git.Host{Kind: git.Gitea, Address: server.URL, Token: gittest.Token}
+		if _, err := client.CreateHook(t.Context(), host, "team/shop", git.Hook{URL: "https://panel.example.com", Secret: "s3cret"}); !errors.Is(err, git.ErrUnreachable) {
+			t.Errorf("creating with %d: %v", status, err)
+		}
+		if err := client.DeleteHook(t.Context(), host, "team/shop", "1"); !errors.Is(err, git.ErrUnreachable) {
+			t.Errorf("deleting with %d: %v", status, err)
+		}
+	}
+}
+
 func TestAnAnswerThatIsTooLong(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		block := bytes.Repeat([]byte("a"), 1<<20)
@@ -180,7 +205,7 @@ func TestNames(t *testing.T) {
 		t.Error("the groups of GitLab")
 	}
 	for name, want := range map[string]bool{
-		"main": true, "feature/new-cart": true, "v1.2": true, "ñ": true, "": false, "a b": false, "a..b": false, "/a": false, "a/": false, "-a": false, "a.lock": false, "a@{1}": false, "a~1": false, "a:b": false, "a\nb": false, ".a": false, "a/.b": false,
+		"main": true, "feature/new-cart": true, "v1.2": true, "ñ": true, "": false, "a b": false, "a..b": false, "/a": false, "a/": false, "-a": false, "a.lock": false, "a@{1}": false, "a~1": false, "a:b": false, "a\nb": false, ".a": false, "a/.b": false, strings.Repeat("a", 40): false,
 	} {
 		if git.ValidBranch(name) != want {
 			t.Errorf("a branch called %q", name)
