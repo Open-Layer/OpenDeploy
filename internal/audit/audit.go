@@ -63,9 +63,9 @@ const FactOperation = "operation"
 // each one, and a test looks for the others.
 var Facts = []string{
 	FactOperation, "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days",
-	"address", "fingerprint", "force", "registry", "credentials", "account", "template",
+	"address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template",
 	"stack", "release", "import", "commit", "enabled",
-	"container", "container_user", "image", "recreated", "volume", "network",
+	"container", "container_user", "pod", "image", "recreated", "volume", "network",
 	"containers", "images", "volumes", "networks", "build_cache",
 	"domain", "domains", "kind", "names", "http", "https", "authority",
 	"backup", "copy", "place", "found",

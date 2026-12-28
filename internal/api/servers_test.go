@@ -66,7 +66,7 @@ func TestServers(t *testing.T) {
 	var check ServerCheck
 	tried := p.do("POST", "/servers/check", target, admin)
 	tried.decode(t, &check)
-	if tried.Code != http.StatusOK || check.Docker != "ready" || check.DockerVersion != "29.1.0" || check.System != "Ubuntu 26.10" || !strings.HasPrefix(check.Fingerprint, "SHA256:") {
+	if tried.Code != http.StatusOK || check.Docker != "ready" || check.EngineVersion != "29.1.0" || check.System != "Ubuntu 26.10" || !strings.HasPrefix(check.Fingerprint, "SHA256:") {
 		t.Fatalf("the test: %d %s", tried.Code, tried.Body)
 	}
 	target.Fingerprint = "SHA256:another"

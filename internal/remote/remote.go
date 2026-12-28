@@ -26,9 +26,6 @@ import (
 )
 
 const (
-	// Socket is where Docker listens on the other servers.
-	Socket = "/var/run/docker.sock"
-
 	// connectTimeout is how long a server has to answer and to let the panel
 	// in.
 	connectTimeout = 15 * time.Second
@@ -59,7 +56,7 @@ const (
 	// Lost says that the connection worked and ended.
 	Lost Problem = "lost"
 	// NoSocket says that the server is connected, and does not join the panel
-	// to the socket of Docker.
+	// to the socket of its engine.
 	NoSocket Problem = "no_socket"
 )
 
@@ -271,18 +268,22 @@ func (c *Conn) Alive(limit time.Duration) error {
 	}
 }
 
-// DialDocker opens a connection to the socket of Docker of the server.
-func (c *Conn) DialDocker(ctx context.Context) (net.Conn, error) {
+// DialDocker opens a connection to one of the sockets of the engines, on the
+// server.
+func (c *Conn) DialDocker(ctx context.Context, socket string) (net.Conn, error) {
+	if EngineOf(socket) == "" {
+		return nil, &Error{Problem: NoSocket, Err: errors.New("it is not the socket of an engine")}
+	}
 	ctx, cancel := context.WithTimeoutCause(ctx, connectTimeout, &Error{Problem: Lost, Err: errors.New("the server does not answer")})
 	defer cancel()
 	// It is how OpenSSH joins two sockets.
-	socket, err := c.open(ctx, "direct-streamlocal@openssh.com", ssh.Marshal(struct {
+	opened, err := c.open(ctx, "direct-streamlocal@openssh.com", ssh.Marshal(struct {
 		Path      string
 		Reserved0 string
 		Reserved1 uint32
-	}{Path: Socket}))
+	}{Path: socket}))
 	if err == nil {
-		return &joined{Conn: socket, server: c}, nil
+		return &joined{Conn: opened, server: c}, nil
 	}
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
@@ -292,6 +293,23 @@ func (c *Conn) DialDocker(ctx context.Context) (net.Conn, error) {
 		return nil, &Error{Problem: NoSocket, Err: err}
 	}
 	return nil, &Error{Problem: Lost, Err: err}
+}
+
+// Door is one of the sockets of a connection, for who only needs that one.
+type Door struct {
+	conn   *Conn
+	socket string
+}
+
+// Door returns the one of a socket.
+func (c *Conn) Door(socket string) Door { return Door{conn: c, socket: socket} }
+
+// Socket is where the engine listens.
+func (d Door) Socket() string { return d.socket }
+
+// DialDocker opens a connection to the engine.
+func (d Door) DialDocker(ctx context.Context) (net.Conn, error) {
+	return d.conn.DialDocker(ctx, d.socket)
 }
 
 // joined is a connection to the socket of Docker. When the connection to the

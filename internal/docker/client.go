@@ -23,9 +23,10 @@ type Client struct {
 	// self is the identifier of the container of the panel, or empty when
 	// the panel does not run in one.
 	self string
-	// elsewhere says that it is the Docker of another server. The panel does
-	// not run there, unless somebody adds its own server again.
-	elsewhere bool
+	// door is how the panel reaches the engine of another server, or nil for the
+	// one of its own. The panel does not run there, unless somebody adds its own
+	// server again.
+	door Door
 
 	// own has the volumes of the panel, or nil until somebody asks.
 	ownMu sync.Mutex
@@ -61,21 +62,29 @@ func New(host, userAgent, self string) (*Client, error) {
 	return newClient(api, self), nil
 }
 
-// NewRemote returns the Engine of the Docker of another server. dial opens a
-// connection to its socket.
-func NewRemote(dial func(ctx context.Context) (net.Conn, error), userAgent, self string) (*Client, error) {
-	dialer, hook := limited(dial)
+// Door is how the panel reaches the engine of another server. The package remote
+// has them.
+type Door interface {
+	// DialDocker opens a connection to the socket of the engine, and Socket says
+	// where it is in that server.
+	DialDocker(ctx context.Context) (net.Conn, error)
+	Socket() string
+}
+
+// NewRemote returns the Engine of another server.
+func NewRemote(door Door, userAgent, self string) (*Client, error) {
+	dialer, hook := limited(door.DialDocker)
 	api, err := client.New(client.WithHost("unix://"+remote.Socket), dialer, hook, client.WithUserAgent(userAgent))
 	if err != nil {
 		return nil, fmt.Errorf("docker: %w", err)
 	}
 	c := newClient(api, self)
-	c.elsewhere = true
+	c.door, c.api.kind.door = door, door
 	return c, nil
 }
 
 func newClient(api *client.Client, self string) *Client {
-	return &Client{api: steady{guarded{api}}, self: self, changing: map[string]bool{}, reserved: map[string]int{}}
+	return &Client{api: steady{adapted{guarded{api}, &kind{}}}, self: self, changing: map[string]bool{}, reserved: map[string]int{}}
 }
 
 // Close releases the connections to the daemon.
@@ -100,11 +109,16 @@ func translate(err error) error {
 	switch {
 	// Docker reports these two as errors of different kinds, depending on
 	// where it finds them.
-	case strings.Contains(text, "is already in use by container"):
+	case nameTaken(err):
 		return fmt.Errorf("%w: %v", ErrNameTaken, err)
-	case strings.Contains(text, "port is already allocated"), strings.Contains(text, "address already in use"):
+	case strings.Contains(text, "port is already allocated"), strings.Contains(strings.ToLower(text), "address already in use"):
 		return fmt.Errorf("%w: %v", ErrPortTaken, err)
-	case errdefs.IsNotFound(err):
+	// The two ways that Podman has to publish a port without root.
+	case strings.Contains(text, "cannot expose privileged port"), strings.Contains(text, "Failed to bind port") && strings.Contains(text, "Permission denied"):
+		return fmt.Errorf("%w: %v", ErrPortNeedsRoot, err)
+	// Podman says it as a failure of its own when the container goes away while it
+	// looks at it.
+	case errdefs.IsNotFound(err), strings.HasSuffix(text, ": no such container"), strings.HasSuffix(text, "container has already been removed"):
 		return fmt.Errorf("%w: %v", ErrNotFound, err)
 	case errdefs.IsConflict(err), errdefs.IsAlreadyExists(err), errdefs.IsFailedPrecondition(err):
 		return fmt.Errorf("%w: %v", ErrConflict, err)
@@ -116,6 +130,13 @@ func translate(err error) error {
 		return fmt.Errorf("%w: %v", ErrFailed, err)
 	}
 	return fmt.Errorf("docker: %w", err)
+}
+
+// nameTaken says whether an error is about a name that another container has, with
+// the words of Docker or the ones of Podman.
+func nameTaken(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "is already in use by container") || strings.Contains(text, "the container name ") && strings.Contains(text, "is already in use by ")
 }
 
 // daemonPrefix is what the SDK writes before what the daemon said.
@@ -143,7 +164,7 @@ func Message(err error) string {
 		return ""
 	}
 	text := err.Error()
-	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid, ErrDenied, ErrFailed, ErrNameTaken, ErrPortTaken, ErrImageMissing, ErrResourceChanged, ErrResourceMissing, ErrResourceUsed, ErrProxyConfig} {
+	for _, known := range []error{ErrUnavailable, ErrNotFound, ErrConflict, ErrInvalid, ErrDenied, ErrFailed, ErrNameTaken, ErrPortTaken, ErrPortNeedsRoot, ErrImageMissing, ErrResourceChanged, ErrResourceMissing, ErrResourceUsed, ErrProxyConfig} {
 		text = strings.TrimPrefix(text, known.Error()+": ")
 	}
 	text = strings.TrimPrefix(text, "docker: ")
@@ -192,6 +213,13 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 		Experimental:    version.Experimental,
 		Warnings:        slices.Clone(daemon.Warnings),
 	}
+	info.Rootless = slices.ContainsFunc(daemon.SecurityOptions, func(option string) bool {
+		return option == "rootless" || strings.HasPrefix(option, "name=rootless")
+	})
+	if engineOf(version) == remote.EnginePodman {
+		// Podman says another identifier each time that somebody asks.
+		info.Podman, info.ID = true, "podman:"+daemon.Name+":"+daemon.DockerRootDir
+	}
 	if daemon.FirewallBackend != nil {
 		info.FirewallBackend = daemon.FirewallBackend.Driver
 	}
@@ -211,6 +239,10 @@ func (c *Client) Summary(ctx context.Context) (Summary, error) {
 	if err != nil {
 		return Summary{}, translate(err)
 	}
+	images, err := c.api.images(ctx, result.Info.Images)
+	if err != nil {
+		return Summary{}, translate(err)
+	}
 	volumes, err := c.api.VolumeList(ctx, client.VolumeListOptions{})
 	if err != nil {
 		return Summary{}, translate(err)
@@ -224,7 +256,7 @@ func (c *Client) Summary(ctx context.Context) (Summary, error) {
 		ContainersRunning: result.Info.ContainersRunning,
 		ContainersPaused:  result.Info.ContainersPaused,
 		ContainersStopped: result.Info.ContainersStopped,
-		Images:            result.Info.Images,
+		Images:            images,
 		Volumes:           len(volumes.Items),
 		Networks:          len(networks.Items),
 	}, nil
@@ -236,8 +268,13 @@ func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	if err != nil {
 		return DiskUsage{}, translate(err)
 	}
+	images, err := c.api.images(ctx, int(result.Images.TotalCount))
+	if err != nil {
+		return DiskUsage{}, translate(err)
+	}
 	return DiskUsage{
-		Images:     Usage{Count: result.Images.TotalCount, Active: result.Images.ActiveCount, Size: result.Images.TotalSize, Reclaimable: result.Images.Reclaimable},
+		// Podman counts there several times what the images share.
+		Images:     Usage{Count: int64(images), Active: min(result.Images.ActiveCount, int64(images)), Size: result.Images.TotalSize, Reclaimable: min(result.Images.Reclaimable, result.Images.TotalSize)},
 		Containers: Usage{Count: result.Containers.TotalCount, Active: result.Containers.ActiveCount, Size: result.Containers.TotalSize, Reclaimable: result.Containers.Reclaimable},
 		Volumes:    Usage{Count: result.Volumes.TotalCount, Active: result.Volumes.ActiveCount, Size: result.Volumes.TotalSize, Reclaimable: result.Volumes.Reclaimable},
 		BuildCache: Usage{Count: result.BuildCache.TotalCount, Active: result.BuildCache.ActiveCount, Size: result.BuildCache.TotalSize, Reclaimable: result.BuildCache.Reclaimable},
@@ -249,8 +286,15 @@ func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
 func (c *Client) Events(ctx context.Context, since time.Time) (<-chan Event, <-chan error) {
 	options := client.EventsListOptions{}
 	if !since.IsZero() {
-		// Docker sends the events from a moment on, that moment included.
-		options.Since = since.Add(time.Nanosecond).UTC().Format(time.RFC3339Nano)
+		// Docker sends the events from a moment on, that moment included. Podman
+		// is not that exact: it can leave out the first ones, or send again some
+		// that are older. So it gets a moment before, and the loop leaves out
+		// what is not new.
+		from := since.Add(time.Nanosecond)
+		if c.api.podman(ctx) {
+			from = since.Add(-time.Second)
+		}
+		options.Since = from.UTC().Format(time.RFC3339Nano)
 	}
 	ctx, again := perMessage(ctx)
 	result := c.api.Events(ctx, options)
@@ -269,8 +313,12 @@ func (c *Client) Events(ctx context.Context, since time.Time) (<-chan Event, <-c
 				return
 			case message := <-result.Messages:
 				again()
+				event := eventOf(message)
+				if c.api.podman(ctx) && (!eventLikeDocker(&event) || !event.Time.After(since)) {
+					continue
+				}
 				select {
-				case out <- eventOf(message):
+				case out <- event:
 				case <-ctx.Done():
 					return
 				}
@@ -302,6 +350,7 @@ func eventOf(message events.Message) Event {
 		Name:     message.Actor.Attributes["name"],
 		Image:    message.Actor.Attributes["image"],
 		ExitCode: message.Actor.Attributes["exitCode"],
+		Asked:    message.Type == events.ContainerEventType && action == "kill",
 	}
 }
 

@@ -170,12 +170,13 @@ func TestIntegrationAFileCannotReachTheServer(t *testing.T) {
 		t.Errorf("the container of the administrator: %+v, %v", c, err)
 	}
 
-	// What looks dangerous and is not. Docker says what the container has.
+	// What looks dangerous and is not. The engine says what the container has,
+	// and the container says what it sees of the server.
 	if _, err := deploy(name, `
 services:
   a:
     image: busybox:stable
-    command: sleep 600
+    command: sh -c 'cat /proc/mounts; echo end; exec sleep 600'
     init: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
@@ -187,7 +188,7 @@ services:
     labels: {io.opendeploy.test: '1'}
   b:
     image: busybox:stable
-    command: sleep 600
+    command: sh -c 'cat /proc/mounts; echo end; exec sleep 600'
     init: true
     network_mode: service:a
     pid: service:a
@@ -210,14 +211,13 @@ networks: {default: {labels: {io.opendeploy.test: '1'}}}
 				NetworkMode, PidMode, IpcMode, UTSMode, UsernsMode string
 				CgroupnsMode                                       string
 				Mounts                                             []struct{ Type, Source string }
-				MaskedPaths, ReadonlyPaths                         []string
 			}
 		}
 		if err := json.Unmarshal(raw, &c); err != nil {
 			t.Fatal(err)
 		}
 		h := c.HostConfig
-		if h.Privileged || len(h.CapAdd)+len(h.Devices)+len(h.DeviceRequests)+len(h.DeviceCgroupRules)+len(h.VolumesFrom) > 0 || len(h.MaskedPaths) == 0 || len(h.ReadonlyPaths) == 0 {
+		if h.Privileged || len(h.CapAdd)+len(h.Devices)+len(h.DeviceRequests)+len(h.DeviceCgroupRules)+len(h.VolumesFrom) > 0 {
 			t.Errorf("%s has more than it asked for: %+v", name, h)
 		}
 		for _, mode := range []string{h.NetworkMode, h.PidMode, h.IpcMode, h.UTSMode, h.UsernsMode, h.CgroupnsMode} {
@@ -231,6 +231,32 @@ networks: {default: {labels: {io.opendeploy.test: '1'}}}
 		for _, m := range h.Mounts {
 			if m.Type != "volume" && m.Type != "tmpfs" {
 				t.Errorf("%s mounts %+v", name, m)
+			}
+		}
+
+		// The memory of the server is hidden, and its settings are only to read.
+		seen := map[string]string{}
+		end := errors.New("the end of the list")
+		err = engine.ContainerLogs(ctx, name, docker.LogOptions{Tail: 1000}, func(lines []docker.LogLine) error {
+			for _, line := range lines {
+				if line.Text == "end" {
+					return end
+				}
+				if fields := strings.Fields(line.Text); len(fields) > 3 {
+					seen[fields[1]] = fields[3]
+				}
+			}
+			return nil
+		})
+		if !errors.Is(err, end) {
+			t.Fatalf("the mounts of %s: %v", name, err)
+		}
+		if _, hidden := seen["/proc/kcore"]; !hidden {
+			t.Errorf("%s sees the memory of the server: %v", name, seen)
+		}
+		for _, path := range []string{"/proc/sys", "/proc/sysrq-trigger"} {
+			if options := strings.Split(seen[path], ","); !slices.Contains(options, "ro") {
+				t.Errorf("%s can write in %s: %v", name, path, seen)
 			}
 		}
 	}

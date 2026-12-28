@@ -336,7 +336,7 @@ func (b *packing) code(ctx context.Context, id string) error {
 		_ = writer.CloseWithError(err)
 		written <- err
 	}()
-	_, err := b.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: codeFolder, Content: reader, CopyUIDGID: true})
+	_, err := b.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: codeFolder, Content: reader})
 	if err != nil {
 		stop()
 	}
@@ -399,7 +399,10 @@ func (b *packing) clean(ctx context.Context) {
 // socketPath returns where the socket of Docker is in its server. The panel can
 // have it in another place of its own container.
 func (c *Client) socketPath(ctx context.Context) (string, error) {
-	if c.self == "" || c.elsewhere {
+	if c.door != nil {
+		return c.door.Socket(), nil
+	}
+	if c.self == "" {
 		return remote.Socket, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -21,6 +22,20 @@ func (c *Client) ContainerStats(ctx context.Context, id string, send func(Contai
 		return ErrNotRunning
 	}
 
+	// The use of the processor is what changed between two samples, so the first
+	// one is only for comparing.
+	var previous container.StatsResponse
+	take := func(sample container.StatsResponse) error {
+		defer func() { previous = sample }()
+		if previous.Read.IsZero() {
+			return nil
+		}
+		return send(statsOf(previous, sample))
+	}
+	if c.api.podman(ctx) {
+		return c.pollStats(ctx, inspected.Container.ID, take)
+	}
+
 	ctx, again := perMessage(ctx)
 	result, err := c.api.ContainerStats(ctx, inspected.Container.ID, client.ContainerStatsOptions{Stream: true})
 	if err != nil {
@@ -28,7 +43,6 @@ func (c *Client) ContainerStats(ctx context.Context, id string, send func(Contai
 	}
 	defer func() { _ = result.Body.Close() }()
 
-	var previous container.StatsResponse
 	decoder := json.NewDecoder(result.Body)
 	for {
 		var sample container.StatsResponse
@@ -46,14 +60,37 @@ func (c *Client) ContainerStats(ctx context.Context, id string, send func(Contai
 			// Docker goes on with empty samples after the container stops.
 			return nil
 		}
-		// The use of the processor is what changed between two samples, so
-		// the first one is only for comparing.
-		if !previous.Read.IsZero() {
-			if err := send(statsOf(previous, sample)); err != nil {
+		if err := take(sample); err != nil {
+			return err
+		}
+	}
+}
+
+// statsPace is how often the panel asks Podman for a sample.
+const statsPace = time.Second
+
+// pollStats asks for one sample at a time. The stream of Podman has one every
+// five seconds, and a person who looks at the page waits for the first two.
+func (c *Client) pollStats(ctx context.Context, id string, take func(container.StatsResponse) error) error {
+	ticker := time.NewTicker(statsPace)
+	defer ticker.Stop()
+	for {
+		sample, ok := c.sample(ctx, id)
+		if ok {
+			if err := take(sample); err != nil {
 				return err
 			}
+		} else if found, err := c.api.ContainerInspect(ctx, id, client.ContainerInspectOptions{}); err != nil || found.Container.State == nil || !found.Container.State.Running {
+			if err = translate(err); errors.Is(err, ErrNotFound) {
+				return nil
+			}
+			return err
 		}
-		previous = sample
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 )
 
 // HostCPU is the use of the processors of the server.
@@ -103,9 +104,11 @@ type EngineComponent struct {
 	Version string `json:"version"`
 }
 
-// EngineInfo describes Docker Engine and the server that it runs on.
+// EngineInfo describes Docker Engine, or Podman, and the server that it runs on.
 type EngineInfo struct {
 	ID              string            `json:"id"`
+	Engine          string            `json:"engine" enum:"docker,podman"`
+	Rootless        bool              `json:"rootless" doc:"Whether the engine runs as a user that is not root."`
 	Name            string            `json:"name" doc:"The name of the host."`
 	Version         string            `json:"version"`
 	APIVersion      string            `json:"apiVersion"`
@@ -266,8 +269,14 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return EngineInfo{}, dockerError(err, kindEngine)
 		}
+		engine := remote.EngineDocker
+		if info.Podman {
+			engine = remote.EnginePodman
+		}
 		out := EngineInfo{
 			ID:              info.ID,
+			Engine:          string(engine),
+			Rootless:        info.Rootless,
 			Name:            info.Name,
 			Version:         info.Version,
 			APIVersion:      info.APIVersion,

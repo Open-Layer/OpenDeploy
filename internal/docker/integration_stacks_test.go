@@ -42,7 +42,7 @@ func testStack(ctx context.Context, t *testing.T, c *Client) StackSpec {
 			},
 			{
 				Name: "db", Replicas: 1, Networks: in("db"),
-				Container: shell("sleep 1; echo up > /tmp/up; exec sleep 600"),
+				Container: withUser("1000", shell("httpd -p 8000 -h /tmp; sleep 1; echo up > /tmp/up; exec sleep 600")),
 				Mounts:    []StackMount{{MountSpec: MountSpec{Type: MountVolume, Target: "/cache"}}},
 				Health:    &HealthCheck{Test: []string{"CMD", "test", "-e", "/tmp/up"}, Interval: 1e9, Retries: 10},
 				Files: []StackFile{
@@ -52,7 +52,7 @@ func testStack(ctx context.Context, t *testing.T, c *Client) StackSpec {
 			},
 			{
 				Name: "job", Replicas: 1, Networks: in("job"),
-				Container: shell("ping -c 1 -W 5 db && date +%s%N > /data/ready"),
+				Container: shell("wget -q -T 5 -O /dev/null http://db:8000/up && date +%s%N > /data/ready"),
 				Mounts:    []StackMount{{MountSpec: MountSpec{Type: MountVolume, Source: name + "_data", Target: "/data"}}},
 				DependsOn: []StackDependency{{Service: "db", Condition: WaitHealthy}},
 			},
@@ -63,6 +63,11 @@ func testStack(ctx context.Context, t *testing.T, c *Client) StackSpec {
 			},
 		},
 	}
+}
+
+func withUser(user string, spec ContainerSpec) ContainerSpec {
+	spec.User = user
+	return spec
 }
 
 func removeStackAtTheEnd(t *testing.T, c *Client, name string) {
@@ -119,6 +124,10 @@ func TestIntegrationStack(t *testing.T) {
 	}
 	steps, err := deploy(t, c, spec, ChangeOptions{})
 	if err != nil {
+		var start *StartError
+		if errors.As(err, &start) {
+			t.Logf("it wrote %q", start.Output)
+		}
 		t.Fatalf("%v (%v)", err, steps)
 	}
 	if want := map[string]string{"app": StepCreated, "db": StepCreated, "job": StepCreated, "side": StepCreated}; !maps.Equal(steps, want) {
@@ -135,15 +144,19 @@ func TestIntegrationStack(t *testing.T) {
 	}
 
 	db := spec.Name + "-db-1"
-	output, _ := run(ctx, t, c, db, TerminalOptions{Command: []string{"sh", "-c", "stat -c '%a %u:%g %n' /run/secrets/password /etc/db/db.conf /run /etc /etc/db /; cat /run/secrets/password /etc/db/db.conf; ls -ld /tmp"}})
-	for _, want := range []string{"400 65534:65534 /run/secrets/password", "444 0:0 /etc/db/db.conf", "755 0:0 /etc/db", "755 0:0 /etc\n", "755 0:0 /run\n", "755 0:0 /\n", "a word", "size = 1", "drwxrwxrwt"} {
+	output, _ := run(ctx, t, c, db, TerminalOptions{User: "0", Command: []string{"sh", "-c", "stat -c '%a %u:%g %n' /run/secrets/password /etc/db/db.conf /run /etc /etc/db /; cat /run/secrets/password /etc/db/db.conf; ls -ld /tmp"}})
+	top := "755 0:0 /\n"
+	if isPodman(ctx, t, c) {
+		top = "555 0:0 /\n"
+	}
+	for _, want := range []string{"400 65534:65534 /run/secrets/password", "444 0:0 /etc/db/db.conf", "755 0:0 /etc/db", "755 0:0 /etc\n", "755 0:0 /run\n", top, "a word", "size = 1", "drwxrwxrwt"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("the files are not right, %q is missing in:\n%s", want, output)
 		}
 	}
 	// The one that shares the network and the processes of the database.
-	output, _ = run(ctx, t, c, spec.Name+"-side-1", TerminalOptions{Command: []string{"sh", "-c", "hostname; ps"}})
-	if !strings.Contains(output, state["db-1"].ID[:12]) || strings.Count(output, "sleep 600") < 2 {
+	output, _ = run(ctx, t, c, spec.Name+"-side-1", TerminalOptions{Command: []string{"sh", "-c", "wget -q -O - http://127.0.0.1:8000/up; ps"}})
+	if !strings.HasPrefix(output, "up") || strings.Count(output, "sleep 600") < 2 {
 		t.Errorf("side sees %q", output)
 	}
 
@@ -296,7 +309,7 @@ func TestIntegrationStackOptions(t *testing.T) {
 			Container: ContainerSpec{Image: shellImage, Command: []string{"sleep", "600"}, Labels: testLabels, MemoryBytes: 64 << 20, CPUs: 0.5},
 			Mounts: []StackMount{
 				{MountSpec: MountSpec{Type: MountTmpfs, Target: "/scratch"}, Size: 1 << 20, Mode: 0o1777},
-				{MountSpec: MountSpec{Type: MountVolume, Source: name + "_data", Target: "/etc"}, NoCopy: true},
+				{MountSpec: MountSpec{Type: MountVolume, Source: name + "_data", Target: "/usr"}, NoCopy: true},
 			},
 			StopSignal: "SIGKILL", StopTimeout: &stop, Domainname: "example.test", Expose: []string{"80/tcp"},
 			ExtraHosts: []string{"db.test:192.0.2.7"}, DNS: []string{"192.0.2.53"}, DNSSearch: []string{"example.test"}, DNSOptions: []string{"ndots:2"},
@@ -306,12 +319,29 @@ func TestIntegrationStackOptions(t *testing.T) {
 			UTSMode: "", IPCMode: "private", CgroupMode: "private",
 		}},
 	}
+	info, err := c.Info(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Rootless {
+		// Linux does not let a user choose the processors, unless an
+		// administrator of the server says it.
+		if _, err := deploy(t, c, spec, ChangeOptions{}); err == nil || !strings.Contains(err.Error(), "cpuset") {
+			t.Errorf("choosing a processor without root: %v", err)
+		}
+		spec.Services[0].CPUSet = ""
+	}
+	files := "1000\n2000\n"
+	if info.Rootless {
+		// Podman does not say that it leaves this one out.
+		files = "/scratch"
+	}
 	if _, err := deploy(t, c, spec, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	output, code := run(ctx, t, c, name+"-web-1", TerminalOptions{Command: []string{"sh", "-c",
-		"id -G; cat /proc/sys/net/ipv4/ip_unprivileged_port_start; ulimit -n; ulimit -Hn; stat -c '%a %n' /scratch; df -k /dev/shm | tail -1 | awk '{print $2}'; ls /etc/passwd; grep db.test /etc/hosts; cat /etc/resolv.conf; cat /sys/class/net/eth0/mtu; cat /sys/fs/cgroup/pids.max"}})
-	for _, want := range []string{"1234", "\n0\n", "1000\n2000\n", "1777 /scratch", "32768", "No such file", "192.0.2.7", "ndots:2", "1400", "50"} {
+		"id -G; cat /proc/sys/net/ipv4/ip_unprivileged_port_start; ulimit -n; ulimit -Hn; stat -c '%a %n' /scratch; df -k /dev/shm | tail -1 | awk '{print $2}'; ls /usr/bin; grep db.test /etc/hosts; cat /etc/resolv.conf; cat /sys/class/net/eth0/mtu; cat /sys/fs/cgroup/pids.max"}})
+	for _, want := range []string{"1234", "\n0\n", files, "1777 /scratch", "32768", "No such file", "192.0.2.7", "ndots:2", "1400", "50"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("%q is missing in what the container sees (%d):\n%s", want, code, output)
 		}

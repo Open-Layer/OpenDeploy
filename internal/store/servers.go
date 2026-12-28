@@ -35,20 +35,23 @@ type Server struct {
 	Port     int
 	Username string
 	// HostKey is what the server showed the first time.
-	HostKey   string
+	HostKey string
+	// Socket is where its engine listens. It is empty for the server of the
+	// panel, and until the panel finds an engine.
+	Socket    string
 	Tags      []string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-const serverColumns = `id, name, address, port, username, host_key, tags, created_at, updated_at`
+const serverColumns = `id, name, address, port, username, host_key, socket, tags, created_at, updated_at`
 
 func scanServer(row scanner) (Server, error) {
 	var (
 		s                      Server
 		tags, created, updated string
 	)
-	err := row.Scan(&s.ID, &s.Name, &s.Address, &s.Port, &s.Username, &s.HostKey, &tags, &created, &updated)
+	err := row.Scan(&s.ID, &s.Name, &s.Address, &s.Port, &s.Username, &s.HostKey, &s.Socket, &tags, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Server{}, ErrNotFound
 	}
@@ -124,8 +127,8 @@ func (s *Store) CreateServer(ctx context.Context, server Server) (Server, error)
 	}
 	now := formatTime(s.now())
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO servers (name, address, port, username, host_key, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		server.Name, server.Address, server.Port, server.Username, server.HostKey, tags, now, now)
+		INSERT INTO servers (name, address, port, username, host_key, socket, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		server.Name, server.Address, server.Port, server.Username, server.HostKey, server.Socket, tags, now, now)
 	if conflict := serverConflict(err); conflict != nil {
 		return Server{}, conflict
 	}
@@ -139,15 +142,27 @@ func (s *Store) CreateServer(ctx context.Context, server Server) (Server, error)
 	return s.Server(ctx, id)
 }
 
-// UpdateServer stores all the fields of a server that exists.
+// SetServerSocket stores where the engine of a server listens, when nobody knew
+// it. It says whether it did.
+func (s *Store) SetServerSocket(ctx context.Context, id int64, socket string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE servers SET socket = ? WHERE id = ? AND id <> ? AND socket = ''`, socket, id, LocalServer)
+	if err != nil {
+		return false, fmt.Errorf("store: store the engine of the server %d: %w", id, err)
+	}
+	changed, err := result.RowsAffected()
+	return changed > 0, err
+}
+
+// UpdateServer stores all the fields of a server that exists. An empty socket
+// does not take the place of one that it has.
 func (s *Store) UpdateServer(ctx context.Context, server Server) (Server, error) {
 	tags, err := tagsText(server.Tags)
 	if err != nil {
 		return Server{}, fmt.Errorf("store: update the server %d: %w", server.ID, err)
 	}
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE servers SET name = ?, address = ?, port = ?, username = ?, host_key = ?, tags = ?, updated_at = ? WHERE id = ?`,
-		server.Name, server.Address, server.Port, server.Username, server.HostKey, tags, formatTime(s.now()), server.ID)
+		UPDATE servers SET name = ?, address = ?, port = ?, username = ?, host_key = ?, socket = COALESCE(NULLIF(?, ''), socket), tags = ?, updated_at = ? WHERE id = ?`,
+		server.Name, server.Address, server.Port, server.Username, server.HostKey, server.Socket, tags, formatTime(s.now()), server.ID)
 	if conflict := serverConflict(err); conflict != nil {
 		return Server{}, conflict
 	}

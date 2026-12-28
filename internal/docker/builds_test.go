@@ -169,6 +169,7 @@ func (d *buildDaemon) client(t *testing.T) *Client {
 	routes := http.NewServeMux()
 	routes.HandleFunc("GET /_ping", func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Api-Version", "1.52") })
 	routes.HandleFunc("HEAD /_ping", func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Api-Version", "1.52") })
+	routes.HandleFunc("GET /{version}/version", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{}") })
 	routes.HandleFunc("POST /{version}/build", func(w http.ResponseWriter, r *http.Request) {
 		d.mu.Lock()
 		defer d.mu.Unlock()

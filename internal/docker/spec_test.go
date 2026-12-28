@@ -431,6 +431,12 @@ func TestSelfFromMounts(t *testing.T) {
 	if got := selfFromMounts(mounts); got != oldID {
 		t.Errorf("self = %q, want %q", got, oldID)
 	}
+	// Podman, of root and of another user.
+	for _, path := range []string{"/containers/storage/overlay-containers/", "/containers/overlay-containers/", "/user/1000/containers/vfs-containers/"} {
+		if got := selfFromMounts("900 880 0:25 " + path + oldID + "/userdata/hostname /etc/hostname rw,nosuid - tmpfs tmpfs rw\n"); got != oldID {
+			t.Errorf("self = %q in %s", got, path)
+		}
+	}
 	// A server that is not a container, and a container that sees the files
 	// of another one.
 	for _, other := range []string{

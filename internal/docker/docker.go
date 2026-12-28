@@ -45,6 +45,7 @@ type Engine interface {
 	Builds
 	Proxy
 	Copies
+	Pods
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error
@@ -73,7 +74,13 @@ type Component struct {
 
 // Info describes the engine and the server that it runs on.
 type Info struct {
-	ID              string
+	// ID is the one of the engine: another one is another engine, with other
+	// data.
+	ID string
+	// Podman says that the engine is Podman and not Docker, and Rootless that it
+	// runs as a user that is not root.
+	Podman          bool
+	Rootless        bool
 	Name            string
 	Version         string
 	APIVersion      string
@@ -146,6 +153,9 @@ type Event struct {
 	Image string
 	// ExitCode is the exit code of a container that stopped, as text.
 	ExitCode string
+	// Asked says that somebody asks a container to stop. It does not say that
+	// it did.
+	Asked bool
 }
 
 // The images that a prune deletes.

@@ -11,6 +11,8 @@ import (
 
 	"github.com/moby/moby/api/types/build"
 	"github.com/moby/moby/client"
+
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 )
 
 // BuildImage builds an image.
@@ -60,12 +62,17 @@ func (c *Client) fetch(ctx context.Context, spec BuildSpec, image string, option
 	return nil
 }
 
-// buildWithDockerfile builds with BuildKit, the builder that Docker has.
+// buildWithDockerfile builds with BuildKit, the builder that Docker has, or with
+// the one of Podman.
 func (c *Client) buildWithDockerfile(ctx context.Context, spec BuildSpec, options ChangeOptions, write func(string)) error {
 	// BuildKit does not receive the credentials of the registries this way. So
 	// the panel downloads first the images that need them, and BuildKit finds
 	// them in the server.
-	private := false
+	private, given := false, options
+	engine, err := c.api.engineNow(ctx)
+	if err != nil {
+		return translate(err)
+	}
 	if spec.Fresh {
 		defer c.ReserveImages(spec.Bases)()
 		// Whoever reserved the names can also use them.
@@ -93,14 +100,27 @@ func (c *Client) buildWithDockerfile(ctx context.Context, spec BuildSpec, option
 		// NoCache only is about the steps, and not about what they mount.
 		cache = randomSuffix() + randomSuffix() + randomSuffix()
 	}
-	if cache != "" {
+	writeCode := spec.Code
+	switch {
+	case engine == remote.EnginePodman:
+		if spec.Fresh {
+			cache = ""
+		}
+		writeCode = func(ctx context.Context, out io.Writer, uid, gid int) error {
+			reader, writer := io.Pipe()
+			go func() { _ = writer.CloseWithError(spec.Code(ctx, writer, uid, gid)) }()
+			err := changeDockerfile(out, reader, spec.Dockerfile, func(text string) (string, error) { return spec.forPodman(text, cache, given) })
+			_ = reader.CloseWithError(err)
+			return err
+		}
+	case cache != "":
 		args["BUILDKIT_CACHE_MOUNT_NS"] = &cache
 	}
 	reader, writer := io.Pipe()
 	written := make(chan error, 1)
 	reading, stop := context.WithCancel(ctx)
 	go func() {
-		err := spec.Code(reading, writer, 0, 0)
+		err := writeCode(reading, writer, 0, 0)
 		_ = writer.CloseWithError(err)
 		written <- err
 	}()
@@ -119,6 +139,9 @@ func (c *Client) buildWithDockerfile(ctx context.Context, spec BuildSpec, option
 		stop()
 		_ = reader.Close()
 		if problem := <-written; problem != nil && !errors.Is(problem, io.ErrClosedPipe) && !errors.Is(problem, context.Canceled) {
+			if access := (*HostAccessError)(nil); errors.As(problem, &access) || errors.Is(problem, ErrBuild) {
+				write("ERROR: " + strings.TrimPrefix(problem.Error(), "docker: ") + "\n")
+			}
 			return problem
 		}
 		return translate(err)

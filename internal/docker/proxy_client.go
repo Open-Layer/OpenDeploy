@@ -26,6 +26,8 @@ const (
 	// proxyLabel marks the container of the proxy, and has the way in which it
 	// was created. With another one, the panel creates it again.
 	proxyLabel = "io.opendeploy.proxy"
+	// proxyCapability lets it open the ports of the web without being root.
+	proxyCapability = "NET_BIND_SERVICE"
 	// proxyUser is who runs it. Its volume belongs to them.
 	proxyUser = 10002
 	// proxyConfig is where its configuration is.
@@ -41,8 +43,8 @@ const (
 
 // theProxy returns the container of the proxy. One that somebody else created
 // with its name is not it, whatever its labels say: the proxy receives private
-// keys. It has a capability, and only the panel and an administrator can create
-// a container with one.
+// keys. It has a capability and a label, and only the panel and an administrator
+// can create a container with one of them.
 func (c *Client) theProxy(ctx context.Context) (container.InspectResponse, error) {
 	result, err := c.api.ContainerInspect(ctx, ProxyName, client.ContainerInspectOptions{})
 	if err != nil {
@@ -129,7 +131,7 @@ func proxyPlan(spec ProxySpec) (blueprint, error) {
 			RestartPolicy:  container.RestartPolicy{Name: container.RestartPolicyUnlessStopped},
 			ReadonlyRootfs: true,
 			CapDrop:        []string{"ALL"},
-			CapAdd:         []string{"NET_BIND_SERVICE"},
+			CapAdd:         []string{proxyCapability},
 			SecurityOpt:    []string{"no-new-privileges"},
 			Mounts:         []mount.Mount{{Type: mount.TypeVolume, Source: ProxyName, Target: ProxyData}},
 			// The image has a volume there, and the program does not need it. The
@@ -283,7 +285,7 @@ func (c *Client) putConfig(ctx context.Context, id, file string, spec ProxySpec)
 	if err := w.Close(); err != nil {
 		return err
 	}
-	_, err := c.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: ProxyData, Content: &archive, CopyUIDGID: true})
+	_, err := c.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: ProxyData, Content: &archive})
 	return translate(err)
 }
 
@@ -427,17 +429,26 @@ func (c *Client) removeNetwork(ctx context.Context, id string) error {
 		return err
 	}
 	found, failed := c.api.NetworkInspect(ctx, id, client.NetworkInspectOptions{})
-	if failed != nil || len(found.Network.Containers) != 1 || found.Network.Name == ProxyName {
+	if failed != nil || found.Network.Name == ProxyName {
 		return err
 	}
 	proxy, failed := c.theProxy(ctx)
-	if _, inside := found.Network.Containers[proxy.ID]; failed != nil || !inside {
+	if failed != nil || proxy.NetworkSettings == nil {
+		return err
+	}
+	// The network only has the containers that run, and for Podman a proxy that
+	// is stopped uses it too.
+	delete(found.Network.Containers, proxy.ID)
+	if _, inside := proxy.NetworkSettings.Networks[found.Network.Name]; !inside || len(found.Network.Containers) > 0 {
 		return err
 	}
 	if failed := c.leave(ctx, proxy.ID, id); failed != nil {
 		return err
 	}
-	_, err = c.api.NetworkRemove(ctx, id, client.NetworkRemoveOptions{})
+	if _, err = c.api.NetworkRemove(ctx, id, client.NetworkRemoveOptions{}); err != nil && !errdefs.IsNotFound(err) {
+		// Somebody else uses it, so its applications still need the proxy.
+		_ = c.joinNetworks(ctx, proxy.ID, nil, []string{found.Network.Name})
+	}
 	return err
 }
 

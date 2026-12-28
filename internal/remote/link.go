@@ -39,7 +39,9 @@ type LinkOptions struct {
 	Key    *Key
 	// HostKey is the key that the server has to have.
 	HostKey string
-	Log     *slog.Logger
+	// Socket is the one of the engine of the server, if somebody knows it.
+	Socket string
+	Log    *slog.Logger
 	// Timing is only for the tests, which cannot wait as much.
 	Timing Timing
 }
@@ -61,6 +63,7 @@ type Link struct {
 	again chan struct{}
 
 	mu     sync.Mutex
+	socket string
 	conn   *Conn
 	status Status
 	// lost is when the server stopped being connected.
@@ -83,6 +86,7 @@ func NewLink(options LinkOptions) *Link {
 	}
 	return &Link{
 		options: options,
+		socket:  options.Socket,
 		again:   make(chan struct{}, 1),
 		drop:    func() {},
 		status:  Status{State: Connecting, Since: time.Now()},
@@ -320,14 +324,29 @@ func (l *Link) current(ctx context.Context) (*Conn, error) {
 	}
 }
 
-// DialDocker opens a connection to the socket of Docker of the server.
+// Socket is where the engine of the server listens. It is the one of Docker
+// until somebody knows it.
+func (l *Link) Socket() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return cmp.Or(l.socket, Socket)
+}
+
+// Use says which socket is the one of the engine of the server.
+func (l *Link) Use(socket string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.socket = socket
+}
+
+// DialDocker opens a connection to the engine of the server.
 func (l *Link) DialDocker(ctx context.Context) (net.Conn, error) {
 	for {
 		conn, err := l.current(ctx)
 		if err != nil {
 			return nil, err
 		}
-		joined, err := conn.DialDocker(ctx)
+		joined, err := conn.DialDocker(ctx, l.Socket())
 		if ProblemOf(err) != Lost || !Patient(ctx) {
 			return joined, err
 		}
@@ -342,13 +361,17 @@ func (l *Link) DialDocker(ctx context.Context) (net.Conn, error) {
 	}
 }
 
-// Detect asks the server what it is, and whether it has Docker.
+// Detect asks the server what it is, and how its engine is. When nobody knows
+// which one it has, it is the first one that the panel can use.
 func (l *Link) Detect(ctx context.Context) (System, error) {
 	conn, err := l.current(ctx)
 	if err != nil {
 		return System{}, err
 	}
-	return conn.Detect(ctx)
+	l.mu.Lock()
+	socket := l.socket
+	l.mu.Unlock()
+	return conn.Detect(ctx, socket)
 }
 
 // Measure asks the server how it is.

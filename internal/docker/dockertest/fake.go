@@ -41,6 +41,9 @@ type Fake struct {
 	StoredImages   []docker.Image
 	StoredVolumes  []docker.Volume
 	StoredNetworks []docker.Network
+	// StoredPods are the ones of an engine whose InfoValue says that it is
+	// Podman.
+	StoredPods []docker.Pod
 	// Sizes are the sizes of the volumes.
 	Sizes map[string]int64
 	// LogLines, StatsValue and PullProgress are what the streams send.

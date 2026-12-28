@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,7 @@ func TestOpen(t *testing.T) {
 	// The same server is known the next time.
 	open(t, target, key, conn.HostKey())
 
-	docker, err := conn.DialDocker(t.Context())
+	docker, err := conn.DialDocker(t.Context(), Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,11 +215,11 @@ func TestDetect(t *testing.T) {
 		t.Run(said, func(t *testing.T) {
 			server, target, key := newServer(t)
 			server.Run(remotetest.Linux(said))
-			got, err := open(t, target, key, "").Detect(t.Context())
+			got, err := open(t, target, key, "").Detect(t.Context(), "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != (System{Docker: want, Name: "web-1", System: "Ubuntu 26.10", Machine: "x86_64"}) {
+			if got.Docker != want || got.Name != "web-1" || got.System != "Ubuntu 26.10" || got.Machine != "x86_64" || got.Socket != Socket || (got.Engine == EngineDocker) != (want != DockerMissing) {
 				t.Errorf("it is %+v", got)
 			}
 		})
@@ -227,10 +228,10 @@ func TestDetect(t *testing.T) {
 		server, target, key := newServer(t)
 		server.Docker(nil)
 		conn := open(t, target, key, "")
-		if got, err := conn.Detect(t.Context()); err != nil || got.Docker != DockerBlocked {
+		if got, err := conn.Detect(t.Context(), ""); err != nil || got.Docker != DockerBlocked {
 			t.Errorf("it is %+v, %v", got, err)
 		}
-		if _, err := conn.DialDocker(t.Context()); ProblemOf(err) != NoSocket {
+		if _, err := conn.DialDocker(t.Context(), Socket); ProblemOf(err) != NoSocket {
 			t.Errorf("the error is %v", err)
 		}
 	})
@@ -239,11 +240,11 @@ func TestDetect(t *testing.T) {
 		server.Run(nil)
 		conn := open(t, target, key, "")
 		// The socket is enough to use Docker.
-		if got, err := conn.Detect(t.Context()); err != nil || got.Docker != DockerReady {
+		if got, err := conn.Detect(t.Context(), ""); err != nil || got.Docker != DockerReady {
 			t.Errorf("it is %+v, %v", got, err)
 		}
 		server.Docker(nil)
-		if got, err := conn.Detect(t.Context()); err != nil || got.Docker != DockerUnknown {
+		if got, err := conn.Detect(t.Context(), ""); err != nil || got.Docker != DockerUnknown {
 			t.Errorf("it is %+v, %v", got, err)
 		}
 	})
@@ -252,7 +253,7 @@ func TestDetect(t *testing.T) {
 		server.Run(func(string, io.Reader, io.Writer) int { <-t.Context().Done(); return 0 })
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 		defer cancel()
-		if _, err := open(t, target, key, "").Detect(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		if _, err := open(t, target, key, "").Detect(ctx, ""); !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("the error is %v", err)
 		}
 	})
@@ -260,9 +261,57 @@ func TestDetect(t *testing.T) {
 
 // A server can say anything: what it says is only a text, and a short one.
 func TestDetectDoesNotTrustTheServer(t *testing.T) {
-	got := parseSystem("docker=rm -rf\nname=a\x1b[31mb\nPRETTY_NAME=\"" + strings.Repeat("x", 500) + "\"\nmachine=\xff\xfe1\nother=1\nnothing\n")
-	if got.Docker != DockerUnknown || got.Name != "a[31mb" || len(got.System) != 100 || got.Machine != "1" {
+	got := parseSystem("docker=rm -rf\nname=a\x1b[31mb\nPRETTY_NAME=\""+strings.Repeat("x", 500)+"\"\nmachine=\xff\xfe1\nother=1\nnothing\nuser=1/../../root\n", "")
+	if got.Docker != DockerUnknown || got.Name != "a[31mb" || len(got.System) != 100 || got.Machine != "1" || len(got.Ready) > 0 {
 		t.Errorf("it is %+v", got)
+	}
+}
+
+// What a server has decides which engine the panel uses, and one that somebody
+// chose stays.
+func TestWhichEngine(t *testing.T) {
+	const own = "/run/user/1000/podman/podman.sock"
+	for said, want := range map[string]struct {
+		asked, socket string
+		docker        Docker
+		engine        Engine
+	}{
+		"docker=ready podman=ready":                        {"", Socket, DockerReady, EngineDocker},
+		"docker=ready podman=ready ":                       {PodmanSocket, PodmanSocket, DockerReady, EnginePodman},
+		"docker=missing podman=ready":                      {"", PodmanSocket, DockerReady, EnginePodman},
+		"docker=missing podman=ready user=1000 own=ready":  {"", own, DockerReady, EnginePodman},
+		"docker=missing podman=ready user=1000 own=ready ": {PodmanSocket, PodmanSocket, DockerReady, EnginePodman},
+		"docker=denied podman=stopped user=1000 own=ready": {"", own, DockerReady, EnginePodman},
+		"docker=denied podman=stopped":                     {"", Socket, DockerDenied, EngineDocker},
+		"docker=stopped podman=ready":                      {Socket, Socket, DockerStopped, EngineDocker},
+		"docker=missing podman=stopped":                    {"", PodmanSocket, DockerStopped, EnginePodman},
+		"docker=missing podman=stopped user=0":             {"", PodmanSocket, DockerStopped, EnginePodman},
+		"docker=missing podman=stopped user=1000":          {"", own, DockerStopped, EnginePodman},
+		"docker=missing podman=stopped user=1;ls":          {"", PodmanSocket, DockerStopped, EnginePodman},
+		"docker=missing podman=ready ":                     {own, own, DockerStopped, EnginePodman},
+		"docker=ready podman=missing":                      {PodmanSocket, PodmanSocket, DockerMissing, ""},
+		"docker=missing podman=missing":                    {"", Socket, DockerMissing, ""},
+		"":                                                 {"", Socket, DockerUnknown, ""},
+	} {
+		got := parseSystem(strings.ReplaceAll(said, " ", "\n"), want.asked)
+		if got.Socket != want.socket || got.Docker != want.docker || got.Engine != want.engine || got.Rootless != (want.socket == own) {
+			t.Errorf("%q with %q is %+v", said, want.asked, got)
+		}
+	}
+	both := parseSystem("docker=ready\npodman=ready\nuser=1000\nown=ready", "")
+	if got := both.Engines(); !slices.Equal(got, []Engine{EngineDocker, EnginePodman}) || both.SocketOf(EnginePodman) != own || both.SocketOf(EngineDocker) != Socket {
+		t.Errorf("the engines are %v", got)
+	}
+	if none := parseSystem("docker=ready\npodman=missing\nuser=0", ""); none.SocketOf(EnginePodman) != PodmanSocket || len(none.Engines()) != 1 {
+		t.Errorf("a server with only Docker: %+v", none)
+	}
+	for socket, engine := range map[string]Engine{
+		Socket: EngineDocker, PodmanSocket: EnginePodman, own: EnginePodman, "": "", "/run/user/0/podman/podman.sock": "",
+		"/run/user/1/../../x/podman/podman.sock": "", own + "\n": "", "/run/ssh.sock": "",
+	} {
+		if got := EngineOf(socket); got != engine {
+			t.Errorf("%q is of %q", socket, got)
+		}
 	}
 }
 
@@ -314,7 +363,7 @@ func TestMeasure(t *testing.T) {
 func TestAServerThatDoesNotAnswer(t *testing.T) {
 	server, target, key := newServer(t)
 	conn := open(t, target, key, "")
-	docker, err := conn.DialDocker(t.Context())
+	docker, err := conn.DialDocker(t.Context(), Socket)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +371,7 @@ func TestAServerThatDoesNotAnswer(t *testing.T) {
 	_ = docker.Close()
 	for range maxPending - 1 {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
-		if _, err := conn.DialDocker(ctx); err == nil {
+		if _, err := conn.DialDocker(ctx, Socket); err == nil {
 			t.Fatal("a server that does not answer opened something")
 		}
 		cancel()
@@ -334,7 +383,7 @@ func TestAServerThatDoesNotAnswer(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
 	defer cancel()
-	_, _ = conn.DialDocker(ctx)
+	_, _ = conn.DialDocker(ctx, Socket)
 	select {
 	case <-conn.Down():
 	case <-time.After(5 * time.Second):
@@ -347,12 +396,12 @@ func TestNothingStaysPending(t *testing.T) {
 	_, target, key := newServer(t)
 	conn := open(t, target, key, "")
 	for range 2 * maxPending {
-		docker, err := conn.DialDocker(t.Context())
+		docker, err := conn.DialDocker(t.Context(), Socket)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_ = docker.Close()
-		if _, err := conn.Detect(t.Context()); err != nil {
+		if _, err := conn.Detect(t.Context(), ""); err != nil {
 			t.Fatal(err)
 		}
 	}

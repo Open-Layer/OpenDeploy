@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -184,6 +185,54 @@ func TestAServerThatDoesNotAnswer(t *testing.T) {
 	}
 }
 
+// starts is an engine as Podman: a container that is in its list as one that
+// ended can run already when somebody asks for it.
+type starts struct {
+	Engine
+	state string
+	ended time.Time
+}
+
+func (s *starts) Container(ctx context.Context, id string) (docker.Container, error) {
+	c, err := s.Engine.Container(ctx, id)
+	c.State, c.FinishedAt = s.state, s.ended
+	return c, err
+}
+
+func TestAContainerThatStartsAgainAtOnce(t *testing.T) {
+	b := newBench(t)
+	c := b.engine.Add(docker.Container{Name: "web", State: docker.StateExited, ExitCode: 5})
+	list, err := b.engine.Containers(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := b.now
+	w := &watched{endings: newEndings(), lastLook: now.Add(-time.Minute)}
+	engine := &starts{Engine: b.engine, state: docker.StateRestarting, ended: now.Add(-time.Second)}
+	look := func(what string, want map[string]string) {
+		t.Helper()
+		got, err := w.stopped(t.Context(), engine, list, false, now)
+		if err != nil || !maps.Equal(got["web"], want) {
+			t.Errorf("%s: %v, %v", what, got, err)
+		}
+	}
+	end := func() {
+		w.endings.note(docker.Event{Type: "container", Action: "die", ID: c.ID, ExitCode: "5", Time: now})
+		now = now.Add(time.Second)
+	}
+	end()
+	look("it ended once", nil)
+	end()
+	end()
+	look("it ends again and again", map[string]string{"reason": reasonLoop, "code": "5"})
+
+	// It ended before that look, and it did not start.
+	engine.state, now = docker.StateExited, now.Add(time.Minute)
+	look("it could not start", map[string]string{"code": "5"})
+	now = now.Add(time.Minute)
+	look("somebody knows it", map[string]string{"code": "5", factOld: "yes"})
+}
+
 func TestTheContainersThatStop(t *testing.T) {
 	b := newBench(t)
 	b.heard("nothing", 1)
@@ -251,7 +300,7 @@ func TestTheContainersThatStop(t *testing.T) {
 
 // happens sends an event of a container, some seconds after now.
 func (b *bench) happens(id, action, code string, seconds int) {
-	b.engine.Emit(docker.Event{Time: b.now.Add(time.Duration(seconds) * time.Second), Type: "container", Action: action, ID: id, ExitCode: code})
+	b.engine.Emit(docker.Event{Time: b.now.Add(time.Duration(seconds) * time.Second), Type: "container", Action: action, ID: id, ExitCode: code, Asked: action == "kill"})
 }
 
 func (b *bench) waitFollower() {

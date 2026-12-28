@@ -69,9 +69,17 @@ func (c *Client) nearProxy(ctx context.Context, plan blueprint) ([]string, error
 	if c.takesPort(plan.host) {
 		reasons = append(reasons, HostProxyPort)
 	}
-	if strings.HasPrefix(plan.name, copierName) {
-		// The panel tells its copies by their name.
+	if strings.HasPrefix(plan.name, copierName) || plan.config != nil && plan.config.Labels[proxyLabel] != "" {
+		// The panel tells its copies by their name, and its proxy by its label.
 		reasons = append(reasons, HostPanel)
+	}
+	if plan.config != nil && c.api.podman(ctx) {
+		for name := range plan.config.Labels {
+			if podmanObeys(name) {
+				reasons = append(reasons, HostLabels)
+				break
+			}
+		}
 	}
 	names := []string{string(plan.host.NetworkMode)}
 	if plan.main != nil {

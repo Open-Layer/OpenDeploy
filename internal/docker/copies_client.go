@@ -128,13 +128,16 @@ func (c *Client) buildCopier(ctx context.Context) (string, error) {
 	return id, err
 }
 
+// copierCapability is the one that every copy has: to read the files of any user.
+const copierCapability = "DAC_OVERRIDE"
+
 // copierPlan is the container of a copy. It has no socket of Docker, and only
 // the capabilities to read the files of any user, or to write them. They also
 // make the panel protect it: see hostAccess.
 func copierPlan(spec CopierSpec) blueprint {
 	host := &container.HostConfig{
 		Init: ptr(true), AutoRemove: true, NetworkMode: "none",
-		CapDrop: []string{"ALL"}, CapAdd: []string{"DAC_OVERRIDE"}, SecurityOpt: []string{"no-new-privileges"},
+		CapDrop: []string{"ALL"}, CapAdd: []string{copierCapability}, SecurityOpt: []string{"no-new-privileges"},
 		LogConfig: container.LogConfig{Type: "none"},
 	}
 	switch {
@@ -524,11 +527,18 @@ func (o *copier) Put(ctx context.Context, file string, content io.Reader, size i
 
 // Archive returns what a folder has.
 func (o *copier) Archive(ctx context.Context, folder string) (io.ReadCloser, error) {
+	if o.c.api.podman(ctx) {
+		content, err := o.pack(ctx, folder)
+		if err != nil {
+			return nil, err
+		}
+		return &wholeArchive{ReadCloser: content}, nil
+	}
 	result, err := o.c.api.CopyFromContainer(withoutLimit(ctx), o.id, client.CopyFromContainerOptions{SourcePath: strings.TrimSuffix(folder, "/") + "/."})
 	if err != nil {
 		return nil, translate(err)
 	}
-	return result.Content, nil
+	return &wholeArchive{ReadCloser: result.Content}, nil
 }
 
 // Extract writes an archive in a folder.

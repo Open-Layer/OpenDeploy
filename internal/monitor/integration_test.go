@@ -20,6 +20,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/notify"
 	"github.com/Open-Layer/OpenDeploy/internal/outside"
+	"github.com/Open-Layer/OpenDeploy/internal/remote/remotetest/openssh"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -42,8 +43,10 @@ func TestIntegrationContainers(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if err := engine.PullImage(ctx, image, nil, docker.ChangeOptions{AllowHostAccess: true}, func(docker.PullProgress) error { return nil }); err != nil {
-		t.Fatal(err)
+	if !openssh.Given(image) {
+		if err := engine.PullImage(ctx, image, nil, docker.ChangeOptions{AllowHostAccess: true}, func(docker.PullProgress) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	var random [4]byte

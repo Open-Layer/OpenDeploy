@@ -145,6 +145,9 @@ type watched struct {
 	// away since when it does not answer.
 	lastLook time.Time
 	away     time.Time
+	// starting are the containers that were about to start again in the last
+	// look, by their identifier.
+	starting map[string]bool
 }
 
 // New returns the monitoring of a panel. It does nothing until Run.

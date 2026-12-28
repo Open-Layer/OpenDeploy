@@ -140,6 +140,9 @@ func (c *Client) sample(ctx context.Context, id string) (sample container.StatsR
 	if err := json.NewDecoder(result.Body).Decode(&sample); err != nil {
 		return sample, false
 	}
+	if c.api.podman(ctx) {
+		sampleLikeDocker(&sample)
+	}
 	// The sample of a container that stopped is empty.
 	return sample, !sample.Read.IsZero()
 }

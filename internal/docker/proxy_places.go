@@ -89,9 +89,9 @@ func (c *Client) placeOf(ctx context.Context, around *neighbours, found []contai
 			}
 		}
 	}
-	reachable := false
+	reachable, main := false, c.api.mainNetwork(ctx)
 	for _, item := range found {
-		name, address, ok := meeting(item, useful)
+		name, address, ok := meeting(item, useful, main)
 		if !ok {
 			continue
 		}
@@ -118,7 +118,7 @@ func (c *Client) placeOf(ctx context.Context, around *neighbours, found []contai
 		if stack := item.Labels[composeProject]; stack == "" || !strings.HasPrefix(own, stack+"-"+item.Labels[composeService]+"-") || strings.Contains(own, ".") {
 			own = item.ID[:min(12, len(item.ID))]
 		}
-		if len(place.Access) > 0 || c.isSelf(item.ID) || name == "bridge" {
+		if len(place.Access) > 0 || c.isSelf(item.ID) || name == main {
 			own = address
 		}
 		if own != "" {
@@ -137,13 +137,14 @@ func (c *Client) placeOf(ctx context.Context, around *neighbours, found []contai
 }
 
 // meeting returns the network where the proxy meets a container, and its
-// address there. The one that Docker creates for everybody goes last.
-func meeting(item container.Summary, useful map[string]bool) (name, address string, ok bool) {
+// address there. The one that the engine creates for everybody goes last: it is
+// main.
+func meeting(item container.Summary, useful map[string]bool, main string) (name, address string, ok bool) {
 	if item.NetworkSettings == nil {
 		return "", "", false
 	}
 	names := slices.SortedFunc(maps.Keys(item.NetworkSettings.Networks), func(a, b string) int {
-		return cmp.Or(boolCompare(a == "bridge", b == "bridge"), cmp.Compare(a, b))
+		return cmp.Or(boolCompare(a == main, b == main), cmp.Compare(a, b))
 	})
 	for _, name := range names {
 		if !useful[name] {

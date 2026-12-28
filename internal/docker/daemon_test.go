@@ -67,6 +67,13 @@ type daemon struct {
 	// unexpected receives a request that the daemon does not know, and every
 	// one that names something that it does not have.
 	unexpected func(r *http.Request)
+	// component is the first one of its version. Podman says that it is one.
+	component string
+	// pods are the ones of Podman, as its list has them.
+	pods []map[string]any
+	// stoppedByUser are the containers that somebody stopped, by their
+	// identifier. Only Podman says it.
+	stoppedByUser map[string]bool
 	// before runs before each request. When it returns false, the daemon does
 	// nothing for that one.
 	before func(r *http.Request) bool
@@ -121,6 +128,18 @@ func (d *daemon) listen() string {
 	server.Start()
 	d.t.Cleanup(server.Close)
 	return socket
+}
+
+// imageOf returns the name that an image has in the daemon. Podman looks first
+// among the ones that somebody built there, unless the name is whole.
+func (d *daemon) imageOf(name string) string {
+	if d.component != podmanEngine {
+		return name
+	}
+	if d.images["localhost/"+name] != nil {
+		return "localhost/" + name
+	}
+	return shortName(name)
 }
 
 func (d *daemon) image(name string, config map[string]any) {
@@ -211,6 +230,26 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/_ping":
 		_, _ = w.Write([]byte("OK"))
+	case path == "/version":
+		d.answer(w, http.StatusOK, map[string]any{"Components": []map[string]any{{"Name": cmp.Or(d.component, "Engine"), "Details": map[string]string{"APIVersion": "5.4.2"}}}})
+	case len(parts) > 3 && parts[1] == "libpod" && parts[2] == "pods":
+		d.libpod(w, r, parts[0], parts[3:])
+	case len(parts) == 4 && parts[1] == "libpod" && parts[2] == "containers" && parts[3] == "create":
+		var request struct {
+			Mounts []struct{ Source string }
+		}
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		for _, m := range request.Mounts {
+			if m.Source == "/gone" {
+				d.refuse(w, http.StatusInternalServerError, "statfs /gone: no such file or directory")
+				return
+			}
+		}
+		d.answer(w, http.StatusCreated, map[string]any{"Id": d.add("probe", "nginx:1", nil)})
+	case len(parts) == 4 && parts[1] == "libpod" && parts[2] == "containers":
+		d.answer(w, http.StatusOK, d.libpodContainers())
+	case len(parts) == 5 && parts[1] == "libpod" && parts[2] == "containers":
+		d.answer(w, http.StatusOK, map[string]any{"State": map[string]any{"StoppedByUser": d.stoppedByUser[parts[3]]}})
 	case path == "/auth":
 		_ = json.NewDecoder(r.Body).Decode(&d.login)
 		if d.step(w, "login "+d.login.ServerAddress) {
@@ -229,7 +268,7 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	case parts[0] == "images":
 		name := strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")
-		if image, found := d.images[name]; found {
+		if image, found := d.images[d.imageOf(name)]; found {
 			d.answer(w, http.StatusOK, image)
 			return
 		}
@@ -298,11 +337,13 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.answer(w, http.StatusOK, list)
 	case parts[0] == "networks" && r.Method == http.MethodGet && d.networks[parts[1]] != nil:
-		d.answer(w, http.StatusOK, network.Inspect{Network: *d.networks[parts[1]], Containers: d.inside(parts[1])})
+		d.answer(w, http.StatusOK, network.Inspect{Network: *d.networks[parts[1]], Containers: d.inside(d.networks[parts[1]].Name)})
 	case parts[0] == "networks" && r.Method == http.MethodGet && len(parts) == 2:
 		d.refuse(w, http.StatusNotFound, "network "+parts[1]+" not found")
 	case parts[0] == "networks" && r.Method == http.MethodDelete && d.networks[parts[1]] != nil:
-		if len(d.inside(parts[1])) > 0 {
+		// Podman looks for the containers with what it receives, and never with
+		// the name that belongs to an identifier.
+		if len(d.inside(parts[1])) > 0 || d.component != podmanEngine && len(d.inside(d.networks[parts[1]].Name)) > 0 {
 			d.refuse(w, http.StatusForbidden, "network "+parts[1]+" has active endpoints")
 			return
 		}
@@ -323,6 +364,9 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		if d.step(w, "disconnect "+parts[1]) {
 			if c := d.find(request.Container); c != nil {
 				delete(c.NetworkSettings.Networks, parts[1])
+				if found := d.networks[parts[1]]; found != nil {
+					delete(c.NetworkSettings.Networks, found.Name)
+				}
 			}
 			d.answer(w, http.StatusOK, nil)
 		}
@@ -345,6 +389,54 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.refuse(w, http.StatusNotImplemented, "not in this test")
 	}
+}
+
+// libpod answers about the pods, as Podman does.
+func (d *daemon) libpod(w http.ResponseWriter, r *http.Request, version string, parts []string) {
+	switch {
+	case version != "v5.4.2":
+		d.refuse(w, http.StatusBadRequest, "wrong version of the API: "+version)
+	case r.Method == http.MethodGet && parts[0] == "json":
+		d.answer(w, http.StatusOK, d.pods)
+	case r.Method == http.MethodDelete:
+		if d.step(w, "delete pod "+parts[0]+" "+r.URL.Query().Get("force")) {
+			d.answer(w, http.StatusOK, map[string]any{"Id": parts[0]})
+		}
+	default:
+		// Podman only stops a pod where everything runs.
+		status := map[string]string{"stop": "Exited", "start": "Running"}[parts[1]]
+		if parts[1] == "stop" && d.pods[0]["Status"] != "Running" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		if !d.step(w, parts[1]+" pod "+parts[0]) {
+			return
+		}
+		d.pods[0]["Status"] = status
+		for _, item := range d.pods[0]["Containers"].([]map[string]string) {
+			item["Status"] = strings.ToLower(status)
+		}
+		d.answer(w, http.StatusOK, map[string]any{"Id": parts[0]})
+	}
+}
+
+// libpodContainers lists the containers as Podman does in its own API.
+func (d *daemon) libpodContainers() []map[string]any {
+	pods := map[string]any{}
+	for _, pod := range d.pods {
+		for _, item := range pod["Containers"].([]map[string]string) {
+			pods[item["Id"]] = pod["Name"]
+		}
+	}
+	list := []map[string]any{}
+	for id, c := range d.containers {
+		item := map[string]any{"Id": id, "PodName": cmp.Or(pods[id], any("")), "Status": ""}
+		if c.State.Health != nil {
+			item["Status"] = c.State.Health.Status
+		}
+		list = append(list, item)
+	}
+	return list
 }
 
 // inside lists the containers that run in a network.
@@ -418,6 +510,7 @@ func (d *daemon) create(w http.ResponseWriter, r *http.Request) {
 	if !d.step(w, "create "+name) {
 		return
 	}
+	request.Config.Image = d.imageOf(request.Config.Image)
 	if other := d.find(name); other != nil {
 		d.refuse(w, http.StatusConflict, fmt.Sprintf(`Conflict. The container name "/%s" is already in use by container "%s".`, name, other.ID))
 		return

@@ -155,6 +155,11 @@ func (c *Client) mayTake(ctx context.Context, reference string, options ChangeOp
 	if options.AllowHostAccess {
 		return nil
 	}
+	if RegistryOf(reference) == "localhost" && c.api.podman(ctx) {
+		// These are the images that somebody built in the server, as the one of the
+		// panel. The units of systemd start them again by their name.
+		return ErrNameReserved
+	}
 	c.changingMu.Lock()
 	taken := c.reserved[canonicalName(reference)] > 0
 	c.changingMu.Unlock()

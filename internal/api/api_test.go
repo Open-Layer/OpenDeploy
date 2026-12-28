@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -98,7 +97,7 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	away := &dockertest.Fake{InfoValue: docker.Info{Version: "29.1.0"}}
 	machines, err := servers.New(ctx, servers.Options{
 		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Log: events, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy, Places: places, ExplainBackup: ExplainBackup,
-		Open: func(func(context.Context) (net.Conn, error)) (docker.Engine, error) { return away, nil },
+		Open: func(docker.Door) (docker.Engine, error) { return away, nil },
 	})
 	if err != nil {
 		t.Fatal(err)

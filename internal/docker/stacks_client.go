@@ -268,7 +268,7 @@ func (d *deployment) readResources(ctx context.Context) error {
 		case !exists:
 		case found.Labels[composeProject] != d.spec.Name:
 			return fail(ErrNameTaken)
-		case !sameNetwork(found, wanted):
+		case !sameNetwork(found, wanted, d.c.api.podman(ctx)):
 			return fail(ErrResourceChanged)
 		}
 	}
@@ -867,10 +867,8 @@ func (c *Client) putFiles(ctx context.Context, id string, files []StackFile) err
 		}
 		_, _ = w.Write([]byte(file.Content))
 		_ = w.Close()
-		_, err := c.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{
-			DestinationPath: "/", Content: &archive, CopyUIDGID: file.UID != 0 || file.GID != 0,
-		})
-		if err != nil {
+		// With CopyUIDGID the file would be of the user of the container.
+		if _, err := c.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: "/", Content: &archive}); err != nil {
 			return translate(err)
 		}
 	}

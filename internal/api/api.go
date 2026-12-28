@@ -33,7 +33,7 @@ const (
 	HealthPath = BasePath + "/health"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.8.0"
+	ContractVersion = "0.9.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -53,6 +53,7 @@ const (
 	tagContainers = "Containers"
 	tagImages     = "Images"
 	tagVolumes    = "Volumes"
+	tagPods       = "Pods"
 	tagNetworks   = "Networks"
 	tagRegistries = "Registries"
 	tagGit        = "Git"
@@ -143,6 +144,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagContainers, Description: "The containers of Docker, with their logs, their statistics and a terminal."},
 		{Name: tagImages, Description: "The images that Docker has."},
 		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
+		{Name: tagPods, Description: "The pods of Podman: containers that share their network, and start and stop together."},
 		{Name: tagNetworks, Description: "The networks, and the containers that are in them."},
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
@@ -181,6 +183,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerContainers(reg, deps)
 	registerImages(reg, deps)
 	registerVolumes(reg, deps)
+	registerPods(reg, deps)
 	registerNetworks(reg, deps)
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)

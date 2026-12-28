@@ -24,10 +24,10 @@ type Server struct {
 	// accept has the lines of the keys that can enter.
 	accept []string
 	host   ssh.Signer
-	// docker opens the socket of Docker. Without one, there is no socket.
-	docker func() (net.Conn, error)
-	run    func(command string, in io.Reader, out io.Writer) int
-	conns  map[*gate]struct{}
+	// sockets opens the ones of the engines. What is not there has no socket.
+	sockets map[string]func() (net.Conn, error)
+	run     func(command string, in io.Reader, out io.Writer) int
+	conns   map[*gate]struct{}
 	// attempts counts the connections that arrived.
 	attempts int
 }
@@ -39,7 +39,7 @@ func New(t testing.TB, public string) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{t: t, listener: listener, accept: []string{public}, conns: map[*gate]struct{}{}}
+	s := &Server{t: t, listener: listener, accept: []string{public}, conns: map[*gate]struct{}{}, sockets: map[string]func() (net.Conn, error){}}
 	s.Renew()
 	go s.serve()
 	t.Cleanup(s.Close)
@@ -78,10 +78,14 @@ func (s *Server) Accept(public ...string) {
 }
 
 // Docker says how to reach the Docker of the server, or that it has none.
-func (s *Server) Docker(dial func() (net.Conn, error)) {
+func (s *Server) Docker(dial func() (net.Conn, error)) { s.Socket("/var/run/docker.sock", dial) }
+
+// Socket says how to reach what listens in a socket of the server, or that
+// nobody does.
+func (s *Server) Socket(path string, dial func() (net.Conn, error)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.docker = dial
+	s.sockets[path] = dial
 }
 
 // Run says what the server does with a command. It returns the exit code.
@@ -185,10 +189,11 @@ func (s *Server) join(offered ssh.NewChannel) {
 		Reserved0 string
 		Reserved1 uint32
 	}
+	broken := ssh.Unmarshal(offered.ExtraData(), &where) != nil
 	s.mu.Lock()
-	dial := s.docker
+	dial := s.sockets[where.Path]
 	s.mu.Unlock()
-	if ssh.Unmarshal(offered.ExtraData(), &where) != nil || where.Path != "/var/run/docker.sock" || dial == nil {
+	if broken || dial == nil {
 		_ = offered.Reject(ssh.ConnectionFailed, "open failed")
 		return
 	}
@@ -243,7 +248,7 @@ func (s *Server) session(offered ssh.NewChannel) {
 }
 
 // Linux answers the commands of the panel as a server with Linux does. docker is
-// what it says about Docker, as "ready".
+// what it says about Docker, as "ready". More lines can follow it.
 func Linux(docker string) func(command string, in io.Reader, out io.Writer) int {
 	return func(command string, in io.Reader, out io.Writer) int {
 		if !strings.Contains(command, "while read") {

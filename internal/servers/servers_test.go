@@ -72,7 +72,7 @@ func start(t *testing.T, dir string) *fixture {
 	f.Service, err = New(ctx, Options{
 		Store: db, Box: box, Registries: registries.NewService(db, box), Log: logger,
 		Engine: &dockertest.Fake{}, Host: hostinfo.NewSampler(hostinfo.NewReader(dir), time.Second, 2),
-		Open:     func(func(context.Context) (net.Conn, error)) (docker.Engine, error) { return f.away, nil },
+		Open:     func(docker.Door) (docker.Engine, error) { return f.away, nil },
 		StackKey: []byte("only for the tests"), Explain: func(err error) error { return err },
 		Timing: remote.Timing{Ask: 100 * time.Millisecond, Answer: 300 * time.Millisecond, FirstWait: 10 * time.Millisecond, LastWait: 50 * time.Millisecond},
 	})
@@ -103,12 +103,12 @@ func (f *fixture) machine(state string) (*remotetest.Server, Draft) {
 	return server, Draft{Name: "Shop", Address: "127.0.0.1", Port: server.Port(), Username: "root", Tags: []string{"web"}}
 }
 
-func withDocker(server *remotetest.Server) {
-	server.Docker(func() (net.Conn, error) {
-		near, far := net.Pipe()
-		go func() { _, _ = io.Copy(io.Discard, far) }()
-		return near, nil
-	})
+func withDocker(server *remotetest.Server) { server.Docker(anEngine) }
+
+func anEngine() (net.Conn, error) {
+	near, far := net.Pipe()
+	go func() { _, _ = io.Copy(io.Discard, far) }()
+	return near, nil
 }
 
 func (f *fixture) add(draft Draft) *Server {
@@ -273,6 +273,117 @@ func TestDockerAppears(t *testing.T) {
 	if view := server.Refresh(context.Background()); !connected(view) || machine.Attempts() != attempts {
 		t.Errorf("asking again ended a connection that works: %+v", view)
 	}
+}
+
+// The first engine that works is the one of the server, until somebody says
+// another thing.
+func TestTheEngineOfAServer(t *testing.T) {
+	ctx := context.Background()
+	const own = "/run/user/1000/podman/podman.sock"
+	uses := func(t *testing.T, f *fixture, server *Server, socket string) {
+		t.Helper()
+		view := until(t, server, "connected", connected)
+		stored, err := f.Store.Server(ctx, server.ID)
+		if err != nil || stored.Socket != socket || server.link.Socket() != socket || view.Socket != socket || view.System.Engine != remote.EngineOf(socket) || view.System.Docker != remote.DockerReady {
+			t.Errorf("the server uses %q, stored %q, and is %+v, %v", server.link.Socket(), stored.Socket, view, err)
+		}
+	}
+
+	t.Run("with the two", func(t *testing.T) {
+		dir := t.TempDir()
+		f := start(t, dir)
+		machine, draft := f.machine("ready\npodman=ready\nuser=1000\nown=ready")
+		withDocker(machine)
+		machine.Socket(own, anEngine)
+		machine.Socket(remote.PodmanSocket, anEngine)
+		found, err := f.Check(ctx, draft)
+		if err != nil || found.System.Engine != remote.EngineDocker || !reflect.DeepEqual(found.System.Engines(), []remote.Engine{remote.EngineDocker, remote.EnginePodman}) {
+			t.Fatalf("the test says %+v, %v", found, err)
+		}
+		draft.Engine = remote.EnginePodman
+		if found, err = f.Check(ctx, draft); err != nil || found.System.Engine != remote.EnginePodman || !found.System.Rootless || found.Version == "" {
+			t.Fatalf("the test of Podman says %+v, %v", found, err)
+		}
+		server := f.add(draft)
+		uses(t, f, server, own)
+
+		// Docker appears before it on the list, and nobody changes the engine.
+		server.Refresh(ctx)
+		uses(t, f, server, own)
+		name := "Other"
+		if server, err = f.Update(ctx, server.ID, Change{Name: &name, Engine: remote.EnginePodman}); err != nil {
+			t.Fatal(err)
+		}
+		uses(t, f, server, own)
+		moved, err := f.Update(ctx, server.ID, Change{Engine: remote.EngineDocker})
+		if err != nil || moved == server {
+			t.Fatalf("the change of engine: %v", err)
+		}
+		uses(t, f, moved, remote.Socket)
+
+		f.stop()
+		f = start(t, dir)
+		again, _ := f.Get(server.ID)
+		uses(t, f, again, remote.Socket)
+	})
+	t.Run("without the one that somebody chose", func(t *testing.T) {
+		f := start(t, t.TempDir())
+		_, draft := f.machine("ready")
+		draft.Engine = remote.EnginePodman
+		_, err := f.Add(ctx, draft)
+		wantCode(t, err, "request.invalid", "engine.not_ready")
+		draft.Engine = ""
+		server := f.add(draft)
+		_, err = f.Update(ctx, server.ID, Change{Engine: remote.EnginePodman})
+		wantCode(t, err, "request.invalid", "engine.not_ready")
+		uses(t, f, server, remote.Socket)
+		_, err = f.Update(ctx, store.LocalServer, Change{Engine: remote.EnginePodman})
+		wantCode(t, err, "server.is_panel", "")
+	})
+	t.Run("that appears later", func(t *testing.T) {
+		f := start(t, t.TempDir())
+		machine, draft := f.machine("missing\npodman=stopped\nuser=0")
+		server := f.add(draft)
+		view := until(t, server, "connected", connected)
+		if view.System.Docker != remote.DockerStopped || view.System.Engine != remote.EnginePodman || view.Socket != "" {
+			t.Errorf("a Podman that does not run: %+v", view)
+		}
+		machine.Run(remotetest.Linux("missing\npodman=ready\nuser=0"))
+		machine.Socket(remote.PodmanSocket, anEngine)
+		server.Refresh(ctx)
+		uses(t, f, server, remote.PodmanSocket)
+
+		// It stops, and somebody installs Docker: the server waits for its Podman.
+		machine.Run(remotetest.Linux("ready\npodman=stopped\nuser=0"))
+		machine.Socket(remote.PodmanSocket, nil)
+		withDocker(machine)
+		if view := server.Refresh(ctx); view.System.Docker != remote.DockerStopped || view.System.Engine != remote.EnginePodman || server.link.Socket() != remote.PodmanSocket {
+			t.Errorf("after Podman stopped: %+v", view)
+		}
+	})
+	t.Run("of another user", func(t *testing.T) {
+		f := start(t, t.TempDir())
+		machine, draft := f.machine("missing\npodman=ready\nuser=0")
+		machine.Socket(remote.PodmanSocket, anEngine)
+		server := f.add(draft)
+		uses(t, f, server, remote.PodmanSocket)
+		machine.Run(remotetest.Linux("missing\npodman=stopped\nuser=1000\nown=ready"))
+		machine.Socket(remote.PodmanSocket, nil)
+		machine.Socket(own, anEngine)
+		username := "ana"
+		server, err := f.Update(ctx, server.ID, Change{Username: &username})
+		if err != nil {
+			t.Fatal(err)
+		}
+		uses(t, f, server, own)
+	})
+}
+
+// The server of the panel says which engine it has.
+func TestTheEngineOfThePanel(t *testing.T) {
+	f := start(t, t.TempDir())
+	server, _ := f.Get(store.LocalServer)
+	until(t, server, "recognised", func(v View) bool { return v.System.Engine == remote.EngineDocker && !v.System.Rootless })
 }
 
 func TestAServerThatIsAnotherOne(t *testing.T) {

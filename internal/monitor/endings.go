@@ -38,7 +38,8 @@ const (
 )
 
 // endings remembers when the containers of a server ended, and whether somebody
-// asked for it. Docker says it in its events, and nowhere else.
+// asked for it. Docker says it in its events, and nowhere else. Podman says it also
+// in the container.
 type endings struct {
 	mu   sync.Mutex
 	byID map[string]*ending
@@ -97,12 +98,12 @@ func (e *endings) note(event docker.Event) {
 		}
 		one = &ending{}
 	}
-	switch event.Action {
-	case "kill":
+	switch {
+	case event.Asked:
 		one.asked = event.Time
-	case "start":
+	case event.Action == "start":
 		one.asked = time.Time{}
-	case "die":
+	case event.Action == "die":
 		if last := len(one.ends) - 1; last >= 0 && !event.Time.After(one.ends[last].at) {
 			// Following the events again repeats some of them.
 			return
@@ -112,7 +113,7 @@ func (e *endings) note(event docker.Event) {
 		if extra := len(one.ends) - 10; extra > 0 {
 			one.ends = one.ends[extra:]
 		}
-	case "destroy":
+	case event.Action == "destroy":
 		delete(e.byID, event.ID)
 		return
 	default:
@@ -160,6 +161,7 @@ var signals = map[int]bool{130: true, 137: true, 143: true}
 // while the panel changes something there, what ends can be part of it.
 func (w *watched) stopped(ctx context.Context, engine Engine, containers []docker.ContainerSummary, changing bool, now time.Time) (map[string]map[string]string, error) {
 	out := map[string]map[string]string{}
+	starting := map[string]bool{}
 	w.endings.keep(containers, now)
 	for _, c := range containers {
 		if c.Self || docker.IsCopier(c.Name) {
@@ -168,20 +170,6 @@ func (w *watched) stopped(ctx context.Context, engine Engine, containers []docke
 		last, alone, known := w.endings.of(c.ID, now.Add(-loopTime))
 		switch c.State {
 		case docker.StateRestarting, docker.StateRunning:
-			if alone < loopEnds && (c.State != docker.StateRestarting || known) {
-				continue
-			}
-			if last.code == "" {
-				described, err := engine.Container(ctx, c.ID)
-				if errors.Is(err, docker.ErrNotFound) {
-					continue
-				}
-				if err != nil {
-					return nil, err
-				}
-				last.code = strconv.Itoa(described.ExitCode)
-			}
-			out[c.Name] = map[string]string{"reason": reasonLoop, "code": last.code}
 		case docker.StateExited, docker.StateDead:
 			if c.State == docker.StateExited && c.ExitCode == 0 || known && last.asked {
 				continue
@@ -193,19 +181,44 @@ func (w *watched) stopped(ctx context.Context, engine Engine, containers []docke
 			if err != nil {
 				return nil, err
 			}
-			if !known && signals[described.ExitCode] && !described.OutOfMemory {
+			if described.State != docker.StateExited && described.State != docker.StateDead {
+				// Podman does not wait to start it again.
+				starting[c.ID] = true
+				break
+			}
+			if described.StoppedByUser || !known && signals[described.ExitCode] && !described.OutOfMemory {
 				continue
 			}
 			facts := map[string]string{"code": strconv.Itoa(described.ExitCode)}
 			if described.OutOfMemory {
 				facts["reason"] = reasonMemory
 			}
-			if changing || !described.FinishedAt.After(w.lastLook) {
+			if changing || !described.FinishedAt.After(w.lastLook) && !w.starting[c.ID] {
 				facts[factOld] = "yes"
 			}
 			out[c.Name] = facts
+			continue
+		default:
+			continue
 		}
+
+		// It runs, or it is about to.
+		if alone < loopEnds && (c.State != docker.StateRestarting || known) {
+			continue
+		}
+		if last.code == "" {
+			described, err := engine.Container(ctx, c.ID)
+			if errors.Is(err, docker.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			last.code = strconv.Itoa(described.ExitCode)
+		}
+		out[c.Name] = map[string]string{"reason": reasonLoop, "code": last.code}
 	}
+	w.starting = starting
 	if !changing {
 		w.lastLook = now
 	}

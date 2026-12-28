@@ -2,10 +2,13 @@ package remote
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/crypto/ssh"
@@ -18,11 +21,18 @@ import (
 // is one line without single quotes, backslashes or exclamation marks, that
 // every shell gives to sh as it is. A test checks it.
 const (
-	// detect says what the server is, and whether it has Docker.
-	detect = `s=` + Socket + `; ` +
-		`if [ -S $s ]; then if [ -r $s ] && [ -w $s ]; then echo docker=ready; else echo docker=denied; fi; ` +
-		`elif command -v dockerd >/dev/null 2>&1 || command -v docker >/dev/null 2>&1; then echo docker=stopped; ` +
-		`else echo docker=missing; fi; ` +
+	// detect says what the server is, and whether it has Docker or Podman. The
+	// socket of Docker can be the one of Podman with another name: then it is of
+	// Podman.
+	detect = `s=` + Socket + `; p=` + PodmanSocket + `; i=$(id -u); u=/run/user/$i/podman/podman.sock; ` +
+		`can() { [ -S $1 ] && [ -r $1 ] && [ -w $1 ]; }; ` +
+		`has() { command -v $1 >/dev/null 2>&1; }; ` +
+		`if [ $s -ef $p ] || [ $s -ef $u ]; then echo docker=missing; ` +
+		`elif can $s; then echo docker=ready; elif [ -S $s ]; then echo docker=denied; ` +
+		`elif has dockerd; then echo docker=stopped; elif has podman; then echo docker=missing; ` +
+		`elif has docker; then echo docker=stopped; else echo docker=missing; fi; ` +
+		`if can $p; then echo podman=ready; elif has podman; then echo podman=stopped; else echo podman=missing; fi; ` +
+		`echo user=$i; if can $u; then echo own=ready; fi; ` +
 		`echo "kernel=$(uname -s)"; echo "machine=$(uname -m)"; echo "name=$(uname -n)"; ` +
 		`grep "^PRETTY_NAME=" /etc/os-release 2>/dev/null`
 
@@ -31,7 +41,8 @@ const (
 	measure = `while read -r _; do ` +
 		`grep "^cpu" /proc/stat; grep -E "^(Mem|Swap)" /proc/meminfo; ` +
 		`echo "load $(cat /proc/loadavg)"; echo "uptime $(cat /proc/uptime)"; ` +
-		`echo disk; df -P -k /var/lib/docker 2>/dev/null || df -P -k /; ` +
+		`echo disk; for d in /var/lib/docker $HOME/.local/share/containers /var/lib/containers /; do ` +
+		`df -P -k $d 2>/dev/null && break; done; ` +
 		`echo ` + measureEnd + `; done`
 
 	measureEnd = "opendeploy-end"
@@ -40,7 +51,43 @@ const (
 // command is what the panel asks SSH to run.
 func command(text string) string { return "sh -c '" + text + "'" }
 
-// Docker is what a server has of Docker.
+// Engine is what runs the containers of a server.
+type Engine string
+
+const (
+	// EngineDocker is Docker Engine.
+	EngineDocker Engine = "docker"
+	// EnginePodman is Podman, the one of root or the one of another user.
+	EnginePodman Engine = "podman"
+)
+
+const (
+	// Socket is where Docker listens on the other servers.
+	Socket = "/var/run/docker.sock"
+	// PodmanSocket is where the Podman of root listens.
+	PodmanSocket = "/run/podman/podman.sock"
+)
+
+// ownSocket is where the Podman of a user that is not root listens.
+var ownSocket = regexp.MustCompile(`^/run/user/[1-9][0-9]{0,9}/podman/podman\.sock$`)
+
+// EngineOf returns what listens in a socket, or an empty text for one that the
+// panel does not use. There is no other place where it looks for an engine.
+func EngineOf(socket string) Engine {
+	switch {
+	case socket == Socket:
+		return EngineDocker
+	case socket == PodmanSocket, ownSocket.MatchString(socket):
+		return EnginePodman
+	}
+	return ""
+}
+
+// Rootless says whether a socket is the one of the Podman of a user that is not
+// root.
+func Rootless(socket string) bool { return ownSocket.MatchString(socket) }
+
+// Docker is what a server has of its engine: Docker, or Podman.
 type Docker string
 
 const (
@@ -62,15 +109,52 @@ const (
 
 // System is what a server says about itself. The texts can be empty.
 type System struct {
+	// Docker is how the engine is, and Engine which one it is. It is empty when
+	// there is none.
 	Docker Docker
+	Engine Engine
+	// Socket is where the engine listens.
+	Socket string
+	// Rootless says that the engine runs as a user that is not root.
+	Rootless bool
+	// Ready are the sockets that the user can use.
+	Ready []string
+	// podman is where the Podman of the user listens, when it runs.
+	podman string
 	// Name is the one of the machine, and System the one of its Linux.
 	Name    string
 	System  string
 	Machine string
 }
 
-// Detect asks the server what it is, and whether it has Docker.
-func (c *Conn) Detect(ctx context.Context) (System, error) {
+// SocketOf returns where an engine listens: the first of the ones that the user
+// can use, or the usual one.
+func (s System) SocketOf(engine Engine) string {
+	for _, socket := range s.Ready {
+		if EngineOf(socket) == engine {
+			return socket
+		}
+	}
+	if engine == EnginePodman {
+		return cmp.Or(s.podman, PodmanSocket)
+	}
+	return Socket
+}
+
+// Engines returns the engines that the user can use.
+func (s System) Engines() []Engine {
+	out := []Engine{}
+	for _, socket := range s.Ready {
+		if engine := EngineOf(socket); !slices.Contains(out, engine) {
+			out = append(out, engine)
+		}
+	}
+	return out
+}
+
+// Detect asks the server what it is, and how the engine of a socket is. Without
+// a socket, it is the first engine that the user can use.
+func (c *Conn) Detect(ctx context.Context, socket string) (System, error) {
 	output, err := c.output(ctx, detect)
 	if err != nil {
 		var ended *ssh.ExitError
@@ -79,16 +163,16 @@ func (c *Conn) Detect(ctx context.Context) (System, error) {
 		}
 		// The user has no shell, or the last command did not find its file.
 	}
-	out := parseSystem(output)
+	out := parseSystem(output, socket)
 	if out.Docker != DockerReady && out.Docker != DockerUnknown {
 		return out, nil
 	}
 	// The socket says the truth.
-	conn, err := c.DialDocker(ctx)
+	conn, err := c.DialDocker(ctx, out.Socket)
 	switch {
 	case err == nil:
 		_ = conn.Close()
-		out.Docker = DockerReady
+		out.Docker, out.Engine, out.Rootless = DockerReady, EngineOf(out.Socket), Rootless(out.Socket)
 	case ProblemOf(err) != NoSocket:
 		return System{}, err
 	case out.Docker == DockerReady:
@@ -97,18 +181,25 @@ func (c *Conn) Detect(ctx context.Context) (System, error) {
 	return out, nil
 }
 
-func parseSystem(output string) System {
-	out := System{Docker: DockerUnknown}
-	kernel := ""
+func parseSystem(output, socket string) System {
+	docker, podman, kernel := DockerUnknown, DockerUnknown, ""
+	out := System{podman: PodmanSocket}
+	ownReady := false
 	for line := range strings.Lines(output) {
 		name, value, _ := strings.Cut(strings.TrimSpace(line), "=")
 		value = clean(strings.Trim(value, `"'`), 100)
 		switch name {
 		case "docker":
-			switch found := Docker(value); found {
-			case DockerReady, DockerDenied, DockerStopped, DockerMissing:
-				out.Docker = found
+			docker = dockerOf(value)
+		case "podman":
+			podman = dockerOf(value)
+		case "user":
+			// The panel writes the path: it does not use one of the server.
+			if own := "/run/user/" + value + "/podman/podman.sock"; Rootless(own) {
+				out.podman = own
 			}
+		case "own":
+			ownReady = value == "ready"
 		case "name":
 			out.Name = value
 		case "machine":
@@ -122,7 +213,49 @@ func parseSystem(output string) System {
 	if out.System == "" {
 		out.System = kernel
 	}
+	// A user that is not root has a Podman of its own before the one of root.
+	if docker == DockerReady {
+		out.Ready = append(out.Ready, Socket)
+	}
+	if ownReady && Rootless(out.podman) {
+		out.Ready = append(out.Ready, out.podman)
+	}
+	if podman == DockerReady {
+		out.Ready = append(out.Ready, PodmanSocket)
+	}
+	if socket == "" {
+		switch {
+		case len(out.Ready) > 0:
+			socket = out.Ready[0]
+		case docker == DockerMissing && podman == DockerStopped:
+			socket = out.podman
+		default:
+			socket = Socket
+		}
+	}
+	out.Socket, out.Docker = socket, docker
+	if EngineOf(socket) == EnginePodman {
+		out.Docker = podman
+	}
+	switch ready := slices.Contains(out.Ready, socket); {
+	case ready:
+		out.Docker = DockerReady
+	case out.Docker == DockerReady:
+		// It is the other Podman that runs.
+		out.Docker = DockerStopped
+	}
+	if out.Docker != DockerMissing && out.Docker != DockerUnknown {
+		out.Engine, out.Rootless = EngineOf(socket), Rootless(socket)
+	}
 	return out
+}
+
+func dockerOf(text string) Docker {
+	switch found := Docker(text); found {
+	case DockerReady, DockerDenied, DockerStopped, DockerMissing:
+		return found
+	}
+	return DockerUnknown
 }
 
 var errRefusedCommand = errors.New("remote: the server does not run commands")

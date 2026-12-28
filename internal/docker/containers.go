@@ -24,6 +24,9 @@ var (
 	ErrNameReserved = errors.New("docker: a container with access to the server uses this name")
 	// ErrPortTaken says that something uses a port of the server.
 	ErrPortTaken = errors.New("docker: a port of the server is in use")
+	// ErrPortNeedsRoot says that the engine runs without root, and Linux keeps
+	// the first ports of the server for it.
+	ErrPortNeedsRoot = errors.New("docker: only root can use this port of the server")
 	// ErrBusy says that another change of the same container is running.
 	ErrBusy = errors.New("docker: another change of this container is running")
 	// ErrAutoRemove says that a container deletes itself when it stops, so
@@ -102,11 +105,15 @@ const (
 	// deployment of the stack gives its volumes to the new containers, which
 	// can have access to the server.
 	HostStack = "stack_labels"
+	// HostLabels are the ones that Podman obeys. They choose a unit of systemd,
+	// which is any one of the server, and when it starts again.
+	HostLabels = "podman_labels"
 	// HostRange is a range of addresses that somebody chose for a network.
 	// The server sends to it what it had for those addresses, as its DNS.
 	HostRange = "address_range"
-	// HostUnknown is a namespace of a container that the panel cannot tell:
-	// it is gone, or only its name is known, which can change hands.
+	// HostUnknown is a namespace that the panel cannot tell: the one of a
+	// container that is gone, or whose name can change hands, or the one of any
+	// process of the server.
 	HostUnknown = "unknown_container"
 	// HostProxyPort is a port of the proxy. Whoever takes it receives what
 	// people send to the applications, and to the panel.
@@ -212,6 +219,8 @@ type ContainerSummary struct {
 	// container.
 	Project string
 	Service string
+	// Pod is the name of its pod. Only Podman has them.
+	Pod string
 	// Self says that it is the container of the panel.
 	Self bool
 }
@@ -232,6 +241,10 @@ type Container struct {
 	// StartedAt and FinishedAt are zero when it never happened.
 	StartedAt  time.Time
 	FinishedAt time.Time
+	// StoppedByUser says that somebody stopped it. Only Podman says it here:
+	// with Docker it is always false, and the events say it.
+	StoppedByUser bool
+
 	ImageID    string
 	Platform   string
 	LogDriver  string
@@ -251,7 +264,9 @@ type Container struct {
 	HostAccess []string
 	Project    string
 	Service    string
-	Self       bool
+	// Pod is as in ContainerSummary.
+	Pod  string
+	Self bool
 }
 
 // ContainerNetwork is the connection of a container to a network.

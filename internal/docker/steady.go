@@ -22,7 +22,7 @@ import (
 // can wait, these methods ask again when the server is back, and take for good
 // what Docker already did the first time. With the Docker of the server of the
 // panel, that never happens.
-type steady struct{ guarded }
+type steady struct{ adapted }
 
 // attempts is how many times something is asked again.
 const attempts = 3
@@ -47,48 +47,48 @@ func done(repeated bool, err error, message string) bool {
 }
 
 func (s steady) ContainerInspect(ctx context.Context, id string, options client.ContainerInspectOptions) (client.ContainerInspectResult, error) {
-	result, _, err := again(ctx, func() (client.ContainerInspectResult, error) { return s.guarded.ContainerInspect(ctx, id, options) })
+	result, _, err := again(ctx, func() (client.ContainerInspectResult, error) { return s.adapted.ContainerInspect(ctx, id, options) })
 	return result, err
 }
 
 func (s steady) ContainerList(ctx context.Context, options client.ContainerListOptions) (client.ContainerListResult, error) {
-	result, _, err := again(ctx, func() (client.ContainerListResult, error) { return s.guarded.ContainerList(ctx, options) })
+	result, _, err := again(ctx, func() (client.ContainerListResult, error) { return s.adapted.ContainerList(ctx, options) })
 	return result, err
 }
 
 func (s steady) ImageInspect(ctx context.Context, name string, options ...client.ImageInspectOption) (client.ImageInspectResult, error) {
-	result, _, err := again(ctx, func() (client.ImageInspectResult, error) { return s.guarded.ImageInspect(ctx, name, options...) })
+	result, _, err := again(ctx, func() (client.ImageInspectResult, error) { return s.adapted.ImageInspect(ctx, name, options...) })
 	return result, err
 }
 
 func (s steady) NetworkList(ctx context.Context, options client.NetworkListOptions) (client.NetworkListResult, error) {
-	result, _, err := again(ctx, func() (client.NetworkListResult, error) { return s.guarded.NetworkList(ctx, options) })
+	result, _, err := again(ctx, func() (client.NetworkListResult, error) { return s.adapted.NetworkList(ctx, options) })
 	return result, err
 }
 
 func (s steady) VolumeList(ctx context.Context, options client.VolumeListOptions) (client.VolumeListResult, error) {
-	result, _, err := again(ctx, func() (client.VolumeListResult, error) { return s.guarded.VolumeList(ctx, options) })
+	result, _, err := again(ctx, func() (client.VolumeListResult, error) { return s.adapted.VolumeList(ctx, options) })
 	return result, err
 }
 
 func (s steady) VolumeInspect(ctx context.Context, name string, options client.VolumeInspectOptions) (client.VolumeInspectResult, error) {
-	result, _, err := again(ctx, func() (client.VolumeInspectResult, error) { return s.guarded.VolumeInspect(ctx, name, options) })
+	result, _, err := again(ctx, func() (client.VolumeInspectResult, error) { return s.adapted.VolumeInspect(ctx, name, options) })
 	return result, err
 }
 
 func (s steady) NetworkInspect(ctx context.Context, name string, options client.NetworkInspectOptions) (client.NetworkInspectResult, error) {
-	result, _, err := again(ctx, func() (client.NetworkInspectResult, error) { return s.guarded.NetworkInspect(ctx, name, options) })
+	result, _, err := again(ctx, func() (client.NetworkInspectResult, error) { return s.adapted.NetworkInspect(ctx, name, options) })
 	return result, err
 }
 
 func (s steady) Info(ctx context.Context, options client.InfoOptions) (client.SystemInfoResult, error) {
-	result, _, err := again(ctx, func() (client.SystemInfoResult, error) { return s.guarded.Info(ctx, options) })
+	result, _, err := again(ctx, func() (client.SystemInfoResult, error) { return s.adapted.Info(ctx, options) })
 	return result, err
 }
 
 func (s steady) ContainerCreate(ctx context.Context, options client.ContainerCreateOptions) (client.ContainerCreateResult, error) {
-	result, repeated, err := again(ctx, func() (client.ContainerCreateResult, error) { return s.guarded.ContainerCreate(ctx, options) })
-	if options.Name == "" || !done(repeated, err, "already in use by container") {
+	result, repeated, err := again(ctx, func() (client.ContainerCreateResult, error) { return s.adapted.ContainerCreate(ctx, options) })
+	if options.Name == "" || !repeated || err == nil || !nameTaken(err) {
 		return result, err
 	}
 	found, failed := s.ContainerInspect(ctx, options.Name, client.ContainerInspectOptions{})
@@ -101,7 +101,7 @@ func (s steady) ContainerCreate(ctx context.Context, options client.ContainerCre
 // sameCreation says whether a container is the one that a request created: it
 // never started, and it has what the request asked for.
 func sameCreation(found container.InspectResponse, wanted *container.Config) bool {
-	if found.State == nil || found.State.Status != container.StateCreated || found.Config == nil || wanted == nil || found.Config.Image != wanted.Image {
+	if found.State == nil || found.State.Status != container.StateCreated || found.Config == nil || wanted == nil || found.Config.Image != wanted.Image && found.Config.Image != shortName(wanted.Image) {
 		return false
 	}
 	for name, value := range wanted.Labels {
@@ -113,22 +113,22 @@ func sameCreation(found container.InspectResponse, wanted *container.Config) boo
 }
 
 func (s steady) ContainerStart(ctx context.Context, id string, options client.ContainerStartOptions) (client.ContainerStartResult, error) {
-	result, _, err := again(ctx, func() (client.ContainerStartResult, error) { return s.guarded.ContainerStart(ctx, id, options) })
+	result, _, err := again(ctx, func() (client.ContainerStartResult, error) { return s.adapted.ContainerStart(ctx, id, options) })
 	return result, err
 }
 
 func (s steady) ContainerStop(ctx context.Context, id string, options client.ContainerStopOptions) (client.ContainerStopResult, error) {
-	result, _, err := again(ctx, func() (client.ContainerStopResult, error) { return s.guarded.ContainerStop(ctx, id, options) })
+	result, _, err := again(ctx, func() (client.ContainerStopResult, error) { return s.adapted.ContainerStop(ctx, id, options) })
 	return result, err
 }
 
 func (s steady) ContainerRestart(ctx context.Context, id string, options client.ContainerRestartOptions) (client.ContainerRestartResult, error) {
-	result, _, err := again(ctx, func() (client.ContainerRestartResult, error) { return s.guarded.ContainerRestart(ctx, id, options) })
+	result, _, err := again(ctx, func() (client.ContainerRestartResult, error) { return s.adapted.ContainerRestart(ctx, id, options) })
 	return result, err
 }
 
 func (s steady) ContainerUnpause(ctx context.Context, id string, options client.ContainerUnpauseOptions) (client.ContainerUnpauseResult, error) {
-	result, repeated, err := again(ctx, func() (client.ContainerUnpauseResult, error) { return s.guarded.ContainerUnpause(ctx, id, options) })
+	result, repeated, err := again(ctx, func() (client.ContainerUnpauseResult, error) { return s.adapted.ContainerUnpause(ctx, id, options) })
 	if done(repeated, err, "is not paused") {
 		return result, nil
 	}
@@ -136,7 +136,7 @@ func (s steady) ContainerUnpause(ctx context.Context, id string, options client.
 }
 
 func (s steady) ContainerRename(ctx context.Context, id string, options client.ContainerRenameOptions) (client.ContainerRenameResult, error) {
-	result, repeated, err := again(ctx, func() (client.ContainerRenameResult, error) { return s.guarded.ContainerRename(ctx, id, options) })
+	result, repeated, err := again(ctx, func() (client.ContainerRenameResult, error) { return s.adapted.ContainerRename(ctx, id, options) })
 	if !repeated || err == nil {
 		return result, err
 	}
@@ -148,7 +148,7 @@ func (s steady) ContainerRename(ctx context.Context, id string, options client.C
 }
 
 func (s steady) ContainerRemove(ctx context.Context, id string, options client.ContainerRemoveOptions) (client.ContainerRemoveResult, error) {
-	result, repeated, err := again(ctx, func() (client.ContainerRemoveResult, error) { return s.guarded.ContainerRemove(ctx, id, options) })
+	result, repeated, err := again(ctx, func() (client.ContainerRemoveResult, error) { return s.adapted.ContainerRemove(ctx, id, options) })
 	if repeated && errdefs.IsNotFound(err) {
 		return result, nil
 	}
@@ -156,7 +156,7 @@ func (s steady) ContainerRemove(ctx context.Context, id string, options client.C
 }
 
 func (s steady) ContainerUpdate(ctx context.Context, id string, options client.ContainerUpdateOptions) (client.ContainerUpdateResult, error) {
-	result, _, err := again(ctx, func() (client.ContainerUpdateResult, error) { return s.guarded.ContainerUpdate(ctx, id, options) })
+	result, _, err := again(ctx, func() (client.ContainerUpdateResult, error) { return s.adapted.ContainerUpdate(ctx, id, options) })
 	return result, err
 }
 
@@ -167,13 +167,13 @@ func (s steady) CopyToContainer(ctx context.Context, id string, options client.C
 	}
 	result, _, err := again(ctx, func() (client.CopyToContainerResult, error) {
 		options.Content = bytes.NewReader(content)
-		return s.guarded.CopyToContainer(ctx, id, options)
+		return s.adapted.CopyToContainer(ctx, id, options)
 	})
 	return result, err
 }
 
 func (s steady) NetworkConnect(ctx context.Context, name string, options client.NetworkConnectOptions) (client.NetworkConnectResult, error) {
-	result, repeated, err := again(ctx, func() (client.NetworkConnectResult, error) { return s.guarded.NetworkConnect(ctx, name, options) })
+	result, repeated, err := again(ctx, func() (client.NetworkConnectResult, error) { return s.adapted.NetworkConnect(ctx, name, options) })
 	if done(repeated, err, "already exists in network") {
 		return result, nil
 	}
@@ -181,7 +181,7 @@ func (s steady) NetworkConnect(ctx context.Context, name string, options client.
 }
 
 func (s steady) NetworkCreate(ctx context.Context, name string, options client.NetworkCreateOptions) (client.NetworkCreateResult, error) {
-	result, repeated, err := again(ctx, func() (client.NetworkCreateResult, error) { return s.guarded.NetworkCreate(ctx, name, options) })
+	result, repeated, err := again(ctx, func() (client.NetworkCreateResult, error) { return s.adapted.NetworkCreate(ctx, name, options) })
 	if !done(repeated, err, "already exists") {
 		return result, err
 	}
@@ -204,7 +204,7 @@ func (s steady) NetworkCreate(ctx context.Context, name string, options client.N
 }
 
 func (s steady) NetworkRemove(ctx context.Context, name string, options client.NetworkRemoveOptions) (client.NetworkRemoveResult, error) {
-	result, repeated, err := again(ctx, func() (client.NetworkRemoveResult, error) { return s.guarded.NetworkRemove(ctx, name, options) })
+	result, repeated, err := again(ctx, func() (client.NetworkRemoveResult, error) { return s.adapted.NetworkRemove(ctx, name, options) })
 	if repeated && errdefs.IsNotFound(err) {
 		return result, nil
 	}
@@ -213,12 +213,12 @@ func (s steady) NetworkRemove(ctx context.Context, name string, options client.N
 
 func (s steady) VolumeCreate(ctx context.Context, options client.VolumeCreateOptions) (client.VolumeCreateResult, error) {
 	// Docker returns the volume that exists when it is the same one.
-	result, _, err := again(ctx, func() (client.VolumeCreateResult, error) { return s.guarded.VolumeCreate(ctx, options) })
+	result, _, err := again(ctx, func() (client.VolumeCreateResult, error) { return s.adapted.VolumeCreate(ctx, options) })
 	return result, err
 }
 
 func (s steady) VolumeRemove(ctx context.Context, name string, options client.VolumeRemoveOptions) (client.VolumeRemoveResult, error) {
-	result, repeated, err := again(ctx, func() (client.VolumeRemoveResult, error) { return s.guarded.VolumeRemove(ctx, name, options) })
+	result, repeated, err := again(ctx, func() (client.VolumeRemoveResult, error) { return s.adapted.VolumeRemove(ctx, name, options) })
 	if repeated && errdefs.IsNotFound(err) {
 		return result, nil
 	}

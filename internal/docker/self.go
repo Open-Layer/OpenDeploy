@@ -5,10 +5,11 @@ import (
 	"regexp"
 )
 
-// The files that Docker mounts in every container come from a directory with
-// the identifier of the container, as
-// "/var/lib/docker/containers/<identifier>/hostname".
-var containerMount = regexp.MustCompile(`/containers/([0-9a-f]{64})/(?:hostname|hosts|resolv\.conf) `)
+// The files that the engine mounts in every container come from a directory with
+// the identifier of the container: "/var/lib/docker/containers/<identifier>/hostname"
+// with Docker, and ".../overlay-containers/<identifier>/userdata/hostname" with
+// Podman.
+var containerMount = regexp.MustCompile(`(?:/containers/([0-9a-f]{64})|/[a-z0-9]+-containers/([0-9a-f]{64})/userdata)/(?:hostname|hosts|resolv\.conf) `)
 
 var shortID = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
@@ -23,9 +24,13 @@ func SelfID() string {
 	if id := selfFromMounts(string(mounts)); id != "" {
 		return id
 	}
-	// Docker creates this file in its containers. Their name on the network
-	// is the start of their identifier, unless somebody chose another one.
-	if _, err := os.Stat("/.dockerenv"); err == nil {
+	// Docker creates the first file in its containers, and Podman the second one.
+	// Their name on the network is the start of their identifier, unless somebody
+	// chose another one.
+	for _, file := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(file); err != nil {
+			continue
+		}
 		if name, err := os.Hostname(); err == nil && shortID.MatchString(name) {
 			return name
 		}
@@ -35,7 +40,7 @@ func SelfID() string {
 
 func selfFromMounts(mounts string) string {
 	if match := containerMount.FindStringSubmatch(mounts); match != nil {
-		return match[1]
+		return match[1] + match[2]
 	}
 	return ""
 }

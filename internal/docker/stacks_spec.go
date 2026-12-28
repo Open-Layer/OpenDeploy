@@ -79,6 +79,10 @@ func (s StackSpec) blueprint(service StackService, c stackContainer) (blueprint,
 	spec.Labels[composeProject], spec.Labels[composeService] = s.Name, service.Name
 	spec.Labels[composeNumber], spec.Labels[composeOneOff] = strconv.Itoa(c.number), "False"
 	spec.Labels[composeDependsOn] = dependencyLabel(service.DependsOn)
+	if _, written := spec.Labels[proxyLabel]; !written && c.image.labels[proxyLabel] != "" {
+		// The panel tells its proxy by it, and an image can say anything.
+		spec.Labels[proxyLabel] = ""
+	}
 
 	base := newBaseline()
 	if service.NetworkMode != "" {
@@ -337,10 +341,11 @@ func sameLabels(found, wanted map[string]string) bool {
 }
 
 // sameNetwork says whether a network that exists is the one that a stack
-// wants.
-func sameNetwork(found network.Network, wanted StackNetwork) bool {
+// wants. Podman never says whether containers can enter by themselves, because
+// they always can, nor the part of a range where it takes the addresses.
+func sameNetwork(found network.Network, wanted StackNetwork, podman bool) bool {
 	if found.Driver != cmp.Or(wanted.Driver, "bridge") || found.Internal != wanted.Internal ||
-		found.Attachable != wanted.Attachable || found.EnableIPv6 != wanted.IPv6 || !sameLabels(found.Labels, wanted.Labels) {
+		found.Attachable != wanted.Attachable && !podman || found.EnableIPv6 != wanted.IPv6 || !sameLabels(found.Labels, wanted.Labels) {
 		return false
 	}
 	options := maps.Clone(found.Options)
@@ -353,7 +358,7 @@ func sameNetwork(found network.Network, wanted StackNetwork) bool {
 	for _, subnet := range wanted.Subnets {
 		if !slices.ContainsFunc(networkOf(found, nil).Subnets, func(have Subnet) bool {
 			return sameRange(have.Range, subnet.Range) && (subnet.Gateway == "" || sameAddress(have.Gateway, subnet.Gateway)) &&
-				(subnet.IPRange == "" || sameRange(have.IPRange, subnet.IPRange))
+				(subnet.IPRange == "" || podman || sameRange(have.IPRange, subnet.IPRange))
 		}) {
 			return false
 		}

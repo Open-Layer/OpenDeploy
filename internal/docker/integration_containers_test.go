@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/moby/moby/client"
+
+	"github.com/Open-Layer/OpenDeploy/internal/remote/remotetest/openssh"
 )
 
 // shellImage is small and has a shell. The tests download it.
@@ -21,6 +23,12 @@ const shellImage = "busybox:stable"
 
 func needImage(ctx context.Context, t *testing.T, c *Client) {
 	t.Helper()
+	if openssh.Given(shellImage) {
+		// Another test can have deleted it.
+		if _, err := c.imageDefaults(ctx, shellImage); err == nil {
+			return
+		}
+	}
 	steps := map[string]bool{}
 	if err := c.PullImage(ctx, shellImage, nil, everything, func(p PullProgress) error {
 		steps[p.Step] = true
@@ -108,15 +116,26 @@ func TestIntegrationContainerIsWhatWasAskedFor(t *testing.T) {
 		Mounts:      []MountSpec{{Type: MountVolume, Source: volume, Target: "/data"}, {Type: MountTmpfs, Target: "/scratch"}},
 		Networks:    []string{front, back},
 		MemoryBytes: 64 << 20, CPUs: 0.5, RestartPolicy: RestartOnFailure, MaxRetries: 3,
-		ReadOnlyRootfs: true, CapDrop: []string{"NET_RAW"},
+		ReadOnlyRootfs: true, CapDrop: []string{"SETPCAP"},
 	}, ChangeOptions{})
 
 	found, err := c.Container(ctx, asked.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !sameSpec(found.Spec, normal(asked)) {
-		t.Errorf("the container is\n%+v\nwant\n%+v", found.Spec, normal(asked))
+	want := normal(asked)
+	if isPodman(ctx, t, c) {
+		// Podman says the ports that it chose and the home of the user, and not
+		// which network is the main one. It keeps the variables in any order.
+		want.Ports = found.Spec.Ports
+		want.Env = append(want.Env, EnvVar{"HOME", "/home"})
+		slices.Sort(want.Networks)
+		for _, list := range [][]EnvVar{want.Env, found.Spec.Env} {
+			slices.SortFunc(list, func(a, b EnvVar) int { return strings.Compare(a.Name, b.Name) })
+		}
+	}
+	if !sameSpec(found.Spec, want) {
+		t.Errorf("the container is\n%+v\nwant\n%+v", found.Spec, want)
 	}
 	if found.State != StateRunning || found.StartedAt.IsZero() || !found.FinishedAt.IsZero() || len(found.HostAccess) != 0 || found.Self {
 		t.Errorf("unexpected state: %+v", found)
@@ -206,7 +225,7 @@ func TestIntegrationTerminal(t *testing.T) {
 		t.Errorf("the shell of a closed terminal still runs: %q", output)
 	}
 
-	if output, code := run(ctx, t, c, box.Name, TerminalOptions{Command: []string{"/no/such/program"}}); code == 0 || !strings.Contains(output, "no such file") {
+	if output, code := run(ctx, t, c, box.Name, TerminalOptions{Command: []string{"/no/such/program"}}); code == 0 || !strings.Contains(strings.ToLower(output), "no such file") {
 		t.Errorf("a program that does not exist: %d %q", code, output)
 	}
 }
@@ -248,7 +267,10 @@ func TestIntegrationLogsAndStats(t *testing.T) {
 	short, end := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer end()
 	if err := c.ContainerLogs(short, box.Name, LogOptions{Since: last.Time}, func(lines []LogLine) error {
-		t.Errorf("lines that came before: %+v", lines)
+		// Podman writes the seconds, so the lines of the last one come again.
+		if !isPodman(ctx, t, c) || slices.ContainsFunc(lines, func(l LogLine) bool { return l.Time.Before(last.Time) }) {
+			t.Errorf("lines that came before: %+v", lines)
+		}
 		return nil
 	}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("logs since the last line: %v", err)
@@ -320,7 +342,12 @@ func TestIntegrationContainersUsage(t *testing.T) {
 	if load := loads[id(busy.Name)]; load.CPUPercent < 25 || load.CPUPercent > 75 || load.MemoryBytes == 0 {
 		t.Errorf("the busy container: %+v", load)
 	}
-	for _, name := range []string{idle.Name, paused.Name} {
+	still := []string{idle.Name, paused.Name}
+	if isPodman(ctx, t, c) {
+		// It does not measure a container that is paused.
+		still = still[:1]
+	}
+	for _, name := range still {
 		if load, found := loads[id(name)]; !found || load.CPUPercent > 5 || load.MemoryBytes == 0 {
 			t.Errorf("a container that does nothing: %+v, %v", load, found)
 		}
@@ -480,8 +507,13 @@ func TestIntegrationHostAccess(t *testing.T) {
 	if err != nil || !slices.Equal(found.HostAccess, []string{HostCapabilities, HostPaths, HostPID}) {
 		t.Errorf("the container has %v, %v", found.HostAccess, err)
 	}
-	if !sameSpec(found.Spec, normal(box)) {
-		t.Errorf("the container is\n%+v\nwant\n%+v", found.Spec, normal(box))
+	want := normal(box)
+	if isPodman(ctx, t, c) {
+		// It only has a first process in a container with its own.
+		want.Networks, want.Init = []string{podmanNetwork}, false
+	}
+	if !sameSpec(found.Spec, want) {
+		t.Errorf("the container is\n%+v\nwant\n%+v", found.Spec, want)
 	}
 	var access *HostAccessError
 	if _, err := c.OpenTerminal(ctx, box.Name, TerminalOptions{}); !errors.As(err, &access) {
@@ -588,6 +620,9 @@ func TestIntegrationBypass(t *testing.T) {
 		t.Errorf("the volume and the path are not the same folder: %q", output)
 	}
 	memory := testVolume(ctx, t, c, map[string]string{"type": "tmpfs", "o": "size=1m,noexec", "device": "tmpfs"})
+	if found, err := c.Volume(ctx, memory); err != nil || found.OnHost {
+		t.Errorf("a volume in memory is %+v, %v", found, err)
+	}
 	testContainer(ctx, t, c, ContainerSpec{Name: testName(t) + "-memory", Mounts: []MountSpec{{Type: MountVolume, Source: memory, Target: "/m"}}}, ChangeOptions{})
 
 	// The name of a container in the place of another kind of thing.

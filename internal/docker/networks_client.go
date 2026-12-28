@@ -17,8 +17,10 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// predefined are the networks that Docker creates by itself.
-var predefined = []string{"bridge", "host", "none"}
+// predefined says whether a network is one that the engine creates by itself.
+func predefined(name string, podman bool) bool {
+	return slices.Contains([]string{"bridge", "host", "none"}, name) || podman && name == podmanNetwork
+}
 
 func networkOf(n network.Network, usedBy []string) Network {
 	out := Network{
@@ -33,7 +35,7 @@ func networkOf(n network.Network, usedBy []string) Network {
 		Labels:     n.Labels,
 		Options:    n.Options,
 		Project:    n.Labels[composeProject],
-		Predefined: slices.Contains(predefined, n.Name),
+		Predefined: predefined(n.Name, false),
 		UsedBy:     usedBy,
 	}
 	for _, config := range n.IPAM.Config {
@@ -67,8 +69,11 @@ func (c *Client) Networks(ctx context.Context) ([]Network, error) {
 		return nil, err
 	}
 	out := make([]Network, 0, len(result.Items))
+	podman := c.api.podman(ctx)
 	for _, item := range result.Items {
-		out = append(out, networkOf(item.Network, usedBy[item.Name]))
+		one := networkOf(item.Network, usedBy[item.Name])
+		one.Predefined = predefined(item.Name, podman)
+		out = append(out, one)
 	}
 	slices.SortFunc(out, func(a, b Network) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil
@@ -85,6 +90,7 @@ func (c *Client) Network(ctx context.Context, id string) (Network, error) {
 		return Network{}, err
 	}
 	out := networkOf(result.Network.Network, usedBy[result.Network.Name])
+	out.Predefined = predefined(out.Name, c.api.podman(ctx))
 	for id, member := range result.Network.Containers {
 		out.Members = append(out.Members, NetworkMember{
 			ID: id, Name: member.Name, IPv4: prefixAddress(member.IPv4Address), IPv6: prefixAddress(member.IPv6Address),
@@ -213,7 +219,7 @@ func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
 	if errdefs.IsPermissionDenied(err) {
 		// Docker answers this for its own networks, and for the ones that
 		// containers use.
-		if found, failed := c.api.NetworkInspect(ctx, id, client.NetworkInspectOptions{}); failed == nil && slices.Contains(predefined, found.Network.Name) {
+		if found, failed := c.api.NetworkInspect(ctx, id, client.NetworkInspectOptions{}); failed == nil && predefined(found.Network.Name, c.api.podman(ctx)) {
 			return ErrPredefined
 		}
 		return fmt.Errorf("%w: %v", ErrConflict, err)

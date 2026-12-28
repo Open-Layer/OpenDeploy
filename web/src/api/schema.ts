@@ -484,6 +484,8 @@ export interface ContainerDetail {
   /** Whether the system ended it because it used too much memory. */
   outOfMemory: boolean;
   platform: string;
+  /** The name of its pod. Only Podman has them. Then the panel only changes what does not need a new container. */
+  pod: string;
   /** The ports that are published now. */
   ports: PublishedPort[];
   /** The project of Docker Compose, if it created the container. */
@@ -537,6 +539,8 @@ export interface ContainerSummary {
   imageId: string;
   name: string;
   networks: string[];
+  /** The name of its pod. Only Podman has them. */
+  pod: string;
   ports: PublishedPort[];
   /** The project of Docker Compose, if it created the container. */
   project: string;
@@ -672,6 +676,7 @@ export interface EngineInfo {
   components: EngineComponent[];
   cpus: number;
   defaultRuntime: string;
+  engine: "docker" | "podman";
   experimental: boolean;
   firewallBackend: string;
   id: string;
@@ -685,6 +690,8 @@ export interface EngineInfo {
   operatingSystem: string;
   osType: string;
   rootDir: string;
+  /** Whether the engine runs as a user that is not root. */
+  rootless: boolean;
   runtimes: string[];
   securityOptions: string[];
   storageDriver: string;
@@ -1099,12 +1106,14 @@ export interface NewRegistry {
 export interface NewServer {
   /** A name or an IP address. */
   address: string;
+  /** The engine that the panel uses there. Without it, it is the first one that the panel can use. */
+  engine?: "docker" | "podman";
   /** The one that the server has to have, as servers.check returned it. Without it, any is good. */
   fingerprint?: string;
   name: string;
   port: number;
   tags?: string[];
-  /** The user of SSH. It needs to be root, or one of the group docker. */
+  /** The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user. */
   username: string;
 }
 
@@ -1245,6 +1254,28 @@ export interface PasswordChange {
   currentPassword: string;
   /** 12 to 128 characters. */
   newPassword: string;
+}
+
+export interface Pod {
+  /** Without the one of Podman itself, which holds what the others share. */
+  containers: PodContainer[];
+  created: string;
+  id: string;
+  name: string;
+  networks: string[];
+  /** The ones that its containers share. */
+  ports: PublishedPort[];
+  /** Whether the container of the panel is in it. The panel does not change that one. */
+  self: boolean;
+  /** "degraded" says that only some of its containers run. */
+  state: "created" | "running" | "degraded" | "paused" | "stopped" | "exited" | "error";
+}
+
+export interface PodContainer {
+  id: string;
+  name: string;
+  /** As in the list of the containers. */
+  state: string;
 }
 
 export interface PortBinding {
@@ -1499,8 +1530,10 @@ export interface Server {
   address: string;
   /** Null for the server of the panel, and for who cannot manage the servers. */
   connection: ServerConnection | null;
-  /** What the panel found the last time that it looked. "denied": the user cannot use Docker. "stopped": it is installed, and does not run. "missing": it is not installed. "blocked": SSH does not let the panel reach its socket. */
+  /** What the panel found the last time that it looked for its engine. "denied": the user cannot use Docker. "stopped": it is installed, and does not run. "missing": there is no Docker and no Podman. "blocked": SSH does not let the panel reach its socket. */
   docker: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
+  /** What runs its containers. Empty when the server has none, or nobody knows it yet. */
+  engine: "" | "docker" | "podman";
   id: number;
   /** Whether it is the server of the panel, which is always there. */
   local: boolean;
@@ -1510,6 +1543,8 @@ export interface Server {
   permissions: string[];
   /** Why it is not connected. With "refused" and "changed" the panel does not try again until somebody asks for it. */
   problem: "" | "unreachable" | "not_ssh" | "refused" | "changed" | "lost";
+  /** Whether the engine runs as a user that is not root. */
+  rootless: boolean;
   /** When it connected, or when it stopped being connected. */
   since: string;
   state: "connecting" | "connected" | "disconnected";
@@ -1519,10 +1554,17 @@ export interface Server {
 }
 
 export interface ServerCheck {
+  /** How the engine is. */
   docker: "ready" | "denied" | "stopped" | "missing" | "blocked" | "unknown";
-  /** Empty when its Docker does not answer. */
-  dockerVersion: string;
+  /** The engine that the panel would use there. Empty when there is none. */
+  engine: "" | "docker" | "podman";
+  /** Empty when the engine does not answer. */
+  engineVersion: string;
+  /** The engines that the panel can use there: "docker", "podman" or the two. */
+  engines: string[];
   fingerprint: string;
+  /** Whether the engine runs as a user that is not root. */
+  rootless: boolean;
   system: string;
 }
 
@@ -1557,15 +1599,19 @@ export interface ServerRole {
 export interface ServerTarget {
   /** A name or an IP address. */
   address: string;
+  /** The engine to look for. Without it, it is the first one that the panel can use. */
+  engine?: "docker" | "podman";
   /** The one that the server has to have. Without it, any is good. */
   fingerprint?: string;
   port: number;
-  /** The user of SSH. It needs to be root, or one of the group docker. */
+  /** The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user. */
   username: string;
 }
 
 export interface ServerUpdate {
   address?: string;
+  /** The engine that the panel uses there from now on. What the panel deployed in the other one stays there. */
+  engine?: "docker" | "podman";
   /** Accepts that the server has this fingerprint now, as after installing it again. */
   fingerprint?: string;
   /** Moves it also while something changes on the server. What does not end in a few seconds is left in the middle. */
@@ -3001,6 +3047,79 @@ export interface Operations {
     body: NotificationChannelDraft;
     result: NotificationChannel;
   };
+  /** Deletes a pod with its containers. */
+  podsDelete: {
+    path: {
+      /** The name or the identifier of the pod. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** Deletes it also if some of its containers run. */
+      force?: boolean;
+    };
+    body: undefined;
+    result: void;
+  };
+  /** Describes a pod. */
+  podsGet: {
+    path: {
+      /** The name or the identifier of the pod. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Pod;
+  };
+  /** Lists the pods. */
+  podsList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Pod[];
+  };
+  /** Stops the containers of a pod and starts them again. */
+  podsRestart: {
+    path: {
+      /** The name or the identifier of the pod. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Starts the containers of a pod. */
+  podsStart: {
+    path: {
+      /** The name or the identifier of the pod. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Stops the containers of a pod, and gives them time to end. */
+  podsStop: {
+    path: {
+      /** The name or the identifier of the pod. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
   /** Turns the proxy of the server off. */
   proxyDelete: {
     path: {
@@ -3162,14 +3281,14 @@ export interface Operations {
     body: SecondFactorProof;
     result: void;
   };
-  /** Tries to enter a server, and says whether it has Docker. */
+  /** Tries to enter a server, and says whether it has Docker or Podman. */
   serversCheck: {
     path: Record<string, never>;
     query: Record<string, never>;
     body: ServerTarget;
     result: ServerCheck;
   };
-  /** Tries again to connect to a server, and looks again for its Docker. */
+  /** Tries again to connect to a server, and looks again for its engine. */
   serversConnect: {
     path: {
       /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
@@ -3780,15 +3899,15 @@ export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
-export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
+export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
@@ -3887,6 +4006,12 @@ export const operations = {
   notificationsTest: { id: "notifications.test", method: "POST", path: "/notifications/channels/{id}/test", permission: "notifications.manage", kind: "json" },
   notificationsTry: { id: "notifications.try", method: "POST", path: "/notifications/channels/test", permission: "notifications.manage", kind: "json" },
   notificationsUpdate: { id: "notifications.update", method: "PUT", path: "/notifications/channels/{id}", permission: "notifications.manage", kind: "json" },
+  podsDelete: { id: "pods.delete", method: "DELETE", path: "/servers/{server}/pods/{name}", permission: "resources.write", kind: "json" },
+  podsGet: { id: "pods.get", method: "GET", path: "/servers/{server}/pods/{name}", permission: "resources.read", kind: "json" },
+  podsList: { id: "pods.list", method: "GET", path: "/servers/{server}/pods", permission: "resources.read", kind: "json" },
+  podsRestart: { id: "pods.restart", method: "POST", path: "/servers/{server}/pods/{name}/restart", permission: "containers.run", kind: "json" },
+  podsStart: { id: "pods.start", method: "POST", path: "/servers/{server}/pods/{name}/start", permission: "containers.run", kind: "json" },
+  podsStop: { id: "pods.stop", method: "POST", path: "/servers/{server}/pods/{name}/stop", permission: "containers.run", kind: "json" },
   proxyDelete: { id: "proxy.delete", method: "DELETE", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },
   proxyGet: { id: "proxy.get", method: "GET", path: "/servers/{server}/proxy", permission: "resources.read", kind: "json" },
   proxySet: { id: "proxy.set", method: "PUT", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },

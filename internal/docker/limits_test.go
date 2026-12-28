@@ -67,6 +67,15 @@ func TestAMessageThatLiesAboutItsSize(t *testing.T) {
 }
 
 // hostile is a Docker that answers what the test says.
+// local is a Door of this computer.
+type local string
+
+func (l local) Socket() string { return string(l) }
+
+func (l local) DialDocker(ctx context.Context) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "unix", string(l))
+}
+
 func hostile(t *testing.T, answer http.HandlerFunc) *Client {
 	t.Helper()
 	socket := filepath.Join(shortDir(t), "d.sock")
@@ -78,7 +87,7 @@ func hostile(t *testing.T, answer http.HandlerFunc) *Client {
 	server.Listener = listener
 	server.Start()
 	t.Cleanup(server.Close)
-	c, err := NewRemote(func(ctx context.Context) (net.Conn, error) { return (&net.Dialer{}).DialContext(ctx, "unix", socket) }, "opendeploy/test", "")
+	c, err := NewRemote(local(socket), "opendeploy/test", "")
 	if err != nil {
 		t.Fatal(err)
 	}

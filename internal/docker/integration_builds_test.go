@@ -90,6 +90,12 @@ func outputOf(ctx context.Context, t *testing.T, c *Client, image string, comman
 	return out.String()
 }
 
+// fromCache says whether a build took a step of the cache, with the words of
+// Docker or the ones of Podman.
+func fromCache(text string) bool {
+	return strings.Contains(text, "(cached)") || strings.Contains(text, "Using cache")
+}
+
 func TestIntegrationBuildWithADockerfile(t *testing.T) {
 	c, ctx := engine(t)
 	name := testName(t)
@@ -119,12 +125,12 @@ func TestIntegrationBuildWithADockerfile(t *testing.T) {
 
 	// Again, it takes everything from the cache.
 	spec.Name = name + ":2"
-	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); err != nil || !strings.Contains(text, "(cached)") {
+	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); err != nil || !fromCache(text) {
 		t.Errorf("the second time: %v\n%s", err, text)
 	}
 
 	spec.Name, spec.Target = name+":3", "broken"
-	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, ErrBuild) || !strings.Contains(text, "ERROR: ") || !strings.Contains(text, "exit code: 7") {
+	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, ErrBuild) || !strings.Contains(text, "ERROR: ") || !strings.Contains(text, "exit code: 7") && !strings.Contains(text, "exit status 7") {
 		t.Errorf("a step that fails: %v\n%s", err, text)
 	}
 	if _, err := c.Image(ctx, spec.Name); !errors.Is(err, ErrNotFound) {
@@ -265,7 +271,7 @@ func TestIntegrationTheCacheOfAnotherStack(t *testing.T) {
 		}
 	}
 	// A step that is in the cache can be of anybody.
-	if _, text := build("bad", run+"-bad", read(last), false); !strings.Contains(text, "(cached)") {
+	if _, text := build("bad", run+"-bad", read(last), false); !fromCache(text) {
 		t.Errorf("the same build again:\n%s", text)
 	}
 	if _, text := build("bad", run+"-bad", read(last), true); strings.Contains(text, "echo "+last+" (cached)") {

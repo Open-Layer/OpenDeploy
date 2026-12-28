@@ -15,6 +15,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
+	"github.com/Open-Layer/OpenDeploy/internal/remote/remotetest/openssh"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -134,8 +135,10 @@ func TestIntegrationImportAProject(t *testing.T) {
 	s, _, stop := start(t, filepath.Join(t.TempDir(), "data"), engine)
 	defer stop()
 	everything := docker.ChangeOptions{AllowHostAccess: true}
-	if err := engine.PullImage(ctx, "busybox:stable", nil, everything, func(docker.PullProgress) error { return nil }); err != nil {
-		t.Fatal(err)
+	if !openssh.Given("busybox:stable") {
+		if err := engine.PullImage(ctx, "busybox:stable", nil, everything, func(docker.PullProgress) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
 	}
 	labels := func(more ...string) map[string]string {
 		out := map[string]string{"io.opendeploy.test": "1", "com.docker.compose.project": name, "com.docker.compose.version": "2.40.0", "com.docker.compose.config-hash": strings.Repeat("a", 64)}

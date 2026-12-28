@@ -98,10 +98,11 @@ func joinsStack(labels, before map[string]string, options ChangeOptions) error {
 // withoutStackOf returns the labels for a container whose image has labels of
 // a stack, as the ones that Docker Compose builds. Docker would give them to
 // the container, and the next deployment of that stack would take it as its
-// own. before are the ones that the container had, if it existed.
+// own. The one of the proxy and the ones that Podman obeys do not come from an
+// image either. before are the ones that the container had, if it existed.
 func withoutStackOf(image, labels, before map[string]string) map[string]string {
 	for name := range image {
-		if _, written := labels[name]; written || !strings.HasPrefix(name, composePrefix) {
+		if _, written := labels[name]; written || !strings.HasPrefix(name, composePrefix) && name != proxyLabel && !podmanObeys(name) {
 			continue
 		}
 		if labels = maps.Clone(labels); labels == nil {
@@ -167,7 +168,7 @@ func (n *neighbours) find(other string) string {
 // empty when that one is gone, or for a container that is new and has its own.
 func (n *neighbours) owner(space namespace, id string, host *container.HostConfig) string {
 	for range maxShared {
-		_, other := space.of(host)
+		_, other, _ := space.of(host)
 		if other == "" {
 			return id
 		}
@@ -203,7 +204,7 @@ func (n *neighbours) haveAccess(ctx context.Context, host *container.HostConfig)
 // whoever shares its memory can change what it reads there.
 func (n *neighbours) shareSpace(ctx context.Context, id string, host *container.HostConfig, has func(context.Context, *container.HostConfig) (bool, error)) (bool, error) {
 	if id == "" && !slices.ContainsFunc(namespaces, func(space namespace) bool {
-		_, other := space.of(host)
+		_, other, _ := space.of(host)
 		return space.inside && other != ""
 	}) {
 		// A new container that starts with its own ones.
@@ -283,9 +284,6 @@ func (c *Client) ownAccess(ctx context.Context, host *container.HostConfig) (rea
 	}
 
 	add(HostPrivileged, host.Privileged)
-	add(HostUTS, host.UTSMode.IsHost())
-	add(HostUsers, host.UsernsMode.IsHost())
-	add(HostCgroups, host.CgroupnsMode.IsHost())
 	add(HostDevices, len(host.Devices) > 0 || len(host.DeviceRequests) > 0 || len(host.DeviceCgroupRules) > 0)
 	add(HostCapabilities, len(host.CapAdd) > 0)
 	add(HostProfiles, changesProfiles(host))
@@ -354,41 +352,74 @@ func (c *Client) ownAccess(ctx context.Context, host *container.HostConfig) (rea
 type namespace struct {
 	// reason is what it means to share the one of the server.
 	reason string
-	// of says whether a container uses the one of the server, or the name of
-	// the container that it shares it with.
-	of func(host *container.HostConfig) (server bool, other string)
+	// mode is what the configuration of a container says about it.
+	mode func(host *container.HostConfig) string
 	// share makes a container use the one of another.
 	share func(host *container.HostConfig, id string)
+	// own are the words for one that the container does not share, over none. The
+	// network has the names of the networks too.
+	own []string
 	// inside says whether sharing it opens what the other container has.
 	inside bool
 }
 
+const withContainer = "container:"
+
+// of says whether a container uses the one of the server, or the name of the
+// container that it shares it with. known is false for what the panel cannot
+// tell, as "ns:/proc/1/ns/pid" of Podman, which is the one of any process.
+func (n namespace) of(host *container.HostConfig) (server bool, other string, known bool) {
+	mode := n.mode(host)
+	if name, found := strings.CutPrefix(mode, withContainer); found {
+		return false, name, name != ""
+	}
+	return mode == "host", "", mode == "host" || mode == "" || slices.Contains(n.own, mode) || n.reason == HostNetwork && !strings.Contains(mode, ":")
+}
+
 var namespaces = []namespace{
 	{
-		HostNetwork,
-		func(host *container.HostConfig) (bool, string) {
-			return host.NetworkMode.IsHost(), host.NetworkMode.ConnectedContainer()
+		reason: HostNetwork,
+		mode:   func(host *container.HostConfig) string { return string(host.NetworkMode) },
+		share: func(host *container.HostConfig, id string) {
+			host.NetworkMode = container.NetworkMode(withContainer + id)
 		},
-		func(host *container.HostConfig, id string) {
-			host.NetworkMode = container.NetworkMode("container:" + id)
-		},
-		false,
 	},
 	{
-		HostPID,
-		func(host *container.HostConfig) (bool, string) {
-			return host.PidMode.IsHost(), host.PidMode.Container()
-		},
-		func(host *container.HostConfig, id string) { host.PidMode = container.PidMode("container:" + id) },
-		true,
+		reason: HostPID,
+		mode:   func(host *container.HostConfig) string { return string(host.PidMode) },
+		share:  func(host *container.HostConfig, id string) { host.PidMode = container.PidMode(withContainer + id) },
+		own:    []string{"private"},
+		inside: true,
 	},
 	{
-		HostIPC,
-		func(host *container.HostConfig) (bool, string) {
-			return host.IpcMode.IsHost(), host.IpcMode.Container()
+		reason: HostIPC,
+		mode:   func(host *container.HostConfig) string { return string(host.IpcMode) },
+		share:  func(host *container.HostConfig, id string) { host.IpcMode = container.IpcMode(withContainer + id) },
+		own:    []string{"none", "private", "shareable"},
+		inside: true,
+	},
+	// Only the containers of a pod of Podman share these with another one.
+	{
+		reason: HostUTS,
+		mode:   func(host *container.HostConfig) string { return string(host.UTSMode) },
+		share:  func(host *container.HostConfig, id string) { host.UTSMode = container.UTSMode(withContainer + id) },
+		own:    []string{"private"},
+	},
+	{
+		reason: HostUsers,
+		mode:   func(host *container.HostConfig) string { return string(host.UsernsMode) },
+		share: func(host *container.HostConfig, id string) {
+			host.UsernsMode = container.UsernsMode(withContainer + id)
 		},
-		func(host *container.HostConfig, id string) { host.IpcMode = container.IpcMode("container:" + id) },
-		true,
+		own: []string{"private"},
+	},
+	{
+		reason: HostCgroups,
+		mode:   func(host *container.HostConfig) string { return string(host.CgroupnsMode) },
+		share: func(host *container.HostConfig, id string) {
+			host.CgroupnsMode = container.CgroupnsMode(withContainer + id)
+		},
+		own: []string{"private"},
 	},
 }
 
@@ -399,7 +430,7 @@ var namespaces = []namespace{
 // another container can have it, as one that uses the network of the server.
 func (c *Client) pin(ctx context.Context, host *container.HostConfig) error {
 	for _, space := range namespaces {
-		_, other := space.of(host)
+		_, other, _ := space.of(host)
 		if other == "" || longID.MatchString(other) {
 			continue
 		}
@@ -428,9 +459,12 @@ const maxShared = 8
 func (c *Client) namespaceOf(ctx context.Context, host *container.HostConfig, space namespace) (string, error) {
 	named := false
 	for range maxShared {
-		server, other := space.of(host)
+		server, other, known := space.of(host)
 		if server {
 			return space.reason, nil
+		}
+		if !known {
+			return HostUnknown, nil
 		}
 		if other == "" {
 			if named {
@@ -574,7 +608,7 @@ func (c *Client) panelVolumes(ctx context.Context) ([]string, error) {
 		return c.own, nil
 	}
 	result, err := c.api.ContainerInspect(ctx, c.self, client.ContainerInspectOptions{})
-	if err = translate(err); err != nil && (!c.elsewhere || !errors.Is(err, ErrNotFound)) {
+	if err = translate(err); err != nil && (c.door == nil || !errors.Is(err, ErrNotFound)) {
 		return nil, err
 	}
 	own := []string{}

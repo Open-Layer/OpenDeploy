@@ -128,7 +128,7 @@ func (c *Conn) expect(answered <-chan struct{}) {
 // The library has no addresses and no limits of time for what is inside of a
 // connection. The question in Link.watch is what ends the ones that wait.
 func (*channel) LocalAddr() net.Addr              { return &net.UnixAddr{Net: "unix"} }
-func (*channel) RemoteAddr() net.Addr             { return &net.UnixAddr{Net: "unix", Name: Socket} }
+func (*channel) RemoteAddr() net.Addr             { return &net.UnixAddr{Net: "unix"} }
 func (*channel) SetDeadline(time.Time) error      { return nil }
 func (*channel) SetReadDeadline(time.Time) error  { return nil }
 func (*channel) SetWriteDeadline(time.Time) error { return nil }

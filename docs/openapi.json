@@ -1758,6 +1758,10 @@
           "platform": {
             "type": "string"
           },
+          "pod": {
+            "description": "The name of its pod. Only Podman has them. Then the panel only changes what does not need a new container.",
+            "type": "string"
+          },
           "ports": {
             "description": "The ports that are published now.",
             "items": {
@@ -1819,6 +1823,7 @@
           "networks",
           "outOfMemory",
           "platform",
+          "pod",
           "ports",
           "project",
           "restartCount",
@@ -1956,6 +1961,10 @@
             },
             "type": "array"
           },
+          "pod": {
+            "description": "The name of its pod. Only Podman has them.",
+            "type": "string"
+          },
           "ports": {
             "items": {
               "$ref": "#/components/schemas/PublishedPort"
@@ -1999,6 +2008,7 @@
           "imageId",
           "name",
           "networks",
+          "pod",
           "ports",
           "project",
           "self",
@@ -2465,6 +2475,13 @@
           "defaultRuntime": {
             "type": "string"
           },
+          "engine": {
+            "enum": [
+              "docker",
+              "podman"
+            ],
+            "type": "string"
+          },
           "experimental": {
             "type": "boolean"
           },
@@ -2503,6 +2520,10 @@
           "rootDir": {
             "type": "string"
           },
+          "rootless": {
+            "description": "Whether the engine runs as a user that is not root.",
+            "type": "boolean"
+          },
           "runtimes": {
             "items": {
               "type": "string"
@@ -2537,6 +2558,7 @@
           "components",
           "cpus",
           "defaultRuntime",
+          "engine",
           "experimental",
           "firewallBackend",
           "id",
@@ -2549,6 +2571,7 @@
           "operatingSystem",
           "osType",
           "rootDir",
+          "rootless",
           "runtimes",
           "securityOptions",
           "storageDriver",
@@ -4037,6 +4060,14 @@
             "minLength": 1,
             "type": "string"
           },
+          "engine": {
+            "description": "The engine that the panel uses there. Without it, it is the first one that the panel can use.",
+            "enum": [
+              "docker",
+              "podman"
+            ],
+            "type": "string"
+          },
           "fingerprint": {
             "description": "The one that the server has to have, as servers.check returned it. Without it, any is good.",
             "maxLength": 128,
@@ -4067,7 +4098,7 @@
             "type": "array"
           },
           "username": {
-            "description": "The user of SSH. It needs to be root, or one of the group docker.",
+            "description": "The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user.",
             "examples": [
               "root"
             ],
@@ -4597,6 +4628,90 @@
         "required": [
           "currentPassword",
           "newPassword"
+        ],
+        "type": "object"
+      },
+      "Pod": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "description": "Without the one of Podman itself, which holds what the others share.",
+            "items": {
+              "$ref": "#/components/schemas/PodContainer"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "networks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "description": "The ones that its containers share.",
+            "items": {
+              "$ref": "#/components/schemas/PublishedPort"
+            },
+            "type": "array"
+          },
+          "self": {
+            "description": "Whether the container of the panel is in it. The panel does not change that one.",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "\"degraded\" says that only some of its containers run.",
+            "enum": [
+              "created",
+              "running",
+              "degraded",
+              "paused",
+              "stopped",
+              "exited",
+              "error"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "containers",
+          "created",
+          "id",
+          "name",
+          "networks",
+          "ports",
+          "self",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PodContainer": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "description": "As in the list of the containers.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state"
         ],
         "type": "object"
       },
@@ -5420,7 +5535,7 @@
             "description": "Null for the server of the panel, and for who cannot manage the servers."
           },
           "docker": {
-            "description": "What the panel found the last time that it looked. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": it is not installed. \"blocked\": SSH does not let the panel reach its socket.",
+            "description": "What the panel found the last time that it looked for its engine. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": there is no Docker and no Podman. \"blocked\": SSH does not let the panel reach its socket.",
             "enum": [
               "ready",
               "denied",
@@ -5428,6 +5543,15 @@
               "missing",
               "blocked",
               "unknown"
+            ],
+            "type": "string"
+          },
+          "engine": {
+            "description": "What runs its containers. Empty when the server has none, or nobody knows it yet.",
+            "enum": [
+              "",
+              "docker",
+              "podman"
             ],
             "type": "string"
           },
@@ -5462,6 +5586,10 @@
             ],
             "type": "string"
           },
+          "rootless": {
+            "description": "Whether the engine runs as a user that is not root.",
+            "type": "boolean"
+          },
           "since": {
             "description": "When it connected, or when it stopped being connected.",
             "format": "date-time",
@@ -5493,11 +5621,13 @@
           "address",
           "connection",
           "docker",
+          "engine",
           "id",
           "local",
           "name",
           "permissions",
           "problem",
+          "rootless",
           "since",
           "state",
           "system",
@@ -5509,6 +5639,7 @@
         "additionalProperties": false,
         "properties": {
           "docker": {
+            "description": "How the engine is.",
             "enum": [
               "ready",
               "denied",
@@ -5519,12 +5650,32 @@
             ],
             "type": "string"
           },
-          "dockerVersion": {
-            "description": "Empty when its Docker does not answer.",
+          "engine": {
+            "description": "The engine that the panel would use there. Empty when there is none.",
+            "enum": [
+              "",
+              "docker",
+              "podman"
+            ],
             "type": "string"
+          },
+          "engineVersion": {
+            "description": "Empty when the engine does not answer.",
+            "type": "string"
+          },
+          "engines": {
+            "description": "The engines that the panel can use there: \"docker\", \"podman\" or the two.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "fingerprint": {
             "type": "string"
+          },
+          "rootless": {
+            "description": "Whether the engine runs as a user that is not root.",
+            "type": "boolean"
           },
           "system": {
             "type": "string"
@@ -5532,8 +5683,11 @@
         },
         "required": [
           "docker",
-          "dockerVersion",
+          "engine",
+          "engineVersion",
+          "engines",
           "fingerprint",
+          "rootless",
           "system"
         ],
         "type": "object"
@@ -5646,6 +5800,14 @@
             "minLength": 1,
             "type": "string"
           },
+          "engine": {
+            "description": "The engine to look for. Without it, it is the first one that the panel can use.",
+            "enum": [
+              "docker",
+              "podman"
+            ],
+            "type": "string"
+          },
           "fingerprint": {
             "description": "The one that the server has to have. Without it, any is good.",
             "maxLength": 128,
@@ -5660,7 +5822,7 @@
             "type": "integer"
           },
           "username": {
-            "description": "The user of SSH. It needs to be root, or one of the group docker.",
+            "description": "The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user.",
             "examples": [
               "root"
             ],
@@ -5682,6 +5844,14 @@
           "address": {
             "maxLength": 253,
             "minLength": 1,
+            "type": "string"
+          },
+          "engine": {
+            "description": "The engine that the panel uses there from now on. What the panel deployed in the other one stays there.",
+            "enum": [
+              "docker",
+              "podman"
+            ],
             "type": "string"
           },
           "fingerprint": {
@@ -7434,7 +7604,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nA program uses a token instead, in the header `Authorization: Bearer`. A user creates it in the settings of the panel. It does what its user can, or less, and never the operations about who enters the panel: those have no `token` in their security, and answer `auth.session_only`.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9026,7 +9196,7 @@
         "x-permission": "authenticated"
       },
       "post": {
-        "description": "The panel tries it first, as `servers.check`, and only adds one that it can enter. It can have no Docker: then the panel shows how the server is, and looks again each time that it connects. Only the administrators see it, until they give somebody a role there.",
+        "description": "The panel tries it first, as `servers.check`, and only adds one that it can enter. It can have no Docker and no Podman: then the panel shows how the server is, and looks again each time that it connects. Only the administrators see it, until they give somebody a role there.",
         "operationId": "serversCreate",
         "requestBody": {
           "content": {
@@ -9089,7 +9259,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Tries to enter a server, and says whether it has Docker.",
+        "summary": "Tries to enter a server, and says whether it has Docker or Podman.",
         "tags": [
           "Servers"
         ],
@@ -9261,7 +9431,7 @@
         "x-permission": "resources.read"
       },
       "patch": {
-        "description": "For another address, port or user, the panel tries it first. It has to be the same server: one with another fingerprint has the code `server.changed`, until the request says that it is the right one. While something changes on the server, the answer has the code `server.busy`.",
+        "description": "For another address, port, user or engine, the panel tries it first. It has to be the same server: one with another fingerprint has the code `server.changed`, until the request says that it is the right one. While something changes on the server, the answer has the code `server.busy`.",
         "operationId": "serversUpdate",
         "parameters": [
           {
@@ -10470,7 +10640,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Tries again to connect to a server, and looks again for its Docker.",
+        "summary": "Tries again to connect to a server, and looks again for its engine.",
         "tags": [
           "Servers"
         ],
@@ -11916,6 +12086,259 @@
           "Networks"
         ],
         "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/pods": {
+      "get": {
+        "description": "Only Podman has pods: with Docker, it answers with the code `pod.not_supported`.",
+        "operationId": "podsList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Pod"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the pods.",
+        "tags": [
+          "Pods"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/pods/{name}": {
+      "delete": {
+        "description": "If one of them has access to the server, this needs the permission `host.access` too.",
+        "operationId": "podsDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name or the identifier of the pod.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deletes it also if some of its containers run.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a pod with its containers.",
+        "tags": [
+          "Pods"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "podsGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name or the identifier of the pod.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pod"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a pod.",
+        "tags": [
+          "Pods"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/pods/{name}/restart": {
+      "post": {
+        "description": "If Podman deletes one of its containers when it stops, and that one has access to the server, this needs the permission `host.access` too.",
+        "operationId": "podsRestart",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name or the identifier of the pod.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops the containers of a pod and starts them again.",
+        "tags": [
+          "Pods"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/pods/{name}/start": {
+      "post": {
+        "operationId": "podsStart",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name or the identifier of the pod.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Starts the containers of a pod.",
+        "tags": [
+          "Pods"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/pods/{name}/stop": {
+      "post": {
+        "description": "If Podman deletes one of its containers when it stops, and that one has access to the server, this needs the permission `host.access` too.",
+        "operationId": "podsStop",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name or the identifier of the pod.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops the containers of a pod, and gives them time to end.",
+        "tags": [
+          "Pods"
+        ],
+        "x-permission": "containers.run"
       }
     },
     "/servers/{server}/proxy": {
@@ -14324,6 +14747,10 @@
     {
       "description": "The volumes, where the containers keep their data.",
       "name": "Volumes"
+    },
+    {
+      "description": "The pods of Podman: containers that share their network, and start and stop together.",
+      "name": "Pods"
     },
     {
       "description": "The networks, and the containers that are in them.",

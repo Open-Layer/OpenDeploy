@@ -303,6 +303,15 @@ func TestCreateAContainer(t *testing.T) {
 	if _, err := c.CreateContainer(ctx, ContainerSpec{Name: "second", Image: "nginx:1"}, ChangeOptions{}); !errors.Is(err, ErrPortTaken) {
 		t.Errorf("a port in use: %v", err)
 	}
+	for _, text := range []string{
+		"rootlessport cannot expose privileged port 80, you can add 'net.ipv4.ip_unprivileged_port_start=80' to /etc/sysctl.conf (currently 1024), or choose a larger port number (>= 1024): listen tcp 0.0.0.0:80: bind: permission denied",
+		"pasta failed with exit code 1:\nFailed to bind port 80 (Permission denied) for option '-t 80-80:80-80'",
+	} {
+		d.fail["start"] = failure{http.StatusInternalServerError, text}
+		if _, err := c.CreateContainer(ctx, ContainerSpec{Name: "second", Image: "nginx:1"}, ChangeOptions{}); !errors.Is(err, ErrPortNeedsRoot) || Message(err) != text {
+			t.Errorf("a port of root: %v", err)
+		}
+	}
 	if want := []string{"web running nginx:1"}; !slices.Equal(d.names(), want) {
 		t.Errorf("containers = %q, want %q", d.names(), want)
 	}
@@ -326,6 +335,7 @@ func TestHostAccess(t *testing.T) {
 	})
 	d.add("exporter", "nginx:1", func(c *container.InspectResponse) {
 		c.HostConfig.NetworkMode, c.HostConfig.PidMode, c.HostConfig.IpcMode = "host", "host", "host"
+		c.HostConfig.UTSMode = "host"
 	})
 	d.add("beside", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:exporter" })
 	d.add("beside-panel", "nginx:1", func(c *container.InspectResponse) { c.HostConfig.NetworkMode = "container:panel" })
@@ -396,6 +406,17 @@ func TestHostAccess(t *testing.T) {
 		{"the name of the server", container.HostConfig{UTSMode: "host"}, HostUTS},
 		{"the users of the server", container.HostConfig{UsernsMode: "host"}, HostUsers},
 		{"the groups of the server", container.HostConfig{CgroupnsMode: "host"}, HostCgroups},
+		{"the processes of a process of the server", container.HostConfig{PidMode: "ns:/proc/1/ns/pid"}, HostUnknown},
+		{"the memory of a process of the server", container.HostConfig{IpcMode: "ns:/proc/1/ns/ipc"}, HostUnknown},
+		{"the name of a process of the server", container.HostConfig{UTSMode: "ns:/proc/1/ns/uts"}, HostUnknown},
+		{"the users of a process of the server", container.HostConfig{UsernsMode: "ns:/proc/1/ns/user"}, HostUnknown},
+		{"the network of a process of the server", container.HostConfig{NetworkMode: "ns:/proc/1/ns/net"}, HostUnknown},
+		{"a network with options", container.HostConfig{NetworkMode: "slirp4netns:allow_host_loopback=true"}, HostUnknown},
+		{"the network of the proxy with options", container.HostConfig{NetworkMode: "opendeploy-proxy:alias=x"}, HostUnknown},
+		{"the processes of nothing", container.HostConfig{PidMode: "container:"}, HostUnknown},
+		{"everything of its own", container.HostConfig{NetworkMode: "shop", PidMode: "private", IpcMode: "shareable", UTSMode: "private", UsernsMode: "private", CgroupnsMode: "private"}, ""},
+		{"the name of another container", container.HostConfig{UTSMode: container.UTSMode("container:" + apart)}, ""},
+		{"the name of a container that has the one of the server", container.HostConfig{UTSMode: "container:exporter"}, HostUTS},
 		{"a device", container.HostConfig{Resources: container.Resources{Devices: []container.DeviceMapping{{PathOnHost: "/dev/sda"}}}}, HostDevices},
 		{"a rule for devices", container.HostConfig{Resources: container.Resources{DeviceCgroupRules: []string{"b 8:* rmw"}}}, HostDevices},
 		{"a capability", container.HostConfig{CapAdd: []string{"SYS_ADMIN"}}, HostCapabilities},

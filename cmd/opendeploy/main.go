@@ -225,9 +225,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	machines, err := servers.New(ctx, servers.Options{
 		Store: db, Box: box, Registries: images, Repositories: code, Builds: builds, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
 		ExplainProxy: api.ExplainProxy, Panel: inside, Places: places, PanelFiles: copied, ExplainBackup: api.ExplainBackup,
-		Open: func(dial func(ctx context.Context) (net.Conn, error)) (docker.Engine, error) {
-			return docker.NewRemote(dial, userAgent, self)
-		},
+		Open: func(door docker.Door) (docker.Engine, error) { return docker.NewRemote(door, userAgent, self) },
 	})
 	if err != nil {
 		logger.Error("could not prepare the servers", "error", err)

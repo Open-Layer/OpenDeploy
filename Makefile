@@ -1,7 +1,8 @@
 # The commands of the project. Run "make" to list them.
 #
-# "make integration", "make integration-ssh", "make templates" and "make e2e" read
-# two variables, for a disposable machine or a CI runner:
+# "make integration", "make integration-ssh", "make integration-podman", "make
+# templates" and "make e2e" read two variables, for a disposable machine or a CI
+# runner:
 #
 #   ODTEST_DOCKER_HOST   the Docker that the tests use. Without it, the last one
 #                        skips the tests that need Docker, and the others use
@@ -21,7 +22,7 @@ GO_FILES := cmd internal
 
 .PHONY: help
 help: ## List the commands
-	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 .PHONY: generate
 generate: ## Write the API contract and the TypeScript types from the declarations
@@ -73,6 +74,11 @@ integration: ## Run the tests that need a real Docker, on a disposable machine
 .PHONY: integration-ssh
 integration-ssh: ## Run the same tests as if that Docker were the one of another server, through SSH
 	ODTEST_THROUGH_SSH=1 $(MAKE) integration
+
+.PHONY: integration-podman
+integration-podman: ## Run them against Podman, which they start in that Docker: with root, and then without it
+	ODTEST_ENGINE=podman $(MAKE) integration
+	ODTEST_ENGINE=podman-rootless go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/monitor/
 
 .PHONY: templates
 templates: ## Install every template of the catalog on a disposable machine (3 GB of downloads)

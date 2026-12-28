@@ -83,7 +83,9 @@ type Server struct {
 	// The values are the ones of remote.Problem that a connection can have.
 	Problem     string            `json:"problem" enum:",unreachable,not_ssh,refused,changed,lost" doc:"Why it is not connected. With \"refused\" and \"changed\" the panel does not try again until somebody asks for it."`
 	Since       time.Time         `json:"since" doc:"When it connected, or when it stopped being connected."`
-	Docker      string            `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"What the panel found the last time that it looked. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": it is not installed. \"blocked\": SSH does not let the panel reach its socket."`
+	Engine      string            `json:"engine" enum:",docker,podman" doc:"What runs its containers. Empty when the server has none, or nobody knows it yet."`
+	Rootless    bool              `json:"rootless" doc:"Whether the engine runs as a user that is not root."`
+	Docker      string            `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"What the panel found the last time that it looked for its engine. \"denied\": the user cannot use Docker. \"stopped\": it is installed, and does not run. \"missing\": there is no Docker and no Podman. \"blocked\": SSH does not let the panel reach its socket."`
 	System      string            `json:"system" example:"Ubuntu 26.10" doc:"What the server says that it is. It can be empty."`
 	Permissions []string          `json:"permissions" doc:"What the user of the session can do on this server."`
 	Connection  *ServerConnection `json:"connection" doc:"Null for the server of the panel, and for who cannot manage the servers."`
@@ -107,16 +109,20 @@ type ServerOverview struct {
 type ServerTarget struct {
 	Address     string `json:"address" minLength:"1" maxLength:"253" example:"shop.example.com" doc:"A name or an IP address."`
 	Port        int    `json:"port" minimum:"1" maximum:"65535" example:"22"`
-	Username    string `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. It needs to be root, or one of the group docker."`
+	Username    string `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user."`
 	Fingerprint string `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that the server has to have. Without it, any is good."`
+	Engine      string `json:"engine,omitempty" enum:"docker,podman" doc:"The engine to look for. Without it, it is the first one that the panel can use."`
 }
 
 // ServerCheck is what the panel finds in a server.
 type ServerCheck struct {
-	Fingerprint   string `json:"fingerprint"`
-	System        string `json:"system"`
-	Docker        string `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown"`
-	DockerVersion string `json:"dockerVersion" doc:"Empty when its Docker does not answer."`
+	Fingerprint   string   `json:"fingerprint"`
+	System        string   `json:"system"`
+	Engine        string   `json:"engine" enum:",docker,podman" doc:"The engine that the panel would use there. Empty when there is none."`
+	Rootless      bool     `json:"rootless" doc:"Whether the engine runs as a user that is not root."`
+	Docker        string   `json:"docker" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"How the engine is."`
+	EngineVersion string   `json:"engineVersion" doc:"Empty when the engine does not answer."`
+	Engines       []string `json:"engines" doc:"The engines that the panel can use there: \"docker\", \"podman\" or the two."`
 }
 
 // NewServer is what a new server needs.
@@ -124,7 +130,8 @@ type NewServer struct {
 	Name        string   `json:"name" minLength:"1" maxLength:"64" example:"Shop"`
 	Address     string   `json:"address" minLength:"1" maxLength:"253" example:"shop.example.com" doc:"A name or an IP address."`
 	Port        int      `json:"port" minimum:"1" maximum:"65535" example:"22"`
-	Username    string   `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. It needs to be root, or one of the group docker."`
+	Username    string   `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user."`
+	Engine      string   `json:"engine,omitempty" enum:"docker,podman" doc:"The engine that the panel uses there. Without it, it is the first one that the panel can use."`
 	Tags        []string `json:"tags,omitempty" maxItems:"10" maxLength:"32"`
 	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that the server has to have, as servers.check returned it. Without it, any is good."`
 }
@@ -136,6 +143,7 @@ type ServerUpdate struct {
 	Address     *string  `json:"address,omitempty" minLength:"1" maxLength:"253"`
 	Port        *int     `json:"port,omitempty" minimum:"1" maximum:"65535"`
 	Username    *string  `json:"username,omitempty" minLength:"1" maxLength:"64"`
+	Engine      string   `json:"engine,omitempty" enum:"docker,podman" doc:"The engine that the panel uses there from now on. What the panel deployed in the other one stays there."`
 	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"Accepts that the server has this fingerprint now, as after installing it again."`
 	Force       bool     `json:"force,omitempty" doc:"Moves it also while something changes on the server. What does not end in a few seconds is left in the middle."`
 }
@@ -152,6 +160,7 @@ func serverOf(server *servers.Server, principal *auth.Principal) Server {
 	out := Server{
 		ID: server.ID, Name: view.Name, Local: view.Local, Address: view.Address, Tags: list(view.Tags),
 		State: string(view.Status.State), Problem: string(view.Status.Problem), Since: view.Status.Since.UTC(),
+		Engine: string(view.System.Engine), Rootless: view.System.Rootless,
 		Docker: string(view.System.Docker), System: view.System.System, Permissions: []string{},
 	}
 	for _, permission := range principal.Permissions() {
@@ -176,7 +185,14 @@ func (deps Dependencies) visible(ctx context.Context) (*auth.Principal, []*serve
 }
 
 func checkOf(found servers.Found) ServerCheck {
-	return ServerCheck{Fingerprint: found.Fingerprint, System: found.System.System, Docker: string(found.System.Docker), DockerVersion: found.Version}
+	out := ServerCheck{
+		Fingerprint: found.Fingerprint, System: found.System.System, Engine: string(found.System.Engine), Rootless: found.System.Rootless,
+		Docker: string(found.System.Docker), EngineVersion: found.Version, Engines: []string{},
+	}
+	for _, engine := range found.System.Engines() {
+		out.Engines = append(out.Engines, string(engine))
+	}
+	return out
 }
 
 // serverTime is how long entering another server can take.
@@ -251,11 +267,11 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "servers.check", Method: http.MethodPost, Path: "/servers/check", Tag: tagServers, Permission: manage, Timeout: serverTime, ReadOnly: true,
-		Summary: "Tries to enter a server, and says whether it has Docker.",
+		Summary: "Tries to enter a server, and says whether it has Docker or Podman.",
 		Description: "It changes nothing, in the server or in the panel. When the panel cannot enter, the code says why: " +
 			"`server.unreachable`, `server.not_ssh`, `server.refused` when the server does not accept the key, or `server.changed` when it has another fingerprint.",
 	}, func(ctx context.Context, in *struct{ Body ServerTarget }) (ServerCheck, error) {
-		found, err := deps.Servers.Check(ctx, servers.Draft{Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Fingerprint: in.Body.Fingerprint})
+		found, err := deps.Servers.Check(ctx, servers.Draft{Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Fingerprint: in.Body.Fingerprint, Engine: remote.Engine(in.Body.Engine)})
 		deps.audit(ctx, "server.check", "address", in.Body.Address, "port", in.Body.Port, "failed", err != nil)
 		if err != nil {
 			return ServerCheck{}, err
@@ -266,13 +282,13 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
 		ID: "servers.create", Method: http.MethodPost, Path: "/servers", Tag: tagServers, Permission: manage, Status: http.StatusCreated, Timeout: serverTime,
 		Summary: "Adds a server.",
-		Description: "The panel tries it first, as `servers.check`, and only adds one that it can enter. It can have no Docker: " +
+		Description: "The panel tries it first, as `servers.check`, and only adds one that it can enter. It can have no Docker and no Podman: " +
 			"then the panel shows how the server is, and looks again each time that it connects. Only the administrators see it, until they give somebody a role there.",
 	}, func(ctx context.Context, in *struct{ Body NewServer }) (Server, error) {
 		server, err := deps.Servers.Add(ctx, servers.Draft{
-			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint,
+			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint, Engine: remote.Engine(in.Body.Engine),
 		})
-		deps.audit(ctx, "server.create", "name", in.Body.Name, "address", in.Body.Address, "failed", err != nil)
+		deps.audit(ctx, "server.create", "name", in.Body.Name, "address", in.Body.Address, "engine", in.Body.Engine, "failed", err != nil)
 		if err != nil {
 			return Server{}, err
 		}
@@ -291,14 +307,14 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
 		ID: "servers.update", Method: http.MethodPatch, Path: onServer, Tag: tagServers, Permission: manage, Timeout: serverTime,
 		Summary: "Changes a server.",
-		Description: "For another address, port or user, the panel tries it first. It has to be the same server: " +
+		Description: "For another address, port, user or engine, the panel tries it first. It has to be the same server: " +
 			"one with another fingerprint has the code `server.changed`, until the request says that it is the right one. " +
 			"While something changes on the server, the answer has the code `server.busy`.",
 	}, func(ctx context.Context, in *struct{ Body ServerUpdate }) (Server, error) {
 		server, err := deps.Servers.Update(ctx, on(ctx).ID, servers.Change{
-			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint, Force: in.Body.Force,
+			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint, Force: in.Body.Force, Engine: remote.Engine(in.Body.Engine),
 		})
-		deps.audit(ctx, "server.update", "fingerprint", in.Body.Fingerprint, "force", in.Body.Force, "failed", err != nil)
+		deps.audit(ctx, "server.update", "engine", in.Body.Engine, "fingerprint", in.Body.Fingerprint, "force", in.Body.Force, "failed", err != nil)
 		if err != nil {
 			return Server{}, err
 		}
@@ -308,7 +324,7 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "servers.connect", Method: http.MethodPost, Path: onServer + "/connect", Tag: tagServers, Permission: manage, Timeout: serverTime,
-		Summary:     "Tries again to connect to a server, and looks again for its Docker.",
+		Summary:     "Tries again to connect to a server, and looks again for its engine.",
 		Description: "It answers when it knows how the server is.",
 	}, func(ctx context.Context, _ *struct{}) (Server, error) {
 		on(ctx).Refresh(ctx)

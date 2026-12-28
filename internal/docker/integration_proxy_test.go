@@ -118,6 +118,13 @@ func TestIntegrationProxy(t *testing.T) {
 	taken := spec
 	taken.HTTPPort = 22
 	taken.Address = ""
+	if info, err := c.Info(ctx); err != nil {
+		t.Fatal(err)
+	} else if info.Rootless {
+		// Nobody can use the one of SSH there, taken or not.
+		taken.HTTPPort = 19883
+		testContainer(ctx, t, c, ContainerSpec{Ports: []PublishedPort{{HostIP: "127.0.0.1", HostPort: taken.HTTPPort, ContainerPort: 80}}}, everything)
+	}
 	if err := c.SetProxy(ctx, taken); !errors.Is(err, ErrPortTaken) {
 		t.Errorf("a port in use: %v", err)
 	}
@@ -160,7 +167,9 @@ func TestIntegrationProxy(t *testing.T) {
 	if err := c.RemoveNetwork(ctx, ProxyName); !errors.Is(err, ErrConflict) {
 		t.Errorf("somebody deleted its network while it is stopped: %v", err)
 	}
-	if _, err := c.api.NetworkRemove(ctx, ProxyName, client.NetworkRemoveOptions{}); err != nil {
+	// Podman never deletes the network of a container, even if it is stopped.
+	_, err = c.api.NetworkRemove(ctx, ProxyName, client.NetworkRemoveOptions{})
+	if (err != nil) != isPodman(ctx, t, c) {
 		t.Fatal(err)
 	}
 	if err := c.SetProxy(ctx, spec); err != nil || ask() != "this is -b" {

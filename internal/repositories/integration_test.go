@@ -19,7 +19,6 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +28,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/git"
 )
 
-func TestMain(m *testing.M) { os.Exit(dockertest.Run(m)) }
+func TestMain(m *testing.M) { os.Exit(dockertest.RunWithPort(m)) }
 
 const giteaImage = "gitea/gitea:1.27.3-rootless"
 
@@ -47,15 +46,11 @@ func output(ctx context.Context, t *testing.T, engine docker.Engine, container s
 
 // The server of the other tests is one that this project wrote. This one is the
 // real Gitea, with a private repository. It listens on a port of 127.0.0.1 of
-// the machine of the tests: ODTEST_SERVER_PORT, or 19822.
+// the machine of the tests.
 func TestIntegrationGitea(t *testing.T) {
 	engine := dockertest.Real(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	port, _ := strconv.Atoi(os.Getenv("ODTEST_SERVER_PORT"))
-	if port == 0 {
-		port = 19822
-	}
 	var random [8]byte
 	_, _ = rand.Read(random[:])
 	name, password := "opendeploy-test-"+hex.EncodeToString(random[:4]), hex.EncodeToString(random[:])
@@ -100,13 +95,13 @@ nc -l -p 8080 -e sh /tmp/read
 exec sleep 600`}})
 	start(docker.ContainerSpec{
 		Name: name + "-gitea", Image: giteaImage, Init: true,
-		Ports: []docker.PublishedPort{{HostIP: "127.0.0.1", HostPort: uint16(port), ContainerPort: 3000, Protocol: "tcp"}},
+		Ports: dockertest.Published(3000),
 		Env: []docker.EnvVar{
 			{Name: "GITEA__security__INSTALL_LOCK", Value: "true"}, {Name: "GITEA__database__DB_TYPE", Value: "sqlite3"},
 			{Name: "GITEA__webhook__ALLOWED_HOST_LIST", Value: "*"}, {Name: "GITEA__server__START_SSH_SERVER", Value: "false"},
 		},
 	})
-	address := fmt.Sprintf("http://127.0.0.1:%d", port)
+	address := fmt.Sprintf("http://127.0.0.1:%d", dockertest.Port())
 	client := git.NewClient(nil)
 	for client.Alive(ctx, git.Host{Kind: git.Gitea, Address: address}) != nil {
 		select {

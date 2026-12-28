@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +23,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
-func TestMain(m *testing.M) { os.Exit(dockertest.Run(m)) }
+func TestMain(m *testing.M) { os.Exit(dockertest.RunWithPort(m)) }
 
 const (
 	alpine = "alpine:3.23"
@@ -68,7 +67,6 @@ type real struct {
 	engine *docker.Client
 	ctx    context.Context
 	name   string
-	port   int
 }
 
 func everything() docker.ChangeOptions { return docker.ChangeOptions{AllowHostAccess: true} }
@@ -79,10 +77,7 @@ func newReal(t *testing.T) *real {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	var random [4]byte
 	_, _ = rand.Read(random[:])
-	r := &real{engine: engine, ctx: ctx, name: "opendeploy-test-" + hex.EncodeToString(random[:]), port: 19822}
-	if port, err := strconv.Atoi(os.Getenv("ODTEST_SERVER_PORT")); err == nil {
-		r.port = port
-	}
+	r := &real{engine: engine, ctx: ctx, name: "opendeploy-test-" + hex.EncodeToString(random[:])}
 	dir := t.TempDir()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	db, err := store.Open(ctx, dir, log)
@@ -141,11 +136,19 @@ func (r *real) elsewhere(t *testing.T, root, ana, password string) (address stri
 		t.Fatalf("the network of Docker: %+v, %v", bridge, err)
 	}
 	address = bridge.Subnets[0].Gateway
+	published := address
+	if info, err := r.engine.Info(r.ctx); err != nil {
+		t.Fatal(err)
+	} else if info.Rootless {
+		// The server does not have the networks of who is not root: this is how
+		// the containers of Podman reach it.
+		address, published = "169.254.1.2", ""
+	}
 	r.start(t, docker.ContainerSpec{
 		Name: "others", Image: alpine, Command: []string{"sh", "-c", others},
 		Env: []docker.EnvVar{{Name: "ROOT_KEY", Value: root}, {Name: "ANA_KEY", Value: ana}, {Name: "PASSWORD", Value: password}},
 		// Docker chooses the ones of the server.
-		Ports: []docker.PublishedPort{{HostIP: address, ContainerPort: 22, Protocol: "tcp"}, {HostIP: address, ContainerPort: 873, Protocol: "tcp"}},
+		Ports: []docker.PublishedPort{{HostIP: published, ContainerPort: 22, Protocol: "tcp"}, {HostIP: published, ContainerPort: 873, Protocol: "tcp"}},
 	})
 	r.until(t, "the other server is not ready", func() bool { return r.run(t, "others", "test -e /ready && echo yes") == "yes" })
 	list, err := r.engine.Containers(r.ctx)
@@ -261,18 +264,20 @@ func (r *real) restored(t *testing.T, id int64, targets ...Target) {
 }
 
 // list says everything that matters of the files of a folder: the kind, the
-// mode, the owners, the links, the moment and the sum.
-const list = `cd /data && stat -c '%a %u:%g' . && find . -mindepth 1 | sort | while read -r f; do stat -c '%n %F %a %u:%g %h %Y' "$f"; [ -L "$f" ] && readlink "$f"; [ -f "$f" ] && [ ! -L "$f" ] && md5sum < "$f"; done; true`
+// mode, the owners, the links, the moment and the sum. A socket is only of the
+// program that made it, and nobody copies its content.
+const list = `cd /data && stat -c '%a %u:%g' . && find . -mindepth 1 ! -type s | sort | while read -r f; do stat -c '%n %F %a %u:%g %h %Y' "$f"; [ -L "$f" ] && readlink "$f"; [ -f "$f" ] && [ ! -L "$f" ] && md5sum < "$f"; done; true`
 
 // extras says what the archives of Docker do not have, so neither do the copies
 // in S3.
 const extras = `cd /data && getfattr -h -d -m user. -R . 2>/dev/null; getfacl -P -R -n . 2>/dev/null; true`
 
-const fill = `apk add --no-cache attr acl >/dev/null
+const fill = `apk add --no-cache attr acl socat >/dev/null
 cd /data && mkdir -p -m 750 a/b private && echo one > a/one && echo two > a/b/two && echo secret > private/secret && ln -s ../one a/b/link && ln a/one a/hard && mkfifo pipe
 head -c 3000000 /dev/urandom > a/big && echo 'with spaces' > "a/a name with spaces" && echo log > a/x.log
-chown 999:998 a a/one private && chown 70:70 private/secret && chmod 400 private/secret && chmod 4755 a/b/two && chmod 0000 a/b
+mkdir dev && echo device > dev/one && chmod 2751 . && chown 999:998 . a a/one private && chown 70:70 private/secret && chmod 400 private/secret && chmod 4755 a/b/two && chmod 0000 a/b
 setfattr -n user.color -v blue a/one && setfacl -m u:1234:r a/one
+socat UNIX-LISTEN:a/socket,unlink-close=0 /dev/null & sleep 0.5; kill $!; test -S a/socket || echo no socket
 touch -d '2020-01-02 03:04:05' a/one private/secret a/b/two
 echo filled`
 
@@ -296,9 +301,9 @@ func TestIntegrationBackups(t *testing.T) {
 	r.start(t, docker.ContainerSpec{
 		Name: "s3", Image: gateway, Entrypoint: []string{"sh", "-c"}, Command: []string{"mkdir -p /files/copies && exec versitygw --port :7070 posix /files"},
 		Env:   []docker.EnvVar{{Name: "ROOT_ACCESS_KEY", Value: access}, {Name: "ROOT_SECRET_KEY", Value: secret}},
-		Ports: []docker.PublishedPort{{HostIP: "127.0.0.1", HostPort: uint16(r.port), ContainerPort: 7070, Protocol: "tcp"}},
+		Ports: dockertest.Published(7070),
 	})
-	storage := fmt.Sprintf("http://127.0.0.1:%d", r.port)
+	storage := fmt.Sprintf("http://127.0.0.1:%d", dockertest.Port())
 	r.until(t, "the storage is not ready", func() bool {
 		answer, err := http.Get(storage)
 		if err == nil {

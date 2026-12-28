@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -66,9 +65,8 @@ type Options struct {
 	// Engine and Host are the ones of the server of the panel.
 	Engine docker.Engine
 	Host   *hostinfo.Sampler
-	// Open returns the engine of another server. dial opens a connection to
-	// the socket of its Docker.
-	Open func(dial func(ctx context.Context) (net.Conn, error)) (docker.Engine, error)
+	// Open returns the engine of another server.
+	Open func(door docker.Door) (docker.Engine, error)
 	// StackKey and Explain are for the stacks.
 	StackKey []byte
 	Explain  func(err error) error
@@ -110,7 +108,8 @@ type Server struct {
 	Backups *backups.Service
 	Host    *hostinfo.Sampler
 
-	log *slog.Logger
+	log   *slog.Logger
+	store *store.Store
 	// link is nil for the server of the panel. unlink ends it.
 	link   *remote.Link
 	unlink context.CancelFunc
@@ -168,6 +167,9 @@ type Draft struct {
 	// Fingerprint is the one that the server has to have, or empty when nobody
 	// knows it yet.
 	Fingerprint string
+	// Engine is the one that the panel uses there. When it is empty, it is the
+	// first one that the panel can use.
+	Engine remote.Engine
 }
 
 // Change is what can change in a server. A nil field stays as it is.
@@ -179,6 +181,8 @@ type Change struct {
 	Tags     []string
 	// Fingerprint accepts that the server has another one.
 	Fingerprint string
+	// Engine is the one that the panel uses there from now on, or empty.
+	Engine remote.Engine
 	// Force enters it in the new way also when something is changing there.
 	Force bool
 }
@@ -187,7 +191,7 @@ type Change struct {
 type Found struct {
 	Fingerprint string
 	System      remote.System
-	// Version is the one of its Docker, when it answers.
+	// Version is the one of its engine, when it answers.
 	Version string
 
 	hostKey string
@@ -226,7 +230,7 @@ func New(ctx context.Context, options Options) (*Service, error) {
 
 // start prepares a server and connects to it.
 func (s *Service) start(stored store.Server) (*Server, error) {
-	server := &Server{ID: stored.ID, stored: stored, log: s.Log.With("server", stored.ID)}
+	server := &Server{ID: stored.ID, stored: stored, store: s.Store, log: s.Log.With("server", stored.ID)}
 	server.ctx, server.stop = context.WithCancel(s.ctx)
 	var linked context.Context
 	linked, server.unlink = context.WithCancel(context.WithoutCancel(s.ctx))
@@ -234,9 +238,9 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 		server.Engine, server.Host = s.Engine, s.Host
 	} else {
 		server.link = remote.NewLink(remote.LinkOptions{
-			Target: targetOf(stored), Key: s.currentKey(), HostKey: stored.HostKey, Log: server.log, Timing: s.Timing,
+			Target: targetOf(stored), Key: s.currentKey(), HostKey: stored.HostKey, Socket: stored.Socket, Log: server.log, Timing: s.Timing,
 		})
-		engine, err := s.Open(server.link.DialDocker)
+		engine, err := s.Open(server.link)
 		if err != nil {
 			server.stop()
 			server.unlink()
@@ -273,6 +277,8 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 		server.jobs.Go(func() { server.link.Run(linked) })
 		server.jobs.Go(func() { server.Host.Run(server.ctx) })
 		server.jobs.Go(server.watch)
+	} else {
+		server.jobs.Go(server.recognise)
 	}
 	s.mu.Lock()
 	s.servers[stored.ID] = server
@@ -293,8 +299,8 @@ func (s *Server) close(limit time.Duration) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	s.unlink()
+	s.jobs.Wait()
 	if s.link != nil {
-		s.jobs.Wait()
 		// Without the link, what did not end fails at once.
 		s.wait(limit)
 		_ = s.Engine.Close()
@@ -590,6 +596,31 @@ func (s *Server) Counts(ctx context.Context) (Counts, error) {
 	return out, nil
 }
 
+// recognise asks the engine of the panel which one it is, until it says it.
+func (s *Server) recognise() {
+	ticker := time.NewTicker(checkEvery)
+	defer ticker.Stop()
+	for {
+		ctx, cancel := context.WithTimeout(s.ctx, settle)
+		info, err := s.Engine.Info(ctx)
+		cancel()
+		if err == nil {
+			s.mu.Lock()
+			s.system.Engine, s.system.Rootless = remote.EngineDocker, info.Rootless
+			if info.Podman {
+				s.system.Engine = remote.EnginePodman
+			}
+			s.mu.Unlock()
+			return
+		}
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 // watch asks the server what it has each time that it connects, and when its
 // Docker starts or stops.
 func (s *Server) watch() {
@@ -635,10 +666,20 @@ func (s *Server) detect(status remote.Status) {
 		s.log.Warn("a server does not say what it has", "error", err)
 		system = remote.System{Docker: remote.DockerUnknown}
 	}
+	if system.Docker == remote.DockerReady && s.record().Socket == "" {
+		// The first engine that works is the one of the server from now on.
+		s.link.Use(system.Socket)
+		if _, err := s.store.SetServerSocket(s.ctx, s.ID, system.Socket); err != nil {
+			s.log.Warn("could not store the engine of a server", "error", err)
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.system.Docker != system.Docker {
-		s.log.Info("the panel looked for Docker on a server", "docker", system.Docker)
+		s.log.Info("the panel looked for the engine of a server", "engine", system.Engine, "state", system.Docker)
+	}
+	if system.Docker == remote.DockerReady {
+		s.stored.Socket = system.Socket
 	}
 	s.system, s.detected = system, status.Since
 }
@@ -784,9 +825,29 @@ func checkTarget(server *store.Server) []spec.FieldError {
 	return problems
 }
 
+// wanted is which engine of a server somebody looks for.
+type wanted struct {
+	// socket is the one of now, and engine the one that somebody chose. Without
+	// any, it is the first one that the panel can use.
+	socket string
+	engine remote.Engine
+}
+
+// of says which socket it is, for a server that has some.
+func (w wanted) of(system remote.System) string {
+	switch {
+	case w.engine != "" && remote.EngineOf(w.socket) != w.engine:
+		return system.SocketOf(w.engine)
+	case w.socket == "" || slices.Contains(system.Ready, w.socket):
+		return w.socket
+	}
+	// Another user has another socket.
+	return system.SocketOf(remote.EngineOf(w.socket))
+}
+
 // try enters a server and asks what it has. hostKey is the key that it has to
 // have, or empty.
-func (s *Service) try(ctx context.Context, target remote.Target, hostKey, fingerprint string) (Found, error) {
+func (s *Service) try(ctx context.Context, target remote.Target, hostKey, fingerprint string, want wanted) (Found, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTime)
 	defer cancel()
 	if _, err := s.Key(ctx); err != nil {
@@ -810,13 +871,21 @@ func (s *Service) try(ctx context.Context, target remote.Target, hostKey, finger
 	if fingerprint != "" && fingerprint != found.Fingerprint {
 		return fail(&remote.Error{Problem: remote.Changed})
 	}
-	if found.System, err = conn.Detect(ctx); err != nil {
+	if found.System, err = conn.Detect(ctx, ""); err != nil {
 		return fail(err)
 	}
+	if socket := want.of(found.System); socket != "" && socket != found.System.Socket {
+		if found.System, err = conn.Detect(ctx, socket); err != nil {
+			return fail(err)
+		}
+	}
 	if found.System.Docker != remote.DockerReady {
+		if want.engine != "" {
+			return Found{}, invalid(spec.FieldError{Field: "engine", Code: "not_ready", Detail: "the panel cannot use this engine on the server"})
+		}
 		return found, nil
 	}
-	engine, err := s.Open(conn.DialDocker)
+	engine, err := s.Open(conn.Door(found.System.Socket))
 	if err != nil {
 		return Found{}, err
 	}
@@ -825,7 +894,7 @@ func (s *Service) try(ctx context.Context, target remote.Target, hostKey, finger
 	if err != nil {
 		// There is something in the socket, and the panel does not understand
 		// it.
-		s.Log.Warn("a server has a Docker that the panel cannot use", "address", target.Address(), "error", err)
+		s.Log.Warn("a server has an engine that the panel cannot use", "address", target.Address(), "error", err)
 		found.System.Docker = remote.DockerUnknown
 	}
 	found.Version = info.Version
@@ -839,20 +908,23 @@ func (s *Service) Check(ctx context.Context, draft Draft) (Found, error) {
 	if problems := checkTarget(&record); len(problems) > 0 {
 		return Found{}, invalid(problems...)
 	}
-	return s.try(ctx, targetOf(record), "", draft.Fingerprint)
+	return s.try(ctx, targetOf(record), "", draft.Fingerprint, wanted{engine: draft.Engine})
 }
 
-// Add adds a server that the panel can enter, whether it has Docker or not.
+// Add adds a server that the panel can enter, whether it has an engine or not.
 func (s *Service) Add(ctx context.Context, draft Draft) (*Server, error) {
 	record := store.Server{Name: draft.Name, Address: draft.Address, Port: draft.Port, Username: draft.Username, Tags: draft.Tags}
 	if problems := append(checkNames(&record), checkTarget(&record)...); len(problems) > 0 {
 		return nil, invalid(problems...)
 	}
-	found, err := s.try(ctx, targetOf(record), "", draft.Fingerprint)
+	found, err := s.try(ctx, targetOf(record), "", draft.Fingerprint, wanted{engine: draft.Engine})
 	if err != nil {
 		return nil, err
 	}
 	record.HostKey = found.hostKey
+	if found.System.Docker == remote.DockerReady {
+		record.Socket = found.System.Socket
+	}
 
 	s.changing.Lock()
 	defer s.changing.Unlock()
@@ -863,8 +935,8 @@ func (s *Service) Add(ctx context.Context, draft Draft) (*Server, error) {
 	return s.start(stored)
 }
 
-// Update changes a server. For another address, another user or another
-// fingerprint, it has to be one that the panel can enter. It returns another
+// Update changes a server. For another address, another user, another engine or
+// another fingerprint, it has to be one that the panel can enter. It returns another
 // Server then, and the one of before is gone.
 func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server, error) {
 	server, found := s.Get(id)
@@ -877,7 +949,7 @@ func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server,
 		return nil, err
 	}
 	accepts := change.Fingerprint != "" && change.Fingerprint != remote.Fingerprint(current.HostKey)
-	moves := targetOf(next) != targetOf(current) || accepts
+	moves := targetOf(next) != targetOf(current) || accepts || change.Engine != "" && change.Engine != remote.EngineOf(current.Socket)
 	if moves {
 		// It has to be the same server, unless somebody says that they know
 		// that it is not.
@@ -885,11 +957,14 @@ func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server,
 		if accepts {
 			known = ""
 		}
-		tried, err := s.try(ctx, targetOf(next), known, change.Fingerprint)
+		tried, err := s.try(ctx, targetOf(next), known, change.Fingerprint, wanted{socket: current.Socket, engine: change.Engine})
 		if err != nil {
 			return nil, err
 		}
 		next.HostKey = tried.hostKey
+		if tried.System.Docker == remote.DockerReady {
+			next.Socket = tried.System.Socket
+		}
 	}
 
 	s.changing.Lock()
@@ -899,12 +974,15 @@ func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server,
 		return nil, notFound()
 	}
 	latest := server.record()
-	if targetOf(latest) != targetOf(current) || latest.HostKey != current.HostKey {
+	if targetOf(latest) != targetOf(current) || latest.HostKey != current.HostKey || current.Socket != "" && latest.Socket != current.Socket {
 		if moves {
 			return nil, busy()
 		}
 		// This change is not about where the server is.
 		next.Address, next.Port, next.Username, next.HostKey = latest.Address, latest.Port, latest.Username, latest.HostKey
+	}
+	if !moves {
+		next.Socket = latest.Socket
 	}
 	if change.Name == nil {
 		next.Name = latest.Name
@@ -940,7 +1018,7 @@ func (change Change) on(server store.Server, local bool) (store.Server, error) {
 		server.Tags = change.Tags
 	}
 	problems := checkNames(&server)
-	if change.Address != nil || change.Port != nil || change.Username != nil || change.Fingerprint != "" {
+	if change.Address != nil || change.Port != nil || change.Username != nil || change.Fingerprint != "" || change.Engine != "" {
 		if local {
 			return server, spec.Conflict("server.is_panel", "the panel reaches its own server without a connection")
 		}

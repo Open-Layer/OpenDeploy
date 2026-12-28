@@ -36,9 +36,17 @@ func (c *Client) Containers(ctx context.Context) ([]ContainerSummary, error) {
 	if err != nil {
 		return nil, translate(err)
 	}
+	more, err := c.onlyPodman(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]ContainerSummary, 0, len(result.Items))
 	for _, item := range result.Items {
-		out = append(out, c.summaryOf(item))
+		summary := c.summaryOf(item)
+		if own, found := more[item.ID]; found {
+			summary.Pod, summary.Health = own.PodName, own.Status
+		}
+		out = append(out, summary)
 	}
 	slices.SortFunc(out, func(a, b ContainerSummary) int { return cmp.Compare(a.Name, b.Name) })
 	return out, nil
@@ -167,6 +175,19 @@ func (c *Client) Container(ctx context.Context, id string) (Container, error) {
 	if out.HostAccess, err = c.hostAccess(ctx, inspected.ID, &base.host); err != nil {
 		return Container{}, err
 	}
+	more, err := c.onlyPodman(ctx)
+	if err != nil {
+		return Container{}, err
+	}
+	out.Pod = more[inspected.ID].PodName
+	if out.State == StateExited {
+		if out.StoppedByUser, err = c.stoppedByUser(ctx, inspected.ID); err != nil {
+			return Container{}, err
+		}
+		if c.api.podman(ctx) && startsAgain(out, time.Now()) {
+			out.State = StateRestarting
+		}
+	}
 	return out, nil
 }
 
@@ -254,6 +275,9 @@ func (c *Client) ControlContainer(ctx context.Context, id string, action Action,
 		}
 	}
 	switch {
+	case !options.AllowHostAccess && isCopierNamed(target.Name, target.Config.Labels):
+		// A restoration that somebody cuts leaves its applications stopped.
+		return &HostAccessError{Reasons: []string{HostPanel}}
 	case action == ActionStart || action == ActionRestart:
 		if err := c.startable(options, target); err != nil {
 			return err
@@ -457,6 +481,13 @@ func (c *Client) ReplaceContainer(ctx context.Context, id string, spec Container
 		if update, ok := updateInPlace(base, spec); ok {
 			return c.updateContainer(ctx, old, base.spec, spec, update)
 		}
+	}
+	more, err := c.onlyPodman(ctx)
+	if err != nil {
+		return ContainerChange{}, err
+	}
+	if pod := more[old.ID].PodName; pod != "" {
+		return ContainerChange{}, fmt.Errorf("%w: %s", ErrInPod, pod)
 	}
 	next, err := c.imageDefaults(ctx, spec.Image)
 	if err != nil {

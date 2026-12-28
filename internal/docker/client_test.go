@@ -150,8 +150,12 @@ func TestEventOf(t *testing.T) {
 		"start":                              "start",
 	} {
 		message.Action = action
-		if got := eventOf(message).Action; got != want {
-			t.Errorf("the action %q became %q, want %q", action, got, want)
+		if got := eventOf(message); got.Action != want || got.Asked {
+			t.Errorf("the action %q became %+v, want %q", action, got, want)
 		}
+	}
+	message.Action = events.ActionKill
+	if !eventOf(message).Asked {
+		t.Error("nobody asked a container that receives a signal to stop")
 	}
 }

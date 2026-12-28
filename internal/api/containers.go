@@ -47,6 +47,7 @@ type ContainerSummary struct {
 	Networks []string        `json:"networks"`
 	Project  string          `json:"project" doc:"The project of Docker Compose, if it created the container."`
 	Service  string          `json:"service" doc:"The service of that project."`
+	Pod      string          `json:"pod" doc:"The name of its pod. Only Podman has them."`
 	Self     bool            `json:"self" doc:"Whether it is the container of the panel. The panel does not change that one."`
 }
 
@@ -54,7 +55,7 @@ func containerSummaryOf(c docker.ContainerSummary) ContainerSummary {
 	return ContainerSummary{
 		ID: c.ID, Name: c.Name, Image: c.Image, ImageID: c.ImageID, State: c.State, Status: c.Status, Health: c.Health,
 		Created: c.Created, Ports: publishedPorts(c.Ports), Networks: append([]string{}, c.Networks...),
-		Project: c.Project, Service: c.Service, Self: c.Self,
+		Project: c.Project, Service: c.Service, Pod: c.Pod, Self: c.Self,
 	}
 }
 
@@ -171,6 +172,7 @@ type ContainerDetail struct {
 	Project    string   `json:"project" doc:"The project of Docker Compose, if it created the container."`
 	Service    string   `json:"service"`
 	InStack    bool     `json:"inStack" doc:"Whether a stack of the panel has it. Then its configuration changes with the stack, and not by itself."`
+	Pod        string   `json:"pod" doc:"The name of its pod. Only Podman has them. Then the panel only changes what does not need a new container."`
 	Self       bool     `json:"self" doc:"Whether it is the container of the panel. The panel does not change that one."`
 }
 
@@ -281,7 +283,7 @@ func detailOf(c docker.Container, secrets bool) ContainerDetail {
 		ImageID: c.ImageID, Platform: c.Platform, LogDriver: c.LogDriver, AutoRemove: c.AutoRemove,
 		Config: config, ImageEnv: envVars(c.ImageEnv, secrets), Ports: publishedPorts(c.Ports),
 		Networks: []ContainerNetwork{}, Mounts: []ContainerMount{},
-		HostAccess: append([]string{}, c.HostAccess...), Project: c.Project, Service: c.Service, Self: c.Self,
+		HostAccess: append([]string{}, c.HostAccess...), Project: c.Project, Service: c.Service, Pod: c.Pod, Self: c.Self,
 	}
 	if secrets {
 		// Docker repeats here the command that it could not run.

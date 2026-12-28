@@ -63,6 +63,32 @@ func TestServers(t *testing.T) {
 		t.Error("the server of the panel got an address")
 	}
 
+	// The first engine that the panel finds stays, unless a person changes it.
+	for _, tc := range []struct {
+		id      int64
+		socket  string
+		changed bool
+		want    string
+	}{
+		{shop.ID, "/run/podman/podman.sock", true, "/run/podman/podman.sock"},
+		{shop.ID, "/var/run/docker.sock", false, "/run/podman/podman.sock"},
+		{LocalServer, "/run/podman/podman.sock", false, ""},
+	} {
+		changed, err := s.SetServerSocket(ctx, tc.id, tc.socket)
+		if now, _ := s.Server(ctx, tc.id); err != nil || changed != tc.changed || now.Socket != tc.want {
+			t.Errorf("the engine %s for the server %d: %v, %v, and it has %q", tc.socket, tc.id, changed, err, now.Socket)
+		}
+	}
+	shop, _ = s.Server(ctx, shop.ID)
+	shop.Socket = ""
+	if same, err := s.UpdateServer(ctx, shop); err != nil || same.Socket != "/run/podman/podman.sock" {
+		t.Errorf("a change of something else left the engine %q, %v", same.Socket, err)
+	}
+	shop.Socket = "/var/run/docker.sock"
+	if other, err := s.UpdateServer(ctx, shop); err != nil || other.Socket != shop.Socket {
+		t.Errorf("a person chose another engine, and it is %q, %v", other.Socket, err)
+	}
+
 	local, _ = s.Server(ctx, LocalServer)
 	local.Name, local.Tags = "Panel", nil
 	if updated, err := s.UpdateServer(ctx, local); err != nil || updated.Name != "Panel" {
@@ -239,5 +265,42 @@ func TestUpgradeToSeveralServers(t *testing.T) {
 	}
 	if copies := backups(t, dir); len(copies) != 1 {
 		t.Errorf("the copies are %v", copies)
+	}
+}
+
+// TestUpgradeToTwoEngines fills a database of v0.8.0 and upgrades it: a server
+// that already has stacks keeps the Docker where they are.
+func TestUpgradeToTwoEngines(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	migrations, err := loadMigrations(embedded, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := open(ctx, dir, quiet(), migrations[:12], clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const at = "2026-12-28T10:00:00.000Z"
+	_, err = before.db.ExecContext(ctx, `
+		INSERT INTO servers (id, name, address, port, username, host_key, created_at, updated_at) VALUES
+			(2, 'Shop', 'shop.example.com', 22, 'root', 'k', '`+at+`', '`+at+`'), (3, 'New', 'new.example.com', 22, 'root', 'k', '`+at+`', '`+at+`');
+		INSERT INTO stacks (server_id, name, file, variables, state, started_at, created_at, updated_at) VALUES
+			(1, 'here', 'f', '', 'deployed', '`+at+`', '`+at+`', '`+at+`'), (2, 'shop', 'f', '', 'deployed', '`+at+`', '`+at+`', '`+at+`');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := before.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(ctx, dir, quiet(), migrations, clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	for id, want := range map[int64]string{LocalServer: "", 2: "/var/run/docker.sock", 3: ""} {
+		if server, err := s.Server(ctx, id); err != nil || server.Socket != want {
+			t.Errorf("the engine of the server %d is at %q, %v; want %q", id, server.Socket, err, want)
+		}
 	}
 }

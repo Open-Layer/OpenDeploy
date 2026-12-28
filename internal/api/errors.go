@@ -18,6 +18,7 @@ const (
 	kindImage     = "image"
 	kindVolume    = "volume"
 	kindNetwork   = "network"
+	kindPod       = "pod"
 	// kindEngine is for what is not about one resource.
 	kindEngine = "docker"
 )
@@ -93,6 +94,8 @@ func ExplainProxy(err error) error {
 		return spec.Conflict("proxy.name_taken", docker.Message(err))
 	case errors.Is(err, docker.ErrPortTaken):
 		return spec.Conflict("proxy.port_taken", docker.Message(err))
+	case errors.Is(err, docker.ErrPortNeedsRoot):
+		return spec.Conflict("proxy.port_needs_root", docker.Message(err))
 	case errors.Is(err, docker.ErrBusy):
 		return spec.Conflict("proxy.busy", "another change of the proxy is running")
 	}
@@ -158,10 +161,16 @@ func dockerError(err error, kind string) error {
 		return spec.Conflict("network.predefined", "Docker needs this network, and it cannot be deleted")
 	case errors.Is(err, docker.ErrPortTaken):
 		return spec.Conflict("container.port_taken", message)
+	case errors.Is(err, docker.ErrPortNeedsRoot):
+		return spec.Conflict("container.port_needs_root", message)
 	case errors.Is(err, docker.ErrBusy):
 		return spec.Conflict("container.busy", "another change of this container is running")
 	case errors.Is(err, docker.ErrAutoRemove):
 		return spec.Conflict("container.auto_remove", "the container deletes itself when it stops, so it cannot be replaced")
+	case errors.Is(err, docker.ErrInPod):
+		return spec.Conflict("container.in_pod", "the container is part of a pod, and the change needs a new container, that would be out of it")
+	case errors.Is(err, docker.ErrNoPods):
+		return spec.Conflict("pod.not_supported", "only Podman has pods")
 	case errors.Is(err, docker.ErrNotRunning):
 		return spec.Conflict("container.not_running", "the container is not running")
 

@@ -27,7 +27,7 @@ func openServer(t *testing.T, options []string) (*openssh.Server, context.Contex
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
-	server, err := openssh.Start(ctx, host, options)
+	server, err := openssh.Start(ctx, host, openssh.Docker, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestIntegrationOpenSSH(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	system, err := conn.Detect(ctx)
+	system, err := conn.Detect(ctx, "")
 	if err != nil || system.Docker != remote.DockerReady || !strings.HasPrefix(system.System, "Alpine Linux") || system.Name == "" || system.Machine == "" {
 		t.Errorf("the server is %+v, %v", system, err)
 	}
@@ -58,7 +58,7 @@ func TestIntegrationOpenSSH(t *testing.T) {
 	if err := conn.Alive(5 * time.Second); err != nil {
 		t.Errorf("the server does not answer: %v", err)
 	}
-	api := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return conn.DialDocker(ctx) }}}
+	api := http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return conn.DialDocker(ctx, remote.Socket) }}}
 	response, err := api.Get("http://docker/_ping")
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestIntegrationOpenSSHThatBlocks(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = conn.Close() }()
-			if system, err := conn.Detect(ctx); err != nil || system.Docker != remote.DockerBlocked {
+			if system, err := conn.Detect(ctx, ""); err != nil || system.Docker != remote.DockerBlocked {
 				t.Errorf("the server is %+v, %v", system, err)
 			}
 		})

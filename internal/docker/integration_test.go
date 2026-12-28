@@ -16,6 +16,7 @@ import (
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
 
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/internal/remote/remotetest/openssh"
 )
 
@@ -58,7 +59,7 @@ func engine(t *testing.T) (*Client, context.Context) {
 		if failed != nil {
 			t.Fatal(failed)
 		}
-		c, err = NewRemote(link.DialDocker, "opendeploy/integration-test", "")
+		c, err = NewRemote(link, "opendeploy/integration-test", "")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +73,16 @@ func engine(t *testing.T) (*Client, context.Context) {
 		t.Fatalf("Docker does not answer at %s: %v", host, err)
 	}
 	return c, ctx
+}
+
+// isPodman says whether the engine is Podman, for what it does in another way.
+func isPodman(ctx context.Context, t *testing.T, c *Client) bool {
+	t.Helper()
+	engine, err := c.api.engineNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return engine == remote.EnginePodman
 }
 
 func testName(t *testing.T) string {
@@ -239,8 +250,16 @@ func TestIntegrationEvents(t *testing.T) {
 	defer stop()
 	events, failed := c.Events(follow, time.Time{})
 
-	id, name := testNetwork(ctx, t, c)
-	created := nextEvent(t, events, failed, func(e Event) bool { return e.Type == "network" && e.Action == "create" && e.Name == name })
+	kind, create := "network", func() (id, name string) { return testNetwork(ctx, t, c) }
+	if isPodman(ctx, t, c) {
+		// Before its version 6, it says nothing about a new network.
+		kind, create = "volume", func() (id, name string) {
+			name = testVolume(ctx, t, c, nil)
+			return name, name
+		}
+	}
+	id, name := create()
+	created := nextEvent(t, events, failed, func(e Event) bool { return e.Type == kind && e.Action == "create" && e.Name == name })
 	if created.ID != id || time.Since(created.Time).Abs() > 5*time.Minute {
 		t.Errorf("unexpected event: %+v", created)
 	}
@@ -263,15 +282,15 @@ func TestIntegrationEvents(t *testing.T) {
 
 	// Docker remembers the event. A client that connects again asks for what
 	// came after the last event that it has, and does not get that one twice.
-	_, second := testNetwork(ctx, t, c)
+	_, second := create()
 	again, stopAgain := context.WithCancel(ctx)
 	defer stopAgain()
 	events, failed = c.Events(again, created.Time)
 	got := nextEvent(t, events, failed, func(e Event) bool {
-		if e.Type == "network" && e.Action == "create" && e.Name == name {
+		if e.Type == kind && e.Action == "create" && e.Name == name {
 			t.Errorf("the event of %v came again after asking for the ones after it", created.Time)
 		}
-		return e.Type == "network" && e.Action == "create" && e.Name == second
+		return e.Type == kind && e.Action == "create" && e.Name == second
 	})
 	if !got.Time.After(created.Time) {
 		t.Errorf("the events are not in order: %v, then %v", created.Time, got.Time)
@@ -282,11 +301,12 @@ func TestIntegrationEvents(t *testing.T) {
 	past, stopPast := context.WithCancel(ctx)
 	defer stopPast()
 	events, failed = c.Events(past, created.Time.Add(-time.Nanosecond))
-	nextEvent(t, events, failed, func(e Event) bool { return e.Type == "network" && e.Action == "create" && e.Name == name })
+	nextEvent(t, events, failed, func(e Event) bool { return e.Type == kind && e.Action == "create" && e.Name == name })
 }
 
 func TestIntegrationPrune(t *testing.T) {
-	if os.Getenv("ODTEST_ALLOW_PRUNE") != "1" {
+	// The server of ODTEST_ENGINE is only of these tests.
+	if os.Getenv("ODTEST_ALLOW_PRUNE") != "1" && os.Getenv("ODTEST_ENGINE") == "" {
 		t.Skip("a prune deletes every unused resource of this Docker: set ODTEST_ALLOW_PRUNE=1 on a disposable machine")
 	}
 	c, ctx := engine(t)

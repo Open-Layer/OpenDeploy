@@ -144,18 +144,25 @@ func TestIntegrationNetworks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Podman does not say which part of a range it uses for the containers.
+	main, part := "bridge", "10.213.77.128/25"
+	if isPodman(ctx, t, c) {
+		main, part = "podman", ""
+	}
 	if found.ID != id || found.Driver != "bridge" || !found.Internal || found.Predefined || found.Created.IsZero() || !slices.Equal(found.UsedBy, []string{box.Name}) ||
-		!slices.Equal(found.Subnets, []Subnet{{Range: "10.213.77.0/24", Gateway: "10.213.77.1", IPRange: "10.213.77.128/25"}}) ||
+		!slices.Equal(found.Subnets, []Subnet{{Range: "10.213.77.0/24", Gateway: "10.213.77.1", IPRange: part}}) ||
 		len(found.Members) != 1 || found.Members[0].Name != box.Name || found.Members[0].IPv4 != "10.213.77.9" {
 		t.Errorf("network = %+v", found)
 	}
 	inside, err := c.Container(ctx, box.Name)
-	if err != nil || !slices.Equal(inside.Spec.Networks, []string{"bridge", name}) || !slices.Equal(inside.Networks[1].Aliases, []string{"store"}) {
+	if err != nil || !slices.Equal(slices.Sorted(slices.Values(inside.Spec.Networks)), slices.Sorted(slices.Values([]string{main, name}))) || !slices.Equal(inside.Networks[slices.IndexFunc(inside.Networks, func(n ContainerNetwork) bool { return n.Name == name })].Aliases, []string{"store"}) {
 		t.Errorf("the container is in %+v, %v", inside.Networks, err)
 	}
 
-	if err := c.RemoveNetwork(ctx, name); !errors.Is(err, ErrConflict) {
-		t.Errorf("remove a network in use: %v", err)
+	for _, asked := range []string{name, id} {
+		if err := c.RemoveNetwork(ctx, asked); !errors.Is(err, ErrConflict) {
+			t.Errorf("remove a network in use, as %s: %v", asked, err)
+		}
 	}
 	if err := c.DisconnectNetwork(ctx, name, box.Name, ChangeOptions{}); err != nil {
 		t.Errorf("disconnect: %v", err)
@@ -163,11 +170,11 @@ func TestIntegrationNetworks(t *testing.T) {
 	if err := c.RemoveNetwork(ctx, name); err != nil {
 		t.Errorf("remove: %v", err)
 	}
-	if err := c.RemoveNetwork(ctx, "bridge"); !errors.Is(err, ErrPredefined) {
+	if err := c.RemoveNetwork(ctx, main); !errors.Is(err, ErrPredefined) {
 		t.Errorf("remove a network of Docker: %v", err)
 	}
 	networks, err := c.Networks(ctx)
-	if err != nil || !slices.ContainsFunc(networks, func(n Network) bool { return n.Name == "host" && n.Predefined }) {
+	if err != nil || !slices.ContainsFunc(networks, func(n Network) bool { return n.Name == main && n.Predefined }) {
 		t.Errorf("the list has %+v, %v", networks, err)
 	}
 }

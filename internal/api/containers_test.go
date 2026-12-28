@@ -274,6 +274,7 @@ func TestWhyDockerRefusesAChange(t *testing.T) {
 		detail string
 	}{
 		{docker.ErrPortTaken, 409, "container.port_taken", ""},
+		{docker.ErrPortNeedsRoot, 409, "container.port_needs_root", ""},
 		{docker.ErrBusy, 409, "container.busy", ""},
 		{docker.ErrAutoRemove, 409, "container.auto_remove", ""},
 		{&docker.StartError{ExitCode: 3, Output: "no configuration"}, 409, "container.start_failed", "exit code 3\nno configuration"},
