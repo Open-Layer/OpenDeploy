@@ -5,11 +5,13 @@ import { ServerIcon } from './components/icons.tsx'
 import { AppShell } from './components/layout/AppShell.tsx'
 import { panelSections, serverSections, type Section } from './components/layout/navigation.ts'
 import { EngineEventsProvider } from './docker/EngineEvents.tsx'
+import { gitPath, newFromGitPath } from './git/controls.tsx'
 import { ApiPage } from './pages/ApiPage.tsx'
 import { CatalogPage } from './pages/CatalogPage.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
 import { ContainersPage } from './pages/ContainersPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
+import { GitPage } from './pages/GitPage.tsx'
 import { ImagesPage } from './pages/ImagesPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NetworksPage } from './pages/NetworksPage.tsx'
@@ -18,7 +20,7 @@ import { RegistriesPage } from './pages/RegistriesPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
 import { ServersPage } from './pages/ServersPage.tsx'
-import { NewStackPage, StackPage } from './pages/StackPage.tsx'
+import { NewFromGitPage, NewStackPage, StackPage } from './pages/StackPage.tsx'
 import { StacksPage } from './pages/StacksPage.tsx'
 import { LoadingPage, NoAccessPage, NoServerPage, UnreachablePage } from './pages/StatusPages.tsx'
 import { SystemPage } from './pages/SystemPage.tsx'
@@ -49,6 +51,7 @@ const serverPages: Record<string, () => ReactNode> = {
 const panelPages: Record<string, () => ReactNode> = {
   '/servers': () => <ServersPage />,
   '/registries': () => <RegistriesPage />,
+  [gitPath]: () => <GitPage />,
   '/users': () => <UsersPage />,
   '/settings': () => <SettingsPage />,
   '/api-docs': () => <ApiPage />,
@@ -61,6 +64,7 @@ const innerRoutes: readonly Route[] = [
   { path: '/catalog/:id', render: ({ id = '' }) => <InstallPage key={id} id={id} /> },
   { path: '/catalog/:id/edit', render: ({ id = '' }) => <EditTemplatePage key={id} id={id} /> },
   { path: newStackPath, render: () => <NewStackPage /> },
+  { path: newFromGitPath, render: () => <NewFromGitPage /> },
   { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
   { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
   { path: '/containers/:name', render: ({ name = '' }) => <ContainerPage key={name} name={name} /> },

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { StackSummary } from '../api/schema.ts'
-import { FileIcon, MoreIcon, PlusIcon, StacksIcon, TrashIcon } from '../components/icons.tsx'
+import { FileIcon, GitIcon, MoreIcon, PlusIcon, StacksIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
@@ -10,6 +10,7 @@ import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
+import { newFromGitPath } from '../git/controls.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
@@ -66,9 +67,15 @@ function StackCard({ stack, busy, onControl, onDelete }: StackCardProps) {
           <StackBadges stack={stack} />
         </div>
         {stack.managed && (
-          <p className="mt-auto text-xs text-muted">
-            {stack.deployedAt ? t('stacks.deployedAt', { when: formatDateTime(locale, stack.deployedAt) }) : t('stacks.neverDeployed')}
-          </p>
+          <div className="mt-auto flex flex-col gap-1 text-xs text-muted">
+            {stack.repository && (
+              <p className="flex min-w-0 items-center gap-1.5">
+                <GitIcon className="size-3.5 shrink-0" />
+                <span className="truncate">{`${stack.repository.path} · ${stack.repository.branch}`}</span>
+              </p>
+            )}
+            <p>{stack.deployedAt ? t('stacks.deployedAt', { when: formatDateTime(locale, stack.deployedAt) }) : t('stacks.neverDeployed')}</p>
+          </div>
         )}
       </div>
       {controls.length > 0 && (
@@ -101,10 +108,16 @@ export function StacksPage() {
   const all = list.data ?? []
   const shown = all.filter((stack) => matches(search, stack.name))
   const create = (
-    <Button variant="primary" onClick={() => go(newStackPath)}>
-      <PlusIcon className="size-[18px]" />
-      {t('stacks.create')}
-    </Button>
+    <>
+      <Button onClick={() => go(newFromGitPath)}>
+        <GitIcon className="size-[18px]" />
+        {t('stacks.fromGit')}
+      </Button>
+      <Button variant="primary" onClick={() => go(newStackPath)}>
+        <PlusIcon className="size-[18px]" />
+        {t('stacks.create')}
+      </Button>
+    </>
   )
 
   return (

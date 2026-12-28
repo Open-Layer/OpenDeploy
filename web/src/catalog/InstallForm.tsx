@@ -10,7 +10,8 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { Access } from '../stacks/Access.tsx'
 import { stackPath } from '../stacks/controls.tsx'
 import { noStackErrors, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
-import { answerProblems, everybody, firstAnswers, onlyServer, portsInUse, stackNameFrom, textIn, variablesOf, type AnswerProblem } from './install.ts'
+import { answerProblems, firstAnswers, portsInUse, stackNameFrom, textIn, variablesOf, type AnswerProblem } from './install.ts'
+import { Reach } from './Reach.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 
 interface AnswerProps {
@@ -20,44 +21,6 @@ interface AnswerProps {
   problem: AnswerProblem | undefined
   /** The container that uses each port of the server. */
   used: ReadonlyMap<number, string>
-}
-
-/** The answer of a question about who reaches the ports. */
-function Reach({ label, help, value, onChange, error }: { label: string; help: string; value: string; onChange: (value: string) => void; error: string | undefined }) {
-  const { t } = useI18n()
-  const [other, setOther] = useState(value !== everybody && value !== onlyServer)
-  const choice = other ? 'other' : value
-  return (
-    <>
-      <SelectField
-        label={label}
-        value={choice}
-        onChange={(next) => {
-          setOther(next === 'other')
-          onChange(next === 'other' ? '' : next)
-        }}
-        options={[
-          { value: everybody, label: t('catalog.reach.everybody') },
-          { value: onlyServer, label: t('catalog.reach.server') },
-          { value: 'other', label: t('catalog.reach.choose') },
-        ]}
-        help={[help, choice === everybody ? t('catalog.reach.everybodyHelp') : choice === onlyServer ? t('catalog.reach.serverHelp') : ''].filter(Boolean).join(' ')}
-      />
-      {other && (
-        <TextField
-          label={t('catalog.reach.address')}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          error={error}
-          help={t('catalog.reach.addressHelp')}
-          placeholder="192.168.1.10"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-        />
-      )}
-    </>
-  )
 }
 
 function Answer({ question, value, onChange, problem, used }: AnswerProps) {

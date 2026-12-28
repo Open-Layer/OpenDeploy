@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
-import type { StackCheck, StackSource, StackText } from '../api/schema.ts'
+import type { StackCheck, StackRelease, StackRepository, StackSource, StackText } from '../api/schema.ts'
 import { AlertIcon, CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
@@ -10,6 +10,7 @@ import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
 import { OpenFile } from '../editor/OpenFile.tsx'
+import { short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
@@ -73,7 +74,7 @@ function Review({ reviewed: { check, outside } }: { reviewed: Reviewed }) {
                 <span className="min-w-0 truncate font-medium text-ink">{service.name}</span>
                 <span className="shrink-0 text-xs text-muted">{t('stacks.review.replicas', { count: service.replicas })}</span>
               </p>
-              <p className="mt-0.5 font-mono text-xs break-all text-muted">{service.image}</p>
+              <p className={cx('mt-0.5 text-xs break-all text-muted', !service.built && 'font-mono')}>{service.built ? t('git.repository.built') : service.image}</p>
             </li>
           ))}
         </ul>
@@ -144,6 +145,10 @@ interface StackFormProps {
   source?: StackSource
   /** The state of the last deployment. */
   state?: string
+  /** Where its code is, when it has a repository. */
+  repository?: StackRepository | null
+  /** The release that works now. */
+  release?: StackRelease | null
 }
 
 /** What the person has to know before a deployment. */
@@ -153,7 +158,7 @@ interface Warning {
 }
 
 /** The file and the variables of a stack, to review them and to deploy them. */
-export function StackForm({ mode, name = '', source, state }: StackFormProps) {
+export function StackForm({ mode, name = '', source, state, repository, release }: StackFormProps) {
   const i18n = useI18n()
   const { id: server, call, go } = useServer()
   const { t } = i18n
@@ -172,9 +177,13 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
   const nameField = useRef<HTMLInputElement>(null)
   const result = useRef<HTMLDivElement>(null)
   const id = useId()
+  /** The file of the repository that each deployment reads again. Nobody writes it here. */
+  const outside = repository?.file ?? ''
 
   const versions: Version[] = []
-  if (source) {
+  if (source && outside !== '') {
+    versions.push({ name: t('stacks.versions.last'), text: source.last })
+  } else if (source) {
     const { last, deployed, previous } = source
     if (!deployed || !same(last, deployed)) {
       versions.push({ name: t('stacks.versions.last'), text: last, help: state === 'failed' || state === 'interrupted' ? t('stacks.versions.lastHelp') : undefined })
@@ -186,7 +195,9 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
       versions.push({ name: t('stacks.versions.previous'), text: previous })
     }
   }
-  const dirty = mode === 'edit' ? !versions.some((version) => same(version.text, draft)) : draft.file !== '' || draft.variables !== ''
+  /** Whether a text is the one of the form. The file of a repository changes there, and not here. */
+  const shown = (text: StackText) => (outside === '' ? same(text, draft) : text.variables === draft.variables)
+  const dirty = mode === 'edit' ? !versions.some((version) => shown(version.text)) : draft.file !== '' || draft.variables !== ''
 
   // The browser asks before it closes a page with something that is not saved.
   useEffect(() => {
@@ -234,7 +245,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
   const review = async (): Promise<Reviewed | undefined> => {
     const missing = {
       name: draft.name === '' ? 'required' : stackName.test(draft.name) ? undefined : 'invalid_format',
-      file: draft.file.trim() === '' ? 'required' : undefined,
+      file: draft.file.trim() === '' && outside === '' ? 'required' : undefined,
     }
     const refuse = (found: StackErrors) => {
       setReviewed(undefined)
@@ -251,7 +262,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
     }
     setErrors(noStackErrors)
     try {
-      const check = await call('stacksCheck', { body: { name: draft.name, file: draft.file, variables: draft.variables } })
+      const check = await call('stacksCheck', { body: { name: draft.name, file: outside === '' ? draft.file : '', variables: draft.variables } })
       // What the deployment deletes makes no sense for a new stack, unless
       // the person knows that something has its name.
       const there = mode === 'new' ? (await call('stacksList')).find((stack) => stack.name === draft.name) : undefined
@@ -277,7 +288,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
 
   const deploy = async (imports: boolean) => {
     setWork('deploying')
-    const texts = { file: draft.file, variables: draft.variables }
+    const texts = { file: outside === '' ? draft.file : '', variables: draft.variables }
     try {
       if (mode === 'edit') {
         await call('stacksUpdate', { path: { name }, body: { ...texts, pull, recreate } })
@@ -314,7 +325,7 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
     if (mode === 'edit') {
       // If the server does not answer now, it does not answer the deployment.
       const now = await call('stacksSource', { path: { name } }).catch(() => undefined)
-      if (now && now.last.at !== draft.base && !same(now.last, draft)) {
+      if (now && now.last.at !== draft.base && !shown(now.last)) {
         ask.push({ kind: 'changed', names: [] })
       }
     }
@@ -376,32 +387,44 @@ export function StackForm({ mode, name = '', source, state }: StackFormProps) {
               />
             </div>
           )}
+          {repository && (
+            <p className="rounded-xl bg-info-soft px-4 py-3 text-sm text-info">
+              {outside !== '' && `${t('git.repository.fileOutside', { file: outside })} `}
+              {release ? t('git.repository.sameCode', { hash: short(release.commit.hash) }) : t('git.repository.lastCode')}
+            </p>
+          )}
           <div className="flex flex-col gap-2">
-            <CodeEditor
-              label={t('stacks.form.file')}
-              language="yaml"
-              value={draft.file}
-              onChange={(file) => edit({ file })}
-              marked={linesOf(errors.file)}
-              invalid={errors.file.length > 0}
-              describedBy={errors.file.length > 0 ? `${id}-file` : undefined}
-              // The rest of the page and the buttons fit in the screen with it.
-              className={cx('min-h-72', mode === 'new' ? 'h-[calc(100dvh-28.5rem)]' : 'h-[calc(100dvh-26rem)]')}
-              handle={fileEditor}
-              aside={
-                <>
-                  {mode === 'new' && draft.file === '' && (
-                    <Button variant="ghost" size="sm" onClick={() => edit({ file: example })}>
-                      {t('stacks.form.example')}
-                    </Button>
-                  )}
-                  <OpenFile
-                    onOpen={(file) => edit({ file })}
-                    onRefuse={(message) => setErrors({ ...noStackErrors, file: [{ line: undefined, field: '', message, detail: undefined }] })}
-                  />
-                </>
-              }
-            />
+            {outside !== '' ? (
+              <pre tabIndex={0} aria-label={t('stacks.form.file')} className="max-h-[60dvh] overflow-auto rounded-xl border border-line bg-surface px-5 py-4 font-mono text-xs leading-5 text-ink">
+                {source?.last.file}
+              </pre>
+            ) : (
+              <CodeEditor
+                label={t('stacks.form.file')}
+                language="yaml"
+                value={draft.file}
+                onChange={(file) => edit({ file })}
+                marked={linesOf(errors.file)}
+                invalid={errors.file.length > 0}
+                describedBy={errors.file.length > 0 ? `${id}-file` : undefined}
+                // The rest of the page and the buttons fit in the screen with it.
+                className={cx('min-h-72', mode === 'new' ? 'h-[calc(100dvh-28.5rem)]' : 'h-[calc(100dvh-26rem)]')}
+                handle={fileEditor}
+                aside={
+                  <>
+                    {mode === 'new' && draft.file === '' && (
+                      <Button variant="ghost" size="sm" onClick={() => edit({ file: example })}>
+                        {t('stacks.form.example')}
+                      </Button>
+                    )}
+                    <OpenFile
+                      onOpen={(file) => edit({ file })}
+                      onRefuse={(message) => setErrors({ ...noStackErrors, file: [{ line: undefined, field: '', message, detail: undefined }] })}
+                    />
+                  </>
+                }
+              />
+            )}
             <Spots id={`${id}-file`} spots={errors.file} editor={fileEditor} />
           </div>
         </div>

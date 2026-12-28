@@ -34,7 +34,7 @@ interface Options<Name extends StreamName> {
 }
 
 /** The errors that another attempt does not change. */
-const final = new Set(['auth.forbidden', 'request.invalid', 'container.not_found', 'container.not_running', 'stack.not_found', 'stack.not_managed', 'server.not_found'])
+const final = new Set(['auth.forbidden', 'request.invalid', 'container.not_found', 'container.not_running', 'stack.not_found', 'stack.not_managed', 'stack.no_release', 'server.not_found'])
 
 /** The longest wait before trying again. */
 const maxWait = 15_000

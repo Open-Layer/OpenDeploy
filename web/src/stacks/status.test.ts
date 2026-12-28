@@ -4,7 +4,7 @@ import type { StackDeployment } from '../api/schema.ts'
 import { newest, stackControls } from './status.ts'
 
 function deployment(startedAt: string, state: StackDeployment['state']): StackDeployment {
-  return { startedAt, state, finishedAt: state === 'deploying' ? null : '2026-12-27T11:00:00Z', services: [], problem: null }
+  return { startedAt, state, finishedAt: state === 'deploying' ? null : '2026-12-27T11:00:00Z', services: [], problem: null, release: 0 }
 }
 
 test('stackControls offers what can change something', () => {

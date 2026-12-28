@@ -378,3 +378,12 @@ export function Logo({ className = 'size-7' }: { className?: string }) {
     </svg>
   )
 }
+
+export const GitIcon = icon(
+  <>
+    <circle cx="7" cy="6" r="2.25" />
+    <circle cx="7" cy="18" r="2.25" />
+    <circle cx="17" cy="8.5" r="2.25" />
+    <path d="M7 8.25v7.5M17 10.75c0 5-10 1.75-10 5" />
+  </>,
+)

@@ -6,6 +6,7 @@ import {
   CatalogIcon,
   ContainersIcon,
   DashboardIcon,
+  GitIcon,
   ImagesIcon,
   NetworksIcon,
   RegistriesIcon,
@@ -36,6 +37,7 @@ export interface SectionGroup {
 const dashboard: Section = { path: '/', label: 'nav.dashboard', icon: DashboardIcon }
 const servers: Section = { path: '/servers', label: 'nav.servers', icon: ServerIcon }
 const registries: Section = { path: '/registries', label: 'nav.registries', icon: RegistriesIcon, permission: 'registries.manage' }
+const git: Section = { path: '/git', label: 'nav.git', icon: GitIcon, permission: 'git.manage' }
 const system: Section = { path: '/system', label: 'nav.system', icon: SystemIcon, permission: 'resources.read' }
 
 /** The sections that need the Docker of a server. */
@@ -58,7 +60,7 @@ const administration: readonly Section[] = [
 export const serverSections: readonly Section[] = [dashboard, ...docker, system]
 
 /** The sections of the whole panel. */
-export const panelSections: readonly Section[] = [servers, registries, ...administration]
+export const panelSections: readonly Section[] = [servers, registries, git, ...administration]
 
 /**
  * The groups of the menu. With one server, it is in every section without
@@ -70,12 +72,12 @@ export function menuOf(several: boolean, hasDocker: boolean): readonly SectionGr
     return [
       { label: 'nav.groups.overview', ofServer: false, sections: [servers] },
       { label: undefined, ofServer: true, sections: [dashboard, ...ofDocker, ...(hasDocker ? [system] : [])] },
-      { label: 'nav.groups.administration', ofServer: false, sections: [registries, ...administration] },
+      { label: 'nav.groups.administration', ofServer: false, sections: [registries, git, ...administration] },
     ]
   }
   return [
     { label: 'nav.groups.overview', ofServer: true, sections: [dashboard] },
     { label: 'nav.groups.docker', ofServer: true, sections: [...ofDocker, registries, system] },
-    { label: 'nav.groups.administration', ofServer: false, sections: [{ ...servers, permission: 'servers.manage' }, ...administration] },
+    { label: 'nav.groups.administration', ofServer: false, sections: [{ ...servers, permission: 'servers.manage' }, git, ...administration] },
   ]
 }

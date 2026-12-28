@@ -36,7 +36,7 @@ export function useDeployment(stack: StackDetail | undefined, reload: () => void
   return { deployment: newest(asked, live), stream }
 }
 
-const tones: Record<StackDeployment['state'], Tone> = { deploying: 'info', deployed: 'ok', failed: 'danger', interrupted: 'warn' }
+export const stateTones: Record<StackDeployment['state'], Tone> = { deploying: 'info', deployed: 'ok', failed: 'danger', interrupted: 'warn' }
 
 function Step({ step }: { step: StackStep }) {
   const { t, locale } = useI18n()
@@ -69,10 +69,12 @@ interface DeploymentCardProps {
   deployment: StackDeployment
   /** What the person can do when it failed, as a link to the file. */
   action?: ReactNode
+  /** What the person can do while it runs, as stopping it. */
+  running?: ReactNode
 }
 
 /** How the last deployment of a stack goes, or how it ended. */
-export function DeploymentCard({ deployment, action }: DeploymentCardProps) {
+export function DeploymentCard({ deployment, action, running }: DeploymentCardProps) {
   const i18n = useI18n()
   const { can } = useServer()
   const { t, locale, problem: messageOf } = i18n
@@ -86,7 +88,7 @@ export function DeploymentCard({ deployment, action }: DeploymentCardProps) {
       <CardHeader
         title={t('stacks.deployment.title')}
         aside={
-          <Badge tone={tones[state]} dot={deploying ? 'pulse' : false}>
+          <Badge tone={stateTones[state]} dot={deploying ? 'pulse' : false}>
             {t(`stacks.states.${state}`)}
           </Badge>
         }
@@ -124,6 +126,7 @@ export function DeploymentCard({ deployment, action }: DeploymentCardProps) {
             ))}
           </ul>
         )}
+        {deploying && running}
         {(state === 'failed' || state === 'interrupted') && action}
       </CardBody>
     </Card>

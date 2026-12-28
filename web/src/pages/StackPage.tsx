@@ -3,7 +3,7 @@ import { useQuery } from '../api/query.ts'
 import type { ContainerSummary, StackDetail } from '../api/schema.ts'
 import { copyPath } from '../catalog/controls.tsx'
 import { onlyServer, textIn } from '../catalog/install.ts'
-import { AlertIcon, ArrowLeftIcon, CopyIcon, FileIcon, LinkIcon, LogsIcon, MoreIcon, TrashIcon } from '../components/icons.tsx'
+import { AlertIcon, ArrowLeftIcon, CopyIcon, FileIcon, GitIcon, LinkIcon, LogsIcon, MoreIcon, RestartIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Button, IconButton, LinkButton } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
@@ -15,13 +15,18 @@ import { Tabs } from '../components/ui/Tabs.tsx'
 import { portText, StateBadges } from '../containers/controls.tsx'
 import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
+import { useTaken } from '../git/controls.tsx'
+import { DeployForm } from '../git/DeployForm.tsx'
+import { Deployments } from '../git/Deployments.tsx'
+import { short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { useToast } from '../components/ui/Toast.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { hostOf } from '../servers/address.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
-import { controlIcons, DeleteStack, StackBadges, stackPath, useStackControls } from '../stacks/controls.tsx'
+import { controlIcons, DeleteStack, StackBadges, stackPath, StopDeployment, useStackControls } from '../stacks/controls.tsx'
 import { DeploymentCard, useDeployment } from '../stacks/Deployment.tsx'
 import { StackForm } from '../stacks/StackForm.tsx'
 import { stackControls } from '../stacks/status.ts'
@@ -85,11 +90,14 @@ function isLocal(address: string): boolean {
 function About({ stack }: { stack: StackDetail }) {
   const { t, locale } = useI18n()
   const { server } = useServer()
-  if (!stack.about || stack.deployedAt === null) {
+  if (stack.deployedAt === null) {
     return null
   }
-  const { title, after, pages } = stack.about
   const published = stack.members.flatMap((container) => container.ports).filter((port) => port.protocol === 'tcp')
+  // The panel wrote the file of an application of Git, and its only port is the one of the application.
+  const [only, ...others] = new Set(published.map((port) => port.hostPort).filter((port) => port !== 0))
+  const guess = stack.repository && only !== undefined && others.length === 0 ? [{ scheme: 'http' as const, port: only }] : []
+  const { title, after, pages } = stack.about ?? { title: '', after: { en: '', es: '' }, pages: guess }
   const shown = pages.flatMap((page) => {
     const ports = published.filter((port) => port.hostPort === page.port)
     // A server that stopped its containers has nothing to open.
@@ -178,7 +186,7 @@ function File({ stack }: { stack: StackDetail }) {
   if (!source.data) {
     return source.error ? <LoadError error={source.error} onRetry={source.reload} /> : <CardSkeleton />
   }
-  return <StackForm mode="edit" name={stack.name} source={source.data} state={stack.state} />
+  return <StackForm mode="edit" name={stack.name} source={source.data} state={stack.state} repository={stack.repository} release={stack.release} />
 }
 
 /** A stack, with its containers and its file. */
@@ -193,6 +201,8 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   useRefreshOn('container network volume', query.reload)
   const { busy, run } = useStackControls(query.reload)
   const [deleting, setDeleting] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const toast = useToast()
   const stack = query.data
   const { deployment } = useDeployment(stack, query.reload)
 
@@ -217,14 +227,37 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   const deploying = shown.state === 'deploying'
   const controls = can('containers.run') && !stack.self ? stackControls(stack) : []
   const waiting = busy.has(name) || deploying
+  const { repository } = stack
+  /** Deploys the last commit of the repository. With fresh, nothing of a build of before is used again. */
+  const deploy = async (fresh: boolean) => {
+    setAsking(true)
+    try {
+      await call('stacksDeploy', { path: { name }, body: { pull: fresh } })
+      toast.success(t('stacks.form.started', { name }))
+      go(stackPath(name, 'deployments'))
+    } catch (error) {
+      toast.failure(error)
+    }
+    setAsking(false)
+    query.reload()
+  }
   const actions: Action[] = []
-  if (stack.managed && !stack.self && can('templates.manage')) {
+  if (editable && repository && !deploying) {
+    actions.push({ label: t('git.deploy.fresh'), icon: <RestartIcon className="size-4" />, onSelect: () => void deploy(true) })
+  }
+  // The file of a template has no code to build.
+  if (stack.managed && !stack.self && !repository && can('templates.manage')) {
     actions.push({ label: t('catalog.saveAs'), icon: <CopyIcon className="size-4" />, onSelect: () => go(copyPath('stack', name)) })
   }
   if (editable && stack.managed) {
     actions.push({ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDeleting(true) })
   }
-  const current = tab === 'file' && editable && stack.managed ? 'file' : 'overview'
+  const current = tab === 'file' && editable && stack.managed ? 'file' : tab === 'deployments' && repository ? 'deployments' : 'overview'
+  const tabs = [
+    { to: to(stackPath(name)), label: t('stacks.tabs.overview'), current: current === 'overview' },
+    ...(repository ? [{ to: to(stackPath(name, 'deployments')), label: t('stacks.tabs.deployments'), current: current === 'deployments' }] : []),
+    ...(editable && stack.managed ? [{ to: to(stackPath(name, 'file')), label: t('stacks.tabs.file'), current: current === 'file' }] : []),
+  ]
 
   if (tab === 'import' && editable && !stack.managed) {
     return (
@@ -249,6 +282,20 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
             <StackBadges stack={shown} />
           </span>
         </h1>
+        {repository && (
+          <p className="order-last flex w-full min-w-0 items-center gap-1.5 text-[13px] text-muted">
+            <GitIcon className="size-4 shrink-0" />
+            <span className="min-w-0 truncate">
+              {`${repository.path} · ${repository.branch}`}
+              {stack.release && (
+                <>
+                  {' · '}
+                  <span className="font-mono text-xs">{short(stack.release.commit.hash)}</span> {stack.release.commit.message}
+                </>
+              )}
+            </span>
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {controls.map((control) => (
             <Button key={control} disabled={waiting} onClick={() => void run(name, control)}>
@@ -256,6 +303,12 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
               {t(`stacks.controls.${control}`)}
             </Button>
           ))}
+          {editable && repository && (
+            <Button variant="primary" disabled={waiting || asking} onClick={() => void deploy(false)}>
+              <GitIcon className="size-4" />
+              {t(asking ? 'stacks.form.deploying' : 'git.deploy.last')}
+            </Button>
+          )}
           {editable && !stack.managed && (
             <Button variant="primary" onClick={() => go(stackPath(name, 'import'))}>
               <FileIcon className="size-4" />
@@ -272,17 +325,11 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
       {(stack.self || !stack.managed) && (
         <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t(stack.self ? 'stacks.selfHelp' : 'stacks.outsideHelp')}</p>
       )}
-      {editable && stack.managed && (
-        <Tabs
-          label={t('stacks.tabs.label', { name })}
-          tabs={[
-            { to: to(stackPath(name)), label: t('stacks.tabs.overview'), current: current === 'overview' },
-            { to: to(stackPath(name, 'file')), label: t('stacks.tabs.file'), current: current === 'file' },
-          ]}
-        />
-      )}
+      {tabs.length > 1 && <Tabs label={t('stacks.tabs.label', { name })} tabs={tabs} />}
       {current === 'file' ? (
         <File stack={shown} />
+      ) : current === 'deployments' && repository ? (
+        <Deployments stack={shown} repository={repository} deployment={deployment} reload={query.reload} />
       ) : (
         <Overview
           stack={stack}
@@ -290,9 +337,28 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
             deployment && (
               <DeploymentCard
                 deployment={deployment}
+                running={
+                  editable && (
+                    <div className="flex flex-wrap gap-2">
+                      {repository && (
+                        <Button onClick={() => go(stackPath(name, 'deployments'))}>
+                          <LogsIcon className="size-4" />
+                          {t('git.log.see')}
+                        </Button>
+                      )}
+                      <StopDeployment name={name} />
+                    </div>
+                  )
+                }
                 action={
                   editable && (
-                    <div>
+                    <div className="flex flex-wrap gap-2">
+                      {repository && (
+                        <Button onClick={() => go(stackPath(name, 'deployments'))}>
+                          <LogsIcon className="size-4" />
+                          {t('git.log.see')}
+                        </Button>
+                      )}
                       <Button onClick={() => go(stackPath(name, 'file'))}>
                         <FileIcon className="size-4" />
                         {t('stacks.deployment.fix')}
@@ -325,6 +391,24 @@ export function NewStackPage() {
       <Back />
       <PageHeader title={t('stacks.createTitle')} subtitle={t('stacks.createSubtitle')} />
       <StackForm mode="new" />
+    </>
+  )
+}
+
+/** The form that deploys the code of a repository as a new stack. */
+export function NewFromGitPage() {
+  const { t } = useI18n()
+  const scope = useServer()
+  usePageTitle(t('git.deploy.title'))
+  const { taken, error, reload } = useTaken(scope)
+  if (!scope.can('resources.write') || !scope.can('secrets.read')) {
+    return <NoAccessPage title="nav.stacks" />
+  }
+  return (
+    <>
+      <Back />
+      <PageHeader title={t('git.deploy.title')} subtitle={t('git.deploy.subtitle')} />
+      {taken ? <DeployForm taken={taken} /> : error ? <LoadError error={error} onRetry={reload} /> : <CardSkeleton />}
     </>
   )
 }

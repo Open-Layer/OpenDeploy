@@ -3,6 +3,7 @@ import { useQuery } from '../api/query.ts'
 import type { StackSummary } from '../api/schema.ts'
 import { PlayIcon, RestartIcon, StopIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
+import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
 import { CheckField } from '../components/ui/Field.tsx'
 import { ModalBody } from '../components/ui/Modal.tsx'
@@ -13,7 +14,7 @@ import type { StackControl } from './status.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
 
 /** The address of a stack, or of one of its parts. */
-export function stackPath(name: string, tab?: 'file' | 'import'): string {
+export function stackPath(name: string, tab?: 'file' | 'import' | 'deployments'): string {
   return tab ? buildPath('/stacks/:name/:tab', { name, tab }) : buildPath('/stacks/:name', { name })
 }
 
@@ -47,6 +48,29 @@ export function useStackControls(reload: () => void) {
     reload()
   }
   return { busy, run }
+}
+
+/** Stops the deployment that is running. */
+export function StopDeployment({ name }: { name: string }) {
+  const { t } = useI18n()
+  const { call } = useServer()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const stop = async () => {
+    setBusy(true)
+    try {
+      await call('stacksCancel', { path: { name } })
+    } catch (error) {
+      toast.failure(error)
+      setBusy(false)
+    }
+  }
+  return (
+    <Button disabled={busy} onClick={() => void stop()}>
+      <StopIcon className="size-4" />
+      {t(busy ? 'stacks.deployment.stopping' : 'stacks.deployment.stop')}
+    </Button>
+  )
 }
 
 /** The state of a stack: its containers, and its last deployment when it did not work. */
