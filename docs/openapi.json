@@ -324,6 +324,10 @@
           "imageId": {
             "type": "string"
           },
+          "inStack": {
+            "description": "Whether a stack of the panel has it. Then its configuration changes with the stack, and not by itself.",
+            "type": "boolean"
+          },
           "logDriver": {
             "type": "string"
           },
@@ -403,6 +407,7 @@
           "id",
           "imageEnv",
           "imageId",
+          "inStack",
           "logDriver",
           "mounts",
           "name",
@@ -1796,6 +1801,39 @@
         ],
         "type": "object"
       },
+      "NewStack": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "A Compose file. The panel says which fields it does not support.",
+            "maxLength": 262144,
+            "minLength": 1,
+            "type": "string"
+          },
+          "import": {
+            "description": "Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted.",
+            "type": "boolean"
+          },
+          "name": {
+            "examples": [
+              "shop"
+            ],
+            "maxLength": 63,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "type": "string"
+          },
+          "variables": {
+            "description": "As in a .env file. They take the place of ${NAME} in the file.",
+            "maxLength": 262144,
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "name"
+        ],
+        "type": "object"
+      },
       "NewUser": {
         "additionalProperties": false,
         "properties": {
@@ -2388,6 +2426,467 @@
         ],
         "type": "object"
       },
+      "StackCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "disabled": {
+            "description": "The services of a profile that is not in COMPOSE_PROFILES. They are not deployed.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missing": {
+            "description": "The images that the server does not have. The deployment downloads them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "removed": {
+            "description": "The services that the stack has now, and that the deployment would delete.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/StackCheckService"
+            },
+            "type": "array"
+          },
+          "unset": {
+            "description": "The variables that the file uses and that have no value. They are empty.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "disabled",
+          "missing",
+          "removed",
+          "services",
+          "unset"
+        ],
+        "type": "object"
+      },
+      "StackCheckService": {
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "replicas": {
+            "description": "How many containers it has.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image",
+          "name",
+          "replicas"
+        ],
+        "type": "object"
+      },
+      "StackDeployment": {
+        "additionalProperties": false,
+        "properties": {
+          "finishedAt": {
+            "description": "Null while it runs.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackProblem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed. Null when it did not."
+          },
+          "services": {
+            "description": "Empty when the panel started again since then.",
+            "items": {
+              "$ref": "#/components/schemas/StackStep"
+            },
+            "type": "array"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "deploying",
+              "deployed",
+              "failed",
+              "interrupted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "finishedAt",
+          "problem",
+          "services",
+          "startedAt",
+          "state"
+        ],
+        "type": "object"
+      },
+      "StackDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "type": "integer"
+          },
+          "deployedAt": {
+            "description": "The last deployment that worked. Null when none did.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deployment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackDeployment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last deployment. Null for a project that the panel does not have."
+          },
+          "managed": {
+            "description": "Whether the panel has its file. The others are projects that Docker Compose created outside of the panel: they can be started and stopped, and edited after importing their file.",
+            "type": "boolean"
+          },
+          "members": {
+            "description": "Its containers.",
+            "items": {
+              "$ref": "#/components/schemas/ContainerSummary"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "networks": {
+            "description": "The networks that it created.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "running": {
+            "description": "How many of them run. A service that does its work and ends does not count.",
+            "type": "integer"
+          },
+          "self": {
+            "description": "Whether the panel itself is in it. The panel does not change that one.",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "The last deployment: \"deploying\", \"deployed\", \"failed\" or \"interrupted\", when the panel stopped before it ended. Empty for a project that the panel does not have.",
+            "type": "string"
+          },
+          "unhealthy": {
+            "description": "How many of the ones that run say that they do not work.",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "description": "When somebody changed it. Null for a project that the panel does not have.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "volumes": {
+            "description": "The volumes that it created. They stay when the stack is deleted, unless the request says otherwise.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "containers",
+          "deployedAt",
+          "deployment",
+          "managed",
+          "members",
+          "name",
+          "networks",
+          "running",
+          "self",
+          "state",
+          "unhealthy",
+          "updatedAt",
+          "volumes"
+        ],
+        "type": "object"
+      },
+      "StackDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "description": "A Compose file. The panel says which fields it does not support.",
+            "maxLength": 262144,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "shop"
+            ],
+            "maxLength": 63,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "type": "string"
+          },
+          "variables": {
+            "description": "As in a .env file. They take the place of ${NAME} in the file.",
+            "maxLength": 262144,
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StackProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "A code as the ones of the errors, as \"stack.start_failed\".",
+            "type": "string"
+          },
+          "detail": {
+            "description": "An explanation in English, or what the container wrote. Empty for a user without the permission secrets.read.",
+            "type": "string"
+          },
+          "field": {
+            "description": "What it is about, as \"services.web\". It can be empty.",
+            "type": "string"
+          },
+          "restored": {
+            "description": "Whether the previous container of the service is back.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "field",
+          "restored"
+        ],
+        "type": "object"
+      },
+      "StackSource": {
+        "additionalProperties": false,
+        "properties": {
+          "deployed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one that works now. Null when none did."
+          },
+          "last": {
+            "$ref": "#/components/schemas/StackText",
+            "description": "What somebody wrote last. It is not the deployed one when its deployment failed."
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackText"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one that was deployed before that one, to go back to it. Null when there is none."
+          }
+        },
+        "required": [
+          "deployed",
+          "last",
+          "previous"
+        ],
+        "type": "object"
+      },
+      "StackStep": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "description": "The bytes of its image that are here, while it is downloaded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "service": {
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "waiting",
+              "pulling",
+              "creating",
+              "replacing",
+              "starting",
+              "checking",
+              "removing",
+              "unchanged",
+              "created",
+              "replaced",
+              "removed",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "description": "The bytes of its image. It grows until Docker knows all of them.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "current",
+          "service",
+          "step",
+          "total"
+        ],
+        "type": "object"
+      },
+      "StackSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "type": "integer"
+          },
+          "deployedAt": {
+            "description": "The last deployment that worked. Null when none did.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "managed": {
+            "description": "Whether the panel has its file. The others are projects that Docker Compose created outside of the panel: they can be started and stopped, and edited after importing their file.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "running": {
+            "description": "How many of them run. A service that does its work and ends does not count.",
+            "type": "integer"
+          },
+          "self": {
+            "description": "Whether the panel itself is in it. The panel does not change that one.",
+            "type": "boolean"
+          },
+          "state": {
+            "description": "The last deployment: \"deploying\", \"deployed\", \"failed\" or \"interrupted\", when the panel stopped before it ended. Empty for a project that the panel does not have.",
+            "type": "string"
+          },
+          "unhealthy": {
+            "description": "How many of the ones that run say that they do not work.",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "description": "When somebody changed it. Null for a project that the panel does not have.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "containers",
+          "deployedAt",
+          "managed",
+          "name",
+          "running",
+          "self",
+          "state",
+          "unhealthy",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "StackText": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it was written or deployed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "file": {
+            "description": "The Compose file.",
+            "type": "string"
+          },
+          "variables": {
+            "description": "The variables of the file, as in a .env file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "file",
+          "variables"
+        ],
+        "type": "object"
+      },
+      "StackUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 262144,
+            "minLength": 1,
+            "type": "string"
+          },
+          "pull": {
+            "description": "Downloads the images again, also the ones that the server has, to use newer ones with the same name.",
+            "type": "boolean"
+          },
+          "recreate": {
+            "description": "Makes new containers also for the services that did not change.",
+            "type": "boolean"
+          },
+          "variables": {
+            "description": "All of them: the ones that are left out are gone.",
+            "maxLength": 262144,
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
       "Status": {
         "additionalProperties": false,
         "properties": {
@@ -2613,7 +3112,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2912,7 +3411,7 @@
         "x-permission": "resources.read"
       },
       "put": {
-        "description": "The body is the whole configuration, as `config` in the description of the container. A new name, new limits or another restart policy apply to the container that exists. Any other change needs a new one: it takes the name, the networks and the volumes of the old one, which is deleted when the new one works. If the new one does not start, or ends with an error in its first seconds, the old one comes back.",
+        "description": "The body is the whole configuration, as `config` in the description of the container. A new name, new limits or another restart policy apply to the container that exists. Any other change needs a new one: it takes the name, the networks and the volumes of the old one, which is deleted when the new one works. If the new one does not start, or ends with an error in its first seconds, the old one comes back. The containers of a stack of the panel change with their stack: here the answer has the code `container.in_stack`.",
         "operationId": "containersUpdate",
         "parameters": [
           {
@@ -4032,6 +4531,389 @@
         "x-permission": "public"
       }
     },
+    "/stacks": {
+      "get": {
+        "operationId": "stacksList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StackSummary"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the stacks, and the projects of Docker Compose that the panel does not have.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "description": "The answer comes when the deployment starts: `stacks.progress` says how it goes. It downloads the images that are missing. A file that cannot be deployed is not stored. The options that give access to the server need the permission `host.access` too. When a project of Docker Compose has the name, the answer has the code `stack.exists_outside`, unless the request imports it.",
+        "operationId": "stacksCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStack"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stores a new stack and starts to deploy it.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/stacks/check": {
+      "post": {
+        "description": "It answers with the same errors as a deployment, for what can be known before. A file that the panel cannot use has the code `stack.invalid_file`, and the errors name each field, as `services.web.build`.",
+        "operationId": "stacksCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackCheck"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Says what deploying a file would do, and changes nothing.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/stacks/{name}": {
+      "delete": {
+        "description": "Its volumes stay, with their data, unless the request says otherwise. If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`.",
+        "operationId": "stacksDelete",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deletes also its volumes, and the data in them. Nobody can bring it back.",
+            "in": "query",
+            "name": "volumes",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a stack, with its containers and its networks.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
+      },
+      "get": {
+        "operationId": "stacksGet",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes a stack.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.read"
+      },
+      "put": {
+        "description": "Only the services that changed get a new container. If a new one does not work, the previous one comes back. The services that the file does not have anymore are deleted, and the volumes stay. To go back to the text of before, send the previous one of `stacks.source`.",
+        "operationId": "stacksUpdate",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stores another text for a stack and starts to deploy it.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/stacks/{name}/progress": {
+      "get": {
+        "description": "Each event has the whole state of the deployment, so a client that connects again misses nothing. The stream ends when the deployment does. Closing it does not stop the deployment.",
+        "operationId": "stacksProgress",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Follows the last deployment of a stack.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/StackDeployment"
+        },
+        "x-permission": "resources.read"
+      }
+    },
+    "/stacks/{name}/restart": {
+      "post": {
+        "description": "It works also for a project that the panel does not have.",
+        "operationId": "stacksRestart",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Restarts the containers of a stack.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/stacks/{name}/source": {
+      "get": {
+        "description": "People write passwords in both, so it needs the permission to see the values of the environment variables.",
+        "operationId": "stacksSource",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackSource"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the file and the variables of a stack.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "secrets.read"
+      }
+    },
+    "/stacks/{name}/start": {
+      "post": {
+        "description": "It works also for a project that the panel does not have.",
+        "operationId": "stacksStart",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Starts the containers of a stack, in the order that they need each other.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
+    "/stacks/{name}/stop": {
+      "post": {
+        "description": "It works also for a project that the panel does not have.",
+        "operationId": "stacksStop",
+        "parameters": [
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops the containers of a stack, in the opposite order.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "containers.run"
+      }
+    },
     "/status": {
       "get": {
         "description": "The interface asks it before showing the login.",
@@ -4663,6 +5545,10 @@
     {
       "description": "The users and their roles, for administrators.",
       "name": "Users"
+    },
+    {
+      "description": "The applications of several containers that a Compose file describes.",
+      "name": "Stacks"
     },
     {
       "description": "The containers of Docker, with their logs, their statistics and a terminal.",

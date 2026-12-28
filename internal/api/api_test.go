@@ -23,6 +23,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
+	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -70,7 +71,16 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 
 	logs := &logBuffer{}
 	audit := slog.New(slog.NewTextHandler(logs, nil))
-	deps := Dependencies{Store: db, Auth: access, Engine: engine, Registries: registries.NewService(db, box, engine), Host: host, Log: audit}
+	images := registries.NewService(db, box, engine)
+	applications, err := stacks.New(ctx, stacks.Options{Store: db, Engine: engine, Registries: images, Key: []byte("a key"), Log: audit, Explain: ExplainStack})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		stop()
+		applications.Wait(5 * time.Second)
+	})
+	deps := Dependencies{Store: db, Auth: access, Engine: engine, Registries: images, Stacks: applications, Host: host, Log: audit}
 	for _, apply := range change {
 		apply(&deps)
 	}

@@ -92,6 +92,8 @@ export interface ContainerDetail {
   /** The environment variables that come from the image. */
   imageEnv: EnvVar[];
   imageId: string;
+  /** Whether a stack of the panel has it. Then its configuration changes with the stack, and not by itself. */
+  inStack: boolean;
   logDriver: string;
   mounts: ContainerMount[];
   name: string;
@@ -499,6 +501,16 @@ export interface NewSession {
   session: Session;
 }
 
+export interface NewStack {
+  /** A Compose file. The panel says which fields it does not support. */
+  file: string;
+  /** Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted. */
+  import?: boolean;
+  name: string;
+  /** As in a .env file. They take the place of ${NAME} in the file. */
+  variables?: string;
+}
+
 export interface NewUser {
   displayName?: string;
   /** 12 to 128 characters. */
@@ -674,6 +686,138 @@ export interface SetupRequest {
   password: string;
   /** 3 to 32 characters: lower case letters, digits, dots, dashes and underscores. */
   username: string;
+}
+
+export interface StackCheck {
+  /** The services of a profile that is not in COMPOSE_PROFILES. They are not deployed. */
+  disabled: string[];
+  /** The images that the server does not have. The deployment downloads them. */
+  missing: string[];
+  /** The services that the stack has now, and that the deployment would delete. */
+  removed: string[];
+  services: StackCheckService[];
+  /** The variables that the file uses and that have no value. They are empty. */
+  unset: string[];
+}
+
+export interface StackCheckService {
+  image: string;
+  name: string;
+  /** How many containers it has. */
+  replicas: number;
+}
+
+export interface StackDeployment {
+  /** Null while it runs. */
+  finishedAt: string | null;
+  /** Why it failed. Null when it did not. */
+  problem: StackProblem | null;
+  /** Empty when the panel started again since then. */
+  services: StackStep[];
+  startedAt: string;
+  state: "deploying" | "deployed" | "failed" | "interrupted";
+}
+
+export interface StackDetail {
+  containers: number;
+  /** The last deployment that worked. Null when none did. */
+  deployedAt: string | null;
+  /** The last deployment. Null for a project that the panel does not have. */
+  deployment: StackDeployment | null;
+  /** Whether the panel has its file. The others are projects that Docker Compose created outside of the panel: they can be started and stopped, and edited after importing their file. */
+  managed: boolean;
+  /** Its containers. */
+  members: ContainerSummary[];
+  name: string;
+  /** The networks that it created. */
+  networks: string[];
+  /** How many of them run. A service that does its work and ends does not count. */
+  running: number;
+  /** Whether the panel itself is in it. The panel does not change that one. */
+  self: boolean;
+  /** The last deployment: "deploying", "deployed", "failed" or "interrupted", when the panel stopped before it ended. Empty for a project that the panel does not have. */
+  state: string;
+  /** How many of the ones that run say that they do not work. */
+  unhealthy: number;
+  /** When somebody changed it. Null for a project that the panel does not have. */
+  updatedAt: string | null;
+  /** The volumes that it created. They stay when the stack is deleted, unless the request says otherwise. */
+  volumes: string[];
+}
+
+export interface StackDraft {
+  /** A Compose file. The panel says which fields it does not support. */
+  file: string;
+  name: string;
+  /** As in a .env file. They take the place of ${NAME} in the file. */
+  variables?: string;
+}
+
+export interface StackProblem {
+  /** A code as the ones of the errors, as "stack.start_failed". */
+  code: string;
+  /** An explanation in English, or what the container wrote. Empty for a user without the permission secrets.read. */
+  detail: string;
+  /** What it is about, as "services.web". It can be empty. */
+  field: string;
+  /** Whether the previous container of the service is back. */
+  restored: boolean;
+}
+
+export interface StackSource {
+  /** The one that works now. Null when none did. */
+  deployed: StackText | null;
+  /** What somebody wrote last. It is not the deployed one when its deployment failed. */
+  last: StackText;
+  /** The one that was deployed before that one, to go back to it. Null when there is none. */
+  previous: StackText | null;
+}
+
+export interface StackStep {
+  /** The bytes of its image that are here, while it is downloaded. */
+  current: number;
+  service: string;
+  step: "waiting" | "pulling" | "creating" | "replacing" | "starting" | "checking" | "removing" | "unchanged" | "created" | "replaced" | "removed" | "failed";
+  /** The bytes of its image. It grows until Docker knows all of them. */
+  total: number;
+}
+
+export interface StackSummary {
+  containers: number;
+  /** The last deployment that worked. Null when none did. */
+  deployedAt: string | null;
+  /** Whether the panel has its file. The others are projects that Docker Compose created outside of the panel: they can be started and stopped, and edited after importing their file. */
+  managed: boolean;
+  name: string;
+  /** How many of them run. A service that does its work and ends does not count. */
+  running: number;
+  /** Whether the panel itself is in it. The panel does not change that one. */
+  self: boolean;
+  /** The last deployment: "deploying", "deployed", "failed" or "interrupted", when the panel stopped before it ended. Empty for a project that the panel does not have. */
+  state: string;
+  /** How many of the ones that run say that they do not work. */
+  unhealthy: number;
+  /** When somebody changed it. Null for a project that the panel does not have. */
+  updatedAt: string | null;
+}
+
+export interface StackText {
+  /** When it was written or deployed. */
+  at: string;
+  /** The Compose file. */
+  file: string;
+  /** The variables of the file, as in a .env file. */
+  variables: string;
+}
+
+export interface StackUpdate {
+  file: string;
+  /** Downloads the images again, also the ones that the server has, to use newer ones with the same name. */
+  pull?: boolean;
+  /** Makes new containers also for the services that did not change. */
+  recreate?: boolean;
+  /** All of them: the ones that are left out are gone. */
+  variables?: string;
 }
 
 export interface Status {
@@ -1127,6 +1271,110 @@ export interface Operations {
     body: SetupRequest;
     result: NewSession;
   };
+  /** Says what deploying a file would do, and changes nothing. */
+  stacksCheck: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: StackDraft;
+    result: StackCheck;
+  };
+  /** Stores a new stack and starts to deploy it. */
+  stacksCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NewStack;
+    result: StackDetail;
+  };
+  /** Deletes a stack, with its containers and its networks. */
+  stacksDelete: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: {
+      /** Deletes also its volumes, and the data in them. Nobody can bring it back. */
+      volumes?: boolean;
+    };
+    body: undefined;
+    result: void;
+  };
+  /** Describes a stack. */
+  stacksGet: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackDetail;
+  };
+  /** Lists the stacks, and the projects of Docker Compose that the panel does not have. */
+  stacksList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: StackSummary[];
+  };
+  /** Follows the last deployment of a stack. */
+  stacksProgress: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackDeployment;
+  };
+  /** Restarts the containers of a stack. */
+  stacksRestart: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Returns the file and the variables of a stack. */
+  stacksSource: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackSource;
+  };
+  /** Starts the containers of a stack, in the order that they need each other. */
+  stacksStart: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Stops the containers of a stack, in the opposite order. */
+  stacksStop: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Stores another text for a stack and starts to deploy it. */
+  stacksUpdate: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+    };
+    query: Record<string, never>;
+    body: StackUpdate;
+    result: StackDetail;
+  };
   /** Returns the space that the resources of Docker use. */
   systemDiskUsage: {
     path: Record<string, never>;
@@ -1324,6 +1572,17 @@ export const operations = {
   registriesUpdate: { id: "registries.update", method: "PATCH", path: "/registries/{id}", permission: "registries.manage", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },
+  stacksCheck: { id: "stacks.check", method: "POST", path: "/stacks/check", permission: "resources.write", kind: "json" },
+  stacksCreate: { id: "stacks.create", method: "POST", path: "/stacks", permission: "resources.write", kind: "json" },
+  stacksDelete: { id: "stacks.delete", method: "DELETE", path: "/stacks/{name}", permission: "resources.write", kind: "json" },
+  stacksGet: { id: "stacks.get", method: "GET", path: "/stacks/{name}", permission: "resources.read", kind: "json" },
+  stacksList: { id: "stacks.list", method: "GET", path: "/stacks", permission: "resources.read", kind: "json" },
+  stacksProgress: { id: "stacks.progress", method: "GET", path: "/stacks/{name}/progress", permission: "resources.read", kind: "stream" },
+  stacksRestart: { id: "stacks.restart", method: "POST", path: "/stacks/{name}/restart", permission: "containers.run", kind: "json" },
+  stacksSource: { id: "stacks.source", method: "GET", path: "/stacks/{name}/source", permission: "secrets.read", kind: "json" },
+  stacksStart: { id: "stacks.start", method: "POST", path: "/stacks/{name}/start", permission: "containers.run", kind: "json" },
+  stacksStop: { id: "stacks.stop", method: "POST", path: "/stacks/{name}/stop", permission: "containers.run", kind: "json" },
+  stacksUpdate: { id: "stacks.update", method: "PUT", path: "/stacks/{name}", permission: "resources.write", kind: "json" },
   systemDiskUsage: { id: "system.diskUsage", method: "GET", path: "/system/disk-usage", permission: "resources.read", kind: "json" },
   systemEvents: { id: "system.events", method: "GET", path: "/system/events", permission: "resources.read", kind: "stream" },
   systemInfo: { id: "system.info", method: "GET", path: "/system/info", permission: "resources.read", kind: "json" },

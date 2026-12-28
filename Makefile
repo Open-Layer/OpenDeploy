@@ -62,7 +62,7 @@ check: web/node_modules ## Run everything that CI runs without Docker
 
 .PHONY: integration
 integration: ## Run the tests that need a real Docker, on a disposable machine
-	go test -race -count=1 -tags integration -run Integration ./internal/docker/
+	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/
 
 .PHONY: e2e
 e2e: build ## Run the end-to-end tests in a browser, against a panel started for them

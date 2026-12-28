@@ -104,3 +104,34 @@ func TestADamagedKeyIsNotReplaced(t *testing.T) {
 		t.Error("the panel wrote over a key that it did not understand")
 	}
 }
+
+func TestDerive(t *testing.T) {
+	dir := t.TempDir()
+	box, _, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	derive := func(b *Box, purpose string) string {
+		t.Helper()
+		key, err := b.Derive(purpose)
+		if err != nil || len(key) != keySize {
+			t.Fatalf("Derive = %x, %v", key, err)
+		}
+		return string(key)
+	}
+	one := derive(box, "one")
+	if one != derive(again, "one") {
+		t.Error("the key changes after a restart")
+	}
+	if one == derive(box, "two") || one == derive(other, "one") || one == string(box.key) {
+		t.Error("two keys are the same")
+	}
+}

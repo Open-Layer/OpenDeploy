@@ -19,6 +19,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 )
 
 const (
@@ -28,7 +29,7 @@ const (
 	HealthPath = BasePath + "/health"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.1.0"
+	ContractVersion = "0.2.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -42,6 +43,7 @@ const (
 	tagUsers  = "Users"
 	tagSystem = "System"
 
+	tagStacks     = "Stacks"
 	tagContainers = "Containers"
 	tagImages     = "Images"
 	tagVolumes    = "Volumes"
@@ -66,6 +68,8 @@ type Dependencies struct {
 	Engine docker.Engine
 	// Registries keeps the registries of images and their credentials.
 	Registries *registries.Service
+	// Stacks keeps the stacks and deploys them.
+	Stacks *stacks.Service
 	// Host measures the server.
 	Host *hostinfo.Sampler
 	// Log receives the security events of the operations.
@@ -109,6 +113,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagMeta, Description: "The panel itself."},
 		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},
 		{Name: tagUsers, Description: "The users and their roles, for administrators."},
+		{Name: tagStacks, Description: "The applications of several containers that a Compose file describes."},
 		{Name: tagContainers, Description: "The containers of Docker, with their logs, their statistics and a terminal."},
 		{Name: tagImages, Description: "The images that Docker has."},
 		{Name: tagVolumes, Description: "The volumes, where the containers keep their data."},
@@ -136,6 +141,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerAuth(reg, deps)
 	registerUsers(reg, deps)
 	registerSystem(reg, deps)
+	registerStacks(reg, deps)
 	registerContainers(reg, deps)
 	registerImages(reg, deps)
 	registerVolumes(reg, deps)

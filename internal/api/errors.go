@@ -21,6 +21,76 @@ const (
 	kindEngine = "docker"
 )
 
+// ExplainStack turns an error of the engine about a stack into one that the
+// client sees. The field of the problem says which service, network or volume
+// it is about, as "services.web". The deployments use it too, because they end
+// after the request that started them.
+func ExplainStack(err error) error {
+	var (
+		service    *docker.ServiceError
+		resource   *docker.ResourceError
+		dependency *docker.DependencyError
+		rollback   *docker.RollbackError
+		start      *docker.StartError
+	)
+	if err == nil {
+		return nil
+	}
+	field := ""
+	isService, isResource := errors.As(err, &service), errors.As(err, &resource)
+	switch {
+	case isService:
+		field = "services." + service.Service
+	case isResource:
+		field = resource.Kind + "s." + resource.Name
+	}
+
+	out := err
+	switch {
+	case errors.As(err, &rollback):
+		out = dockerError(err, kindContainer)
+	case errors.As(err, &dependency):
+		field = "services." + dependency.Service
+		detail := dependency.Output
+		if detail == "" {
+			detail = docker.Message(dependency)
+		}
+		out = spec.Conflict("stack."+dependency.Problem, detail)
+	case errors.As(err, &start):
+		// The code of a container says that the previous one is back, and a
+		// new service has none.
+		out = spec.Conflict("stack.start_failed", startDetail(start))
+	case isResource && errors.Is(err, docker.ErrResourceUsed):
+		out = spec.Conflict("stack.resource_used", strings.Join(resource.UsedBy, ", "))
+	case isResource && errors.Is(err, docker.ErrResourceChanged):
+		out = spec.Conflict("stack.resource_changed", "it exists with other options, and Docker cannot change them")
+	case isResource && errors.Is(err, docker.ErrResourceMissing):
+		out = spec.Conflict("stack.resource_missing", "the stack needs it, and it does not exist")
+	case isResource:
+		out = dockerError(err, resource.Kind)
+	case !isService && errors.Is(err, docker.ErrBusy):
+		out = spec.Conflict("stack.busy", "another change of this stack is running")
+	case !isService && errors.Is(err, docker.ErrNotFound):
+		out = spec.NotFound("stack.not_found", "there is no such stack")
+	default:
+		out = dockerError(err, kindContainer)
+	}
+	var visible *spec.Error
+	if errors.As(out, &visible) && field != "" {
+		visible.Fields = []spec.FieldError{{Field: field, Code: visible.Code, Detail: visible.Detail}}
+	}
+	return out
+}
+
+// startDetail says how a container that did not stay up ended.
+func startDetail(start *docker.StartError) string {
+	detail := "exit code " + strconv.Itoa(start.ExitCode)
+	if start.Output != "" {
+		detail += "\n" + start.Output
+	}
+	return detail
+}
+
 // dockerError turns an error of the engine into one that the client sees.
 //
 // kind is what the request was about, so something that the engine does not
@@ -52,11 +122,7 @@ func dockerError(err error, kind string) error {
 			Detail: "the previous container is called " + rollback.Container + ": " + rollback.Problem, Err: err,
 		}
 	case errors.As(err, &start):
-		detail := "exit code " + strconv.Itoa(start.ExitCode)
-		if start.Output != "" {
-			detail += "\n" + start.Output
-		}
-		return spec.Conflict("container.start_failed", detail)
+		return spec.Conflict("container.start_failed", startDetail(start))
 	case errors.As(err, &access):
 		return spec.Forbidden("container.host_access", strings.Join(access.Reasons, ", "))
 	case errors.Is(err, docker.ErrSelf):

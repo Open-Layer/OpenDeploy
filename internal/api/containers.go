@@ -50,6 +50,14 @@ type ContainerSummary struct {
 	Self     bool            `json:"self" doc:"Whether it is the container of the panel. The panel does not change that one."`
 }
 
+func containerSummaryOf(c docker.ContainerSummary) ContainerSummary {
+	return ContainerSummary{
+		ID: c.ID, Name: c.Name, Image: c.Image, ImageID: c.ImageID, State: c.State, Status: c.Status, Health: c.Health,
+		Created: c.Created, Ports: publishedPorts(c.Ports), Networks: append([]string{}, c.Networks...),
+		Project: c.Project, Service: c.Service, Self: c.Self,
+	}
+}
+
 // EnvVar is an environment variable.
 type EnvVar struct {
 	Name  string  `json:"name" pattern:"^[^=\\x00]+$" maxLength:"512"`
@@ -162,6 +170,7 @@ type ContainerDetail struct {
 	HostAccess []string `json:"hostAccess" doc:"The options that give it access to the server. With any of them, only a user with the permission host.access can change it or open a terminal in it."`
 	Project    string   `json:"project" doc:"The project of Docker Compose, if it created the container."`
 	Service    string   `json:"service"`
+	InStack    bool     `json:"inStack" doc:"Whether a stack of the panel has it. Then its configuration changes with the stack, and not by itself."`
 	Self       bool     `json:"self" doc:"Whether it is the container of the panel. The panel does not change that one."`
 }
 
@@ -416,11 +425,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		}
 		out := make([]ContainerSummary, 0, len(list))
 		for _, c := range list {
-			out = append(out, ContainerSummary{
-				ID: c.ID, Name: c.Name, Image: c.Image, ImageID: c.ImageID, State: c.State, Status: c.Status, Health: c.Health,
-				Created: c.Created, Ports: publishedPorts(c.Ports), Networks: append([]string{}, c.Networks...),
-				Project: c.Project, Service: c.Service, Self: c.Self,
-			})
+			out = append(out, containerSummaryOf(c))
 		}
 		return out, nil
 	})
@@ -453,7 +458,11 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return ContainerDetail{}, dockerError(err, kindContainer)
 		}
-		return detailOf(c, can(ctx, rbac.SecretsRead)), nil
+		out := detailOf(c, can(ctx, rbac.SecretsRead))
+		if out.InStack, err = deps.Stacks.Manages(ctx, c.Project); err != nil {
+			return ContainerDetail{}, err
+		}
+		return out, nil
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -463,7 +472,8 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		Description: "The body is the whole configuration, as `config` in the description of the container. " +
 			"A new name, new limits or another restart policy apply to the container that exists. Any other change needs a new one: " +
 			"it takes the name, the networks and the volumes of the old one, which is deleted when the new one works. " +
-			"If the new one does not start, or ends with an error in its first seconds, the old one comes back.",
+			"If the new one does not start, or ends with an error in its first seconds, the old one comes back. " +
+			"The containers of a stack of the panel change with their stack: here the answer has the code `container.in_stack`.",
 	}, func(ctx context.Context, in *struct {
 		ID       string `path:"id" doc:"The identifier or the name of the container."`
 		Recreate bool   `query:"recreate" doc:"Makes a new container also when nothing changed, as to use a newer image with the same name."`
@@ -476,6 +486,17 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		wanted, err := specFrom(in.Body)
 		if err != nil {
 			return ContainerChange{}, err
+		}
+		current, err := deps.Engine.Container(ctx, in.ID)
+		if err != nil {
+			return ContainerChange{}, dockerError(err, kindContainer)
+		}
+		// The stack would not know about the change, and the next deployment
+		// could keep it or undo it.
+		if inStack, err := deps.Stacks.Manages(ctx, current.Project); err != nil {
+			return ContainerChange{}, err
+		} else if inStack {
+			return ContainerChange{}, spec.Conflict("container.in_stack", "the stack "+current.Project+" has this container: change the stack")
 		}
 		change, err := deps.Engine.ReplaceContainer(ctx, in.ID, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: in.Recreate})
 		deps.audit(ctx, "container.update", "container", in.ID, "image", wanted.Image, "recreated", change.Recreated, "failed", err != nil)

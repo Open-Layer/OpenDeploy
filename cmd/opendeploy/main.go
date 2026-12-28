@@ -22,6 +22,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/server"
+	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 	"github.com/Open-Layer/OpenDeploy/internal/version"
 	"github.com/Open-Layer/OpenDeploy/internal/webui"
@@ -141,6 +142,23 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	// works when Docker is back.
 	_ = engine.Ping(ctx)
 
+	images := registries.NewService(db, box, engine)
+	key, err := box.Derive("labels of the stacks")
+	if err != nil {
+		logger.Error("could not prepare the key of the panel", "error", err)
+		return 1
+	}
+	applications, err := stacks.New(ctx, stacks.Options{
+		Store: db, Engine: engine, Registries: images, Key: key, Log: logger, Explain: api.ExplainStack,
+	})
+	if err != nil {
+		logger.Error("could not prepare the stacks", "error", err)
+		return 1
+	}
+	// Docker gives a container ten seconds to stop. A deployment that is
+	// running needs less to go back.
+	defer applications.Wait(8 * time.Second)
+
 	// One sample every two seconds, and five minutes of them for the charts.
 	host := hostinfo.NewSampler(hostinfo.NewReader(cfg.DataDir), 2*time.Second, 150)
 	go host.Run(ctx)
@@ -153,7 +171,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Engine: engine, Registries: registries.NewService(db, box, engine), Host: host, Log: logger}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Engine: engine, Registries: images, Stacks: applications, Host: host, Log: logger}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 	})

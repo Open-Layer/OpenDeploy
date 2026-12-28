@@ -10,7 +10,9 @@ package secrets
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -35,6 +37,7 @@ var ErrUnreadable = errors.New("secrets: the secret cannot be read with the key 
 // Box closes and opens secrets with the key of the panel.
 type Box struct {
 	gcm cipher.AEAD
+	key []byte
 }
 
 // Load reads the key of the panel, and creates it on the first start. created
@@ -62,7 +65,7 @@ func Load(dataDir string) (box *Box, created bool, err error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("secrets: %w", err)
 	}
-	return &Box{gcm: gcm}, created, nil
+	return &Box{gcm: gcm, key: key}, created, nil
 }
 
 // create writes a new key. It writes another file first, so a computer that
@@ -78,6 +81,16 @@ func create(path string) ([]byte, error) {
 	}
 	if err := os.Rename(temporary, path); err != nil {
 		return nil, fmt.Errorf("secrets: write the key: %w", err)
+	}
+	return key, nil
+}
+
+// Derive returns another key, for something that is not encrypting. It is the
+// same one each time for the same purpose, and says nothing about the others.
+func (b *Box) Derive(purpose string) ([]byte, error) {
+	key, err := hkdf.Key(sha256.New, b.key, nil, "opendeploy "+purpose, keySize)
+	if err != nil {
+		return nil, fmt.Errorf("secrets: %w", err)
 	}
 	return key, nil
 }
