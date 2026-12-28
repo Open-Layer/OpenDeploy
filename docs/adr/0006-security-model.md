@@ -5,7 +5,7 @@
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose the three fixed roles and their permissions.
 - Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, the absence of `Strict-Transport-Security`, and what a review of the security changed: what is unknown counts as access to the host, the ranges of addresses of the networks, what a viewer does not see, and the limits by network.
 - Changed on 2026-12-27 by the maintainer directly, without a decision issue: the first administrator is created without a setup token.
-- Added on 2026-12-27 with the stacks of [ADR 0009](0009-docker-compose.md), and waiting for the review of the maintainer: the processes and the memory shared with a container that has access to the host, the labels of a stack, and the start error that a viewer does not see.
+- Added on 2026-12-27 with the stacks of [ADR 0009](0009-docker-compose.md), and approved by the maintainer directly on the same day, without a decision issue: the processes and the memory shared with a container that has access to the host, the labels of a stack, and the start error that a viewer does not see.
 - Changed on 2026-12-27 by the maintainer directly, without a decision issue: only an administrator deletes a container that has access to the host.
 
 ## Context
