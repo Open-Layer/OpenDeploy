@@ -15,6 +15,10 @@ func (reg *Registry) Session(cookie, header string) {
 	reg.sessionCookie, reg.sessionHeader = cookie, header
 }
 
+// Tokens says that a request can also have a token in the header
+// Authorization, apart from the operations that are only for a session.
+func (reg *Registry) Tokens() { reg.tokens = true }
+
 // OpenAPI returns the contract of the API as an OpenAPI 3.1 document. The
 // same operations always produce the same bytes, so the document can be
 // committed and compared.
@@ -70,7 +74,7 @@ func (reg *Registry) OpenAPI() []byte {
 		doc["tags"] = tags
 	}
 	if reg.sessionCookie != "" {
-		components["securitySchemes"] = map[string]any{
+		schemes := map[string]any{
 			"session": map[string]any{
 				"type":        "apiKey",
 				"in":          "cookie",
@@ -84,7 +88,15 @@ func (reg *Registry) OpenAPI() []byte {
 				"description": "The key that the answer of a successful login has. The cookie does not work without it.",
 			},
 		}
-		doc["security"] = []any{map[string]any{"session": []any{}, "sessionKey": []any{}}}
+		if reg.tokens {
+			schemes["token"] = map[string]any{
+				"type":        "http",
+				"scheme":      "bearer",
+				"description": "A token that a user created in the panel. It does what the user can do, or less.",
+			}
+		}
+		components["securitySchemes"] = schemes
+		doc["security"] = reg.security(false)
 	}
 
 	var out bytes.Buffer
@@ -98,6 +110,15 @@ func (reg *Registry) OpenAPI() []byte {
 	return out.Bytes()
 }
 
+// security lists the ways to enter. Only a session is one for everything.
+func (reg *Registry) security(sessionOnly bool) []any {
+	out := []any{map[string]any{"session": []any{}, "sessionKey": []any{}}}
+	if reg.tokens && !sessionOnly {
+		out = append(out, map[string]any{"token": []any{}})
+	}
+	return out
+}
+
 func (reg *Registry) operationDoc(op *Operation) map[string]any {
 	doc := map[string]any{
 		"operationId":  op.Name(),
@@ -108,8 +129,11 @@ func (reg *Registry) operationDoc(op *Operation) map[string]any {
 	if op.Description != "" {
 		doc["description"] = op.Description
 	}
-	if op.Permission == Public {
+	switch {
+	case op.Permission == Public:
 		doc["security"] = []any{}
+	case op.SessionOnly && reg.tokens:
+		doc["security"] = reg.security(true)
 	}
 
 	var parameters []any

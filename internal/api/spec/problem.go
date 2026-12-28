@@ -119,6 +119,7 @@ func (reg *Registry) WriteError(w http.ResponseWriter, r *http.Request, err erro
 // ProblemOf returns the problem that a client can see of an error. A raw
 // operation uses it to answer in its own way, in the format of the others.
 func (reg *Registry) ProblemOf(r *http.Request, err error) Problem {
+	failed(r, err)
 	_, problem := reg.explain(r, nil, err)
 	return problem
 }
@@ -150,6 +151,7 @@ func (reg *Registry) explain(r *http.Request, op *Operation, err error) (*Error,
 }
 
 func (reg *Registry) writeError(w http.ResponseWriter, r *http.Request, op *Operation, err error) {
+	failed(r, err)
 	// The client went away. There is nobody to answer and nothing to report.
 	if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
 		return

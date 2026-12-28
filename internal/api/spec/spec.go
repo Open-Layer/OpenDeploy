@@ -64,6 +64,12 @@ type Operation struct {
 	// than the server gives to every request, as stopping a container. Zero
 	// leaves the limits of the server.
 	Timeout time.Duration
+	// ReadOnly says that the operation changes nothing, although its method is
+	// not GET, as the test of a form.
+	ReadOnly bool
+	// SessionOnly says that a token cannot run the operation: it needs a person
+	// with a session.
+	SessionOnly bool
 
 	kind   Kind
 	input  *inputSpec
@@ -89,6 +95,9 @@ func (op *Operation) Name() string {
 	}
 	return b.String()
 }
+
+// Changes says whether the operation changes something.
+func (op *Operation) Changes() bool { return op.Method != http.MethodGet && !op.ReadOnly }
 
 // HasParam says whether the path of the operation has a parameter.
 func (op *Operation) HasParam(name string) bool { return strings.Contains(op.Path, "{"+name+"}") }
@@ -135,6 +144,10 @@ type Registry struct {
 	// Authorizer checks every request. Without one, only public operations
 	// answer.
 	Authorizer Authorizer
+	// Watch sees each request of an operation from the start, also the ones that
+	// the authorizer refuses. It returns the context for the rest, and what runs
+	// at the end with the error of the answer, or nil.
+	Watch func(r *http.Request, op *Operation) (ctx context.Context, ended func(err error))
 	// Report receives the errors that are not an *Error, before the client
 	// gets a generic answer.
 	Report func(r *http.Request, op *Operation, err error)
@@ -146,6 +159,7 @@ type Registry struct {
 	schemas       *schemaSet
 	sessionCookie string
 	sessionHeader string
+	tokens        bool
 	values        map[string][]string
 	shared        map[string]param
 }
@@ -372,6 +386,15 @@ type exchangeKey struct{}
 type exchange struct {
 	w http.ResponseWriter
 	r *http.Request
+	// err is what the client got, or nil.
+	err error
+}
+
+// failed keeps the error of the answer to a request, for who watches it.
+func failed(r *http.Request, err error) {
+	if ex, ok := r.Context().Value(exchangeKey{}).(*exchange); ok && ex.err == nil {
+		ex.err = err
+	}
 }
 
 // guard runs the authorizer before an operation. Without an authorizer it
@@ -381,7 +404,22 @@ func (reg *Registry) guard(op *Operation) http.Handler {
 		// The authorizer can count on the context to end with the operation.
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
+		ex := &exchange{w: w}
+		ctx = context.WithValue(ctx, exchangeKey{}, ex)
 		r = r.WithContext(ctx)
+		if reg.Watch != nil {
+			watched, ended := reg.Watch(r, op)
+			ctx = watched
+			r = r.WithContext(ctx)
+			defer func() {
+				if crash := recover(); crash != nil {
+					ended(fmt.Errorf("spec: the operation crashed: %v", crash))
+					panic(crash)
+				}
+				ended(ex.err)
+			}()
+		}
+		ex.r = r
 		switch {
 		case reg.Authorizer != nil:
 			authorized, err := reg.Authorizer(r, op)
@@ -396,8 +434,9 @@ func (reg *Registry) guard(op *Operation) http.Handler {
 			reg.writeError(w, r, op, NewError(http.StatusForbidden, "auth.forbidden", "the API has no access control configured"))
 			return
 		}
-		ctx = context.WithValue(ctx, exchangeKey{}, &exchange{w: w, r: r})
-		op.serve(w, r.WithContext(ctx))
+		r = r.WithContext(context.WithValue(ctx, exchangeKey{}, ex))
+		ex.r = r
+		op.serve(w, r)
 	})
 }
 

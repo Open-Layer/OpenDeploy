@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
@@ -30,7 +31,7 @@ const (
 	HealthPath = BasePath + "/health"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.7.0"
+	ContractVersion = "0.8.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -55,6 +56,7 @@ const (
 	tagGit        = "Git"
 	tagDomains    = "Domains"
 	tagBackups    = "Backups"
+	tagAudit      = "Audit"
 )
 
 // Pinger says whether something answers.
@@ -82,6 +84,8 @@ type Dependencies struct {
 	Catalog *catalog.Service
 	// Log receives the security events of the operations.
 	Log *slog.Logger
+	// Audit keeps what people do.
+	Audit *audit.Recorder
 
 	// streams counts the streams that are open.
 	streams *streamLimits
@@ -111,6 +115,8 @@ func New(deps Dependencies) *spec.Registry {
 			"In a path with a server, it is the role that the user has on that one.\n\n" +
 			"A login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `" + auth.KeyHeader + "`: " +
 			"browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\n" +
+			"A program uses a token instead, in the header `Authorization: Bearer`. A user creates it in the settings of the panel. " +
+			"It does what its user can, or less, and never the operations about who enters the panel: those have no `token` in their security, and answer `auth.session_only`.\n\n" +
 			"Errors are problem details (RFC 9457) with a stable `code`.\n\n" +
 			"Some operations answer with server-sent events (`text/event-stream`) until the client goes away. " +
 			"Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. " +
@@ -118,6 +124,7 @@ func New(deps Dependencies) *spec.Registry {
 			"The API can change between minor versions until v1.0.0.",
 	}, BasePath)
 	reg.Session(SessionCookie, auth.KeyHeader)
+	reg.Tokens()
 	reg.Tags = []spec.Tag{
 		{Name: tagMeta, Description: "The panel itself."},
 		{Name: tagAccess, Description: "The first administrator, the sessions and the account of each user."},
@@ -133,6 +140,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
 		{Name: tagDomains, Description: "The proxy of a server, the domains of its applications, and their certificates."},
 		{Name: tagBackups, Description: "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted."},
+		{Name: tagAudit, Description: "What people did in the panel, for administrators."},
 		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
 	roles := make([]string, len(rbac.Roles))
@@ -154,6 +162,7 @@ func New(deps Dependencies) *spec.Registry {
 
 	registerMeta(reg, deps)
 	registerAuth(reg, deps)
+	registerAccess(reg, deps)
 	registerUsers(reg, deps)
 	registerServers(reg, deps)
 	registerSystem(reg, deps)
@@ -168,5 +177,14 @@ func New(deps Dependencies) *spec.Registry {
 	registerDomains(reg, deps)
 	registerBackups(reg, deps)
 	registerTerminal(reg, deps)
+	registerAudit(reg, deps)
+
+	actions, areas := auditActions(reg)
+	reg.DeclareValues("auditActions", actions)
+	reg.DeclareValues("auditAreas", areas)
+	reg.DeclareValues("auditFacts", audit.Facts)
+	if deps.Audit != nil {
+		reg.Watch = deps.Audit.Watch
+	}
 	return reg
 }

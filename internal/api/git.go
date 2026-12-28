@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
@@ -137,6 +138,7 @@ func registerGit(reg *spec.Registry, deps Dependencies) {
 		Description: "The panel tries the token first, and stores it encrypted. " +
 			"From then on, whoever can deploy on a server can choose any of the repositories that the token reaches.",
 	}, func(ctx context.Context, in *struct{ Body NewGitAccount }) (GitAccount, error) {
+		note(ctx, "account", in.Body.Name)
 		a, err := deps.Repositories.Create(ctx, repositories.New{Name: in.Body.Name, Kind: git.Kind(in.Body.Kind), Address: in.Body.Address, Token: in.Body.Token})
 		if err != nil {
 			return GitAccount{}, err
@@ -219,7 +221,7 @@ func registerGit(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "repositories.inspect", Method: http.MethodPost, Path: onServer + "/repositories/inspect", Tag: tagGit, Permission: write, Timeout: gitTime,
+		ID: "repositories.inspect", Method: http.MethodPost, Path: onServer + "/repositories/inspect", Tag: tagGit, Permission: write, Timeout: gitTime, ReadOnly: true,
 		Summary: "Says what a repository has, to deploy it.",
 		Description: "It looks for a Compose file, for a Dockerfile and the ports that it exposes, and for the files that say how the application is written. " +
 			"It changes nothing.",
@@ -242,10 +244,17 @@ func registerGit(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, in *hookInput) (spec.None, error) {
 		request := spec.Request(ctx)
 		notice, err := deps.Repositories.Read(ctx, in.Key, request.Header, http.MaxBytesReader(nil, request.Body, maxNotice))
-		if err != nil || notice.Stack == "" {
+		if err != nil {
 			return spec.None{}, err
 		}
+		if notice.Stack == "" {
+			// It is about another branch.
+			audit.From(ctx).Skip()
+			return spec.None{}, nil
+		}
 		if server, found := deps.Servers.Get(notice.Server); found {
+			audit.From(ctx).On(server.ID, server.View().Name)
+			note(ctx, "stack", notice.Stack, "commit", notice.Hash)
 			deps.Log.Info("somebody pushed to the branch of a stack", "server", notice.Server, "stack", notice.Stack, "commit", notice.Hash)
 			server.Stacks.Pushed(notice.Stack, notice.Hash)
 		}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
@@ -64,18 +66,19 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	box, _, err := secrets.Load(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	access := auth.New(auth.Options{
 		Store:      db,
 		Logger:     logger,
+		Box:        box,
 		CookieName: SessionCookie,
 		// The cost of the panel would make these tests take minutes.
 		Hasher: auth.NewHasherWithCost(1, 64, 1),
 	})
 	engine := &dockertest.Fake{}
-	box, _, err := secrets.Load(dataDir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	// The metrics of the machine that runs the tests, taken often enough for
 	// a test to see several samples.
 	host := hostinfo.NewSampler(hostinfo.NewReader(dataDir), 10*time.Millisecond, 20)
@@ -84,13 +87,13 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	go host.Run(ctx)
 
 	logs := &logBuffer{}
-	audit := slog.New(slog.NewTextHandler(logs, nil))
+	events := slog.New(slog.NewTextHandler(logs, nil))
 	images := registries.NewService(db, box)
 	code := repositories.NewService(db, box, git.NewClient(nil))
 	places := backups.NewPlaces(db, box)
 	away := &dockertest.Fake{InfoValue: docker.Info{Version: "29.1.0"}}
 	machines, err := servers.New(ctx, servers.Options{
-		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Log: audit, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy, Places: places, ExplainBackup: ExplainBackup,
+		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Log: events, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy, Places: places, ExplainBackup: ExplainBackup,
 		Open: func(func(context.Context) (net.Conn, error)) (docker.Engine, error) { return away, nil },
 	})
 	if err != nil {
@@ -104,7 +107,9 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: audit}
+	recorder := audit.New(db, events, func(r *http.Request) string { return auth.ClientOf(r).Remote })
+	t.Cleanup(func() { checkFacts(t, recorder) })
+	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: events, Audit: recorder}
 	for _, apply := range change {
 		apply(&deps)
 	}
@@ -388,6 +393,75 @@ func TestEveryOperationIsGuarded(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no operation was checked")
+	}
+}
+
+// TestATokenNeverChangesWhoEnters calls the operations that need a session with
+// the token of an administrator that can do everything.
+func TestATokenNeverChangesWhoEnters(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	var created CreatedToken
+	got := p.do("POST", "/account/tokens", NewAccessToken{Name: "robot", Scope: "all"}, admin)
+	got.decode(t, &created)
+	if got.Code != http.StatusCreated {
+		t.Fatalf("a new token: %d %s", got.Code, got.Body)
+	}
+	call := func(method, path string) *answer {
+		r := httptest.NewRequest(method, BasePath+path, strings.NewReader("{}"))
+		r.Header.Set("Authorization", "Bearer "+created.Text)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		p.handler.ServeHTTP(w, r)
+		return &answer{ResponseRecorder: w}
+	}
+	needSession := map[string]bool{}
+	for _, op := range p.reg.Operations() {
+		if !op.SessionOnly {
+			continue
+		}
+		needSession[op.ID] = true
+		path := strings.NewReplacer("{id}", "1", "{token}", "1").Replace(strings.TrimPrefix(op.Path, BasePath))
+		if refused := call(op.Method, path); refused.Code != http.StatusForbidden || refused.code(t) != "auth.session_only" {
+			t.Errorf("%s answered %d to a token: %s", op.ID, refused.Code, refused.Body)
+		}
+	}
+	for _, op := range p.reg.Operations() {
+		about := (op.Tag == tagUsers || op.Tag == tagAccess) && op.Changes() && op.Permission != spec.Public
+		if about && !needSession[op.ID] {
+			t.Errorf("a token can run %s, which changes who enters the panel", op.ID)
+		}
+	}
+
+	// It works for the rest, and says what it can do.
+	if users := call("GET", "/users"); users.Code != http.StatusOK {
+		t.Errorf("the users with a token: %d %s", users.Code, users.Body)
+	}
+	got = p.do("POST", "/account/tokens", NewAccessToken{Name: "eyes", Scope: "viewer", Server: 1, Days: 1}, admin)
+	got.decode(t, &created)
+	var session Session
+	call("GET", "/auth/session").decode(t, &session)
+	if session.User.Username != "root" || !slices.Equal(session.Permissions, []string{"resources.read"}) {
+		t.Errorf("the session of a token that only sees: %+v", session)
+	}
+	if refused := call("GET", "/users"); refused.Code != http.StatusForbidden {
+		t.Errorf("a token that only sees read the users: %d", refused.Code)
+	}
+	if entries := p.audit(admin, "?problems=true"); len(entries) == 0 || entries[0].Token != "eyes" || entries[0].Username != "root" {
+		t.Errorf("the audit log does not say which token it was: %+v", entries)
+	}
+
+	var tokens []Token
+	list := p.do("GET", "/account/tokens", nil, admin)
+	list.decode(t, &tokens)
+	if len(tokens) != 2 || tokens[0].Name != "eyes" || tokens[0].ExpiresAt == nil || tokens[0].LastUsedAt == nil || tokens[1].ExpiresAt != nil || strings.Contains(list.Body.String(), created.Text) {
+		t.Errorf("the tokens: %s", list.Body)
+	}
+	if gone := p.do("DELETE", fmt.Sprintf("/users/1/tokens/%d", tokens[0].ID), nil, admin); gone.Code != http.StatusNoContent {
+		t.Errorf("deleting the token of a user: %d %s", gone.Code, gone.Body)
+	}
+	if refused := call("GET", "/auth/session"); refused.Code != http.StatusUnauthorized || refused.code(t) != "auth.token_invalid" {
+		t.Errorf("a deleted token: %d %s", refused.Code, refused.Body)
 	}
 }
 

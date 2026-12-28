@@ -188,8 +188,9 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Deletes a network.",
 		Description: "Docker refuses to delete a network that a container uses.",
 	}, func(ctx context.Context, in *networkInput) (spec.None, error) {
+		name := noteNetwork(ctx, in.ID)
 		err := on(ctx).Engine.RemoveNetwork(ctx, in.ID)
-		deps.audit(ctx, "network.delete", "network", in.ID, "failed", err != nil)
+		deps.audit(ctx, "network.delete", "network", name, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindNetwork)
 	})
 
@@ -213,10 +214,11 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 		if len(problems) > 0 {
 			return spec.None{}, invalidFields(problems)
 		}
+		name, container := noteNetwork(ctx, in.ID), noteContainer(ctx, in.Body.Container)
 		err := on(ctx).Engine.ConnectNetwork(ctx, in.ID, docker.NetworkConnection{
 			Container: in.Body.Container, Aliases: in.Body.Aliases, IPv4: in.Body.IPv4, IPv6: in.Body.IPv6,
 		}, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
-		deps.audit(ctx, "network.connect", "network", in.ID, "container", in.Body.Container, "failed", err != nil)
+		deps.audit(ctx, "network.connect", "network", name, "container", container, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindNetwork)
 	})
 
@@ -228,8 +230,9 @@ func registerNetworks(reg *spec.Registry, deps Dependencies) {
 		ID        string `path:"id" doc:"The identifier or the name of the network."`
 		Container string `path:"container" doc:"The identifier or the name of the container."`
 	}) (spec.None, error) {
+		name, container := noteNetwork(ctx, in.ID), noteContainer(ctx, in.Container)
 		err := on(ctx).Engine.DisconnectNetwork(ctx, in.ID, in.Container, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
-		deps.audit(ctx, "network.disconnect", "network", in.ID, "container", in.Container, "failed", err != nil)
+		deps.audit(ctx, "network.disconnect", "network", name, "container", container, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindNetwork)
 	})
 }

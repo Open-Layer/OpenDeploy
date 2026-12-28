@@ -69,6 +69,8 @@ const (
 	TemplatesManage Permission = "templates.manage"
 	// UsersManage manages the users and their roles.
 	UsersManage Permission = "users.manage"
+	// AuditRead sees what everybody did in the panel.
+	AuditRead Permission = "audit.read"
 	// SettingsManage changes the settings of the panel.
 	SettingsManage Permission = "settings.manage"
 )
@@ -90,6 +92,7 @@ var Permissions = []Permission{
 	DestinationsManage,
 	TemplatesManage,
 	UsersManage,
+	AuditRead,
 	SettingsManage,
 }
 
@@ -117,6 +120,16 @@ var granted = map[Role][]Permission{
 // Allows says whether a role has a permission.
 func Allows(role Role, permission Permission) bool {
 	return slices.Contains(granted[role], permission)
+}
+
+// Least returns the role that can do less of two. An empty limit is no limit, and
+// no role stays as no role.
+func Least(role, limit Role) Role {
+	at, most := slices.Index(Roles, role), slices.Index(Roles, limit)
+	if at < 0 || most <= at {
+		return role
+	}
+	return limit
 }
 
 // Of lists the permissions of a role, in the order of the table.

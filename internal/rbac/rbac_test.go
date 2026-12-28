@@ -28,6 +28,7 @@ var table = []struct {
 	{DestinationsManage, true, false, false},
 	{TemplatesManage, true, false, false},
 	{UsersManage, true, false, false},
+	{AuditRead, true, false, false},
 	{SettingsManage, true, false, false},
 }
 

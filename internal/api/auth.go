@@ -20,8 +20,11 @@ type User struct {
 	Admin       bool         `json:"admin" doc:"Whether it can do everything, on every server."`
 	Roles       []ServerRole `json:"roles" doc:"The role on each server of who is not an administrator. A server that is not here does not exist for the user."`
 	Disabled    bool         `json:"disabled" doc:"A disabled user cannot log in."`
-	CreatedAt   time.Time    `json:"createdAt"`
-	LastLoginAt *time.Time   `json:"lastLoginAt" doc:"Null when the user never logged in."`
+	// Whoever manages the users wants to know who only has a password.
+	SecondFactor bool       `json:"secondFactor" doc:"Whether its login needs a code too."`
+	Tokens       int        `json:"tokens" doc:"How many tokens of the API it has."`
+	CreatedAt    time.Time  `json:"createdAt"`
+	LastLoginAt  *time.Time `json:"lastLoginAt" doc:"Null when the user never logged in."`
 }
 
 // ServerRole is what a user can do on a server.
@@ -48,6 +51,8 @@ func userOf(u store.User) User {
 		Disabled:    u.Disabled,
 		CreatedAt:   u.CreatedAt,
 		LastLoginAt: u.LastLoginAt,
+
+		SecondFactor: u.SecondFactor, Tokens: u.Tokens,
 	}
 }
 
@@ -59,9 +64,14 @@ type Session struct {
 	Theme       string   `json:"theme" enum:"light,dark,system"`
 }
 
-func sessionOf(u store.User) Session {
+// sessionOf describes the user of a request. A token can do less than its user.
+func sessionOf(ctx context.Context, u store.User) Session {
+	principal := auth.PrincipalOf(u)
+	if current := auth.PrincipalFrom(ctx); current != nil && current.Token != "" {
+		principal = current
+	}
 	permissions := []string{}
-	for _, permission := range auth.PrincipalOf(u).Permissions() {
+	for _, permission := range principal.Permissions() {
 		permissions = append(permissions, string(permission))
 	}
 	return Session{User: userOf(u), Permissions: permissions, Locale: u.Locale, Theme: u.Theme}
@@ -73,8 +83,8 @@ type NewSession struct {
 	Key     string  `json:"key" doc:"The second half of the session, next to the cookie. Each request sends it in the header OpenDeploy-Session-Key."`
 }
 
-func newSessionOf(login *auth.Login) NewSession {
-	return NewSession{Session: sessionOf(login.User), Key: login.Key}
+func newSessionOf(ctx context.Context, login *auth.Login) NewSession {
+	return NewSession{Session: sessionOf(ctx, login.User), Key: login.Key}
 }
 
 // Status says what the panel needs before anybody can log in.
@@ -93,6 +103,7 @@ type SetupRequest struct {
 type LoginRequest struct {
 	Username string `json:"username" maxLength:"64"`
 	Password string `json:"password" maxLength:"512" format:"password"`
+	Code     string `json:"code,omitempty" maxLength:"64" example:"123456" doc:"For a user with a second factor: the code of the application, or one to recover the access."`
 }
 
 // AccountUpdate changes the name and the preferences of the user of the
@@ -144,7 +155,7 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 			return NewSession{}, err
 		}
 		setCookie(ctx, deps.Auth.Cookie(login))
-		return newSessionOf(login), nil
+		return newSessionOf(ctx, login), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -154,24 +165,26 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Tag:     tagAccess,
 		Summary: "Starts a session with a username and a password.",
 		Description: "The answer sets the cookie of the session, and has its key. A wrong username, a wrong password and a disabled user get the same answer. " +
+			"When the password is correct and the user has a second factor, a login without a code answers `auth.code_required`: send all of it again with the code. " +
 			"After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
 		Permission: spec.Public,
 	}, func(ctx context.Context, in *struct{ Body LoginRequest }) (NewSession, error) {
-		login, err := deps.Auth.Login(ctx, in.Body.Username, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
+		login, err := deps.Auth.Login(ctx, in.Body.Username, in.Body.Password, in.Body.Code, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
 			return NewSession{}, err
 		}
 		setCookie(ctx, deps.Auth.Cookie(login))
-		return newSessionOf(login), nil
+		return newSessionOf(ctx, login), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID:         "auth.logout",
-		Method:     http.MethodPost,
-		Path:       "/auth/logout",
-		Tag:        tagAccess,
-		Summary:    "Ends the session.",
-		Permission: spec.Authenticated,
+		ID:          "auth.logout",
+		Method:      http.MethodPost,
+		Path:        "/auth/logout",
+		Tag:         tagAccess,
+		Summary:     "Ends the session.",
+		Permission:  spec.Authenticated,
+		SessionOnly: true,
 	}, func(ctx context.Context, _ *struct{}) (spec.None, error) {
 		if err := deps.Auth.Logout(ctx); err != nil {
 			return spec.None{}, err
@@ -192,16 +205,17 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return Session{}, err
 		}
-		return sessionOf(user), nil
+		return sessionOf(ctx, user), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID:         "account.update",
-		Method:     http.MethodPatch,
-		Path:       "/account",
-		Tag:        tagAccess,
-		Summary:    "Changes the name and the preferences of the user of the session.",
-		Permission: spec.Authenticated,
+		ID:          "account.update",
+		Method:      http.MethodPatch,
+		Path:        "/account",
+		Tag:         tagAccess,
+		Summary:     "Changes the name and the preferences of the user of the session.",
+		Permission:  spec.Authenticated,
+		SessionOnly: true,
 	}, func(ctx context.Context, in *struct{ Body AccountUpdate }) (Session, error) {
 		user, err := deps.Auth.UpdateAccount(ctx, auth.ProfileChange{
 			DisplayName: in.Body.DisplayName,
@@ -211,7 +225,7 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return Session{}, err
 		}
-		return sessionOf(user), nil
+		return sessionOf(ctx, user), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -222,13 +236,14 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Summary: "Changes the password of the user of the session.",
 		Description: "It needs the current password. Every session of the user ends, also the ones of other browsers, " +
 			"and the answer starts a new session for this one, as a login does.",
-		Permission: spec.Authenticated,
+		Permission:  spec.Authenticated,
+		SessionOnly: true,
 	}, func(ctx context.Context, in *struct{ Body PasswordChange }) (NewSession, error) {
 		login, err := deps.Auth.ChangePassword(ctx, in.Body.CurrentPassword, in.Body.NewPassword, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
 			return NewSession{}, err
 		}
 		setCookie(ctx, deps.Auth.Cookie(login))
-		return newSessionOf(login), nil
+		return newSessionOf(ctx, login), nil
 	})
 }

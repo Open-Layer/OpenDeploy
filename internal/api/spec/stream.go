@@ -47,6 +47,7 @@ func Stream[In, Event any](reg *Registry, op Operation, open func(ctx context.Co
 		case err == nil:
 			_ = stream.send("end", struct{}{})
 		default:
+			failed(r, err)
 			_, problem := reg.explain(r, stored, err)
 			_ = stream.send("problem", problem)
 		}

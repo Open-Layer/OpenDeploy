@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
@@ -110,7 +112,12 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	}
 	defer func() { _ = db.Close() }()
 
-	access := auth.New(auth.Options{Store: db, Logger: logger, CookieName: api.SessionCookie})
+	box, created, err := secrets.Load(cfg.DataDir)
+	if err != nil {
+		logger.Error("could not prepare the key of the panel", "error", err)
+		return 1
+	}
+	access := auth.New(auth.Options{Store: db, Logger: logger, Box: box, CookieName: api.SessionCookie})
 	if required, err := access.SetupRequired(ctx); err != nil {
 		logger.Error("could not read the users", "error", err)
 		return 1
@@ -118,12 +125,9 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		logger.Warn("the panel has no users yet: whoever opens it first creates the administrator")
 	}
 	go access.KeepClean(ctx)
+	recorder := audit.New(db, logger, func(r *http.Request) string { return auth.ClientOf(r).Remote })
+	go recorder.KeepClean(ctx)
 
-	box, created, err := secrets.Load(cfg.DataDir)
-	if err != nil {
-		logger.Error("could not prepare the key of the panel", "error", err)
-		return 1
-	}
 	if created {
 		// It is normal on the first start. After restoring the database
 		// without its key, the credentials have to be written again.
@@ -149,6 +153,14 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		}
 		if lost > 0 || tokens > 0 || keys > 0 || places > 0 {
 			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys, "backup_places", places)
+		}
+		factors, err := db.CountSecondFactors(ctx)
+		if err != nil {
+			logger.Error("could not read the second factors", "error", err)
+			return 1
+		}
+		if factors > 0 {
+			logger.Warn("the key of the panel was not there, and a new one cannot check the codes of the users: they enter with a code to recover the access, or after `opendeploy admin reset-password`", "users", factors)
 		}
 	}
 
@@ -224,7 +236,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: logger}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Catalog: templates, Log: logger, Audit: recorder}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 
@@ -260,8 +272,9 @@ func admin(ctx context.Context, args, environ []string, stdout, stderr io.Writer
 	}
 	defer func() { _ = db.Close() }()
 
+	// It does not need the key of the panel, because it reads no secret.
 	access := auth.New(auth.Options{Store: db, Logger: logger, CookieName: api.SessionCookie})
-	password, err := access.RecoverAccess(ctx, args[1])
+	password, second, err := access.RecoverAccess(ctx, args[1])
 	if errors.Is(err, store.ErrNotFound) {
 		_, _ = fmt.Fprintf(stderr, "opendeploy: there is no user %q\n", args[1])
 		return 1
@@ -269,6 +282,12 @@ func admin(ctx context.Context, args, environ []string, stdout, stderr io.Writer
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "opendeploy:", err)
 		return 1
+	}
+	audit.New(db, logger, nil).Write(ctx, store.AuditEntry{
+		Action: audit.ActionRecover, Outcome: store.AuditDone, Known: true, Facts: []store.AuditFact{{Name: "user", Value: strings.ToLower(strings.TrimSpace(args[1]))}},
+	})
+	if second {
+		_, _ = fmt.Fprintln(stderr, "opendeploy: the second factor of the user is off now: turn it on again in the settings")
 	}
 	_, _ = fmt.Fprintln(stdout, password)
 	return 0

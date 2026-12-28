@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
@@ -144,6 +146,7 @@ func (s *Service) User(ctx context.Context, id int64) (store.User, error) {
 
 // CreateUser creates a user.
 func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error) {
+	audit.From(ctx).Note("user", normalizeUsername(in.Username), "admin", in.Admin)
 	user, err := s.createUser(ctx, in, false)
 	if err != nil {
 		return store.User{}, err
@@ -163,6 +166,8 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 	if err != nil {
 		return store.User{}, err
 	}
+	act := audit.From(ctx)
+	act.Note("user", current.Username)
 	record := store.UserChange{Disabled: change.Disabled}
 	if change.DisplayName != nil {
 		name, ok := cleanDisplayName(*change.DisplayName)
@@ -188,6 +193,12 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 		return store.User{}, spec.Conflict("user.self_change", "another administrator has to change your role or disable you")
 	}
 
+	if admin != current.Admin {
+		act.Note("admin", strconv.FormatBool(admin))
+	}
+	if newState {
+		act.Note("disabled", strconv.FormatBool(*record.Disabled))
+	}
 	updated, err := s.store.UpdateUser(ctx, id, record)
 	if errors.Is(err, store.ErrLastAdmin) {
 		return store.User{}, spec.Conflict("user.last_admin", "the panel needs an administrator that can log in")
@@ -207,12 +218,14 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 	return updated, nil
 }
 
-// SetUserPassword gives a user a new password and ends its sessions.
+// SetUserPassword gives a user a new password, ends its sessions and deletes its
+// tokens.
 func (s *Service) SetUserPassword(ctx context.Context, id int64, password string) error {
 	user, err := s.User(ctx, id)
 	if err != nil {
 		return err
 	}
+	audit.From(ctx).Note("user", user.Username)
 	if reason := CheckPassword(password, user.Username); reason != "" {
 		return invalid(passwordProblem("password", reason))
 	}
@@ -231,8 +244,11 @@ func (s *Service) replacePassword(ctx context.Context, user store.User, password
 	if err := s.store.SetPassword(ctx, user.ID, hash); err != nil {
 		return notFound(err)
 	}
-	_, err = s.store.DeleteUserSessions(ctx, user.ID)
-	return err
+	if _, err := s.store.DeleteUserSessions(ctx, user.ID); err != nil {
+		return err
+	}
+	// Whoever asks for this does not know who else can enter as the user.
+	return s.store.DeleteUserTokens(ctx, user.ID)
 }
 
 // DeleteUser deletes a user and its sessions. Nobody deletes itself, and the
@@ -242,6 +258,7 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
+	audit.From(ctx).Note("user", user.Username)
 	if principal := PrincipalFrom(ctx); principal != nil && principal.UserID == id {
 		return spec.Conflict("user.self_delete", "another administrator has to delete your user")
 	}
@@ -307,38 +324,11 @@ func (s *Service) UpdateAccount(ctx context.Context, change ProfileChange) (stor
 // to prove that it knows the current one. Every session of the user ends,
 // and a new one starts for this browser.
 func (s *Service) ChangePassword(ctx context.Context, current, next string, client Client) (*Login, error) {
-	principal := PrincipalFrom(ctx)
-	if principal == nil {
-		return nil, spec.Unauthorized("auth.required", "log in to use the panel")
-	}
-	user, err := s.User(ctx, principal.UserID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Guessing the current password here is as slow as guessing it at the
-	// login.
-	pair := user.Username + "|" + client.network()
-	done, err := s.turn(ctx)
+	user, done, err := s.proven(ctx, current, "currentPassword", client)
 	if err != nil {
 		return nil, err
 	}
 	defer done()
-	if wait := s.logins.wait(pair); wait > 0 {
-		return nil, spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
-	}
-	matches := false
-	if len(current) <= 4*MaxPasswordLength {
-		if matches, _, err = s.hasher.Verify(ctx, current, user.PasswordHash); err != nil {
-			return nil, err
-		}
-	}
-	if !matches {
-		s.logins.fail(pair)
-		s.event(slog.LevelWarn, "password.change_failed", "user", user.Username, "remote", client.Remote)
-		return nil, invalid(spec.FieldError{Field: "currentPassword", Code: "wrong", Detail: "it is not your current password"})
-	}
-	s.logins.succeed(pair)
 
 	if reason := CheckPassword(next, user.Username); reason != "" {
 		return nil, invalid(passwordProblem("newPassword", reason))
@@ -367,24 +357,27 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string, clie
 	return s.openSession(ctx, user, client)
 }
 
-// RecoverAccess gives a user a new random password, ends its sessions and
-// enables it again. It is for the command that somebody with access to the
-// server runs when nobody can log in.
-func (s *Service) RecoverAccess(ctx context.Context, username string) (password string, err error) {
+// RecoverAccess gives a user a new random password, ends its sessions, deletes
+// its tokens, turns off its second factor and enables it again. It is for the
+// command that somebody with access to the server runs when nobody can log in.
+func (s *Service) RecoverAccess(ctx context.Context, username string) (password string, second bool, err error) {
 	user, err := s.store.UserByUsername(ctx, normalizeUsername(username))
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	password = newPassword()
 	if err := s.replacePassword(ctx, user, password); err != nil {
-		return "", err
+		return "", false, err
+	}
+	if second, err = s.store.DeleteSecondFactor(ctx, user.ID); err != nil {
+		return "", false, err
 	}
 	if user.Disabled {
 		enabled := false
 		if _, err := s.store.UpdateUser(ctx, user.ID, store.UserChange{Disabled: &enabled}); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
-	s.event(slog.LevelWarn, "user.access_recovered", "user", user.Username)
-	return password, nil
+	s.event(slog.LevelWarn, "user.access_recovered", "user", user.Username, "second_factor", second)
+	return password, second, nil
 }

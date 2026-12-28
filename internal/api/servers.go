@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
@@ -34,6 +36,14 @@ func on(ctx context.Context) *servers.Server {
 // authorize is the access control of the API: the one of the package auth, and
 // that the server exists.
 func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context.Context, error) {
+	if id, err := strconv.ParseInt(r.PathValue(auth.ServerParam), 10, 64); err == nil && op.HasParam(auth.ServerParam) {
+		// The audit log says it also when the user cannot see the server.
+		name := ""
+		if server, found := deps.Servers.Get(id); found {
+			name = server.View().Name
+		}
+		audit.From(r.Context()).On(id, name)
+	}
 	ctx, err := deps.Auth.Authorize(r, op)
 	if err != nil || !op.HasParam(auth.ServerParam) {
 		return ctx, err
@@ -240,7 +250,7 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "servers.check", Method: http.MethodPost, Path: "/servers/check", Tag: tagServers, Permission: manage, Timeout: serverTime,
+		ID: "servers.check", Method: http.MethodPost, Path: "/servers/check", Tag: tagServers, Permission: manage, Timeout: serverTime, ReadOnly: true,
 		Summary: "Tries to enter a server, and says whether it has Docker.",
 		Description: "It changes nothing, in the server or in the panel. When the panel cannot enter, the code says why: " +
 			"`server.unreachable`, `server.not_ssh`, `server.refused` when the server does not accept the key, or `server.changed` when it has another fingerprint.",
@@ -288,7 +298,7 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 		server, err := deps.Servers.Update(ctx, on(ctx).ID, servers.Change{
 			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint, Force: in.Body.Force,
 		})
-		deps.audit(ctx, "server.update", "accepts_fingerprint", in.Body.Fingerprint, "force", in.Body.Force, "failed", err != nil)
+		deps.audit(ctx, "server.update", "fingerprint", in.Body.Fingerprint, "force", in.Body.Force, "failed", err != nil)
 		if err != nil {
 			return Server{}, err
 		}

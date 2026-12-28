@@ -64,6 +64,155 @@
         },
         "type": "object"
       },
+      "AuditDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "examples": [
+              "container"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "examples": [
+              "shop-web-1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "type": "object"
+      },
+      "AuditEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "The operation of the API. \"access.read\" is seeing something without permission, and \"access.recover\" the command that gives a new password on the server.",
+            "examples": [
+              "containers.stop"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "code": {
+            "description": "The code of the error, or empty. The one of a field has its name before, as days.too_large.",
+            "type": "string"
+          },
+          "facts": {
+            "description": "What it was about.",
+            "items": {
+              "$ref": "#/components/schemas/AuditDetail"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "known": {
+            "description": "Whether the panel knew that it was that user. If not, the name is the account that somebody tried to use.",
+            "type": "boolean"
+          },
+          "lastAt": {
+            "description": "The last time, when the same problem repeated.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "refused",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "remote": {
+            "description": "The address that it came from.",
+            "type": "string"
+          },
+          "server": {
+            "description": "Zero when it is about none.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "serverName": {
+            "description": "The name that the server had then.",
+            "type": "string"
+          },
+          "times": {
+            "description": "How many times the same problem repeated in one hour.",
+            "type": "integer"
+          },
+          "token": {
+            "description": "The name of the token that did it, or empty.",
+            "type": "string"
+          },
+          "username": {
+            "description": "Who did it. It can be empty.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "at",
+          "code",
+          "facts",
+          "id",
+          "known",
+          "lastAt",
+          "outcome",
+          "remote",
+          "server",
+          "serverName",
+          "times",
+          "token",
+          "username"
+        ],
+        "type": "object"
+      },
+      "AuditPage": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "What before needs for the part that follows, or zero when there is no more.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "next"
+        ],
+        "type": "object"
+      },
+      "AuditPeople": {
+        "additionalProperties": false,
+        "properties": {
+          "usernames": {
+            "description": "Also the ones of users that do not exist anymore.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "usernames"
+        ],
+        "type": "object"
+      },
       "Backup": {
         "additionalProperties": false,
         "properties": {
@@ -1773,6 +1922,23 @@
         ],
         "type": "object"
       },
+      "CreatedToken": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "What goes in the header Authorization, after Bearer. The panel does not show it again.",
+            "type": "string"
+          },
+          "token": {
+            "$ref": "#/components/schemas/Token"
+          }
+        },
+        "required": [
+          "text",
+          "token"
+        ],
+        "type": "object"
+      },
       "Device": {
         "additionalProperties": false,
         "properties": {
@@ -2819,6 +2985,14 @@
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "For a user with a second factor: the code of the application, or one to recover the access.",
+            "examples": [
+              "123456"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
           "password": {
             "format": "password",
             "maxLength": 512,
@@ -3086,6 +3260,47 @@
           "scope",
           "subnets",
           "usedBy"
+        ],
+        "type": "object"
+      },
+      "NewAccessToken": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How long it works. Zero, or nothing, is a token that does not end.",
+            "examples": [
+              "90"
+            ],
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "examples": [
+              "Deployments"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "scope": {
+            "description": "\"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can.",
+            "enum": [
+              "viewer",
+              "operator",
+              "all"
+            ],
+            "type": "string"
+          },
+          "server": {
+            "description": "The only server that it reaches. Without it, every one of the user.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "scope"
         ],
         "type": "object"
       },
@@ -3824,6 +4039,22 @@
         ],
         "type": "object"
       },
+      "RecoveryCodes": {
+        "additionalProperties": false,
+        "properties": {
+          "codes": {
+            "description": "Each one works once. The panel does not show them again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "type": "object"
+      },
       "Registry": {
         "additionalProperties": false,
         "properties": {
@@ -4178,6 +4409,96 @@
         "required": [
           "name",
           "permissions"
+        ],
+        "type": "object"
+      },
+      "SecondFactor": {
+        "additionalProperties": false,
+        "properties": {
+          "codes": {
+            "description": "How many codes to recover the access are left.",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "codes",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "SecondFactorConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "examples": [
+              "123456"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "SecondFactorPairing": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "What the QR code has, as an address otpauth.",
+            "type": "string"
+          },
+          "secret": {
+            "description": "For whoever writes it by hand in the application.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "SecondFactorProof": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "The one of the application, or one to recover the access.",
+            "examples": [
+              "123456"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "password": {
+            "description": "The current password of the user.",
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "password"
+        ],
+        "type": "object"
+      },
+      "SecondFactorStart": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "description": "The current password of the user.",
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
         ],
         "type": "object"
       },
@@ -5774,6 +6095,79 @@
         ],
         "type": "object"
       },
+      "Token": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "description": "Null when it does not end.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastRemote": {
+            "description": "The address that used it last.",
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "description": "Null when nobody used it. It can be one minute late.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "description": "The most that it can do. It never does more than its user.",
+            "enum": [
+              "viewer",
+              "operator",
+              "all"
+            ],
+            "type": "string"
+          },
+          "server": {
+            "description": "The only server that it reaches, or zero for every one of its user.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "start": {
+            "description": "The first letters of the token, to tell it apart.",
+            "examples": [
+              "odp_Zk3v7w"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "expired",
+          "expiresAt",
+          "id",
+          "lastRemote",
+          "lastUsedAt",
+          "name",
+          "scope",
+          "server",
+          "start"
+        ],
+        "type": "object"
+      },
       "User": {
         "additionalProperties": false,
         "properties": {
@@ -5812,6 +6206,14 @@
             },
             "type": "array"
           },
+          "secondFactor": {
+            "description": "Whether its login needs a code too.",
+            "type": "boolean"
+          },
+          "tokens": {
+            "description": "How many tokens of the API it has.",
+            "type": "integer"
+          },
           "username": {
             "description": "The name to log in with. It is unique, in lower case.",
             "type": "string"
@@ -5825,6 +6227,8 @@
           "id",
           "lastLoginAt",
           "roles",
+          "secondFactor",
+          "tokens",
           "username"
         ],
         "type": "object"
@@ -5965,13 +6369,18 @@
         "in": "header",
         "name": "OpenDeploy-Session-Key",
         "type": "apiKey"
+      },
+      "token": {
+        "description": "A token that a user created in the panel. It does what the user can do, or less.",
+        "scheme": "bearer",
+        "type": "http"
       }
     }
   },
   "info": {
-    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
+    "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nA program uses a token instead, in the header `Authorization: Bearer`. A user creates it in the settings of the panel. It does what its user can, or less, and never the operations about who enters the panel: those have no `token` in their security, and answer `auth.session_only`.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.7.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -6003,6 +6412,12 @@
             "$ref": "#/components/responses/Problem"
           }
         },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
         "summary": "Changes the name and the preferences of the user of the session.",
         "tags": [
           "Access"
@@ -6039,6 +6454,12 @@
             "$ref": "#/components/responses/Problem"
           }
         },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
         "summary": "Changes the password of the user of the session.",
         "tags": [
           "Access"
@@ -6046,9 +6467,444 @@
         "x-permission": "authenticated"
       }
     },
+    "/account/second-factor": {
+      "get": {
+        "operationId": "secondFactorGet",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactor"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Says whether the user of the session has a second factor.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      },
+      "post": {
+        "description": "It changes nothing until `secondFactor.confirm` receives the first code of the application, in the next 15 minutes.",
+        "operationId": "secondFactorStart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactorPairing"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Creates a secret for an application of codes.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/account/second-factor/codes": {
+      "post": {
+        "operationId": "secondFactorRenewCodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Replaces the codes to recover the access. The ones of before stop working.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/account/second-factor/confirm": {
+      "post": {
+        "description": "From then on, a login needs a code too. The other sessions of the user end.",
+        "operationId": "secondFactorConfirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodes"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Turns on the second factor of the user of the session.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/account/second-factor/stop": {
+      "post": {
+        "operationId": "secondFactorStop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecondFactorProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Turns off the second factor of the user of the session.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/account/tokens": {
+      "get": {
+        "operationId": "tokensList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Token"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Lists the tokens of the user of the session.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      },
+      "post": {
+        "description": "The token goes in the header `Authorization: Bearer`, without a cookie and without a key. It does what its user can, or less, and it stops working when the user cannot log in. It never changes who enters the panel: those operations need a session.",
+        "operationId": "tokensCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAccessToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedToken"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Creates a token for a program.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/account/tokens/{id}": {
+      "delete": {
+        "operationId": "tokensDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the token.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Deletes a token of the user of the session. The programs that use it stop working.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/audit": {
+      "get": {
+        "description": "The entries are from the newest to the oldest, and stay for one year. A repeated problem is one entry.",
+        "operationId": "auditList",
+        "parameters": [
+          {
+            "description": "Only what this user did.",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what was about this server.",
+            "in": "query",
+            "name": "server",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the actions of a kind: what they have before the dot.",
+            "in": "query",
+            "name": "area",
+            "required": false,
+            "schema": {
+              "examples": [
+                "containers"
+              ],
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what the panel refused, and what failed.",
+            "in": "query",
+            "name": "problems",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only what happened from this moment on.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what happened before this moment.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what is older than this entry, as next says.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many entries to return at most. Zero, or nothing, is 200.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns what people did in the panel, and what the panel refused.",
+        "tags": [
+          "Audit"
+        ],
+        "x-permission": "audit.read"
+      }
+    },
+    "/audit/people": {
+      "get": {
+        "operationId": "auditPeople",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPeople"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the names of who is in the audit log.",
+        "tags": [
+          "Audit"
+        ],
+        "x-permission": "audit.read"
+      }
+    },
     "/auth/login": {
       "post": {
-        "description": "The answer sets the cookie of the session, and has its key. A wrong username, a wrong password and a disabled user get the same answer. After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
+        "description": "The answer sets the cookie of the session, and has its key. A wrong username, a wrong password and a disabled user get the same answer. When the password is correct and the user has a second factor, a login without a code answers `auth.code_required`: send all of it again with the code. After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
         "operationId": "authLogin",
         "requestBody": {
           "content": {
@@ -6094,6 +6950,12 @@
             "$ref": "#/components/responses/Problem"
           }
         },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
         "summary": "Ends the session.",
         "tags": [
           "Access"
@@ -11301,6 +12163,12 @@
             "$ref": "#/components/responses/Problem"
           }
         },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
         "summary": "Creates a user.",
         "tags": [
           "Users"
@@ -11332,6 +12200,12 @@
             "$ref": "#/components/responses/Problem"
           }
         },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
         "summary": "Deletes a user and its sessions.",
         "tags": [
           "Users"
@@ -11413,6 +12287,12 @@
             "$ref": "#/components/responses/Problem"
           }
         },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
         "summary": "Changes the name, the roles or the state of a user.",
         "tags": [
           "Users"
@@ -11422,7 +12302,7 @@
     },
     "/users/{id}/password": {
       "post": {
-        "description": "It ends every session of the user.",
+        "description": "It ends every session of the user, and deletes its tokens.",
         "operationId": "usersSetPassword",
         "parameters": [
           {
@@ -11454,7 +12334,141 @@
             "$ref": "#/components/responses/Problem"
           }
         },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
         "summary": "Gives a user a new password.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}/second-factor": {
+      "delete": {
+        "operationId": "usersResetSecondFactor",
+        "parameters": [
+          {
+            "description": "The identifier of the user.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Turns off the second factor of another user, who lost the phone and the codes.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}/tokens": {
+      "get": {
+        "operationId": "usersTokens",
+        "parameters": [
+          {
+            "description": "The identifier of the user.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Token"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Lists the tokens of a user.",
+        "tags": [
+          "Users"
+        ],
+        "x-permission": "users.manage"
+      }
+    },
+    "/users/{id}/tokens/{token}": {
+      "delete": {
+        "operationId": "usersDeleteToken",
+        "parameters": [
+          {
+            "description": "The identifier of the user.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the token.",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Deletes a token of a user.",
         "tags": [
           "Users"
         ],
@@ -11466,6 +12480,9 @@
     {
       "session": [],
       "sessionKey": []
+    },
+    {
+      "token": []
     }
   ],
   "servers": [
@@ -11529,6 +12546,10 @@
     {
       "description": "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted.",
       "name": "Backups"
+    },
+    {
+      "description": "What people did in the panel, for administrators.",
+      "name": "Audit"
     },
     {
       "description": "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources.",

@@ -39,6 +39,10 @@ type User struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	LastLoginAt *time.Time
+	// SecondFactor says whether the login needs a code too.
+	SecondFactor bool
+	// Tokens is how many tokens of the API it has.
+	Tokens int
 }
 
 // NewUser is what creating a user needs.
@@ -63,7 +67,8 @@ type UserChange struct {
 }
 
 const userColumns = `id, username, display_name, password_hash, admin, disabled, locale, theme, created_at, updated_at, last_login_at,
-	(SELECT json_group_object(server_id, role) FROM server_roles WHERE user_id = users.id)`
+	(SELECT json_group_object(server_id, role) FROM server_roles WHERE user_id = users.id),
+	EXISTS (SELECT 1 FROM second_factors WHERE user_id = users.id), (SELECT COUNT(*) FROM access_tokens WHERE user_id = users.id)`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -75,16 +80,17 @@ func scanUser(row scanner) (User, error) {
 		created, updated string
 		lastLogin        sql.NullString
 		admin, disabled  int
+		second           int
 		roles            string
 	)
-	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &admin, &disabled, &u.Locale, &u.Theme, &created, &updated, &lastLogin, &roles)
+	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &admin, &disabled, &u.Locale, &u.Theme, &created, &updated, &lastLogin, &roles, &second, &u.Tokens)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
 	if err != nil {
 		return User{}, err
 	}
-	u.Admin, u.Disabled = admin != 0, disabled != 0
+	u.Admin, u.Disabled, u.SecondFactor = admin != 0, disabled != 0, second != 0
 	if err := json.Unmarshal([]byte(roles), &u.Roles); err != nil {
 		return User{}, fmt.Errorf("store: the roles of the user %d cannot be read: %w", u.ID, err)
 	}

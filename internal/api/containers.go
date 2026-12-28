@@ -498,8 +498,9 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		} else if inStack {
 			return ContainerChange{}, spec.Conflict("container.in_stack", "the stack "+current.Project+" has this container: change the stack")
 		}
+		note(ctx, "container", current.Name)
 		change, err := on(ctx).Engine.ReplaceContainer(ctx, in.ID, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: in.Recreate})
-		deps.audit(ctx, "container.update", "container", in.ID, "image", wanted.Image, "recreated", change.Recreated, "failed", err != nil)
+		deps.audit(ctx, "container.update", "container", current.Name, "image", wanted.Image, "recreated", change.Recreated, "failed", err != nil)
 		if err != nil {
 			return ContainerChange{}, dockerError(err, kindContainer)
 		}
@@ -516,8 +517,9 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		Force   bool   `query:"force" doc:"Deletes it also if it runs."`
 		Volumes bool   `query:"volumes" doc:"Deletes also its volumes without a name."`
 	}) (spec.None, error) {
+		name := noteContainer(ctx, in.ID)
 		err := on(ctx).Engine.RemoveContainer(ctx, in.ID, docker.RemoveOptions{Force: in.Force, Volumes: in.Volumes, AllowHostAccess: can(ctx, rbac.HostAccess)})
-		deps.audit(ctx, "container.delete", "container", in.ID, "failed", err != nil)
+		deps.audit(ctx, "container.delete", "container", name, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindContainer)
 	})
 
@@ -547,6 +549,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 			ID: "containers." + string(action.name), Method: http.MethodPost, Path: onServer + "/containers/{id}/" + string(action.name),
 			Tag: tagContainers, Permission: run, Timeout: changeTime, Summary: action.summary, Description: action.description,
 		}, func(ctx context.Context, in *containerInput) (spec.None, error) {
+			noteContainer(ctx, in.ID)
 			err := on(ctx).Engine.ControlContainer(ctx, in.ID, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 			return spec.None{}, dockerError(err, kindContainer)
 		})

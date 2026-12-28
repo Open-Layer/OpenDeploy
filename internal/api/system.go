@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
-	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
@@ -410,19 +409,4 @@ func registerSystem(reg *spec.Registry, deps Dependencies) {
 			SpaceReclaimed: int64(report.SpaceReclaimed),
 		}, nil
 	})
-}
-
-// audit writes a security event to the log, with the user of the request.
-func (deps Dependencies) audit(ctx context.Context, event string, attrs ...any) {
-	if deps.Log == nil {
-		return
-	}
-	user := ""
-	if principal := auth.PrincipalFrom(ctx); principal != nil {
-		user = principal.Username
-		if principal.Server != 0 {
-			attrs = append(attrs, "server", principal.Server)
-		}
-	}
-	deps.Log.InfoContext(ctx, "security event", append([]any{"event", event, "user", user}, attrs...)...)
 }

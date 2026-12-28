@@ -146,6 +146,7 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 		Description: "The stream ends when the image is in the engine. Closing it stops the download. " +
 			"An image of a registry of the panel is downloaded with the credentials of that registry.",
 	}, func(ctx context.Context, in *struct{ Body PullRequest }) (func(context.Context, func(PullProgress) error) error, error) {
+		note(ctx, "image", in.Body.Image)
 		// Fail with a normal answer when Docker does not answer at all.
 		if err := on(ctx).Engine.Ping(ctx); err != nil {
 			return nil, dockerError(err, kindImage)
@@ -173,8 +174,9 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 		ID   string `path:"id" doc:"The identifier of the image, or one of its names."`
 		Body ImageTag
 	}) (spec.None, error) {
+		image := noteImage(ctx, in.ID)
 		err := on(ctx).Engine.TagImage(ctx, in.ID, in.Body.Name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
-		deps.audit(ctx, "image.tag", "image", in.ID, "name", in.Body.Name, "failed", err != nil)
+		deps.audit(ctx, "image.tag", "image", image, "name", in.Body.Name, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindImage)
 	})
 
@@ -188,8 +190,9 @@ func registerImages(reg *spec.Registry, deps Dependencies) {
 		ID    string `path:"id" doc:"The identifier of the image, or one of its names."`
 		Force bool   `query:"force" doc:"Deletes it also if it has several names, or if stopped containers use it."`
 	}) (ImageRemoval, error) {
+		image := noteImage(ctx, in.ID)
 		removal, err := on(ctx).Engine.RemoveImage(ctx, in.ID, in.Force)
-		deps.audit(ctx, "image.delete", "image", in.ID, "failed", err != nil)
+		deps.audit(ctx, "image.delete", "image", image, "failed", err != nil)
 		if err != nil {
 			return ImageRemoval{}, dockerError(err, kindImage)
 		}

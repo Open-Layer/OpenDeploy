@@ -99,6 +99,7 @@ func registerRegistries(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Adds a registry.",
 		Description: "The password is stored encrypted. From then on, every download of an image of this registry uses the credentials, whoever starts it.",
 	}, func(ctx context.Context, in *struct{ Body NewRegistry }) (Registry, error) {
+		note(ctx, "registry", in.Body.Address)
 		r, err := deps.Registries.Create(ctx, registries.New{Name: in.Body.Name, Address: in.Body.Address, Server: in.Body.Server, Username: in.Body.Username, Password: in.Body.Password})
 		if err != nil {
 			return Registry{}, err
@@ -136,7 +137,7 @@ func registerRegistries(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "registries.check", Method: http.MethodPost, Path: "/registries/check", Tag: tagRegistries, Permission: manage,
+		ID: "registries.check", Method: http.MethodPost, Path: "/registries/check", Tag: tagRegistries, Permission: manage, ReadOnly: true,
 		Timeout:     time.Minute,
 		Summary:     "Tries the connection with a registry.",
 		Description: "Docker connects to it with the credentials of the request, or with the stored ones. It works before the registry is added, too.",

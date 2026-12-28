@@ -22,16 +22,18 @@ type Session struct {
 	UserAgent string
 }
 
-// CreateSession stores a new session of a user that proved to know the
-// password with this hash. It fails with ErrNotFound when the password is
-// another one by now, or when the user cannot log in any more: that check
-// takes time, and the change ended only the sessions that existed.
-func (s *Store) CreateSession(ctx context.Context, session Session, passwordHash string) error {
+// CreateSession stores a new session of a user as it was when it proved who it
+// is: with that password, and with a second factor or not. It fails with
+// ErrNotFound when one of them is another by now, or when the user cannot log in
+// any more: that check takes time, and the change ended only the sessions that
+// existed.
+func (s *Store) CreateSession(ctx context.Context, session Session, user User) error {
 	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO sessions (token_hash, key_hash, user_id, created_at, last_used_at, expires_at, remote, user_agent)
-		SELECT ?, ?, id, ?, ?, ?, ?, ? FROM users WHERE id = ? AND password_hash = ? AND disabled = 0`,
+		SELECT ?, ?, id, ?, ?, ?, ?, ? FROM users
+		WHERE id = ? AND password_hash = ? AND disabled = 0 AND EXISTS (SELECT 1 FROM second_factors WHERE user_id = users.id) = ?`,
 		session.TokenHash, session.KeyHash, formatTime(session.CreatedAt), formatTime(session.LastUsedAt),
-		formatTime(session.ExpiresAt), session.Remote, session.UserAgent, session.UserID, passwordHash)
+		formatTime(session.ExpiresAt), session.Remote, session.UserAgent, session.UserID, user.PasswordHash, bit(user.SecondFactor))
 	if err != nil {
 		return fmt.Errorf("store: create the session: %w", err)
 	}
@@ -89,6 +91,14 @@ func (s *Store) TouchSession(ctx context.Context, tokenHash []byte, at time.Time
 func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash); err != nil {
 		return fmt.Errorf("store: delete the session: %w", err)
+	}
+	return nil
+}
+
+// DeleteOtherSessions ends every session of a user but one.
+func (s *Store) DeleteOtherSessions(ctx context.Context, userID int64, tokenHash []byte) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, userID, tokenHash); err != nil {
+		return fmt.Errorf("store: delete the other sessions of the user %d: %w", userID, err)
 	}
 	return nil
 }

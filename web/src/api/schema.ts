@@ -15,6 +15,50 @@ export interface AccountUpdate {
   theme?: "light" | "dark" | "system";
 }
 
+export interface AuditDetail {
+  name: string;
+  value: string;
+}
+
+export interface AuditEntry {
+  /** The operation of the API. "access.read" is seeing something without permission, and "access.recover" the command that gives a new password on the server. */
+  action: string;
+  at: string;
+  /** The code of the error, or empty. The one of a field has its name before, as days.too_large. */
+  code: string;
+  /** What it was about. */
+  facts: AuditDetail[];
+  id: number;
+  /** Whether the panel knew that it was that user. If not, the name is the account that somebody tried to use. */
+  known: boolean;
+  /** The last time, when the same problem repeated. */
+  lastAt: string;
+  outcome: "done" | "refused" | "failed";
+  /** The address that it came from. */
+  remote: string;
+  /** Zero when it is about none. */
+  server: number;
+  /** The name that the server had then. */
+  serverName: string;
+  /** How many times the same problem repeated in one hour. */
+  times: number;
+  /** The name of the token that did it, or empty. */
+  token: string;
+  /** Who did it. It can be empty. */
+  username: string;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  /** What before needs for the part that follows, or zero when there is no more. */
+  next: number;
+}
+
+export interface AuditPeople {
+  /** Also the ones of users that do not exist anymore. */
+  usernames: string[];
+}
+
 export interface Backup {
   /** How fast it goes at most, in KiB each second. Zero is without a limit. */
   bandwidth?: number;
@@ -483,6 +527,12 @@ export interface ContainersUsage {
   memoryTotal: number;
 }
 
+export interface CreatedToken {
+  /** What goes in the header Authorization, after Bearer. The panel does not show it again. */
+  text: string;
+  token: Token;
+}
+
 export interface Device {
   /** Without it, the same path. */
   containerPath?: string;
@@ -759,6 +809,8 @@ export interface LogLine {
 }
 
 export interface LoginRequest {
+  /** For a user with a second factor: the code of the application, or one to recover the access. */
+  code?: string;
   password: string;
   username: string;
 }
@@ -834,6 +886,16 @@ export interface NetworkSummary {
   subnets: Subnet[];
   /** The names of the containers that are in it. */
   usedBy: string[];
+}
+
+export interface NewAccessToken {
+  /** How long it works. Zero, or nothing, is a token that does not end. */
+  days?: number;
+  name: string;
+  /** "viewer" only sees, "operator" does what an operator can, and "all" everything that the user can. */
+  scope: "viewer" | "operator" | "all";
+  /** The only server that it reaches. Without it, every one of the user. */
+  server?: number;
 }
 
 export interface NewGitAccount {
@@ -1058,6 +1120,11 @@ export interface PullRequest {
   image: string;
 }
 
+export interface RecoveryCodes {
+  /** Each one works once. The panel does not show them again. */
+  codes: string[];
+}
+
 export interface Registry {
   /** A host, with its port if it has one. Docker Hub is docker.io. */
   address: string;
@@ -1158,6 +1225,35 @@ export interface ResourceUsage {
 export interface RoleInfo {
   name: "admin" | "operator" | "viewer";
   permissions: string[];
+}
+
+export interface SecondFactor {
+  /** How many codes to recover the access are left. */
+  codes: number;
+  enabled: boolean;
+}
+
+export interface SecondFactorConfirm {
+  code: string;
+}
+
+export interface SecondFactorPairing {
+  /** What the QR code has, as an address otpauth. */
+  address: string;
+  /** For whoever writes it by hand in the application. */
+  secret: string;
+}
+
+export interface SecondFactorProof {
+  /** The one of the application, or one to recover the access. */
+  code: string;
+  /** The current password of the user. */
+  password: string;
+}
+
+export interface SecondFactorStart {
+  /** The current password of the user. */
+  password: string;
 }
 
 export interface Server {
@@ -1626,6 +1722,25 @@ export interface TemplateText {
   es: string;
 }
 
+export interface Token {
+  createdAt: string;
+  expired: boolean;
+  /** Null when it does not end. */
+  expiresAt: string | null;
+  id: number;
+  /** The address that used it last. */
+  lastRemote: string;
+  /** Null when nobody used it. It can be one minute late. */
+  lastUsedAt: string | null;
+  name: string;
+  /** The most that it can do. It never does more than its user. */
+  scope: "viewer" | "operator" | "all";
+  /** The only server that it reaches, or zero for every one of its user. */
+  server: number;
+  /** The first letters of the token, to tell it apart. */
+  start: string;
+}
+
 export interface User {
   /** Whether it can do everything, on every server. */
   admin: boolean;
@@ -1639,6 +1754,10 @@ export interface User {
   lastLoginAt: string | null;
   /** The role on each server of who is not an administrator. A server that is not here does not exist for the user. */
   roles: ServerRole[];
+  /** Whether its login needs a code too. */
+  secondFactor: boolean;
+  /** How many tokens of the API it has. */
+  tokens: number;
   /** The name to log in with. It is unique, in lower case. */
   username: string;
 }
@@ -1697,6 +1816,37 @@ export interface Operations {
     query: Record<string, never>;
     body: AccountUpdate;
     result: Session;
+  };
+  /** Returns what people did in the panel, and what the panel refused. */
+  auditList: {
+    path: Record<string, never>;
+    query: {
+      /** Only the actions of a kind: what they have before the dot. */
+      area?: string;
+      /** Only what is older than this entry, as next says. */
+      before?: number;
+      /** Only what happened from this moment on. */
+      from?: string;
+      /** How many entries to return at most. Zero, or nothing, is 200. */
+      limit?: number;
+      /** Only what the panel refused, and what failed. */
+      problems?: boolean;
+      /** Only what was about this server. */
+      server?: number;
+      /** Only what happened before this moment. */
+      to?: string;
+      /** Only what this user did. */
+      user?: string;
+    };
+    body: undefined;
+    result: AuditPage;
+  };
+  /** Returns the names of who is in the audit log. */
+  auditPeople: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: AuditPeople;
   };
   /** Starts a session with a username and a password. */
   authLogin: {
@@ -2529,6 +2679,41 @@ export interface Operations {
     body: undefined;
     result: AccessModel;
   };
+  /** Turns on the second factor of the user of the session. */
+  secondFactorConfirm: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: SecondFactorConfirm;
+    result: RecoveryCodes;
+  };
+  /** Says whether the user of the session has a second factor. */
+  secondFactorGet: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: SecondFactor;
+  };
+  /** Replaces the codes to recover the access. The ones of before stop working. */
+  secondFactorRenewCodes: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: SecondFactorProof;
+    result: RecoveryCodes;
+  };
+  /** Creates a secret for an application of codes. */
+  secondFactorStart: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: SecondFactorStart;
+    result: SecondFactorPairing;
+  };
+  /** Turns off the second factor of the user of the session. */
+  secondFactorStop: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: SecondFactorProof;
+    result: void;
+  };
   /** Tries to enter a server, and says whether it has Docker. */
   serversCheck: {
     path: Record<string, never>;
@@ -2948,6 +3133,30 @@ export interface Operations {
     body: TemplateDraft;
     result: TemplateDetail;
   };
+  /** Creates a token for a program. */
+  tokensCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NewAccessToken;
+    result: CreatedToken;
+  };
+  /** Deletes a token of the user of the session. The programs that use it stop working. */
+  tokensDelete: {
+    path: {
+      /** The identifier of the token. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the tokens of the user of the session. */
+  tokensList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: Token[];
+  };
   /** Creates a user. */
   usersCreate: {
     path: Record<string, never>;
@@ -2960,6 +3169,18 @@ export interface Operations {
     path: {
       /** The identifier of the user. */
       id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Deletes a token of a user. */
+  usersDeleteToken: {
+    path: {
+      /** The identifier of the user. */
+      id: number;
+      /** The identifier of the token. */
+      token: number;
     };
     query: Record<string, never>;
     body: undefined;
@@ -2982,6 +3203,16 @@ export interface Operations {
     body: undefined;
     result: User[];
   };
+  /** Turns off the second factor of another user, who lost the phone and the codes. */
+  usersResetSecondFactor: {
+    path: {
+      /** The identifier of the user. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
   /** Gives a user a new password. */
   usersSetPassword: {
     path: {
@@ -2991,6 +3222,16 @@ export interface Operations {
     query: Record<string, never>;
     body: NewPassword;
     result: void;
+  };
+  /** Lists the tokens of a user. */
+  usersTokens: {
+    path: {
+      /** The identifier of the user. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Token[];
   };
   /** Changes the name, the roles or the state of a user. */
   usersUpdate: {
@@ -3069,10 +3310,22 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "backups.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+
+/** The values of auditActions that the API uses, in its order. */
+export const auditActions = ["access.read", "access.recover", "account.changePassword", "account.update", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export type AuditAction = (typeof auditActions)[number];
+
+/** The values of auditAreas that the API uses, in its order. */
+export const auditAreas = ["access", "account", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "containers", "domains", "gitAccounts", "images", "networks", "proxy", "registries", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "users", "volumes", "webhooks"] as const;
+export type AuditArea = (typeof auditAreas)[number];
+
+/** The values of auditFacts that the API uses, in its order. */
+export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found"] as const;
+export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "backups.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "templates.manage", "users.manage", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "backups.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "templates.manage", "users.manage", "audit.read", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -3083,6 +3336,8 @@ export type Role = (typeof roles)[number];
 export const operations = {
   accountChangePassword: { id: "account.changePassword", method: "POST", path: "/account/password", permission: "authenticated", kind: "json" },
   accountUpdate: { id: "account.update", method: "PATCH", path: "/account", permission: "authenticated", kind: "json" },
+  auditList: { id: "audit.list", method: "GET", path: "/audit", permission: "audit.read", kind: "json" },
+  auditPeople: { id: "audit.people", method: "GET", path: "/audit/people", permission: "audit.read", kind: "json" },
   authLogin: { id: "auth.login", method: "POST", path: "/auth/login", permission: "public", kind: "json" },
   authLogout: { id: "auth.logout", method: "POST", path: "/auth/logout", permission: "authenticated", kind: "json" },
   authSession: { id: "auth.session", method: "GET", path: "/auth/session", permission: "authenticated", kind: "json" },
@@ -3161,6 +3416,11 @@ export const operations = {
   repositoriesInspect: { id: "repositories.inspect", method: "POST", path: "/servers/{server}/repositories/inspect", permission: "resources.write", kind: "json" },
   repositoriesList: { id: "repositories.list", method: "GET", path: "/servers/{server}/repositories", permission: "resources.write", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
+  secondFactorConfirm: { id: "secondFactor.confirm", method: "POST", path: "/account/second-factor/confirm", permission: "authenticated", kind: "json" },
+  secondFactorGet: { id: "secondFactor.get", method: "GET", path: "/account/second-factor", permission: "authenticated", kind: "json" },
+  secondFactorRenewCodes: { id: "secondFactor.renewCodes", method: "POST", path: "/account/second-factor/codes", permission: "authenticated", kind: "json" },
+  secondFactorStart: { id: "secondFactor.start", method: "POST", path: "/account/second-factor", permission: "authenticated", kind: "json" },
+  secondFactorStop: { id: "secondFactor.stop", method: "POST", path: "/account/second-factor/stop", permission: "authenticated", kind: "json" },
   serversCheck: { id: "servers.check", method: "POST", path: "/servers/check", permission: "servers.manage", kind: "json" },
   serversConnect: { id: "servers.connect", method: "POST", path: "/servers/{server}/connect", permission: "servers.manage", kind: "json" },
   serversCreate: { id: "servers.create", method: "POST", path: "/servers", permission: "servers.manage", kind: "json" },
@@ -3201,11 +3461,17 @@ export const operations = {
   templatesGet: { id: "templates.get", method: "GET", path: "/templates/{id}", permission: "secrets.read", kind: "json" },
   templatesList: { id: "templates.list", method: "GET", path: "/templates", permission: "resources.read", kind: "json" },
   templatesUpdate: { id: "templates.update", method: "PUT", path: "/templates/{id}", permission: "templates.manage", kind: "json" },
+  tokensCreate: { id: "tokens.create", method: "POST", path: "/account/tokens", permission: "authenticated", kind: "json" },
+  tokensDelete: { id: "tokens.delete", method: "DELETE", path: "/account/tokens/{id}", permission: "authenticated", kind: "json" },
+  tokensList: { id: "tokens.list", method: "GET", path: "/account/tokens", permission: "authenticated", kind: "json" },
   usersCreate: { id: "users.create", method: "POST", path: "/users", permission: "users.manage", kind: "json" },
   usersDelete: { id: "users.delete", method: "DELETE", path: "/users/{id}", permission: "users.manage", kind: "json" },
+  usersDeleteToken: { id: "users.deleteToken", method: "DELETE", path: "/users/{id}/tokens/{token}", permission: "users.manage", kind: "json" },
   usersGet: { id: "users.get", method: "GET", path: "/users/{id}", permission: "users.manage", kind: "json" },
   usersList: { id: "users.list", method: "GET", path: "/users", permission: "users.manage", kind: "json" },
+  usersResetSecondFactor: { id: "users.resetSecondFactor", method: "DELETE", path: "/users/{id}/second-factor", permission: "users.manage", kind: "json" },
   usersSetPassword: { id: "users.setPassword", method: "POST", path: "/users/{id}/password", permission: "users.manage", kind: "json" },
+  usersTokens: { id: "users.tokens", method: "GET", path: "/users/{id}/tokens", permission: "users.manage", kind: "json" },
   usersUpdate: { id: "users.update", method: "PATCH", path: "/users/{id}", permission: "users.manage", kind: "json" },
   volumesCreate: { id: "volumes.create", method: "POST", path: "/servers/{server}/volumes", permission: "resources.write", kind: "json" },
   volumesDelete: { id: "volumes.delete", method: "DELETE", path: "/servers/{server}/volumes/{name}", permission: "resources.write", kind: "json" },

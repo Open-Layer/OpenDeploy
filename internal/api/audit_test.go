@@ -1,0 +1,170 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/store"
+)
+
+// checkFacts looks for something in the audit log that the interface has no text
+// for. It runs at the end of every test of the API.
+func checkFacts(t *testing.T, recorder *audit.Recorder) {
+	t.Helper()
+	entries, err := recorder.List(context.Background(), store.AuditFilter{Limit: 10_000})
+	if err != nil {
+		t.Errorf("the audit log cannot be read: %v", err)
+	}
+	for _, entry := range entries {
+		for _, fact := range entry.Facts {
+			if !slices.Contains(audit.Facts, fact.Name) {
+				t.Errorf("%s says %q, which is not in audit.Facts", entry.Action, fact.Name)
+			}
+			if strings.Contains(fact.Value, testPassword) {
+				t.Errorf("%s has a password in %q", entry.Action, fact.Name)
+			}
+		}
+	}
+}
+
+func (p *panel) audit(as *caller, query string) []AuditEntry {
+	p.t.Helper()
+	got := p.do("GET", "/audit"+query, nil, as)
+	if got.Code != http.StatusOK {
+		p.t.Fatalf("the audit log answered %d: %s", got.Code, got.Body)
+	}
+	var page AuditPage
+	got.decode(p.t, &page)
+	return page.Entries
+}
+
+func factOf(e AuditEntry, name string) string {
+	for _, fact := range e.Facts {
+		if fact.Name == name {
+			return fact.Value
+		}
+	}
+	return ""
+}
+
+// TestEveryChangeIsAudited calls every operation, and looks for the ones that
+// change something. An operation that is not GET and changes nothing has to be
+// in the short list of this test.
+func TestEveryChangeIsAudited(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	readOnly := []string{"backupPlaces.check", "backupPlaces.createKey", "registries.check", "repositories.inspect", "servers.check", "stacks.check"}
+	var found []string
+	for _, op := range p.reg.Operations() {
+		if op.Method != http.MethodGet && !op.Changes() {
+			found = append(found, op.ID)
+		}
+		if op.Changes() && op.ID != "auth.logout" {
+			p.send(op, admin)
+		}
+	}
+	slices.Sort(found)
+	if !slices.Equal(found, readOnly) {
+		t.Errorf("the operations that say that they change nothing are %v, want %v", found, readOnly)
+	}
+	seen := map[string]bool{}
+	entries, err := p.store.Audit(context.Background(), store.AuditFilter{Limit: 10_000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		seen[entry.Action] = true
+	}
+	for _, op := range p.reg.Operations() {
+		if op.Changes() && op.ID != "auth.logout" && !seen[op.ID] {
+			t.Errorf("%s changes something and is not in the audit log", op.ID)
+		}
+		if !op.Changes() && seen[op.ID] {
+			t.Errorf("%s changes nothing and is in the audit log", op.ID)
+		}
+	}
+}
+
+func TestTheAuditLog(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, viewer := p.member(admin, "vera", rbac.Viewer)
+	p.engine.Add(docker.Container{ID: "c0ffee", Name: "shop-web", State: "running"})
+
+	p.do("POST", here+"/containers/c0ffee/stop", nil, admin)
+	p.do("POST", here+"/containers/c0ffee/stop", nil, viewer)
+	p.do("GET", here+"/containers", nil, viewer)
+	p.do("GET", "/users", nil, viewer)
+	for range 3 {
+		p.do("POST", "/auth/login", LoginRequest{Username: "vera", Password: "not the password"}, nil)
+	}
+	p.do("POST", "/auth/login", LoginRequest{Username: "somebody-else", Password: "not the password"}, nil)
+	p.do("POST", here+"/containers/c0ffee/stop", nil, nil)
+
+	entries := p.audit(admin, "")
+	type line struct{ action, outcome, user, code string }
+	var got []line
+	for _, e := range entries {
+		got = append(got, line{e.Action, e.Outcome, e.Username, e.Code})
+	}
+	want := []line{
+		{"auth.login", "refused", "", "auth.invalid_credentials"},
+		{"auth.login", "refused", "vera", "auth.invalid_credentials"},
+		{"access.read", "refused", "vera", "auth.forbidden"},
+		{"containers.stop", "refused", "vera", "auth.forbidden"},
+		{"containers.stop", "done", "root", ""},
+		{"auth.login", "done", "vera", ""},
+		{"users.create", "done", "root", ""},
+		{"setup.create", "done", "root", ""},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the audit log is\n%v\nwant\n%v", got, want)
+	}
+	if entries[1].Times != 3 || entries[1].Known || !entries[2].Known {
+		t.Errorf("three wrong passwords: %+v; a user that is known: %+v", entries[1], entries[2])
+	}
+	if factOf(entries[2], "operation") != "users.list" {
+		t.Errorf("the refused request does not say what it was: %+v", entries[2])
+	}
+	// The one that worked knows the name, and the refused one only what the
+	// request said.
+	if factOf(entries[4], "container") != "shop-web" || factOf(entries[3], "id") != "c0ffee" || entries[4].Server != store.LocalServer || entries[4].Remote == "" {
+		t.Errorf("the containers: %+v, %+v", entries[4], entries[3])
+	}
+	if factOf(entries[6], "user") != "vera" {
+		t.Errorf("the new user: %+v", entries[6])
+	}
+
+	// Its filters, and its pages.
+	for query, want := range map[string]int{
+		"?user=vera": 4, "?area=containers": 2, "?area=container": 0, "?problems=true": 4, "?server=1": 2, "?server=9": 0, "?area=%25": 0,
+		"?from=2999-01-01T00:00:00Z": 0, "?to=2999-01-01T00:00:00Z": 8, "?to=2001-01-01T00:00:00Z": 0, "?problems=true&user=vera&area=auth": 1,
+	} {
+		if got := p.audit(admin, query); len(got) != want {
+			t.Errorf("%s has %d entries, want %d", query, len(got), want)
+		}
+	}
+	var page AuditPage
+	p.do("GET", "/audit?limit=3", nil, admin).decode(t, &page)
+	if len(page.Entries) != 3 || page.Next != page.Entries[2].ID {
+		t.Fatalf("the first page: %+v", page)
+	}
+	if rest := p.audit(admin, "?before="+strconv.FormatInt(page.Next, 10)); len(rest) != 5 || rest[0].ID >= page.Next {
+		t.Errorf("the second page has %d entries", len(rest))
+	}
+	if refused := p.do("GET", "/audit", nil, viewer); refused.Code != http.StatusForbidden {
+		t.Errorf("a viewer read the audit log: %d", refused.Code)
+	}
+	var people AuditPeople
+	p.do("GET", "/audit/people", nil, admin).decode(t, &people)
+	if !slices.Equal(people.Usernames, []string{"root", "vera"}) {
+		t.Errorf("the people are %v", people.Usernames)
+	}
+}

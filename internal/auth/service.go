@@ -11,12 +11,15 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -92,8 +95,17 @@ type Principal struct {
 	Roles map[int64]rbac.Role
 	// Server is the one that the request is about, or zero.
 	Server int64
-	// session is the hash of the token of the session of the request.
+	// Token is the name of the token that the request has, or empty for a
+	// session.
+	Token string
+	// session is the hash of the token of the session of the request, and token
+	// the one of its token of the API. It has one of them.
 	session []byte
+	token   []byte
+	// limit is the most that the token can do on a server, or empty for no limit,
+	// and only is the server that it reaches, or zero for all of them.
+	limit rbac.Role
+	only  int64
 }
 
 func principalOf(user store.User, server int64, session []byte) *Principal {
@@ -110,10 +122,21 @@ func principalOf(user store.User, server int64, session []byte) *Principal {
 // do.
 func PrincipalOf(user store.User) *Principal { return principalOf(user, 0, nil) }
 
-// Sees says whether a server exists for the user.
-func (p *Principal) Sees(server int64) bool {
-	return p != nil && (p.Admin || p.Roles[server] != "")
+// roleOn is what the user can do on a server with this request: its own role, or
+// less when the request has a token.
+func (p *Principal) roleOn(server int64) rbac.Role {
+	if p == nil || p.only != 0 && p.only != server {
+		return ""
+	}
+	role := p.Roles[server]
+	if p.Admin {
+		role = rbac.Admin
+	}
+	return rbac.Least(role, p.limit)
 }
+
+// Sees says whether a server exists for the user.
+func (p *Principal) Sees(server int64) bool { return p.roleOn(server) != "" }
 
 // On returns the same user for something about a server.
 func (p *Principal) On(server int64) *Principal {
@@ -132,13 +155,16 @@ func (p *Principal) Can(permission rbac.Permission) bool {
 	switch {
 	case p == nil:
 		return false
-	case p.Admin:
-		return rbac.Allows(rbac.Admin, permission)
 	case p.Server != 0:
-		return rbac.Allows(p.Roles[p.Server], permission)
+		return rbac.Allows(p.roleOn(p.Server), permission)
+	case p.Admin && p.only != 0:
+		// A token of one server does not manage the panel.
+		return rbac.Allows(rbac.Least(rbac.Operator, p.limit), permission)
+	case p.Admin:
+		return rbac.Allows(rbac.Least(rbac.Admin, p.limit), permission)
 	}
-	for _, role := range p.Roles {
-		if rbac.Allows(role, permission) {
+	for server := range p.Roles {
+		if rbac.Allows(p.roleOn(server), permission) {
 			return true
 		}
 	}
@@ -189,6 +215,8 @@ type Login struct {
 type Options struct {
 	Store  *store.Store
 	Logger *slog.Logger
+	// Box encrypts the secrets of the second factors.
+	Box *secrets.Box
 	// CookieName is the name of the cookie of the session.
 	CookieName string
 	// Hasher hashes the passwords. The panel leaves it empty, which means
@@ -199,6 +227,7 @@ type Options struct {
 // Service is the authentication of the panel.
 type Service struct {
 	store      *store.Store
+	box        *secrets.Box
 	hasher     *Hasher
 	log        *slog.Logger
 	now        func() time.Time
@@ -209,6 +238,11 @@ type Service struct {
 	logins    *throttle
 	addresses *throttle
 	accounts  *throttle
+	// codes counts the wrong codes of a user whose password was correct.
+	codes *throttle
+	// pairings are the second factors that their users did not finish to turn on.
+	pairingsMu sync.Mutex
+	pairings   map[int64]pairing
 	// checking lets one password be checked at a time. The next one then
 	// counts the failure of this one, so many logins at once try no more
 	// passwords than the same ones in a row.
@@ -227,6 +261,7 @@ func New(opts Options) *Service {
 func newService(opts Options, hasher *Hasher, now func() time.Time) *Service {
 	return &Service{
 		store:      opts.Store,
+		box:        opts.Box,
 		hasher:     hasher,
 		log:        opts.Logger,
 		now:        now,
@@ -234,6 +269,8 @@ func newService(opts Options, hasher *Hasher, now func() time.Time) *Service {
 		logins:     newThrottle(now, 5),
 		addresses:  newThrottle(now, 20),
 		accounts:   newThrottle(now, 50),
+		codes:      newThrottle(now, 5),
+		pairings:   map[int64]pairing{},
 		checking:   make(chan struct{}, 1),
 	}
 }
@@ -293,6 +330,7 @@ func (s *Service) Setup(ctx context.Context, username, displayName, password str
 		return nil, err
 	}
 	s.event(slog.LevelInfo, "setup.completed", "user", user.Username, "remote", client.Remote)
+	audit.From(ctx).By(user.Username, "")
 	// Creating the first administrator also logs it in.
 	if err := s.store.RecordLogin(ctx, user.ID); err != nil {
 		return nil, err
@@ -302,11 +340,13 @@ func (s *Service) Setup(ctx context.Context, username, displayName, password str
 
 // --- Sessions ---
 
-// Login checks a username and a password and starts a session.
+// Login checks a username and a password, and the code of who has a second
+// factor, and starts a session.
 //
 // A wrong username, a wrong password and a disabled user get the same
-// answer, after the same time, so nothing says which one it was.
-func (s *Service) Login(ctx context.Context, username, password string, client Client) (*Login, error) {
+// answer, after the same time, so nothing says which one it was. Only whoever
+// has the password learns that a code is missing.
+func (s *Service) Login(ctx context.Context, username, password, code string, client Client) (*Login, error) {
 	username = normalizeUsername(username)
 	name := username
 	if len(name) > 64 {
@@ -339,6 +379,7 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 		s.addresses.fail(client.network())
 		s.accounts.fail(name)
 		s.event(slog.LevelWarn, "login.failure", "user", known, "reason", reason, "remote", client.Remote)
+		audit.From(ctx).About(known)
 		return nil, invalid
 	}
 
@@ -367,6 +408,19 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 		return failed(user.Username, "disabled")
 	}
 	s.logins.succeed(pair)
+	if user.SecondFactor {
+		audit.From(ctx).About(user.Username)
+		if strings.TrimSpace(code) == "" {
+			// Every login of the user starts like this, so it is only in the log
+			// of the panel.
+			audit.From(ctx).Skip()
+			s.event(slog.LevelInfo, "login.code_required", "user", user.Username, "remote", client.Remote)
+			return nil, spec.Unauthorized("auth.code_required", "write the code of your application too")
+		}
+		if err := s.checkCode(ctx, user, code, client); err != nil {
+			return nil, err
+		}
+	}
 
 	if outdated {
 		// The cost of the hashes changed since this one was made.
@@ -384,6 +438,7 @@ func (s *Service) Login(ctx context.Context, username, password string, client C
 		return nil, err
 	}
 	s.event(slog.LevelInfo, "login.success", "user", user.Username, "remote", client.Remote)
+	audit.From(ctx).By(user.Username, "")
 	return login, nil
 }
 
@@ -403,7 +458,7 @@ func (s *Service) openSession(ctx context.Context, user store.User, client Clien
 		Remote:     client.Remote,
 		UserAgent:  client.UserAgent,
 	}
-	err := s.store.CreateSession(ctx, session, user.PasswordHash)
+	err := s.store.CreateSession(ctx, session, user)
 	if errors.Is(err, store.ErrNotFound) {
 		s.event(slog.LevelWarn, "login.failure", "user", user.Username, "reason", "the user changed", "remote", client.Remote)
 		return nil, spec.Unauthorized("auth.invalid_credentials", "the username or the password is wrong")
@@ -500,6 +555,14 @@ func (s *Service) authenticate(r *http.Request) (*Principal, error) {
 // has no role on: both look the same.
 func NoServer() error { return spec.NotFound("server.not_found", "there is no such server") }
 
+// enter finds the user of a request, by its token or by its session.
+func (s *Service) enter(r *http.Request) (*Principal, error) {
+	if text, sent := tokenOf(r); sent {
+		return s.authenticateToken(r.Context(), text, ClientOf(r).Remote)
+	}
+	return s.authenticate(r)
+}
+
 // Authorize is the access control of the API. An operation runs only when
 // the session of the request belongs to a user whose role has its
 // permission. When the path names a server, it is the role on that one.
@@ -508,7 +571,10 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 	if op.Permission == spec.Public {
 		return nil, nil
 	}
-	principal, err := s.authenticate(r)
+	principal, err := s.enter(r)
+	if errors.Is(err, errNoToken) {
+		return nil, spec.Unauthorized("auth.token_invalid", "the token does not exist, or it ended")
+	}
 	if errors.Is(err, errNoSession) || errors.Is(err, errNoKey) {
 		refused := spec.Unauthorized("auth.required", "log in to use the panel")
 		// A request without the key does not end the session of its user.
@@ -520,6 +586,11 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 	}
 	if err != nil {
 		return nil, err
+	}
+	audit.From(r.Context()).By(principal.Username, principal.Token)
+	if op.SessionOnly && principal.Token != "" {
+		s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "token", principal.Token, "operation", op.ID)
+		return nil, spec.Forbidden("auth.session_only", "a token cannot do this: log in to the panel")
 	}
 	if op.HasParam(ServerParam) {
 		server, err := strconv.ParseInt(r.PathValue(ServerParam), 10, 64)
@@ -547,6 +618,10 @@ func (s *Service) SessionAlive(ctx context.Context, permission string) bool {
 	if principal == nil {
 		return false
 	}
+	if principal.token != nil {
+		token, user, err := s.store.TokenWithUser(ctx, principal.token)
+		return err == nil && s.valid(token, user) && stillAllowed(principalOfToken(token, user, principal.Server), permission)
+	}
 	session, user, err := s.store.SessionWithUser(ctx, principal.session)
 	if err != nil {
 		return false
@@ -559,7 +634,10 @@ func (s *Service) SessionAlive(ctx context.Context, permission string) bool {
 	if now.Sub(session.LastUsedAt) >= touchInterval {
 		_ = s.store.TouchSession(ctx, principal.session, now)
 	}
-	current := principalOf(user, principal.Server, principal.session)
+	return stillAllowed(principalOf(user, principal.Server, principal.session), permission)
+}
+
+func stillAllowed(current *Principal, permission string) bool {
 	if current.Server != 0 && !current.Sees(current.Server) {
 		return false
 	}

@@ -297,7 +297,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "backupPlaces.createKey", Method: http.MethodPost, Path: "/backup-places/keys", Tag: tagBackups, Permission: places, Status: http.StatusCreated,
+		ID: "backupPlaces.createKey", Method: http.MethodPost, Path: "/backup-places/keys", Tag: tagBackups, Permission: places, ReadOnly: true, Status: http.StatusCreated,
 		Summary: "Creates the key of a place of SSH that does not exist yet.",
 	}, func(context.Context, *struct{}) (BackupPlaceKey, error) {
 		name, line, err := deps.Places.NewKey()
@@ -305,7 +305,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "backupPlaces.check", Method: http.MethodPost, Path: "/backup-places/check", Tag: tagBackups, Permission: places, Timeout: placeTime,
+		ID: "backupPlaces.check", Method: http.MethodPost, Path: "/backup-places/check", Tag: tagBackups, Permission: places, ReadOnly: true, Timeout: placeTime,
 		Summary: "Tries a place, and stores nothing.",
 		Description: "The server of the place, or the one of the panel, writes a small file there, reads it and deletes it. " +
 			"The first time, the server builds the image of rsync, which takes about a minute.",
@@ -327,6 +327,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return BackupPlace{}, err
 		}
+		note(ctx, "place", in.Body.Name)
 		p, err := server.Backups.SavePlace(ctx, 0, placeDraftOf(in.Body))
 		if err != nil {
 			return BackupPlace{}, err
@@ -342,6 +343,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		ID   int64 `path:"id" doc:"The identifier of the place."`
 		Body BackupPlaceFields
 	}) (BackupPlace, error) {
+		deps.notePlace(ctx, in.ID)
 		if _, err := deps.Places.Get(ctx, in.ID); err != nil {
 			return BackupPlace{}, err
 		}
@@ -361,10 +363,11 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		ID: "backupPlaces.delete", Method: http.MethodDelete, Path: "/backup-places/{id}", Tag: tagBackups, Permission: places,
 		Summary: "Forgets a place that no backup uses. The copies that it has stay there.",
 	}, func(ctx context.Context, in *backupPlaceInput) (spec.None, error) {
+		name := deps.notePlace(ctx, in.ID)
 		if err := deps.Places.Delete(ctx, in.ID); err != nil {
 			return spec.None{}, err
 		}
-		deps.audit(ctx, "backup_place.delete", "place", in.ID)
+		deps.audit(ctx, "backup_place.delete", "place", name)
 		return spec.None{}, nil
 	})
 
@@ -390,11 +393,12 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Looks for copies in a place that the panel does not know.",
 		Description: "They can be of another server, or of a panel that does not exist anymore. The history of this server has them after it, and only who has the permission `host.access` can restore them.",
 	}, func(ctx context.Context, in *backupPlaceInput) (BackupsFound, error) {
+		name := deps.notePlace(ctx, in.ID)
 		n, err := on(ctx).Backups.Search(ctx, in.ID)
 		if err != nil {
 			return BackupsFound{}, err
 		}
-		deps.audit(ctx, "backup_place.search", "place", in.ID, "found", n)
+		deps.audit(ctx, "backup_place.search", "place", name, "found", n)
 		return BackupsFound{Found: n}, nil
 	})
 
@@ -418,6 +422,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Adds a backup.",
 		Description: "A backup with a volume of a container that has access to the server, or with everything that the server has, needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct{ Body BackupFields }) (Backup, error) {
+		note(ctx, "backup", in.Body.Name)
 		p, err := on(ctx).Backups.SetPlan(ctx, 0, planDraftOf(in.Body), can(ctx, rbac.HostAccess))
 		if err != nil {
 			return Backup{}, err
@@ -436,6 +441,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		if in.ID < 1 {
 			return Backup{}, spec.NotFound("backup.not_found", "there is no such backup")
 		}
+		note(ctx, "backup", in.Body.Name)
 		p, err := on(ctx).Backups.SetPlan(ctx, in.ID, planDraftOf(in.Body), can(ctx, rbac.HostAccess))
 		if err != nil {
 			return Backup{}, err
@@ -448,10 +454,11 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		ID: "backups.delete", Method: http.MethodDelete, Path: onServer + "/backups/{id}", Tag: tagBackups, Permission: manage,
 		Summary: "Deletes a backup. Its copies stay in their places and in the history.",
 	}, func(ctx context.Context, in *backupInput) (spec.None, error) {
+		name := notePlan(ctx, in.ID)
 		if err := on(ctx).Backups.DeletePlan(ctx, in.ID, can(ctx, rbac.HostAccess)); err != nil {
 			return spec.None{}, err
 		}
-		deps.audit(ctx, "backup.delete", "backup", in.ID)
+		deps.audit(ctx, "backup.delete", "backup", name)
 		return spec.None{}, nil
 	})
 
@@ -460,11 +467,12 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Runs a backup now, once for each of its places.",
 		Description: "One runs at a time on each server, and the others wait. `backupRuns.list` says how they go.",
 	}, func(ctx context.Context, in *backupInput) ([]BackupRun, error) {
+		name := notePlan(ctx, in.ID)
 		found, err := on(ctx).Backups.Start(ctx, in.ID, auth.PrincipalFrom(ctx).Username, can(ctx, rbac.HostAccess))
 		if err != nil {
 			return nil, err
 		}
-		deps.audit(ctx, "backup.run", "backup", in.ID)
+		deps.audit(ctx, "backup.run", "backup", name)
 		out := make([]BackupRun, 0, len(found))
 		for _, r := range found {
 			out = append(out, backupRunOf(ctx, backups.Run{BackupRun: r}))
@@ -540,11 +548,12 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		for _, t := range in.Body.Volumes {
 			request.Targets = append(request.Targets, backups.Target{Volume: t.Volume, As: t.As})
 		}
+		name := noteRun(ctx, in.ID)
 		run, err := on(ctx).Backups.Restore(ctx, in.ID, request)
 		if err != nil {
 			return BackupRun{}, err
 		}
-		deps.audit(ctx, "backup.restore", "copy", in.ID, "volumes", len(request.Targets), "stack", request.Stack)
+		deps.audit(ctx, "backup.restore", "backup", name, "copy", in.ID, "volumes", len(request.Targets), "stack", request.Stack)
 		return backupRunOf(ctx, backups.Run{BackupRun: run, Content: backups.Content{Targets: request.Targets, Stack: request.Stack}}), nil
 	})
 
@@ -552,10 +561,11 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		ID: "backupRuns.cancel", Method: http.MethodPost, Path: onServer + "/backup-runs/{id}/cancel", Tag: tagBackups, Permission: manage,
 		Summary: "Stops a copy or a restoration that runs, or that waits.",
 	}, func(ctx context.Context, in *backupRunInput) (spec.None, error) {
+		name := noteRun(ctx, in.ID)
 		if err := on(ctx).Backups.Cancel(ctx, in.ID, can(ctx, rbac.HostAccess)); err != nil {
 			return spec.None{}, err
 		}
-		deps.audit(ctx, "backup.cancel", "run", in.ID)
+		deps.audit(ctx, "backup.cancel", "backup", name, "copy", in.ID)
 		return spec.None{}, nil
 	})
 
@@ -564,10 +574,11 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Deletes a copy from its place and from the history.",
 		Description: "Deleting a restoration that ended in the middle says that its volumes are good, so their copies run again.",
 	}, func(ctx context.Context, in *backupRunInput) (spec.None, error) {
+		name := noteRun(ctx, in.ID)
 		if err := on(ctx).Backups.Forget(ctx, in.ID, can(ctx, rbac.HostAccess)); err != nil {
 			return spec.None{}, err
 		}
-		deps.audit(ctx, "backup.delete_copy", "run", in.ID)
+		deps.audit(ctx, "backup.delete_copy", "backup", name, "copy", in.ID)
 		return spec.None{}, nil
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/audit"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
@@ -136,7 +137,10 @@ func (t *terminalSession) run(ctx context.Context) {
 		AllowHostAccess: can(ctx, rbac.HostAccess),
 	})
 	cancel()
-	t.deps.audit(ctx, "container.terminal_opened", "container", t.in.ID, "container_user", t.in.User, "failed", err != nil)
+	name := noteContainer(ctx, t.in.ID)
+	t.deps.audit(ctx, "container.terminal_opened", "container", name, "container_user", t.in.User, "failed", err != nil)
+	// The terminal can stay open for hours, so this does not wait for its end.
+	t.deps.Audit.Now(ctx, audit.ActionTerminal, dockerError(err, kindContainer))
 	if err != nil {
 		t.refuse(ctx, dockerError(err, kindContainer))
 		return
@@ -144,7 +148,7 @@ func (t *terminalSession) run(ctx context.Context) {
 	start := time.Now()
 	defer func() {
 		_ = term.Close()
-		t.deps.audit(ctx, "container.terminal_closed", "container", t.in.ID, "seconds", int(time.Since(start).Seconds()))
+		t.deps.audit(ctx, "container.terminal_closed", "container", name, "seconds", int(time.Since(start).Seconds()))
 	}()
 	if t.send(ctx, terminalMessage{Type: "ready"}) != nil {
 		return

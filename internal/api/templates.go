@@ -116,6 +116,7 @@ func registerTemplates(reg *spec.Registry, deps Dependencies) {
 		Description: "A file that the panel cannot use has the code `stack.invalid_file`, as in a stack, and the errors name each field. " +
 			"What depends on the answers is only known when somebody installs it.",
 	}, func(ctx context.Context, in *struct{ Body TemplateDraft }) (TemplateDetail, error) {
+		note(ctx, "template", in.Body.Name)
 		t, err := deps.Catalog.Create(ctx, in.Body.Name, in.Body.File)
 		if err != nil {
 			return TemplateDetail{}, err
@@ -132,6 +133,7 @@ func registerTemplates(reg *spec.Registry, deps Dependencies) {
 		ID   string `path:"id" doc:"The identifier of the template."`
 		Body TemplateDraft
 	}) (TemplateDetail, error) {
+		note(ctx, "template", in.Body.Name)
 		t, err := deps.Catalog.Update(ctx, in.ID, in.Body.Name, in.Body.File)
 		if err != nil {
 			return TemplateDetail{}, err

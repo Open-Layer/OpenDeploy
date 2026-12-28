@@ -350,7 +350,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "stacks.check", Method: http.MethodPost, Path: onServer + "/stacks/check", Tag: tagStacks, Permission: write,
+		ID: "stacks.check", Method: http.MethodPost, Path: onServer + "/stacks/check", Tag: tagStacks, Permission: write, ReadOnly: true,
 		Summary: "Says what deploying a file would do, and changes nothing.",
 		Description: "It answers with the same errors as a deployment, for what can be known before. " +
 			"A file that the panel cannot use has the code `stack.invalid_file`, and the errors name each field, as `services.web.build`.",
@@ -378,6 +378,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 
 	// begun writes who started a deployment, and returns the stack.
 	begun := func(ctx context.Context, event, name string, start func(by string, options docker.ChangeOptions) error, attrs ...any) (StackDetail, error) {
+		note(ctx, "stack", name)
 		// Whoever cannot see the values would write over what they do not
 		// know.
 		if !can(ctx, rbac.SecretsRead) {
@@ -491,6 +492,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Stops the deployment that is running.",
 		Description: "What it was changing goes back to how it was. The answer comes before that: `stacks.progress` says when it ends.",
 	}, func(ctx context.Context, in *stackInput) (spec.None, error) {
+		note(ctx, "stack", in.Name)
 		err := on(ctx).Stacks.Stop(ctx, in.Name)
 		if err == nil {
 			deps.audit(ctx, "stack.cancel", "stack", in.Name)
@@ -565,6 +567,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Name string `path:"name" doc:"The name of the stack."`
 		Body StackWebhookChange
 	}) (StackWebhook, error) {
+		note(ctx, "stack", in.Name)
 		if !can(ctx, rbac.SecretsRead) {
 			return StackWebhook{}, spec.Forbidden("auth.forbidden", "the webhook of a stack needs the permission secrets.read")
 		}
@@ -588,6 +591,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 			Tag: tagStacks, Permission: run, Timeout: stackTime, Summary: action.summary,
 			Description: "It works also for a project that the panel does not have.",
 		}, func(ctx context.Context, in *stackInput) (spec.None, error) {
+			note(ctx, "stack", in.Name)
 			return spec.None{}, on(ctx).Stacks.Control(ctx, in.Name, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		})
 	}

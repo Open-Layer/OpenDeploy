@@ -83,7 +83,7 @@ func TestImages(t *testing.T) {
 	if missing := p.do("GET", here+"/images/nothing", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "image.not_found" {
 		t.Errorf("an image that does not exist: %d %s", missing.Code, missing.Body)
 	}
-	if !strings.Contains(p.logs.String(), "event=image.delete user=operator image=sha256:aaa") {
+	if !strings.Contains(p.logs.String(), "event=image.delete user=operator image=nginx:alpine") {
 		t.Errorf("the deletion is not in the log: %s", p.logs)
 	}
 }

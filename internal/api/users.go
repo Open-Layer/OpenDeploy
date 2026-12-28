@@ -108,13 +108,14 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID:         "users.create",
-		Method:     http.MethodPost,
-		Path:       "/users",
-		Tag:        tagUsers,
-		Summary:    "Creates a user.",
-		Permission: manage,
-		Status:     http.StatusCreated,
+		ID:          "users.create",
+		Method:      http.MethodPost,
+		Path:        "/users",
+		Tag:         tagUsers,
+		Summary:     "Creates a user.",
+		Permission:  manage,
+		SessionOnly: true,
+		Status:      http.StatusCreated,
 	}, func(ctx context.Context, in *struct{ Body NewUser }) (User, error) {
 		roles, err := serverRoles(in.Body.Roles)
 		if err != nil {
@@ -156,7 +157,8 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 		Summary: "Changes the name, the roles or the state of a user.",
 		Description: "A change of its roles, or disabling the user, ends its sessions. Nobody changes its own roles or disables itself, " +
 			"and the panel always keeps an administrator that can log in.",
-		Permission: manage,
+		Permission:  manage,
+		SessionOnly: true,
 	}, func(ctx context.Context, in *struct {
 		ID   int64 `path:"id" doc:"The identifier of the user."`
 		Body UserUpdate
@@ -178,8 +180,9 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 		Path:        "/users/{id}/password",
 		Tag:         tagUsers,
 		Summary:     "Gives a user a new password.",
-		Description: "It ends every session of the user.",
+		Description: "It ends every session of the user, and deletes its tokens.",
 		Permission:  manage,
+		SessionOnly: true,
 	}, func(ctx context.Context, in *struct {
 		ID   int64 `path:"id" doc:"The identifier of the user."`
 		Body NewPassword
@@ -195,6 +198,7 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Deletes a user and its sessions.",
 		Description: "Nobody deletes itself, and the panel always keeps an administrator that can log in.",
 		Permission:  manage,
+		SessionOnly: true,
 	}, func(ctx context.Context, in *userInput) (spec.None, error) {
 		return spec.None{}, deps.Auth.DeleteUser(ctx, in.ID)
 	})

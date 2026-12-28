@@ -175,6 +175,7 @@ func registerDomains(reg *spec.Registry, deps Dependencies) {
 		if wanted.HTTPSPort == 0 {
 			wanted.HTTPSPort = 443
 		}
+		note(ctx, "http", wanted.HTTPPort, "https", wanted.HTTPSPort, "authority", wanted.Authority)
 		status, err := on(ctx).Proxy.Turn(ctx, wanted)
 		if err != nil {
 			return Proxy{}, err
@@ -218,6 +219,7 @@ func registerDomains(reg *spec.Registry, deps Dependencies) {
 		Summary:     "Gives a domain to an application.",
 		Description: rules,
 	}, func(ctx context.Context, in *struct{ Body DomainFields }) (Domain, error) {
+		note(ctx, "domain", in.Body.Host)
 		d, err := on(ctx).Proxy.SetDomain(ctx, 0, draftOf(in.Body), can(ctx, rbac.HostAccess))
 		if err != nil {
 			return Domain{}, err
@@ -237,6 +239,7 @@ func registerDomains(reg *spec.Registry, deps Dependencies) {
 		if in.ID < 1 {
 			return Domain{}, spec.NotFound("domain.not_found", "there is no such domain")
 		}
+		note(ctx, "domain", in.Body.Host)
 		d, err := on(ctx).Proxy.SetDomain(ctx, in.ID, draftOf(in.Body), can(ctx, rbac.HostAccess))
 		if err != nil {
 			return Domain{}, err
@@ -307,10 +310,11 @@ func registerDomains(reg *spec.Registry, deps Dependencies) {
 		ID: "certificates.delete", Method: http.MethodDelete, Path: onServer + "/certificates/{id}", Tag: tagDomains, Permission: manage,
 		Summary: "Deletes a certificate that no domain uses.",
 	}, func(ctx context.Context, in *certificateInput) (spec.None, error) {
+		names := in.names(ctx)
 		if err := on(ctx).Proxy.DeleteCertificate(ctx, in.ID); err != nil {
 			return spec.None{}, err
 		}
-		deps.audit(ctx, "certificate.delete", "certificate", in.ID)
+		deps.audit(ctx, "certificate.delete", "names", names)
 		return spec.None{}, nil
 	})
 }
