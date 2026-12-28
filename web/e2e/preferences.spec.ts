@@ -30,7 +30,7 @@ test('the language follows the user', async ({ page, browser }) => {
   const otherPage = await other.newPage()
   await otherPage.goto('/')
   await expect(otherPage.getByRole('heading', { name: 'Log in' })).toBeVisible()
-  await otherPage.getByLabel('Username').fill(user.username)
+  await otherPage.getByLabel('Email').fill(user.email)
   await otherPage.getByLabel('Password', { exact: true }).fill(user.password)
   await otherPage.getByRole('button', { name: 'Log in' }).click()
   await expect(otherPage.getByRole('heading', { name: 'Resumen' })).toBeVisible()
@@ -40,6 +40,35 @@ test('the language follows the user', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Idioma' }).click()
   await page.getByRole('menuitemradio', { name: 'English' }).click()
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+})
+
+test('a user changes its email', async ({ page }) => {
+  await logIn(page, user)
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Change', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Change your email' })
+  await expect(dialog.getByLabel('New email')).toHaveValue(user.email)
+  const submit = dialog.getByRole('button', { name: 'Change the email' })
+
+  await dialog.getByLabel('New email').fill('not an address')
+  await dialog.getByLabel('Current password', { exact: true }).fill(user.password)
+  await submit.click()
+  await expect(dialog.getByText('It is not an address, as ana@example.com.')).toBeVisible()
+  const next = `moved.${user.email}`
+  await dialog.getByLabel('New email').fill(next)
+  await dialog.getByLabel('Current password', { exact: true }).fill('this is not the password')
+  await submit.click()
+  await expect(dialog.getByLabel('Current password', { exact: true })).toHaveAttribute('aria-invalid', 'true')
+
+  await dialog.getByLabel('Current password', { exact: true }).fill(user.password)
+  await submit.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: `You log in as ${next} from now on.` })).toBeVisible()
+  const before = await page.request.post('/api/v1/auth/login', { data: { email: user.email, password: user.password } })
+  expect(before.status()).toBe(401)
+  user = { ...user, email: next }
+  const now = await page.request.post('/api/v1/auth/login', { data: { email: user.email, password: user.password } })
+  expect(now.status()).toBe(200)
 })
 
 test('the theme can be light, dark or the one of the system', async ({ page }) => {
@@ -105,9 +134,9 @@ test('a user changes its password', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
 
   // The old password is over, and the new one works.
-  const old = await page.request.post('/api/v1/auth/login', { data: { username: user.username, password: user.password } })
+  const old = await page.request.post('/api/v1/auth/login', { data: { email: user.email, password: user.password } })
   expect(old.status()).toBe(401)
   user = { ...user, password: next }
-  const renewed = await page.request.post('/api/v1/auth/login', { data: { username: user.username, password: next } })
+  const renewed = await page.request.post('/api/v1/auth/login', { data: { email: user.email, password: next } })
   expect(renewed.status()).toBe(200)
 })

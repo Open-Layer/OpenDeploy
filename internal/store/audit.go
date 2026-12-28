@@ -34,10 +34,10 @@ type AuditEntry struct {
 	Outcome string
 	// Code is the one of the error, or empty.
 	Code string
-	// Username is who did it. When Known is false, it is only the user whose
+	// User is who did it. When Known is false, it is only the user whose
 	// account somebody tried to use, or empty.
-	Username string
-	Known    bool
+	User  string
+	Known bool
 	// Token is the name of the token that did it, or empty.
 	Token  string
 	Remote string
@@ -49,8 +49,8 @@ type AuditEntry struct {
 
 // AuditFilter says which entries to read. An empty field accepts everything.
 type AuditFilter struct {
-	Username string
-	Server   int64
+	User   string
+	Server int64
 	// Area is the first part of the action, as "containers".
 	Area string
 	// Problems leaves only what did not end well.
@@ -79,7 +79,7 @@ func (s *Store) AddAudit(ctx context.Context, e AuditEntry, since time.Time) err
 				SELECT id FROM audit INDEXED BY audit_problems
 				WHERE outcome <> 'done' AND action = ? AND at >= ? AND outcome = ? AND code = ? AND username = ? AND known = ? AND token = ? AND remote = ? AND server_id = ? AND facts = ?
 				ORDER BY id DESC LIMIT 1)`,
-			at, e.Action, formatTime(since), e.Outcome, e.Code, e.Username, bit(e.Known), e.Token, e.Remote, e.Server, string(facts))
+			at, e.Action, formatTime(since), e.Outcome, e.Code, e.User, bit(e.Known), e.Token, e.Remote, e.Server, string(facts))
 		if err != nil {
 			return fmt.Errorf("store: write the audit log: %w", err)
 		}
@@ -90,7 +90,7 @@ func (s *Store) AddAudit(ctx context.Context, e AuditEntry, since time.Time) err
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO audit (at, last_at, action, outcome, code, username, known, token, remote, server_id, server, facts)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		at, at, e.Action, e.Outcome, e.Code, e.Username, bit(e.Known), e.Token, e.Remote, e.Server, e.ServerName, string(facts))
+		at, at, e.Action, e.Outcome, e.Code, e.User, bit(e.Known), e.Token, e.Remote, e.Server, e.ServerName, string(facts))
 	if err != nil {
 		return fmt.Errorf("store: write the audit log: %w", err)
 	}
@@ -122,8 +122,8 @@ func (s *Store) CountAuditProblems(ctx context.Context, username string, since t
 func (s *Store) Audit(ctx context.Context, f AuditFilter) ([]AuditEntry, error) {
 	where, args := []string{"1 = 1"}, []any{}
 	add := func(text string, values ...any) { where, args = append(where, text), append(args, values...) }
-	if f.Username != "" {
-		add("username = ?", f.Username)
+	if f.User != "" {
+		add("username = ?", f.User)
 	}
 	if f.Server != 0 {
 		add("server_id = ?", f.Server)
@@ -156,7 +156,7 @@ func (s *Store) Audit(ctx context.Context, f AuditFilter) ([]AuditEntry, error) 
 			e               AuditEntry
 			at, last, facts string
 		)
-		if err := row.Scan(&e.ID, &at, &last, &e.Times, &e.Action, &e.Outcome, &e.Code, &e.Username, &e.Known, &e.Token, &e.Remote, &e.Server, &e.ServerName, &facts); err != nil {
+		if err := row.Scan(&e.ID, &at, &last, &e.Times, &e.Action, &e.Outcome, &e.Code, &e.User, &e.Known, &e.Token, &e.Remote, &e.Server, &e.ServerName, &facts); err != nil {
 			return AuditEntry{}, fmt.Errorf("store: read the audit log: %w", err)
 		}
 		if err := json.Unmarshal([]byte(facts), &e.Facts); err != nil {

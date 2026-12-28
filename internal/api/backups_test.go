@@ -127,7 +127,7 @@ func TestBackups(t *testing.T) {
 	var runs []BackupRun
 	got = p.do("POST", here+"/backups/"+itoa(plan.ID)+"/run", nil, operator)
 	got.decode(t, &runs)
-	if got.Code != http.StatusAccepted || len(runs) != 1 || runs[0].Username != "oscar" || runs[0].Origin != "person" {
+	if got.Code != http.StatusAccepted || len(runs) != 1 || runs[0].User != "oscar@example.com" || runs[0].Origin != "person" {
 		t.Fatalf("running it: %d %s", got.Code, got.Body)
 	}
 	done := p.ended(t, runs[0].ID, viewer)

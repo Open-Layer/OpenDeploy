@@ -82,9 +82,9 @@ func here(role rbac.Role) map[int64]rbac.Role { return map[int64]rbac.Role{store
 
 // user creates an administrator, or a user with a role on the server of the
 // panel.
-func (f *fixture) user(t *testing.T, username string, role rbac.Role) store.User {
+func (f *fixture) user(t *testing.T, email string, role rbac.Role) store.User {
 	t.Helper()
-	in := NewUser{Username: username, DisplayName: "Test " + username, Password: goodPassword}
+	in := NewUser{Email: email, DisplayName: "Test " + email, Password: goodPassword}
 	if in.Admin = role == rbac.Admin; !in.Admin {
 		in.Roles = here(role)
 	}
@@ -138,17 +138,17 @@ func TestSetup(t *testing.T) {
 		t.Fatalf("required = %v, %v", required, err)
 	}
 	_, err := f.Setup(ctx, "Root User!", "", "short", client)
-	wantField(t, err, "username", "invalid_format")
+	wantField(t, err, "email", "invalid_format")
 	wantField(t, err, "password", PasswordTooShort)
 	if required, _ := f.SetupRequired(ctx); !required {
 		t.Fatal("a refused setup created a user")
 	}
 
-	login, err := f.Setup(ctx, " Root ", " The Administrator ", goodPassword, client)
+	login, err := f.Setup(ctx, " Root@Example.com ", " The Administrator ", goodPassword, client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if login.User.Username != "root" || login.User.DisplayName != "The Administrator" || !login.User.Admin || login.Token == "" {
+	if login.User.Email != "root@example.com" || login.User.DisplayName != "The Administrator" || !login.User.Admin || login.Token == "" {
 		t.Errorf("unexpected login: %+v", login.User)
 	}
 	if required, _ := f.SetupRequired(ctx); required {
@@ -169,7 +169,7 @@ func TestSetupOnlyWorksOnce(t *testing.T) {
 	results := make(chan error, people)
 	for i := range people {
 		go func() {
-			_, err := f.Setup(ctx, "root"+strconv.Itoa(i), "", goodPassword, client)
+			_, err := f.Setup(ctx, "root@example.com"+strconv.Itoa(i), "", goodPassword, client)
 			results <- err
 		}()
 	}
@@ -191,16 +191,16 @@ func TestSetupOnlyWorksOnce(t *testing.T) {
 	if required, err := again.SetupRequired(ctx); err != nil || required {
 		t.Errorf("after a restart, required = %v, %v", required, err)
 	}
-	_, err := again.Setup(ctx, "intruder", "", goodPassword, client)
+	_, err := again.Setup(ctx, "intruder@example.com", "", goodPassword, client)
 	wantError(t, err, http.StatusConflict, "setup.completed")
 }
 
 func TestLogin(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	ana := f.user(t, "ana", rbac.Operator)
+	ana := f.user(t, "ana@example.com", rbac.Operator)
 
-	login, err := f.Login(ctx, "  ANA ", goodPassword, "", client)
+	login, err := f.Login(ctx, "  ANA@Example.com ", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,8 +229,8 @@ func TestLogin(t *testing.T) {
 func TestAFailedLoginSaysNothingAboutWhy(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	f.user(t, "ana", rbac.Operator)
-	disabled := f.user(t, "old", rbac.Viewer)
+	f.user(t, "ana@example.com", rbac.Operator)
+	disabled := f.user(t, "old@example.com", rbac.Viewer)
 	off := true
 	if _, err := f.store.UpdateUser(ctx, disabled.ID, store.UserChange{Disabled: &off}); err != nil {
 		t.Fatal(err)
@@ -238,11 +238,11 @@ func TestAFailedLoginSaysNothingAboutWhy(t *testing.T) {
 
 	var details []string
 	for name, attempt := range map[string][2]string{
-		"wrong password": {"ana", "not the password at all"},
+		"wrong password": {"ana@example.com", "not the password at all"},
 		"unknown user":   {"nobody", goodPassword},
 		"disabled user":  {"old", goodPassword},
 		"empty":          {"", ""},
-		"huge password":  {"ana", strings.Repeat("a", 5000)},
+		"huge password":  {"ana@example.com", strings.Repeat("a", 5000)},
 	} {
 		_, err := f.Login(ctx, attempt[0], attempt[1], "", Client{Remote: "192.0.2." + name[:1]})
 		details = append(details, wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials").Detail)
@@ -257,12 +257,12 @@ func TestAFailedLoginSaysNothingAboutWhy(t *testing.T) {
 func TestTheLogNeverHasPasswordsTokensOrTypedNames(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	f.user(t, "ana", rbac.Admin)
+	f.user(t, "ana@example.com", rbac.Admin)
 
-	// People type their password in the field of the username.
+	// People type their password in the field of the email.
 	_, _ = f.Login(ctx, "hunter2-typed-in-the-wrong-field", "wrong-password-value", "", client)
-	_, _ = f.Login(ctx, "ana", "another-wrong-password", "", client)
-	login, err := f.Login(ctx, "ana", goodPassword, "", client)
+	_, _ = f.Login(ctx, "ana@example.com", "another-wrong-password", "", client)
+	login, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestTheLogNeverHasPasswordsTokensOrTypedNames(t *testing.T) {
 			t.Errorf("the log has %q", secret)
 		}
 	}
-	for _, event := range []string{"event=login.failure", "event=login.success", "user=ana", `reason="unknown user"`} {
+	for _, event := range []string{"event=login.failure", "event=login.success", "user=ana@example.com", `reason="unknown user"`} {
 		if !strings.Contains(logs, event) {
 			t.Errorf("the log has no %s:\n%s", event, logs)
 		}
@@ -282,34 +282,34 @@ func TestTheLogNeverHasPasswordsTokensOrTypedNames(t *testing.T) {
 func TestRepeatedFailedLoginsHaveToWait(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	f.user(t, "ana", rbac.Admin)
+	f.user(t, "ana@example.com", rbac.Admin)
 
 	for range 5 {
-		_, err := f.Login(ctx, "ana", "not the password at all", "", client)
+		_, err := f.Login(ctx, "ana@example.com", "not the password at all", "", client)
 		wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
 	}
 	// The sixth failure starts the wait, and then the right password waits too.
-	_, _ = f.Login(ctx, "ana", "not the password at all", "", client)
-	_, err := f.Login(ctx, "ana", goodPassword, "", client)
+	_, _ = f.Login(ctx, "ana@example.com", "not the password at all", "", client)
+	_, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	refused := wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
 	if refused.Header.Get("Retry-After") != "30" {
 		t.Errorf("Retry-After = %q", refused.Header.Get("Retry-After"))
 	}
 
 	// From another address, the same account still works.
-	if _, err := f.Login(ctx, "ana", goodPassword, "", Client{Remote: "198.51.100.9"}); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, "", Client{Remote: "198.51.100.9"}); err != nil {
 		t.Errorf("the account was locked for everybody: %v", err)
 	}
 
 	f.clock.Advance(31 * time.Second)
-	if _, err := f.Login(ctx, "ana", goodPassword, "", client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, "", client); err != nil {
 		t.Fatalf("the wait did not end: %v", err)
 	}
 	// A success forgets the failures.
 	for range 5 {
-		_, _ = f.Login(ctx, "ana", "not the password at all", "", client)
+		_, _ = f.Login(ctx, "ana@example.com", "not the password at all", "", client)
 	}
-	if _, err := f.Login(ctx, "ana", goodPassword, "", client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, "", client); err != nil {
 		t.Errorf("the failures of before the success still count: %v", err)
 	}
 }
@@ -318,13 +318,13 @@ func TestRepeatedFailedLoginsHaveToWait(t *testing.T) {
 // row.
 func TestFailedLoginsAtOnceHaveToWaitToo(t *testing.T) {
 	f := newFixture(t)
-	user := f.user(t, "ana", rbac.Viewer)
+	user := f.user(t, "ana@example.com", rbac.Viewer)
 	var group sync.WaitGroup
 	start := make(chan struct{})
 	for range 60 {
 		group.Go(func() {
 			<-start
-			if _, err := f.Login(context.Background(), "ana", "not the password", "", client); err == nil {
+			if _, err := f.Login(context.Background(), "ana@example.com", "not the password", "", client); err == nil {
 				t.Error("a wrong password was accepted")
 			}
 		})
@@ -337,8 +337,8 @@ func TestFailedLoginsAtOnceHaveToWaitToo(t *testing.T) {
 
 	// The same for who already has a session.
 	f = newFixture(t)
-	user = f.user(t, "ana", rbac.Viewer)
-	ctx := WithPrincipal(context.Background(), &Principal{UserID: user.ID, Username: "ana", Roles: here(rbac.Viewer)})
+	user = f.user(t, "ana@example.com", rbac.Viewer)
+	ctx := WithPrincipal(context.Background(), &Principal{UserID: user.ID, Email: "ana@example.com", Roles: here(rbac.Viewer)})
 	for range 60 {
 		group.Go(func() {
 			if _, err := f.ChangePassword(ctx, "not the password", "another good password", client); err == nil {
@@ -355,12 +355,12 @@ func TestFailedLoginsAtOnceHaveToWaitToo(t *testing.T) {
 func TestOneAddressCannotTryManyAccounts(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	f.user(t, "ana", rbac.Admin)
+	f.user(t, "ana@example.com", rbac.Admin)
 	names := []string{"a1", "a2", "a3", "a4", "a5", "a6", "a7"}
 	for attempt := range 21 {
 		_, _ = f.Login(ctx, names[attempt%len(names)]+"x", "not the password at all", "", client)
 	}
-	_, err := f.Login(ctx, "ana", goodPassword, "", client)
+	_, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
 }
 
@@ -382,8 +382,8 @@ func operation(permission string) *spec.Operation {
 func TestAuthorize(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	f.user(t, "viewer", rbac.Viewer)
-	login, err := f.Login(ctx, "viewer", goodPassword, "", client)
+	f.user(t, "viewer@example.com", rbac.Viewer)
+	login, err := f.Login(ctx, "viewer@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +415,7 @@ func TestAuthorize(t *testing.T) {
 		t.Fatal(err)
 	}
 	principal := PrincipalFrom(authorized)
-	if principal == nil || principal.Username != "viewer" || principal.Admin || principal.Roles[store.LocalServer] != rbac.Viewer || !principal.Can(rbac.ResourcesRead) || principal.Can(rbac.UsersManage) {
+	if principal == nil || principal.Email != "viewer@example.com" || principal.Admin || principal.Roles[store.LocalServer] != rbac.Viewer || !principal.Can(rbac.ResourcesRead) || principal.Can(rbac.UsersManage) {
 		t.Errorf("unexpected principal: %+v", principal)
 	}
 	if _, err := f.Authorize(f.request(login), operation(spec.Authenticated)); err != nil {
@@ -438,12 +438,12 @@ func TestAuthorize(t *testing.T) {
 func TestASessionNeedsItsTwoHalves(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	user := f.user(t, "ana", rbac.Admin)
-	login, err := f.Login(ctx, "ana", goodPassword, "", client)
+	user := f.user(t, "ana@example.com", rbac.Admin)
+	login, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := f.Login(ctx, "ana", goodPassword, "", client)
+	other, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,7 +467,7 @@ func TestASessionNeedsItsTwoHalves(t *testing.T) {
 			t.Errorf("%s: the browser was told to forget the session: %s", name, set)
 		}
 	}
-	if !strings.Contains(f.logs.String(), "event=session.without_key user=ana remote=192.0.2.7") {
+	if !strings.Contains(f.logs.String(), "event=session.without_key user=ana@example.com remote=192.0.2.7") {
 		t.Errorf("a cookie without its key is not in the log: %s", f.logs)
 	}
 
@@ -495,8 +495,8 @@ func TestSessionsEnd(t *testing.T) {
 	ctx := context.Background()
 	open := func(t *testing.T) (*fixture, store.User, *Login) {
 		f := newFixture(t)
-		user := f.user(t, "ana", rbac.Operator)
-		login, err := f.Login(ctx, "ana", goodPassword, "", client)
+		user := f.user(t, "ana@example.com", rbac.Operator)
+		login, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -593,18 +593,18 @@ func TestEachServerHasItsRole(t *testing.T) {
 		ids = append(ids, server.ID)
 	}
 	shop, bank := ids[0], ids[1]
-	if _, err := f.createUser(ctx, NewUser{Username: "ana", Password: goodPassword, Roles: map[int64]rbac.Role{store.LocalServer: rbac.Viewer, shop: rbac.Operator}}, false); err != nil {
+	if _, err := f.createUser(ctx, NewUser{Email: "ana@example.com", Password: goodPassword, Roles: map[int64]rbac.Role{store.LocalServer: rbac.Viewer, shop: rbac.Operator}}, false); err != nil {
 		t.Fatal(err)
 	}
-	f.user(t, "root", rbac.Admin)
-	login := func(username string) *Login {
-		login, err := f.Login(ctx, username, goodPassword, "", client)
+	f.user(t, "root@example.com", rbac.Admin)
+	login := func(email string) *Login {
+		login, err := f.Login(ctx, email, goodPassword, "", client)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return login
 	}
-	ana, root := login("ana"), login("root")
+	ana, root := login("ana@example.com"), login("root@example.com")
 
 	ask := func(login *Login, server, permission string) (context.Context, error) {
 		r := f.request(login)
@@ -687,8 +687,8 @@ func TestEachServerHasItsRole(t *testing.T) {
 func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	user := f.user(t, "ana", rbac.Operator)
-	login, err := f.Login(ctx, "ana", goodPassword, "", client)
+	user := f.user(t, "ana@example.com", rbac.Operator)
+	login, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,8 +728,8 @@ func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
 		t.Error("the stream of a disabled user is still alive")
 	}
 
-	other := f.user(t, "bob", rbac.Viewer)
-	login, err = f.Login(ctx, "bob", goodPassword, "", client)
+	other := f.user(t, "bob@example.com", rbac.Viewer)
+	login, err = f.Login(ctx, "bob@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -751,38 +751,41 @@ func TestAStreamAsksWhetherItsSessionIsStillValid(t *testing.T) {
 
 func TestCreateUser(t *testing.T) {
 	f := newFixture(t)
-	admin := f.as(t, f.user(t, "root", rbac.Admin))
+	admin := f.as(t, f.user(t, "root@example.com", rbac.Admin))
 
-	created, err := f.CreateUser(admin, NewUser{Username: " Bob.Smith ", DisplayName: " Bob ", Password: goodPassword, Roles: here(rbac.Viewer)})
+	created, err := f.CreateUser(admin, NewUser{Email: " Bob.Smith@Example.com ", DisplayName: " Bob ", Password: goodPassword, Roles: here(rbac.Viewer)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.Username != "bob.smith" || created.DisplayName != "Bob" || created.Admin || created.Roles[store.LocalServer] != "viewer" || created.PasswordHash == goodPassword {
+	if created.Email != "bob.smith@example.com" || created.DisplayName != "Bob" || created.Admin || created.Roles[store.LocalServer] != "viewer" || created.PasswordHash == goodPassword {
 		t.Errorf("unexpected user: %+v", created)
 	}
 
-	_, err = f.CreateUser(admin, NewUser{Username: "BOB.SMITH", Password: goodPassword, Roles: here(rbac.Viewer)})
-	wantError(t, err, http.StatusConflict, "user.username_taken")
+	_, err = f.CreateUser(admin, NewUser{Email: " BOB.SMITH@Example.com ", Password: goodPassword, Roles: here(rbac.Viewer)})
+	wantError(t, err, http.StatusConflict, "user.email_taken")
 
-	for _, username := range []string{"", "ab", "-starts-with-a-dash", "has space", "ñandú", strings.Repeat("a", 33), "semi;colon"} {
-		_, err := f.CreateUser(admin, NewUser{Username: username, Password: goodPassword, Roles: here(rbac.Viewer)})
-		wantField(t, err, "username", "invalid_format")
+	for _, email := range []string{
+		"", "ana", "ana@", "@example.com", "ana@@example.com", "ana@example..com", "ana@-example.com", "ana@example.com.", ".ana@example.com", "ana.@example.com", "a na@example.com",
+		"ñandú@example.com", "ana;b@example.com", "Ana <ana@example.com>", "ana@example.com,bob@example.com", "ana@example.com\r\nbcc: x@example.com", strings.Repeat("a", 243) + "@example.com",
+	} {
+		_, err := f.CreateUser(admin, NewUser{Email: email, Password: goodPassword, Roles: here(rbac.Viewer)})
+		wantField(t, err, "email", "invalid_format")
 	}
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Roles: here("root")})
+	_, err = f.CreateUser(admin, NewUser{Email: "carol@example.com", Password: goodPassword, Roles: here("root")})
 	wantField(t, err, "roles", "not_allowed")
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Roles: here(rbac.Admin)})
+	_, err = f.CreateUser(admin, NewUser{Email: "carol@example.com", Password: goodPassword, Roles: here(rbac.Admin)})
 	wantField(t, err, "roles", "not_allowed")
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Admin: true, Roles: here(rbac.Viewer)})
+	_, err = f.CreateUser(admin, NewUser{Email: "carol@example.com", Password: goodPassword, Admin: true, Roles: here(rbac.Viewer)})
 	wantField(t, err, "roles", "not_allowed")
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: goodPassword, Roles: map[int64]rbac.Role{9: rbac.Viewer}})
+	_, err = f.CreateUser(admin, NewUser{Email: "carol@example.com", Password: goodPassword, Roles: map[int64]rbac.Role{9: rbac.Viewer}})
 	wantError(t, err, http.StatusNotFound, "server.not_found")
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", Password: "carol", Roles: here(rbac.Viewer)})
+	_, err = f.CreateUser(admin, NewUser{Email: "carol@example.com", Password: "carol", Roles: here(rbac.Viewer)})
 	wantField(t, err, "password", PasswordTooShort)
-	_, err = f.CreateUser(admin, NewUser{Username: "carolcarolcarol", Password: "CarolCarolCarol", Roles: here(rbac.Viewer)})
-	wantField(t, err, "password", PasswordIsTheUsername)
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", DisplayName: strings.Repeat("x", 65), Password: goodPassword, Roles: here(rbac.Viewer)})
+	_, err = f.CreateUser(admin, NewUser{Email: "carolcarolcarol@example.com", Password: "CarolCarolCarol", Roles: here(rbac.Viewer)})
+	wantField(t, err, "password", PasswordIsTheEmail)
+	_, err = f.CreateUser(admin, NewUser{Email: "carol@example.com", DisplayName: strings.Repeat("x", 65), Password: goodPassword, Roles: here(rbac.Viewer)})
 	wantField(t, err, "displayName", "invalid_format")
-	_, err = f.CreateUser(admin, NewUser{Username: "carol", DisplayName: "Line\nbreak", Password: goodPassword, Roles: here(rbac.Viewer)})
+	_, err = f.CreateUser(admin, NewUser{Email: "carol@example.com", DisplayName: "Line\nbreak", Password: goodPassword, Roles: here(rbac.Viewer)})
 	wantField(t, err, "displayName", "invalid_format")
 
 	if !strings.Contains(f.logs.String(), "event=user.created") || !strings.Contains(f.logs.String(), "by=root") {
@@ -793,10 +796,10 @@ func TestCreateUser(t *testing.T) {
 func TestUpdateUser(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	root := f.user(t, "root", rbac.Admin)
+	root := f.user(t, "root@example.com", rbac.Admin)
 	admin := f.as(t, root)
-	bob := f.user(t, "bob", rbac.Viewer)
-	if _, err := f.Login(ctx, "bob", goodPassword, "", client); err != nil {
+	bob := f.user(t, "bob@example.com", rbac.Viewer)
+	if _, err := f.Login(ctx, "bob@example.com", goodPassword, "", client); err != nil {
 		t.Fatal(err)
 	}
 
@@ -819,7 +822,7 @@ func TestUpdateUser(t *testing.T) {
 	}
 
 	// Disabling a user ends them too, and the user cannot log in.
-	if _, err := f.Login(ctx, "bob", goodPassword, "", client); err != nil {
+	if _, err := f.Login(ctx, "bob@example.com", goodPassword, "", client); err != nil {
 		t.Fatal(err)
 	}
 	off, on := true, false
@@ -829,12 +832,12 @@ func TestUpdateUser(t *testing.T) {
 	if count, _ := f.store.CountSessions(ctx, bob.ID); count != 0 {
 		t.Errorf("a disabled user kept %d sessions", count)
 	}
-	_, err = f.Login(ctx, "bob", goodPassword, "", client)
+	_, err = f.Login(ctx, "bob@example.com", goodPassword, "", client)
 	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
 	if _, err := f.UpdateUser(admin, bob.ID, UserChange{Disabled: &on}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Login(ctx, "bob", goodPassword, "", client); err != nil {
+	if _, err := f.Login(ctx, "bob@example.com", goodPassword, "", client); err != nil {
 		t.Errorf("an enabled user cannot log in: %v", err)
 	}
 
@@ -864,16 +867,16 @@ func TestUpdateUser(t *testing.T) {
 
 func TestThePanelKeepsAnAdministrator(t *testing.T) {
 	f := newFixture(t)
-	root := f.user(t, "root", rbac.Admin)
-	second := f.user(t, "second", rbac.Admin)
+	root := f.user(t, "root@example.com", rbac.Admin)
+	second := f.user(t, "second@example.com", rbac.Admin)
 	asSecond := f.as(t, second)
 
 	// The second administrator removes the first one, and is then the last.
 	if err := f.DeleteUser(asSecond, root.ID); err != nil {
 		t.Fatal(err)
 	}
-	third := f.user(t, "third", rbac.Viewer)
-	asThird := WithPrincipal(context.Background(), &Principal{UserID: third.ID, Username: "third", Admin: true})
+	third := f.user(t, "third@example.com", rbac.Viewer)
+	asThird := WithPrincipal(context.Background(), &Principal{UserID: third.ID, Email: "third@example.com", Admin: true})
 	no, off := false, true
 	_, err := f.UpdateUser(asThird, second.ID, UserChange{Admin: &no})
 	wantError(t, err, http.StatusConflict, "user.last_admin")
@@ -885,10 +888,10 @@ func TestThePanelKeepsAnAdministrator(t *testing.T) {
 func TestDeleteUser(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	root := f.user(t, "root", rbac.Admin)
+	root := f.user(t, "root@example.com", rbac.Admin)
 	admin := f.as(t, root)
-	bob := f.user(t, "bob", rbac.Viewer)
-	if _, err := f.Login(ctx, "bob", goodPassword, "", client); err != nil {
+	bob := f.user(t, "bob@example.com", rbac.Viewer)
+	if _, err := f.Login(ctx, "bob@example.com", goodPassword, "", client); err != nil {
 		t.Fatal(err)
 	}
 
@@ -900,16 +903,67 @@ func TestDeleteUser(t *testing.T) {
 	if count, _ := f.store.CountSessions(ctx, bob.ID); count != 0 {
 		t.Error("a deleted user kept a session")
 	}
-	_, err := f.Login(ctx, "bob", goodPassword, "", client)
+	_, err := f.Login(ctx, "bob@example.com", goodPassword, "", client)
 	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
+}
+
+// A user of before v1.0.0 has a name, and enters with it until somebody writes
+// its address.
+func TestTheEmailOfAUser(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	hash, err := f.hasher.Hash(ctx, goodPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.store.CreateUser(ctx, store.NewUser{Email: "ana", PasswordHash: hash, Roles: map[int64]string{store.LocalServer: "viewer"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Login(ctx, "Ana", goodPassword, "", client); err != nil {
+		t.Fatalf("a user of before cannot enter: %v", err)
+	}
+	ana, admin := f.as(t, old), f.as(t, f.user(t, "root@example.com", rbac.Admin))
+
+	_, err = f.ChangeEmail(ana, "not my password, sorry", "ana@example.com", client)
+	wantField(t, err, "currentPassword", "wrong")
+	_, err = f.ChangeEmail(ana, goodPassword, "ana at example.com", client)
+	wantField(t, err, "email", "invalid_format")
+	_, err = f.ChangeEmail(ana, goodPassword, "ROOT@example.com", client)
+	wantError(t, err, http.StatusConflict, "user.email_taken")
+	changed, err := f.ChangeEmail(ana, goodPassword, " Ana@Example.com ", client)
+	if err != nil || changed.Email != "ana@example.com" {
+		t.Fatalf("the new address: %+v, %v", changed, err)
+	}
+	if !f.SessionAlive(ana, spec.Authenticated) {
+		t.Error("the session ended")
+	}
+	_, err = f.Login(ctx, "ana", goodPassword, "", client)
+	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, "", client); err != nil {
+		t.Fatal(err)
+	}
+
+	// An administrator writes the one of others. What stays the same is not
+	// checked, so a user of before can change without it.
+	next, name, same := "ana.p@example.com", "Ana", "ana.p@example.com"
+	if changed, err = f.UpdateUser(admin, old.ID, UserChange{Email: &next}); err != nil || changed.Email != next || changed.Roles[store.LocalServer] != "viewer" {
+		t.Errorf("by an administrator: %+v, %v", changed, err)
+	}
+	if changed, err = f.UpdateUser(admin, old.ID, UserChange{Email: &same, DisplayName: &name}); err != nil || changed.DisplayName != name {
+		t.Errorf("the same address: %+v, %v", changed, err)
+	}
+	taken := "root@example.com"
+	_, err = f.UpdateUser(admin, old.ID, UserChange{Email: &taken})
+	wantError(t, err, http.StatusConflict, "user.email_taken")
 }
 
 func TestSetUserPassword(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	admin := f.as(t, f.user(t, "root", rbac.Admin))
-	bob := f.user(t, "bob", rbac.Viewer)
-	if _, err := f.Login(ctx, "bob", goodPassword, "", client); err != nil {
+	admin := f.as(t, f.user(t, "root@example.com", rbac.Admin))
+	bob := f.user(t, "bob@example.com", rbac.Viewer)
+	if _, err := f.Login(ctx, "bob@example.com", goodPassword, "", client); err != nil {
 		t.Fatal(err)
 	}
 
@@ -921,19 +975,19 @@ func TestSetUserPassword(t *testing.T) {
 	if count, _ := f.store.CountSessions(ctx, bob.ID); count != 0 {
 		t.Error("the sessions of before the new password are still open")
 	}
-	_, err := f.Login(ctx, "bob", goodPassword, "", client)
+	_, err := f.Login(ctx, "bob@example.com", goodPassword, "", client)
 	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
-	if _, err := f.Login(ctx, "bob", "another good password", "", client); err != nil {
+	if _, err := f.Login(ctx, "bob@example.com", "another good password", "", client); err != nil {
 		t.Errorf("the new password does not work: %v", err)
 	}
 }
 
 func TestAccount(t *testing.T) {
 	f := newFixture(t)
-	ana := f.as(t, f.user(t, "ana", rbac.Viewer))
+	ana := f.as(t, f.user(t, "ana@example.com", rbac.Viewer))
 
 	account, err := f.Account(ana)
-	if err != nil || account.Username != "ana" {
+	if err != nil || account.Email != "ana@example.com" {
 		t.Fatalf("account = %+v, err = %v", account, err)
 	}
 	name, locale, theme := "Ana María", "es", "dark"
@@ -960,12 +1014,12 @@ func TestAccount(t *testing.T) {
 func TestChangePassword(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	user := f.user(t, "ana", rbac.Viewer)
-	first, err := f.Login(ctx, "ana", goodPassword, "", client)
+	user := f.user(t, "ana@example.com", rbac.Viewer)
+	first, err := f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := f.Login(ctx, "ana", goodPassword, "", Client{Remote: "198.51.100.9"})
+	other, err := f.Login(ctx, "ana@example.com", goodPassword, "", Client{Remote: "198.51.100.9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -999,16 +1053,16 @@ func TestChangePassword(t *testing.T) {
 	if count, _ := f.store.CountSessions(ctx, user.ID); count != 1 {
 		t.Errorf("the user has %d sessions, want only the new one", count)
 	}
-	_, err = f.Login(ctx, "ana", goodPassword, "", client)
+	_, err = f.Login(ctx, "ana@example.com", goodPassword, "", client)
 	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
-	if _, err := f.Login(ctx, "ana", "a brand new password", "", client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", "a brand new password", "", client); err != nil {
 		t.Errorf("the new password does not work: %v", err)
 	}
 }
 
 func TestGuessingTheCurrentPasswordIsSlowedDown(t *testing.T) {
 	f := newFixture(t)
-	ana := f.as(t, f.user(t, "ana", rbac.Viewer))
+	ana := f.as(t, f.user(t, "ana@example.com", rbac.Viewer))
 	for range 6 {
 		_, err := f.ChangePassword(ana, "not my password, sorry", "a brand new password", client)
 		wantField(t, err, "currentPassword", "wrong")
@@ -1021,7 +1075,7 @@ func TestGuessingTheCurrentPasswordIsSlowedDown(t *testing.T) {
 // can make the user wait.
 func TestGuessingTheCurrentPasswordFromManyAddresses(t *testing.T) {
 	f := newFixture(t)
-	ana, luis := f.as(t, f.user(t, "ana", rbac.Viewer)), f.as(t, f.user(t, "luis", rbac.Viewer))
+	ana, luis := f.as(t, f.user(t, "ana@example.com", rbac.Viewer)), f.as(t, f.user(t, "luis@example.com", rbac.Viewer))
 	guess := func(who context.Context, password string, address int) error {
 		_, err := f.ChangePassword(who, password, "a brand new password", Client{Remote: fmt.Sprintf("198.51.100.%d", address)})
 		return err
@@ -1038,27 +1092,27 @@ func TestGuessingTheCurrentPasswordFromManyAddresses(t *testing.T) {
 func TestRecoverAccess(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	root := f.user(t, "root", rbac.Admin)
-	f.user(t, "second", rbac.Admin)
+	root := f.user(t, "root@example.com", rbac.Admin)
+	f.user(t, "second@example.com", rbac.Admin)
 	off := true
 	if _, err := f.store.UpdateUser(ctx, root.ID, store.UserChange{Disabled: &off}); err != nil {
 		t.Fatal(err)
 	}
 
-	password, _, err := f.RecoverAccess(ctx, " ROOT ")
+	password, _, err := f.RecoverAccess(ctx, " ROOT@example.com ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if CheckPassword(password, "root") != "" || strings.Contains(f.logs.String(), password) {
 		t.Error("the new password is weak or it is in the log")
 	}
-	if _, err := f.Login(ctx, "root", password, "", client); err != nil {
+	if _, err := f.Login(ctx, "root@example.com", password, "", client); err != nil {
 		t.Errorf("the recovered user cannot log in: %v", err)
 	}
-	_, err = f.Login(ctx, "root", goodPassword, "", Client{Remote: "198.51.100.9"})
+	_, err = f.Login(ctx, "root@example.com", goodPassword, "", Client{Remote: "198.51.100.9"})
 	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
 
-	if _, _, err := f.RecoverAccess(ctx, "nobody"); !errors.Is(err, store.ErrNotFound) {
+	if _, _, err := f.RecoverAccess(ctx, "nobody@example.com"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -1082,7 +1136,7 @@ func TestClientOf(t *testing.T) {
 func TestALoginInProgressDoesNotSurviveANewPassword(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	admin := f.as(t, f.user(t, "root", rbac.Admin))
+	admin := f.as(t, f.user(t, "root@example.com", rbac.Admin))
 	count := 0
 	for name, change := range map[string]func(store.User) error{
 		"a new password": func(user store.User) error { return f.SetUserPassword(admin, user.ID, "another good password") },
@@ -1092,11 +1146,11 @@ func TestALoginInProgressDoesNotSurviveANewPassword(t *testing.T) {
 			return err
 		},
 		"deleted":   func(user store.User) error { return f.DeleteUser(admin, user.ID) },
-		"recovered": func(user store.User) error { _, _, err := f.RecoverAccess(ctx, user.Username); return err },
+		"recovered": func(user store.User) error { _, _, err := f.RecoverAccess(ctx, user.Email); return err },
 	} {
 		// This is the user that a login read before the change.
 		count++
-		user := f.user(t, fmt.Sprintf("bob%d", count), rbac.Operator)
+		user := f.user(t, fmt.Sprintf("bob%d@example.com", count), rbac.Operator)
 		if err := change(user); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -1126,15 +1180,15 @@ func TestTheAddressesOfANetworkCountTogether(t *testing.T) {
 
 	ctx := context.Background()
 	f := newFixture(t)
-	f.user(t, "ana", rbac.Admin)
+	f.user(t, "ana@example.com", rbac.Admin)
 	from := func(i int) Client { return Client{Remote: fmt.Sprintf("2001:db8:1:2::%x", i+1)} }
 	for i := range 6 {
-		_, err := f.Login(ctx, "ana", "wrong password", "", from(i))
+		_, err := f.Login(ctx, "ana@example.com", "wrong password", "", from(i))
 		wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
 	}
-	_, err := f.Login(ctx, "ana", goodPassword, "", from(99))
+	_, err := f.Login(ctx, "ana@example.com", goodPassword, "", from(99))
 	wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
-	if _, err := f.Login(ctx, "ana", goodPassword, "", Client{Remote: "2001:db8:1:3::1"}); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, "", Client{Remote: "2001:db8:1:3::1"}); err != nil {
 		t.Errorf("another network has to wait too: %v", err)
 	}
 }

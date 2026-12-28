@@ -1,9 +1,9 @@
 import { cx } from '../../lib/cx.ts'
 
-/** The initials of a person: of its name, or of its username. */
-export function initialsOf(displayName: string, username: string): string {
+/** The initials of a person: of its name, or of its address. */
+export function initialsOf(displayName: string, email: string): string {
   const words = displayName.trim().split(/\s+/).filter(Boolean)
-  const letters = words.length >= 2 ? [words[0], words.at(-1)] : [words[0] ?? username]
+  const letters = words.length >= 2 ? [words[0], words.at(-1)] : [words[0] ?? email]
   return letters
     .map((word) => [...(word ?? '')][0] ?? '')
     .join('')
@@ -12,12 +12,12 @@ export function initialsOf(displayName: string, username: string): string {
 
 interface AvatarProps {
   displayName: string
-  username: string
+  email: string
   className?: string
 }
 
 /** A circle with the initials of a user. It is decoration: the name is always next to it. */
-export function Avatar({ displayName, username, className }: AvatarProps) {
+export function Avatar({ displayName, email, className }: AvatarProps) {
   return (
     <span
       aria-hidden="true"
@@ -26,7 +26,7 @@ export function Avatar({ displayName, username, className }: AvatarProps) {
         className,
       )}
     >
-      {initialsOf(displayName, username)}
+      {initialsOf(displayName, email)}
     </span>
   )
 }

@@ -1,6 +1,14 @@
-# Second factor, access tokens and audit log
+# Users, second factor, access tokens and audit log
 
-How people and programs enter the panel, and how to know what each one did. The decision and its reasons are in [ADR 0016](adr/0016-second-factor-tokens-and-audit.md), and the rules of the access in the [security model](adr/0006-security-model.md).
+How people and programs enter the panel, and how to know what each one did. The decision and its reasons are in [ADR 0016](adr/0016-second-factor-tokens-and-audit.md), the one about the email is in [ADR 0019](adr/0019-email-as-the-user.md), and the rules of the access in the [security model](adr/0006-security-model.md).
+
+## The email of a user
+
+People log in with their email and a password. The panel writes to that address only when an administrator chooses the user in [a way to notify](monitoring.md#email).
+
+- **Settings** changes your own email, with your current password. The panel does not check that the address exists: read it twice, because it is what you write the next time that you log in.
+- An administrator changes the one of another user in **Users**.
+- The users of a version before 1.0.0 log in with the name that they had until somebody writes their email. **Users** says who does not have one.
 
 ## Second factor
 
@@ -49,7 +57,7 @@ Treat a token as a password: do not write it in a repository. All of them start 
 - It has every operation that changes something, the logins and the terminals. Seeing something is only there when the panel refused it.
 - It never has passwords, the values of variables, or files.
 - The same problem from the same place is one entry for each hour, with the number of times.
-- A login with a username that does not exist does not say which one it was: people write their password there by mistake.
+- A login with an email that does not exist does not say which one it was: people write their password there by mistake.
 - It stays for one year, and nobody can change it in the panel.
 
 **Download CSV** gives a file with what the filters show, up to 20,000 entries. Its names are the ones of the API.

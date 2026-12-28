@@ -4,9 +4,9 @@ import { api, asAdmin, createUser, expect, newPassword, test } from './support.t
 
 // The administration of the users, as the first administrator.
 
-/** The card of a user, by its username. */
-function card(page: Page, username: string) {
-  return page.getByRole('listitem').filter({ hasText: username })
+/** The card of a user, by its address. */
+function card(page: Page, email: string) {
+  return page.getByRole('listitem').filter({ hasText: email })
 }
 
 test('an administrator creates, edits and deletes a user', async ({ page }) => {
@@ -17,7 +17,7 @@ test('an administrator creates, edits and deletes a user', async ({ page }) => {
   await test.step('create', async () => {
     await page.getByRole('button', { name: 'New user' }).click()
     const dialog = page.getByRole('dialog', { name: 'New user' })
-    await dialog.getByLabel('Username').fill('grace')
+    await dialog.getByLabel('Email').fill('Grace@example.com')
     await dialog.getByLabel(/^Name/).fill('Grace Hopper')
     await dialog.getByLabel('Role').selectOption('Operator')
     await dialog.getByLabel('Password', { exact: true }).fill(password)
@@ -25,9 +25,9 @@ test('an administrator creates, edits and deletes a user', async ({ page }) => {
 
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('status').filter({ hasText: 'The user Grace Hopper was created.' })).toBeVisible()
-    await expect(card(page, 'grace')).toContainText('Operator')
-    await expect(card(page, 'grace')).toContainText('Active')
-    await expect(card(page, 'grace')).toContainText('Never logged in')
+    await expect(card(page, 'grace@example.com')).toContainText('Operator')
+    await expect(card(page, 'grace@example.com')).toContainText('Active')
+    await expect(card(page, 'grace@example.com')).toContainText('Never logged in')
   })
 
   await test.step('edit', async () => {
@@ -35,18 +35,19 @@ test('an administrator creates, edits and deletes a user', async ({ page }) => {
     await page.getByRole('menuitem', { name: 'Edit' }).click()
     const dialog = page.getByRole('dialog', { name: 'Edit Grace Hopper' })
     await dialog.getByLabel(/^Name/).fill('Rear Admiral Grace')
+    await dialog.getByLabel('Email').fill('admiral@example.com')
     await dialog.getByLabel('Role').selectOption('Viewer')
     await dialog.getByLabel('Can log in').uncheck()
     await dialog.getByRole('button', { name: 'Save' }).click()
 
     await expect(dialog).toBeHidden()
-    await expect(card(page, 'grace')).toContainText('Rear Admiral Grace')
-    await expect(card(page, 'grace')).toContainText('Viewer')
-    await expect(card(page, 'grace')).toContainText('Disabled')
+    await expect(card(page, 'admiral@example.com')).toContainText('Rear Admiral Grace')
+    await expect(card(page, 'admiral@example.com')).toContainText('Viewer')
+    await expect(card(page, 'admiral@example.com')).toContainText('Disabled')
   })
 
   await test.step('a disabled user cannot log in', async () => {
-    const refused = await page.request.post('/api/v1/auth/login', { data: { username: 'grace', password } })
+    const refused = await page.request.post('/api/v1/auth/login', { data: { email: 'admiral@example.com', password } })
     expect(refused.status()).toBe(401)
   })
 
@@ -72,13 +73,13 @@ test('an administrator creates, edits and deletes a user', async ({ page }) => {
     // Cancel keeps the user.
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(dialog).toBeHidden()
-    await expect(card(page, 'grace')).toBeVisible()
+    await expect(card(page, 'admiral@example.com')).toBeVisible()
 
     await page.getByRole('button', { name: 'Actions for Rear Admiral Grace' }).click()
     await page.getByRole('menuitem', { name: 'Delete' }).click()
     await dialog.getByRole('button', { name: 'Delete the user' }).click()
     await expect(dialog).toBeHidden()
-    await expect(card(page, 'grace')).toHaveCount(0)
+    await expect(card(page, 'admiral@example.com')).toHaveCount(0)
   })
 })
 
@@ -89,16 +90,16 @@ test('the form of a new user says what is wrong with each field', async ({ page,
   const dialog = page.getByRole('dialog', { name: 'New user' })
   const submit = dialog.getByRole('button', { name: 'Create the user' })
 
-  await dialog.getByLabel('Username').fill('No Spaces Please')
+  await dialog.getByLabel('Email').fill('No Spaces Please')
   await dialog.getByLabel('Password', { exact: true }).fill('short')
   await submit.click()
-  await expect(dialog.getByText('Use 3 to 32 characters: lower case letters, digits, dots, dashes and underscores.')).toBeVisible()
+  await expect(dialog.getByText('It is not an address, as ana@example.com.')).toBeVisible()
   await expect(dialog.getByText('Use at least 12 characters.')).toBeVisible()
 
-  await dialog.getByLabel('Username').fill('TAKEN')
+  await dialog.getByLabel('Email').fill('TAKEN@example.com')
   await dialog.getByLabel('Password', { exact: true }).fill(newPassword())
   await submit.click()
-  await expect(dialog.getByRole('alert')).toHaveText('Another user has this username.')
+  await expect(dialog.getByRole('alert')).toHaveText('Another user has this email.')
 
   // Escape closes the dialog without creating anything.
   await page.keyboard.press('Escape')
@@ -107,7 +108,7 @@ test('the form of a new user says what is wrong with each field', async ({ page,
 
 test('an administrator cannot lock itself out', async ({ page }) => {
   await page.goto('/users')
-  await expect(card(page, 'admin')).toContainText('You')
+  await expect(card(page, 'admin@example.com')).toContainText('You')
 
   await page.getByRole('button', { name: 'Actions for Ada Admin' }).click()
   await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()

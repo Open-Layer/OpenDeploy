@@ -134,7 +134,7 @@ func codeOf(err error) string {
 func TestARepositoryIsBuiltAndDeployed(t *testing.T) {
 	w := newWorkshop(t)
 	first := w.create()
-	if first.Number != 1 || first.State != store.StackDeployed || first.Origin != store.OriginPerson || first.Username != "ana" || first.Hash != w.hash || first.Message != "First" ||
+	if first.Number != 1 || first.State != store.StackDeployed || first.Origin != store.OriginPerson || first.User != "ana" || first.Hash != w.hash || first.Message != "First" ||
 		len(first.Images) != 1 || first.Images[0].Name != "opendeploy/shop/web:1" || first.Images[0].Service != "web" {
 		t.Fatalf("the first release: %+v", first)
 	}
@@ -417,7 +417,7 @@ func TestAPushDeploysTheStack(t *testing.T) {
 	}
 
 	w.push(second)
-	if last := w.releases()[0]; last.Number != 2 || last.Origin != store.OriginPush || last.Username != "" || last.Hash != second || last.State != store.StackDeployed {
+	if last := w.releases()[0]; last.Number != 2 || last.Origin != store.OriginPush || last.User != "" || last.Hash != second || last.State != store.StackDeployed {
 		t.Errorf("a push: %+v", last)
 	}
 	// The same notice again, and an old one, change nothing.

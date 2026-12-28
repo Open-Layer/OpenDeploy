@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { call } from '../api/client.ts'
-import { alertKinds, type NotificationChannel, type NotificationChannelDraft, type NotificationSettings, type TelegramChat } from '../api/schema.ts'
+import { alertKinds, type NotificationChannel, type NotificationChannelDraft, type NotificationSettings, type TelegramChat, type User } from '../api/schema.ts'
 import { CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { CheckField, FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
@@ -11,13 +11,16 @@ import { localeNames, locales } from '../i18n/messages.ts'
 import { cx } from '../lib/cx.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { useServers } from '../servers/ServersProvider.tsx'
-import { addressesOf, channelKinds, usualPorts, type ChannelKind, type Security } from './channels.ts'
+import { useSession } from '../session/SessionProvider.tsx'
+import { addressesOf, channelKinds, hasEmail, usualPorts, type ChannelKind, type Security } from './channels.ts'
 
-const fields = ['name', 'kinds', 'servers', 'host', 'port', 'username', 'security', 'from', 'to', 'chat', 'url', 'secret'] as const
+const fields = ['name', 'kinds', 'servers', 'host', 'port', 'username', 'security', 'from', 'to', 'users', 'chat', 'url', 'secret'] as const
 
 interface FormProps {
   /** The way to notify to change. Without it, the form adds one. */
   channel?: NotificationChannel
+  /** The users of the panel, who can receive an email. */
+  people: readonly User[]
   onClose: () => void
   onDone: () => void
 }
@@ -41,7 +44,7 @@ function Picks<Value extends string | number>({ label, error, options, chosen, o
 }
 
 /** Adds a way to notify, or changes one. */
-export function ChannelForm({ channel, onClose, onDone }: FormProps) {
+export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
   const i18n = useI18n()
   const { t } = i18n
   const toast = useToast()
@@ -58,6 +61,9 @@ export function ChannelForm({ channel, onClose, onDone }: FormProps) {
   const [username, setUsername] = useState(before.username ?? '')
   const [from, setFrom] = useState<string | undefined>(before.from)
   const [to, setTo] = useState((before.to ?? []).join(', '))
+  // Whoever adds an email usually wants to receive it.
+  const { session } = useSession()
+  const [users, setUsers] = useState<number[]>(channel ? (before.users ?? []) : session && hasEmail(session.user) ? [session.user.id] : [])
   const [chat, setChat] = useState(before.chat ?? '')
   const [chatTitle, setChatTitle] = useState(before.chatTitle ?? '')
   const [chats, setChats] = useState<{ bot: string; found: readonly TelegramChat[] }>()
@@ -80,7 +86,7 @@ export function ChannelForm({ channel, onClose, onDone }: FormProps) {
 
   const settings: NotificationSettings =
     kind === 'email'
-      ? { host: host.trim(), port: Number(port ?? usualPorts[security]) || 0, security, username: username.trim(), from: sender.trim(), to: addressesOf(to) }
+      ? { host: host.trim(), port: Number(port ?? usualPorts[security]) || 0, security, username: username.trim(), from: sender.trim(), to: addressesOf(to), users }
       : kind === 'telegram'
         ? { chat: chat.trim(), chatTitle: chatTitle.trim() }
         : { url: url.trim(), signed }
@@ -187,7 +193,25 @@ export function ChannelForm({ channel, onClose, onDone }: FormProps) {
               />
             )}
             <TextField label={t('notifications.form.from')} name="from" value={sender} onChange={(event) => setFrom(event.target.value)} error={errors.fields.from} placeholder="panel@example.com" inputMode="email" {...plain} />
-            <TextField label={t('notifications.form.to')} name="to" value={to} onChange={(event) => setTo(event.target.value)} error={errors.fields.to} help={t('notifications.form.toHelp')} placeholder="ana@example.com, luis@example.com" inputMode="email" {...plain} />
+            {people.length > 0 && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-[13px] font-medium text-ink">{t('notifications.form.users')}</legend>
+                <div className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-lg border border-line p-3">
+                  {people.map((user) => (
+                    <CheckField
+                      key={user.id}
+                      label={user.displayName || user.email}
+                      help={hasEmail(user) ? (user.displayName === '' ? undefined : user.email) : t('users.noEmail')}
+                      checked={users.includes(user.id)}
+                      disabled={!hasEmail(user) && !users.includes(user.id)}
+                      onChange={(event) => setUsers(event.target.checked ? [...users, user.id] : users.filter((id) => id !== user.id))}
+                    />
+                  ))}
+                </div>
+                <p className={cx('text-[13px]', errors.fields.users ? 'text-danger' : 'text-muted')}>{errors.fields.users ?? t('notifications.form.usersHelp')}</p>
+              </fieldset>
+            )}
+            <TextField label={t('notifications.form.to')} name="to" value={to} onChange={(event) => setTo(event.target.value)} error={errors.fields.to} help={t('notifications.form.toHelp')} placeholder="ana@example.com, luis@example.com" inputMode="email" {...plain} optional={users.length > 0} />
           </>
         )}
 

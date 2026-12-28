@@ -17,10 +17,10 @@ function codeOf(secret: string, at = Date.now()): string {
   return String((hash.readUInt32BE((hash.at(-1) ?? 0) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0')
 }
 
-/** Writes the username and the password, and nothing else. */
+/** Writes the email and the password, and nothing else. */
 async function enter(page: Page, credentials: Credentials) {
   await page.goto('/')
-  await page.getByLabel('Username').fill(credentials.username)
+  await page.getByLabel('Email').fill(credentials.email)
   await page.getByLabel('Password', { exact: true }).fill(credentials.password)
   await page.getByRole('button', { name: 'Log in' }).click()
 }
@@ -64,7 +64,7 @@ test('a user turns on a second factor, and enters with it', async ({ browser, pa
   })
 
   await test.step('a login asks for a code', async () => {
-    await theirs.getByRole('button', { name: `Account of ${user.username}` }).click()
+    await theirs.getByRole('button', { name: `Account of ${user.email}` }).click()
     await theirs.getByRole('menuitem', { name: 'Log out' }).click()
     await enter(theirs, user)
     await expect(theirs.getByRole('heading', { name: 'Write your code' })).toBeVisible()
@@ -107,7 +107,7 @@ test('a user turns on a second factor, and enters with it', async ({ browser, pa
 
   await test.step('the audit log has all of it, without a secret', async () => {
     await page.goto('/audit')
-    await page.getByLabel('Person').selectOption(user.username)
+    await page.getByLabel('Person').selectOption(user.email)
     const list = page.getByRole('list', { name: 'Audit log' })
     // The wrong code, and then the good one.
     const on = list.getByRole('listitem').filter({ has: page.getByText(/^Turn on its second factor/) })
@@ -137,12 +137,12 @@ test('an administrator turns off the second factor of a user who lost the phone'
   await expect(theirs.getByRole('list', { name: 'Recovery codes' })).toBeVisible()
 
   await page.goto('/users')
-  const card = page.getByRole('listitem').filter({ hasText: user.username })
+  const card = page.getByRole('listitem').filter({ hasText: user.email })
   await expect(card.getByText('Second factor', { exact: true })).toBeVisible()
-  await card.getByRole('button', { name: `Actions for ${user.username}` }).click()
+  await card.getByRole('button', { name: `Actions for ${user.email}` }).click()
   await page.getByRole('menuitem', { name: 'Turn off the second factor' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Turn off the second factor' }).click()
-  await expect(page.getByRole('status').filter({ hasText: `${user.username} has no second factor now.` })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: `${user.email} has no second factor now.` })).toBeVisible()
   await expect(card.getByText('Second factor', { exact: true })).toHaveCount(0)
 
   await visitor.clearCookies()
@@ -177,7 +177,7 @@ test('a program uses an access token, and no more than it can', async ({ page })
   expect((await use('GET', '/servers')).status).toBe(200)
   const refused = await use('GET', '/audit')
   expect(refused.status).toBe(403)
-  const users = await use('POST', '/users', { username: 'from.a.token', password: 'a long enough password', admin: true, roles: [] })
+  const users = await use('POST', '/users', { email: 'from.a.token@example.com', password: 'a long enough password', admin: true, roles: [] })
   expect(users.status).toBe(403)
 
   await page.reload()
@@ -204,8 +204,8 @@ test('the audit log can be filtered and downloaded', async ({ browser, page }) =
   await asAdmin(browser, (request) => createUser(request, 'audited.user', 'viewer'))
   const visitor = await newVisitor(browser)
   const theirs = await visitor.newPage()
-  for (const username of ['audited.user', 'my-password-by-mistake']) {
-    await enter(theirs, { username, password: 'this is not the password' })
+  for (const email of ['audited.user@example.com', 'my-password-by-mistake']) {
+    await enter(theirs, { email, password: 'this is not the password' })
     await expect(theirs.getByRole('alert')).toBeVisible()
   }
   await visitor.close()
@@ -227,7 +227,7 @@ test('the audit log can be filtered and downloaded', async ({ browser, page }) =
   expect(file.suggestedFilename()).toMatch(/^opendeploy-audit-\d{4}-\d{2}-\d{2}\.csv$/)
   const rows = readFileSync(await file.path(), 'utf8').split('\r\n')
   expect(rows[0]).toContain('at,last_at,times,user')
-  expect(rows.some((row) => row.includes(',audited.user,false,') && row.includes('auth.login'))).toBe(true)
+  expect(rows.some((row) => row.includes(',audited.user@example.com,false,') && row.includes('auth.login'))).toBe(true)
   expect(rows.some((row) => row.includes('users.create,done'))).toBe(false)
 
   await page.getByLabel('About').selectOption('Volumes')

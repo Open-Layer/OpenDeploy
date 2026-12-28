@@ -107,7 +107,7 @@ func TestCreateContainers(t *testing.T) {
 		t.Errorf("Docker received %+v", asked)
 	}
 	logs := p.logs.String()
-	if !strings.Contains(logs, "event=container.create") || !strings.Contains(logs, "user=operator") || !strings.Contains(logs, "container=web") {
+	if !strings.Contains(logs, "event=container.create") || !strings.Contains(logs, "user=operator@example.com") || !strings.Contains(logs, "container=web") {
 		t.Errorf("the creation is not in the log: %s", logs)
 	}
 	if strings.Contains(logs, "s3cret") {
@@ -535,7 +535,7 @@ func TestTerminal(t *testing.T) {
 			t.Fatalf("the end of the terminal is not in the log: %s", p.logs)
 		}
 	}
-	if logs := p.logs.String(); !strings.Contains(logs, "event=container.terminal_opened user=operator container=web") || strings.Contains(logs, "ls ñ") {
+	if logs := p.logs.String(); !strings.Contains(logs, "event=container.terminal_opened user=operator@example.com container=web") || strings.Contains(logs, "ls ñ") {
 		t.Errorf("unexpected log: %s", logs)
 	}
 }
@@ -647,9 +647,9 @@ func TestATerminalEndsWithTheAccessToTheServer(t *testing.T) {
 	p := newPanel(t, func(deps *Dependencies) { deps.sessionCheck = 20 * time.Millisecond })
 	admin := p.setup()
 	var user User
-	p.do("POST", "/users", NewUser{Username: "second", Password: testPassword, Admin: true}, admin).decode(t, &user)
+	p.do("POST", "/users", NewUser{Email: "second@example.com", Password: testPassword, Admin: true}, admin).decode(t, &user)
 	var created CreatedToken
-	second := p.do("POST", "/auth/login", LoginRequest{Username: "second", Password: testPassword}, nil).caller(t)
+	second := p.do("POST", "/auth/login", LoginRequest{Email: "second@example.com", Password: testPassword}, nil).caller(t)
 	p.do("POST", "/account/tokens", NewAccessToken{Name: "robot", Scope: "all"}, second).decode(t, &created)
 	robot := &caller{token: created.Text}
 	p.engine.Add(docker.Container{Name: "agent", State: docker.StateRunning, HostAccess: []string{docker.HostPaths}})

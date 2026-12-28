@@ -15,13 +15,13 @@ function invalid(...errors: { field: string; code: string }[]): ApiError {
 }
 
 test('an error about a field of the form goes next to that field', () => {
-  const result = formErrors(invalid({ field: 'username', code: 'invalid_format' }, { field: 'password', code: 'too_short' }), ['username', 'password'], texts)
-  assert.deepEqual(result, { form: undefined, fields: { username: 'username:invalid_format', password: 'password:too_short' } })
+  const result = formErrors(invalid({ field: 'email', code: 'invalid_format' }, { field: 'password', code: 'too_short' }), ['email', 'password'], texts)
+  assert.deepEqual(result, { form: undefined, fields: { email: 'email:invalid_format', password: 'password:too_short' } })
 })
 
 test('an error about a field that the form does not show is not hidden', () => {
-  const result = formErrors(invalid({ field: 'username', code: 'required' }, { field: 'role', code: 'not_allowed' }), ['username'], texts)
-  assert.deepEqual(result, { form: 'problem:request.invalid', fields: { username: 'username:required' } })
+  const result = formErrors(invalid({ field: 'email', code: 'required' }, { field: 'role', code: 'not_allowed' }), ['email'], texts)
+  assert.deepEqual(result, { form: 'problem:request.invalid', fields: { email: 'email:required' } })
 })
 
 test('a field that has the code of another error says that one', () => {
@@ -40,7 +40,7 @@ test('the name of a field is the last part of its path', () => {
 })
 
 test('an error without fields goes above the form', () => {
-  const result = formErrors(new ApiError(401, 'auth.invalid_credentials', 'wrong'), ['username', 'password'], texts)
+  const result = formErrors(new ApiError(401, 'auth.invalid_credentials', 'wrong'), ['email', 'password'], texts)
   assert.deepEqual(result, { form: 'problem:auth.invalid_credentials', fields: {} })
 })
 

@@ -39,7 +39,7 @@ The audit log, two-factor authentication and API keys arrived with v0.8.0 ([ADR 
 **First administrator**
 
 - **One-time setup token.** Only who can read the log of the container can create the first account. It adds a step on the server that is hard to understand, for something that happens once.
-- **Open setup screen.** The first page asks for a username and a password, and nothing else. Whoever reaches the panel first becomes administrator.
+- **Open setup screen.** The first page asks for an email and a password, and nothing else. Whoever reaches the panel first becomes administrator.
 - **Default password.** Many installations would keep it.
 
 **What identifies a session**

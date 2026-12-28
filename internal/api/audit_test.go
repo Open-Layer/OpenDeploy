@@ -131,26 +131,26 @@ func TestTheAuditLog(t *testing.T) {
 	p.do("GET", here+"/containers", nil, viewer)
 	p.do("GET", "/users", nil, viewer)
 	for range 3 {
-		p.do("POST", "/auth/login", LoginRequest{Username: "vera", Password: "not the password"}, nil)
+		p.do("POST", "/auth/login", LoginRequest{Email: "vera@example.com", Password: "not the password"}, nil)
 	}
-	p.do("POST", "/auth/login", LoginRequest{Username: "somebody-else", Password: "not the password"}, nil)
+	p.do("POST", "/auth/login", LoginRequest{Email: "somebody-else@example.com", Password: "not the password"}, nil)
 	p.do("POST", here+"/containers/c0ffee/stop", nil, nil)
 
 	entries := p.audit(admin, "")
 	type line struct{ action, outcome, user, code string }
 	var got []line
 	for _, e := range entries {
-		got = append(got, line{e.Action, e.Outcome, e.Username, e.Code})
+		got = append(got, line{e.Action, e.Outcome, e.User, e.Code})
 	}
 	want := []line{
 		{"auth.login", "refused", "", "auth.invalid_credentials"},
-		{"auth.login", "refused", "vera", "auth.invalid_credentials"},
-		{"access.read", "refused", "vera", "auth.forbidden"},
-		{"containers.stop", "refused", "vera", "auth.forbidden"},
-		{"containers.stop", "done", "root", ""},
-		{"auth.login", "done", "vera", ""},
-		{"users.create", "done", "root", ""},
-		{"setup.create", "done", "root", ""},
+		{"auth.login", "refused", "vera@example.com", "auth.invalid_credentials"},
+		{"access.read", "refused", "vera@example.com", "auth.forbidden"},
+		{"containers.stop", "refused", "vera@example.com", "auth.forbidden"},
+		{"containers.stop", "done", "root@example.com", ""},
+		{"auth.login", "done", "vera@example.com", ""},
+		{"users.create", "done", "root@example.com", ""},
+		{"setup.create", "done", "root@example.com", ""},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("the audit log is\n%v\nwant\n%v", got, want)
@@ -166,14 +166,14 @@ func TestTheAuditLog(t *testing.T) {
 	if factOf(entries[4], "container") != "shop-web" || factOf(entries[3], "id") != "c0ffee" || entries[4].Server != store.LocalServer || entries[4].Remote == "" {
 		t.Errorf("the containers: %+v, %+v", entries[4], entries[3])
 	}
-	if factOf(entries[6], "user") != "vera" {
+	if factOf(entries[6], "user") != "vera@example.com" {
 		t.Errorf("the new user: %+v", entries[6])
 	}
 
 	// Its filters, and its pages.
 	for query, want := range map[string]int{
-		"?user=vera": 4, "?area=containers": 2, "?area=container": 0, "?problems=true": 4, "?server=1": 2, "?server=9": 0, "?area=%25": 0,
-		"?from=2999-01-01T00:00:00Z": 0, "?to=2999-01-01T00:00:00Z": 8, "?to=2001-01-01T00:00:00Z": 0, "?problems=true&user=vera&area=auth": 1,
+		"?user=vera@example.com": 4, "?area=containers": 2, "?area=container": 0, "?problems=true": 4, "?server=1": 2, "?server=9": 0, "?area=%25": 0,
+		"?from=2999-01-01T00:00:00Z": 0, "?to=2999-01-01T00:00:00Z": 8, "?to=2001-01-01T00:00:00Z": 0, "?problems=true&user=vera@example.com&area=auth": 1,
 	} {
 		if got := p.audit(admin, query); len(got) != want {
 			t.Errorf("%s has %d entries, want %d", query, len(got), want)
@@ -192,7 +192,7 @@ func TestTheAuditLog(t *testing.T) {
 	}
 	var people AuditPeople
 	p.do("GET", "/audit/people", nil, admin).decode(t, &people)
-	if !slices.Equal(people.Usernames, []string{"root", "vera"}) {
-		t.Errorf("the people are %v", people.Usernames)
+	if !slices.Equal(people.Users, []string{"root@example.com", "vera@example.com"}) {
+		t.Errorf("the people are %v", people.Users)
 	}
 }

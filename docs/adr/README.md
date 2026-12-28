@@ -64,3 +64,4 @@ Link related ADRs when applicable.
 | [0016](0016-second-factor-tokens-and-audit.md) | Second factor, access tokens and audit log | Accepted, with details that wait for a review |
 | [0017](0017-podman.md) | Podman | Accepted, with details that wait for a review |
 | [0018](0018-first-stable-version.md) | First stable version | Accepted, with details that wait for a review |
+| [0019](0019-email-as-the-user.md) | The email as the user | Accepted, with details that wait for a review |

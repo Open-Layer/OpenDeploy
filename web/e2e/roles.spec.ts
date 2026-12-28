@@ -33,7 +33,7 @@ test.describe('a viewer', () => {
     await logIn(page, viewer)
     const attempts = [
       await api(page).get('/api/v1/users'),
-      await api(page).post('/api/v1/users', { username: 'sneaky', password: 'a password of twelve', role: 'admin' }),
+      await api(page).post('/api/v1/users', { email: 'sneaky@example.com', password: 'a password of twelve', role: 'admin' }),
       await api(page).patch(`/api/v1/users/${viewer.id}`, { role: 'admin' }),
       await api(page).delete(`/api/v1/users/${viewer.id}`),
     ]

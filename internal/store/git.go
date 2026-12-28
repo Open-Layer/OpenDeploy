@@ -302,7 +302,7 @@ type Release struct {
 	State      string
 	Problem    string
 	Origin     string
-	Username   string
+	User       string
 	GoesBack   int64
 	Branch     string
 	Hash       string
@@ -327,7 +327,7 @@ func scanRelease(row scanner, more ...any) (Release, error) {
 		images                  string
 		commitAt, start, finish sql.NullString
 	)
-	err := row.Scan(append([]any{&r.Number, &r.State, &r.Problem, &r.Origin, &r.Username, &r.GoesBack, &r.Branch, &r.Hash, &r.Message, &r.Author, &commitAt, &images, &start, &finish}, more...)...)
+	err := row.Scan(append([]any{&r.Number, &r.State, &r.Problem, &r.Origin, &r.User, &r.GoesBack, &r.Branch, &r.Hash, &r.Message, &r.Author, &commitAt, &images, &start, &finish}, more...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Release{}, ErrNotFound
 	}
@@ -348,7 +348,7 @@ func (s *Store) CreateRelease(ctx context.Context, stack int64, r Release) (Rele
 	err := s.db.QueryRowContext(ctx, `
 		INSERT INTO stack_releases (stack_id, number, state, origin, username, goes_back, branch, commit_hash, commit_message, commit_author, commit_at, file, variables, started_at)
 		VALUES (?, (SELECT IFNULL(MAX(number), 0) + 1 FROM stack_releases WHERE stack_id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING number`,
-		stack, stack, StackDeploying, r.Origin, r.Username, r.GoesBack, r.Branch, r.Hash, r.Message, r.Author, nullTime(r.CommitAt), r.File, r.Variables, formatTime(now)).
+		stack, stack, StackDeploying, r.Origin, r.User, r.GoesBack, r.Branch, r.Hash, r.Message, r.Author, nullTime(r.CommitAt), r.File, r.Variables, formatTime(now)).
 		Scan(&r.Number)
 	if err != nil {
 		return Release{}, fmt.Errorf("store: create a release: %w", err)

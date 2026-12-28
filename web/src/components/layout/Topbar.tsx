@@ -62,7 +62,7 @@ function AccountMenu() {
     return null
   }
   const { user } = session
-  const name = user.displayName || user.username
+  const name = user.displayName || user.email
   return (
     <ActionMenu
       label={t('session.menu', { name })}
@@ -72,7 +72,7 @@ function AccountMenu() {
         { label: t('session.logout'), icon: <LogoutIcon className="size-4" />, onSelect: () => void logout() },
       ]}
     >
-      <Avatar displayName={user.displayName} username={user.username} className="size-7 text-xs" />
+      <Avatar displayName={user.displayName} email={user.email} className="size-7 text-xs" />
       <span className="hidden max-w-40 truncate font-medium sm:block">{name}</span>
       <ChevronDownIcon className="size-4 text-faint" />
     </ActionMenu>

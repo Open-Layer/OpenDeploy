@@ -19,7 +19,7 @@ export function csvOf(entries: readonly AuditEntry[], serverOf: (entry: AuditEnt
     entry.at,
     entry.lastAt,
     entry.times,
-    entry.username,
+    entry.user,
     entry.known,
     entry.token,
     entry.remote,

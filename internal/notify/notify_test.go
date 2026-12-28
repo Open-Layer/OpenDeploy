@@ -304,6 +304,84 @@ func TestEmail(t *testing.T) {
 	}
 }
 
+// The users of the panel receive an email while they can log in, and only about
+// the servers that they can see.
+func TestAnEmailForTheUsers(t *testing.T) {
+	p := newPost(t, nil)
+	s := newService(t, func(o *Options) { o.Roots = p.roots })
+	ctx := t.Context()
+	other, err := s.Store.CreateServer(ctx, store.Server{Name: "Other", Address: "192.0.2.4", Port: 22, Username: "root", HostKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := func(email string, admin bool, servers ...int64) int64 {
+		roles := map[int64]string{}
+		for _, server := range servers {
+			roles[server] = "viewer"
+		}
+		made, err := s.Store.CreateUser(ctx, store.NewUser{Email: email, PasswordHash: "x", Admin: admin, Roles: roles})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return made.ID
+	}
+	root, vera, off, old := user("root@example.com", true), user("vera@example.com", false, store.LocalServer), user("off@example.com", false, other.ID), user("old", true)
+	disabled := true
+	if _, err := s.Store.UpdateUser(ctx, off, store.UserChange{Disabled: &disabled}); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := p.settings(SecurityStartTLS)
+	settings.To, settings.Users = nil, []int64{root, vera, off}
+	draft := Draft{Name: "Team", Kind: KindEmail, Enabled: true, Language: "en", AllServers: true, Settings: settings, Secret: "a secret"}
+	receivers := func(m message) string {
+		t.Helper()
+		p.mu.Lock()
+		p.commands = nil
+		p.mu.Unlock()
+		if err := s.sendTo(ctx, draft.Kind, draft.Language, draft.Settings, draft.Secret, m); err != nil {
+			return problemOf(err)
+		}
+		var out []string
+		for line := range strings.Lines(p.said()) {
+			if to, found := strings.CutPrefix(strings.TrimSpace(line), "RCPT TO:<"); found {
+				out = append(out, strings.TrimSuffix(to, ">"))
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	there := disk
+	there.Server = other.ID
+	if got := receivers(message{Test: true}); got != "root@example.com vera@example.com" {
+		t.Errorf("a test goes to %q", got)
+	}
+	if got := receivers(message{Notices: []Notice{disk}}); got != "root@example.com vera@example.com" {
+		t.Errorf("an alert goes to %q", got)
+	}
+	if got := receivers(message{Notices: []Notice{there}}); got != "root@example.com" {
+		t.Errorf("an alert of a server that one of them does not see goes to %q", got)
+	}
+	draft.Settings.To = []string{"ana@example.com", "root@example.com"}
+	if got := receivers(message{Notices: []Notice{there}}); got != "ana@example.com root@example.com" {
+		t.Errorf("with other addresses, it goes to %q", got)
+	}
+	draft.Settings.To, draft.Settings.Users = nil, []int64{vera}
+	if got := receivers(message{Notices: []Notice{there}}); got != "" {
+		t.Errorf("nobody sees this server, and it goes to %q", got)
+	}
+	draft.Settings.Users = []int64{off, 99}
+	if got := receivers(message{Notices: []Notice{disk}}); got != ProblemNobody {
+		t.Errorf("nobody can log in: %q", got)
+	}
+
+	for want, users := range map[string][]int64{"": {root, vera}, "to.required": nil, "users.not_found": {99}, "users.no_email": {old}} {
+		draft.Settings.Users = users
+		if _, err := s.Save(ctx, 0, draft); problemOf(err) != want {
+			t.Errorf("the users %v: %v, want %q", users, err, want)
+		}
+	}
+}
+
 func TestWhatAServerOfEmailRefuses(t *testing.T) {
 	for name, c := range map[string]struct {
 		security, refuse, want string

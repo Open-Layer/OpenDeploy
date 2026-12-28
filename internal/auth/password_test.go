@@ -138,7 +138,7 @@ func TestHashingWaitsForAFreeSlotAndGivesUpWithTheContext(t *testing.T) {
 func TestCheckPassword(t *testing.T) {
 	cases := []struct {
 		password string
-		username string
+		email    string
 		want     string
 	}{
 		{"correct horse battery staple", "ana", ""},
@@ -149,14 +149,16 @@ func TestCheckPassword(t *testing.T) {
 		{"ñññññññññññ", "ana", PasswordTooShort},
 		{strings.Repeat("ab", 64), "ana", ""},
 		{strings.Repeat("ab", 64) + "c", "ana", PasswordTooLong},
-		{"administrator", "administrator", PasswordIsTheUsername},
-		{"Administrator", "administrator", PasswordIsTheUsername},
+		{"administrator", "administrator", PasswordIsTheEmail},
+		{"Administrator", "administrator", PasswordIsTheEmail},
+		{"Administrator", "administrator@example.com", PasswordIsTheEmail},
+		{"administrator@Example.com", "administrator@example.com", PasswordIsTheEmail},
 		{"aaaaaaaaaaaaaaaa", "ana", PasswordIsOneCharacter},
 		{"ññññññññññññ", "ana", PasswordIsOneCharacter},
 	}
 	for _, tc := range cases {
-		if got := CheckPassword(tc.password, tc.username); got != tc.want {
-			t.Errorf("CheckPassword(%q, %q) = %q, want %q", tc.password, tc.username, got, tc.want)
+		if got := CheckPassword(tc.password, tc.email); got != tc.want {
+			t.Errorf("CheckPassword(%q, %q) = %q, want %q", tc.password, tc.email, got, tc.want)
 		}
 	}
 }

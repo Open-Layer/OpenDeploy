@@ -79,6 +79,8 @@ You need a server of email, with its user and its password. With Gmail and other
 | TLS | 465 |
 | None | 25. Without a user or a password, only for a server of your network |
 
+It goes to the users of the panel that you choose, and to other addresses that you write. A user receives the alerts of the servers that it can see, at the address that it has when the alert goes out: when somebody changes its email, you do not have to come back here.
+
 ### Telegram
 
 1. In Telegram, open **@BotFather**, send it `/newbot` and follow its steps. It gives you a token.

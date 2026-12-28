@@ -137,11 +137,11 @@ func (s *Store) CountSecondFactors(ctx context.Context) (int, error) {
 
 // AccessToken lets a program use the API in the name of a user.
 type AccessToken struct {
-	ID       int64
-	UserID   int64
-	Username string
-	Name     string
-	Hash     []byte
+	ID     int64
+	UserID int64
+	Email  string
+	Name   string
+	Hash   []byte
 	// Start is the first letters of the token, to tell it apart.
 	Start string
 	// Scope is the role that limits it, or "all".
@@ -154,7 +154,7 @@ type AccessToken struct {
 	LastRemote string
 }
 
-const tokenColumns = `access_tokens.id, user_id, username, name, token_hash, start, scope, COALESCE(server_id, 0), access_tokens.created_at,
+const tokenColumns = `access_tokens.id, user_id, email, name, token_hash, start, scope, COALESCE(server_id, 0), access_tokens.created_at,
 	COALESCE(expires_at, ''), COALESCE(last_used_at, ''), last_remote`
 
 func scanToken(row scanner) (AccessToken, error) {
@@ -162,7 +162,7 @@ func scanToken(row scanner) (AccessToken, error) {
 		t                    AccessToken
 		created, until, used string
 	)
-	err := row.Scan(&t.ID, &t.UserID, &t.Username, &t.Name, &t.Hash, &t.Start, &t.Scope, &t.Server, &created, &until, &used, &t.LastRemote)
+	err := row.Scan(&t.ID, &t.UserID, &t.Email, &t.Name, &t.Hash, &t.Start, &t.Scope, &t.Server, &created, &until, &used, &t.LastRemote)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AccessToken{}, ErrNotFound
 	}
@@ -246,7 +246,7 @@ func (s *Store) Token(ctx context.Context, id int64) (AccessToken, error) {
 func (s *Store) Tokens(ctx context.Context, user int64) ([]AccessToken, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT `+tokenColumns+` FROM access_tokens JOIN users ON users.id = user_id
-		WHERE ? = 0 OR user_id = ? ORDER BY username, name`, user, user)
+		WHERE ? = 0 OR user_id = ? ORDER BY email, name`, user, user)
 	if err != nil {
 		return nil, fmt.Errorf("store: list the tokens: %w", err)
 	}

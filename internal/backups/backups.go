@@ -358,7 +358,7 @@ func (s *Service) add(ctx context.Context, plan store.BackupPlan, origin, by str
 		}
 		run := store.BackupRun{
 			Server: s.Server, Action: "copy", Plan: plan.ID, Place: id, PlanName: plan.Name, PlaceName: place.Name, Folder: plan.Folder, Stamp: now.Format(stampFormat),
-			Kind: plan.Kind, Origin: origin, Username: by, State: store.BackupWaiting, HostAccess: plan.HostAccess, CreatedAt: now,
+			Kind: plan.Kind, Origin: origin, User: by, State: store.BackupWaiting, HostAccess: plan.HostAccess, CreatedAt: now,
 		}
 		if plan.Mode == modeMirror && place.Kind != KindS3 {
 			run.Stamp = latest

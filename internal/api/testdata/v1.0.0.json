@@ -315,8 +315,8 @@
             "description": "The name of the token that did it, or empty.",
             "type": "string"
           },
-          "username": {
-            "description": "Who did it. It can be empty.",
+          "user": {
+            "description": "The email of who did it. It can be empty.",
             "type": "string"
           }
         },
@@ -334,7 +334,7 @@
           "serverName",
           "times",
           "token",
-          "username"
+          "user"
         ],
         "type": "object"
       },
@@ -360,7 +360,7 @@
       },
       "AuditPeople": {
         "properties": {
-          "usernames": {
+          "users": {
             "description": "Also the ones of users that do not exist anymore.",
             "items": {
               "type": "string"
@@ -369,7 +369,7 @@
           }
         },
         "required": [
-          "usernames"
+          "users"
         ],
         "type": "object"
       },
@@ -1236,8 +1236,8 @@
             },
             "type": "array"
           },
-          "username": {
-            "description": "Who asked for it.",
+          "user": {
+            "description": "The email of who asked for it.",
             "type": "string"
           },
           "volumes": {
@@ -1274,7 +1274,7 @@
           "startedAt",
           "state",
           "targets",
-          "username",
+          "user",
           "volumes"
         ],
         "type": "object"
@@ -2356,6 +2356,29 @@
           "host",
           "kind",
           "tls"
+        ],
+        "type": "object"
+      },
+      "EmailChange": {
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "format": "password",
+            "maxLength": 512,
+            "type": "string"
+          },
+          "email": {
+            "description": "The address to log in with from now on.",
+            "examples": [
+              "ana@example.com"
+            ],
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "required": [
+          "currentPassword",
+          "email"
         ],
         "type": "object"
       },
@@ -3528,19 +3551,22 @@
             "maxLength": 64,
             "type": "string"
           },
+          "email": {
+            "examples": [
+              "ana@example.com"
+            ],
+            "maxLength": 254,
+            "type": "string"
+          },
           "password": {
             "format": "password",
             "maxLength": 512,
             "type": "string"
-          },
-          "username": {
-            "maxLength": 64,
-            "type": "string"
           }
         },
         "required": [
-          "password",
-          "username"
+          "email",
+          "password"
         ],
         "type": "object"
       },
@@ -4134,6 +4160,13 @@
             "maxLength": 64,
             "type": "string"
           },
+          "email": {
+            "examples": [
+              "ana@example.com"
+            ],
+            "maxLength": 254,
+            "type": "string"
+          },
           "password": {
             "description": "12 to 128 characters.",
             "format": "password",
@@ -4146,16 +4179,11 @@
               "$ref": "#/components/schemas/ServerRole"
             },
             "type": "array"
-          },
-          "username": {
-            "description": "3 to 32 characters: lower case letters, digits, dots, dashes and underscores.",
-            "maxLength": 64,
-            "type": "string"
           }
         },
         "required": [
-          "password",
-          "username"
+          "email",
+          "password"
         ],
         "type": "object"
       },
@@ -4445,6 +4473,15 @@
           "username": {
             "maxLength": 254,
             "type": "string"
+          },
+          "users": {
+            "description": "The users of the panel that receive it, besides the addresses. Whoever cannot log in, or has no role on the server of an alert, does not receive it.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "type": "array"
           }
         },
         "type": "object"
@@ -5870,21 +5907,23 @@
             "maxLength": 64,
             "type": "string"
           },
+          "email": {
+            "examples": [
+              "ana@example.com"
+            ],
+            "maxLength": 254,
+            "type": "string"
+          },
           "password": {
             "description": "12 to 128 characters.",
             "format": "password",
             "maxLength": 512,
             "type": "string"
-          },
-          "username": {
-            "description": "3 to 32 characters: lower case letters, digits, dots, dashes and underscores.",
-            "maxLength": 64,
-            "type": "string"
           }
         },
         "required": [
-          "password",
-          "username"
+          "email",
+          "password"
         ],
         "type": "object"
       },
@@ -6390,8 +6429,8 @@
             ],
             "type": "string"
           },
-          "username": {
-            "description": "Who started it. Empty for a push.",
+          "user": {
+            "description": "The email of who started it. Empty for a push.",
             "type": "string"
           }
         },
@@ -6406,7 +6445,7 @@
           "problem",
           "startedAt",
           "state",
-          "username"
+          "user"
         ],
         "type": "object"
       },
@@ -7301,6 +7340,10 @@
             "description": "The name that the interface shows. It can be empty.",
             "type": "string"
           },
+          "email": {
+            "description": "The address to log in with. It is unique, in lower case. A user of before v1.0.0 has a name here until somebody writes its address.",
+            "type": "string"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -7327,10 +7370,6 @@
           "tokens": {
             "description": "How many tokens of the API it has.",
             "type": "integer"
-          },
-          "username": {
-            "description": "The name to log in with. It is unique, in lower case.",
-            "type": "string"
           }
         },
         "required": [
@@ -7338,12 +7377,12 @@
           "createdAt",
           "disabled",
           "displayName",
+          "email",
           "id",
           "lastLoginAt",
           "roles",
           "secondFactor",
-          "tokens",
-          "username"
+          "tokens"
         ],
         "type": "object"
       },
@@ -7358,6 +7397,11 @@
           },
           "displayName": {
             "maxLength": 64,
+            "type": "string"
+          },
+          "email": {
+            "description": "The address that it logs in with from now on.",
+            "maxLength": 254,
             "type": "string"
           },
           "roles": {
@@ -7531,6 +7575,48 @@
           }
         ],
         "summary": "Changes the name and the preferences of the user of the session.",
+        "tags": [
+          "Access"
+        ],
+        "x-permission": "authenticated"
+      }
+    },
+    "/account/email": {
+      "put": {
+        "description": "It needs the current password, because the next login is with the new address. The panel does not write to it to know whether it exists.",
+        "operationId": "accountChangeEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Changes the email of the user of the session.",
         "tags": [
           "Access"
         ],
@@ -8128,7 +8214,7 @@
     },
     "/auth/login": {
       "post": {
-        "description": "The answer sets the cookie of the session, and has its key. A wrong username, a wrong password and a disabled user get the same answer. When the password is correct and the user has a second factor, a login without a code answers `auth.code_required`: send all of it again with the code. After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
+        "description": "The answer sets the cookie of the session, and has its key. A wrong email, a wrong password and a disabled user get the same answer. When the password is correct and the user has a second factor, a login without a code answers `auth.code_required`: send all of it again with the code. After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
         "operationId": "authLogin",
         "requestBody": {
           "content": {
@@ -8156,7 +8242,7 @@
           }
         },
         "security": [],
-        "summary": "Starts a session with a username and a password.",
+        "summary": "Starts a session with an email and a password.",
         "tags": [
           "Access"
         ],

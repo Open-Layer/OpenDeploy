@@ -71,13 +71,15 @@ var (
 // Settings is what a way to notify needs, besides its secret. Each kind has its
 // own fields.
 type Settings struct {
-	// Host, Port, Security, Username, From and To are of an email.
+	// Host, Port, Security, Username, From, To and Users are of an email. Users are
+	// the ones of the panel that receive it, besides the addresses.
 	Host     string   `json:"host,omitempty"`
 	Port     int      `json:"port,omitempty"`
 	Security string   `json:"security,omitempty"`
 	Username string   `json:"username,omitempty"`
 	From     string   `json:"from,omitempty"`
 	To       []string `json:"to,omitempty"`
+	Users    []int64  `json:"users,omitempty"`
 	// Chat is where a bot of Telegram writes, and ChatTitle its name.
 	Chat      string `json:"chat,omitempty"`
 	ChatTitle string `json:"chatTitle,omitempty"`
@@ -228,7 +230,7 @@ func address(text string) bool {
 func (s Settings) check(kind string, wrong *problems) Settings {
 	switch kind {
 	case KindEmail:
-		s = Settings{Host: strings.ToLower(strings.TrimSpace(s.Host)), Port: s.Port, Security: s.Security, Username: strings.TrimSpace(s.Username), From: strings.TrimSpace(s.From), To: s.To}
+		s = Settings{Host: strings.ToLower(strings.TrimSpace(s.Host)), Port: s.Port, Security: s.Security, Username: strings.TrimSpace(s.Username), From: strings.TrimSpace(s.From), To: s.To, Users: s.Users}
 		if !remote.ValidHost(s.Host) {
 			wrong.add("host", "invalid_format", "it is a name or an IP address, without a protocol or a port")
 		}
@@ -253,8 +255,11 @@ func (s Settings) check(kind string, wrong *problems) Settings {
 			}
 		}
 		s.To = to
+		if len(s.Users) > maxTo {
+			wrong.add("users", "too_many", fmt.Sprintf("it accepts at most %d users", maxTo))
+		}
 		switch {
-		case len(to) == 0:
+		case len(to) == 0 && len(s.Users) == 0:
 			wrong.add("to", "required", "somebody has to receive it")
 		case len(to) > maxTo:
 			wrong.add("to", "too_many", fmt.Sprintf("it accepts at most %d addresses", maxTo))
@@ -319,6 +324,15 @@ func (s *Service) prepare(ctx context.Context, id int64, draft Draft) (ready, er
 		wrong.add("servers", "required", "choose a server, or all of them")
 	}
 	settings := draft.Settings.check(draft.Kind, &wrong)
+	for _, id := range settings.Users {
+		if user, err := s.Store.User(ctx, id); errors.Is(err, store.ErrNotFound) {
+			wrong.add("users", "not_found", "one of them does not exist")
+		} else if err != nil {
+			return ready{}, err
+		} else if !address(user.Email) {
+			wrong.add("users", "no_email", "one of them has no address yet")
+		}
+	}
 	out := ready{settings: settings, secret: draft.Secret, Channel: store.Channel{
 		ID: id, Name: draft.Name, Kind: draft.Kind, Enabled: draft.Enabled, Language: draft.Language,
 		Kinds: draft.Kinds, AllServers: draft.AllServers, Servers: draft.Servers,
@@ -399,7 +413,7 @@ func (s *Service) Try(ctx context.Context, id int64, draft Draft) error {
 	if err != nil {
 		return err
 	}
-	return Explain(s.send(ctx, made.Kind, made.Language, made.settings, made.secret, message{Test: true}))
+	return Explain(s.sendTo(ctx, made.Kind, made.Language, made.settings, made.secret, message{Test: true}))
 }
 
 // Test sends a test with a way to notify, also when it is off.
@@ -558,7 +572,41 @@ func (s *Service) deliver(ctx context.Context, channel Channel, m message) error
 			return &Failure{Problem: ProblemSecret}
 		}
 	}
-	return s.send(ctx, channel.Kind, channel.Language, channel.Settings, secret, m)
+	return s.sendTo(ctx, channel.Kind, channel.Language, channel.Settings, secret, m)
+}
+
+// sendTo sends a message to who has to receive it now. A user of the panel that
+// cannot log in, or that has no role on the server anymore, does not.
+func (s *Service) sendTo(ctx context.Context, kind, language string, settings Settings, secret string, m message) error {
+	if len(settings.Users) == 0 {
+		return s.send(ctx, kind, language, settings, secret, m)
+	}
+	to, asked := slices.Clone(settings.To), len(settings.To)
+	for _, id := range settings.Users {
+		user, err := s.Store.User(ctx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if user.Disabled || !address(user.Email) {
+			continue
+		}
+		asked++
+		hidden := !user.Admin && slices.ContainsFunc(m.Notices, func(n Notice) bool { return user.Roles[n.Server] == "" })
+		if !hidden && !slices.Contains(to, user.Email) {
+			to = append(to, user.Email)
+		}
+	}
+	switch {
+	case asked == 0:
+		return &Failure{Problem: ProblemNobody}
+	case len(to) == 0:
+		return nil
+	}
+	settings.To = to
+	return s.send(ctx, kind, language, settings, secret, m)
 }
 
 // note keeps how a message went, for the page and for the log.

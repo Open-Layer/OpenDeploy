@@ -139,7 +139,7 @@ func TestAStackOfARepository(t *testing.T) {
 		t.Fatalf("create: %d %s", got.Code, got.Body)
 	}
 	shop := p.settled("shop", viewer)
-	if shop.State != "deployed" || shop.Repository == nil || shop.Repository.Path != "team/shop" || shop.Repository.Automatic || shop.Release == nil || shop.Release.Number != 1 || shop.Release.Commit.Hash != first || shop.Release.Username != "operator" {
+	if shop.State != "deployed" || shop.Repository == nil || shop.Repository.Path != "team/shop" || shop.Repository.Automatic || shop.Release == nil || shop.Release.Number != 1 || shop.Release.Commit.Hash != first || shop.Release.User != "operator@example.com" {
 		t.Fatalf("the stack: %+v", shop)
 	}
 	if log := p.do("GET", here+"/stacks/shop/releases/1/log", nil, operator).Body.String(); !strings.Contains(log, "building opendeploy/shop/web:1") || !strings.HasSuffix(log, "event: end\ndata: {}\n\n") {
@@ -236,7 +236,7 @@ func TestAStackOfARepository(t *testing.T) {
 	}
 
 	logs := p.logs.String()
-	for _, event := range []string{"event=git.create", "event=stack.deploy user=operator stack=shop", "event=stack.rollback user=operator stack=shop", "event=stack.webhook", "event=stack.cancel", "somebody pushed to the branch of a stack"} {
+	for _, event := range []string{"event=git.create", "event=stack.deploy user=operator@example.com stack=shop", "event=stack.rollback user=operator@example.com stack=shop", "event=stack.webhook", "event=stack.cancel", "somebody pushed to the branch of a stack"} {
 		if !strings.Contains(logs, event) {
 			t.Errorf("the log has no %q: %s", event, logs)
 		}

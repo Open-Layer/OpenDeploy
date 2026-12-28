@@ -65,10 +65,10 @@ func matchingStep(secret, code string, now time.Time) (int64, bool) {
 
 // totpAddress is what the QR code has. The account says the user and the panel,
 // for whoever has several.
-func totpAddress(username, host, secret string) string {
-	account := username
+func totpAddress(email, host, secret string) string {
+	account := email
 	if host != "" {
-		account += "@" + host
+		account += " (" + host + ")"
 	}
 	values := url.Values{"secret": {secret}, "issuer": {totpIssuer}}
 	return "otpauth://totp/" + url.PathEscape(totpIssuer+":"+account) + "?" + values.Encode()

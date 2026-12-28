@@ -20,6 +20,7 @@ type NotificationSettings struct {
 	Username  string   `json:"username,omitempty" maxLength:"254"`
 	From      string   `json:"from,omitempty" maxLength:"254" example:"panel@example.com"`
 	To        []string `json:"to,omitempty" maxItems:"20" example:"ana@example.com"`
+	Users     []int64  `json:"users,omitempty" maxItems:"20" doc:"The users of the panel that receive it, besides the addresses. Whoever cannot log in, or has no role on the server of an alert, does not receive it."`
 	Chat      string   `json:"chat,omitempty" maxLength:"64" doc:"The number of a chat of Telegram, or the name of a channel as @alerts."`
 	ChatTitle string   `json:"chatTitle,omitempty" maxLength:"64" doc:"How people know the chat."`
 	URL       string   `json:"url,omitempty" maxLength:"2048" example:"https://example.com/alerts" doc:"Where the webhook goes."`

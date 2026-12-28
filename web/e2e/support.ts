@@ -32,7 +32,7 @@ export const allowPrune = dockerHost !== '' && process.env.ODTEST_ALLOW_PRUNE ==
 export const noDockerHost = 'unix:///nonexistent/opendeploy-e2e.sock'
 
 export interface Credentials {
-  username: string
+  email: string
   password: string
 }
 
@@ -121,31 +121,32 @@ export function newVisitor(browser: Browser): Promise<BrowserContext> {
  * this also works when the user exists: it gets a new password and its role,
  * and it is enabled again.
  */
-export async function createUser(request: APIRequestContext, username: string, role: 'admin' | 'operator' | 'viewer'): Promise<Credentials & { id: number }> {
+export async function createUser(request: APIRequestContext, name: string, role: 'admin' | 'operator' | 'viewer'): Promise<Credentials & { id: number }> {
+  const email = `${name}@example.com`
   const password = newPassword()
   // The first server is the one of the panel.
   const access = { admin: role === 'admin', roles: role === 'admin' ? [] : [{ server: 1, role }] }
-  const created = await request.post('/api/v1/users', { data: { username, password, ...access } })
+  const created = await request.post('/api/v1/users', { data: { email, password, ...access } })
   if (created.status() === 201) {
     const user = (await created.json()) as { id: number }
-    return { id: user.id, username, password }
+    return { id: user.id, email, password }
   }
   expect(created.status(), await created.text()).toBe(409)
 
-  const users = (await (await request.get('/api/v1/users')).json()) as { id: number; username: string }[]
-  const existing = users.find((user) => user.username === username)
-  expect(existing, `the user ${username}`).toBeDefined()
+  const users = (await (await request.get('/api/v1/users')).json()) as { id: number; email: string }[]
+  const existing = users.find((user) => user.email === email)
+  expect(existing, `the user ${email}`).toBeDefined()
   const id = existing!.id
   expect((await request.post(`/api/v1/users/${id}/password`, { data: { password } })).status()).toBe(204)
   expect((await request.patch(`/api/v1/users/${id}`, { data: { ...access, disabled: false, displayName: '' } })).status()).toBe(200)
   expect((await request.patch(`/api/v1/users/${id}`, { data: {} })).status()).toBe(200)
-  return { id, username, password }
+  return { id, email, password }
 }
 
 /** Logs in through the page of the panel. */
 export async function logIn(page: Page, credentials: Credentials): Promise<void> {
   await page.goto('/')
-  await page.getByLabel('Username').fill(credentials.username)
+  await page.getByLabel('Email').fill(credentials.email)
   await page.getByLabel('Password', { exact: true }).fill(credentials.password)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()

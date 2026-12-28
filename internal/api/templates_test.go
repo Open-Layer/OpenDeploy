@@ -121,7 +121,7 @@ func TestTemplates(t *testing.T) {
 	}
 
 	logs := p.logs.String()
-	for _, event := range []string{`event=template.create user=root template="My site"`, "event=template.update user=root template=Site", "event=template.delete"} {
+	for _, event := range []string{`event=template.create user=root@example.com template="My site"`, "event=template.update user=root@example.com template=Site", "event=template.delete"} {
 		if !strings.Contains(logs, event) {
 			t.Errorf("the log has no %q: %s", event, logs)
 		}

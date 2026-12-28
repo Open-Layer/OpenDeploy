@@ -221,7 +221,7 @@ services:
   })
 
   test('is only for who has a role on it', async ({ browser }) => {
-    const user = { username: `only-${run.slice(-8)}`, password: newPassword() }
+    const user = { email: `only-${run.slice(-8)}@example.com`, password: newPassword() }
     await asAdmin(browser, async (request) => {
       const created = await request.post('/api/v1/users', { data: { ...user, admin: false, roles: [{ server: id, role: 'viewer' }] } })
       expect(created.status(), await created.text()).toBe(201)

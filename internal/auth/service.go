@@ -44,8 +44,12 @@ const (
 	KeyProtocol = "opendeploy.key."
 )
 
-// usernamePattern allows short names in lower case, as "ana" or "j.perez".
-var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,31}$`)
+// emailPattern is an address in lower case, as people have them. The server of
+// email can be one of a private network, without a dot in its name.
+var emailPattern = regexp.MustCompile("^[a-z0-9!#$%&'*+/=?^_{|}~-]+([.][a-z0-9!#$%&'*+/=?^_{|}~-]+)*@[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+
+// ValidEmail says whether a text is an address of email in lower case.
+func ValidEmail(text string) bool { return len(text) <= 254 && emailPattern.MatchString(text) }
 
 // Client is what the panel remembers about who opened a session.
 type Client struct {
@@ -87,8 +91,8 @@ const ServerParam = "server"
 
 // Principal is the user of a request.
 type Principal struct {
-	UserID   int64
-	Username string
+	UserID int64
+	Email  string
 	// Admin says that the user is an administrator, on every server.
 	Admin bool
 	// Roles is the role on each server of who is not. A server that is not
@@ -110,7 +114,7 @@ type Principal struct {
 }
 
 func principalOf(user store.User, server int64, session []byte) *Principal {
-	p := &Principal{UserID: user.ID, Username: user.Username, Admin: user.Admin, Server: server, session: session, Roles: map[int64]rbac.Role{}}
+	p := &Principal{UserID: user.ID, Email: user.Email, Admin: user.Admin, Server: server, session: session, Roles: map[int64]rbac.Role{}}
 	if !user.Admin {
 		for id, role := range user.Roles {
 			p.Roles[id] = rbac.Role(role)
@@ -300,9 +304,9 @@ func (s *Service) event(level slog.Level, name string, attrs ...any) {
 	s.log.Log(context.Background(), level, "security event", append([]any{"event", name}, attrs...)...)
 }
 
-// normalizeUsername makes "  Ana " and "ana" the same name.
-func normalizeUsername(username string) string {
-	return strings.ToLower(strings.TrimSpace(username))
+// cleanEmail makes "  Ana@Example.com " and "ana@example.com" the same address.
+func cleanEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
 // cleanDisplayName removes the spaces around a name and refuses what could
@@ -325,7 +329,7 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 
 // Setup creates the first administrator and logs it in. It only works while
 // the panel has no users, and then whoever reaches the panel can call it.
-func (s *Service) Setup(ctx context.Context, username, displayName, password string, client Client) (*Login, error) {
+func (s *Service) Setup(ctx context.Context, email, displayName, password string, client Client) (*Login, error) {
 	// The store decides which one is the first. This only avoids the work of
 	// hashing a password for nothing.
 	if required, err := s.SetupRequired(ctx); err != nil {
@@ -333,12 +337,12 @@ func (s *Service) Setup(ctx context.Context, username, displayName, password str
 	} else if !required {
 		return nil, spec.Conflict("setup.completed", "the panel already has an administrator")
 	}
-	user, err := s.createUser(ctx, NewUser{Username: username, DisplayName: displayName, Password: password, Admin: true}, true)
+	user, err := s.createUser(ctx, NewUser{Email: email, DisplayName: displayName, Password: password, Admin: true}, true)
 	if err != nil {
 		return nil, err
 	}
-	s.event(slog.LevelInfo, "setup.completed", "user", user.Username, "remote", client.Remote)
-	audit.From(ctx).By(user.Username, "")
+	s.event(slog.LevelInfo, "setup.completed", "user", user.Email, "remote", client.Remote)
+	audit.From(ctx).By(user.Email, "")
 	// Creating the first administrator also logs it in.
 	if err := s.store.RecordLogin(ctx, user.ID); err != nil {
 		return nil, err
@@ -348,15 +352,15 @@ func (s *Service) Setup(ctx context.Context, username, displayName, password str
 
 // --- Sessions ---
 
-// Login checks a username and a password, and the code of who has a second
+// Login checks a email and a password, and the code of who has a second
 // factor, and starts a session.
 //
-// A wrong username, a wrong password and a disabled user get the same
+// A wrong email, a wrong password and a disabled user get the same
 // answer, after the same time, so nothing says which one it was. Only whoever
 // has the password learns that a code is missing.
-func (s *Service) Login(ctx context.Context, username, password, code string, client Client) (*Login, error) {
-	username = normalizeUsername(username)
-	name := username
+func (s *Service) Login(ctx context.Context, email, password, code string, client Client) (*Login, error) {
+	email = cleanEmail(email)
+	name := email
 	if len(name) > 64 {
 		name = name[:64]
 	}
@@ -381,7 +385,7 @@ func (s *Service) Login(ctx context.Context, username, password, code string, cl
 	if err := throttled(); err != nil {
 		return nil, err
 	}
-	invalid := spec.Unauthorized("auth.invalid_credentials", "the username or the password is wrong")
+	invalid := spec.Unauthorized("auth.invalid_credentials", "the email or the password is wrong")
 	failed := func(known string, reason string) (*Login, error) {
 		s.logins.fail(pair)
 		s.addresses.fail(client.network())
@@ -396,7 +400,7 @@ func (s *Service) Login(ctx context.Context, username, password, code string, cl
 		// keep the panel busy.
 		return failed("", "password")
 	}
-	user, err := s.store.UserByUsername(ctx, username)
+	user, err := s.store.UserByEmail(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
 		s.hasher.Waste(ctx, password)
 		// The name is not in the log: people type passwords there by mistake.
@@ -410,19 +414,19 @@ func (s *Service) Login(ctx context.Context, username, password, code string, cl
 		return nil, err
 	}
 	if !matches {
-		return failed(user.Username, "password")
+		return failed(user.Email, "password")
 	}
 	if user.Disabled {
-		return failed(user.Username, "disabled")
+		return failed(user.Email, "disabled")
 	}
 	s.logins.succeed(pair)
 	if user.SecondFactor {
-		audit.From(ctx).About(user.Username)
+		audit.From(ctx).About(user.Email)
 		if strings.TrimSpace(code) == "" {
 			// Every login of the user starts like this. Without the rest, somebody
 			// else can have the password.
 			audit.From(ctx).Unless("login|" + pair)
-			s.event(slog.LevelInfo, "login.code_required", "user", user.Username, "remote", client.Remote)
+			s.event(slog.LevelInfo, "login.code_required", "user", user.Email, "remote", client.Remote)
 			return nil, spec.Unauthorized("auth.code_required", "write the code of your application too")
 		}
 		if err := s.checkCode(ctx, user, code, client); err != nil {
@@ -445,8 +449,8 @@ func (s *Service) Login(ctx context.Context, username, password, code string, cl
 	if err := s.store.RecordLogin(ctx, user.ID); err != nil {
 		return nil, err
 	}
-	s.event(slog.LevelInfo, "login.success", "user", user.Username, "remote", client.Remote)
-	audit.From(ctx).By(user.Username, "")
+	s.event(slog.LevelInfo, "login.success", "user", user.Email, "remote", client.Remote)
+	audit.From(ctx).By(user.Email, "")
 	audit.From(ctx).Answers("login|" + pair)
 	return login, nil
 }
@@ -469,8 +473,8 @@ func (s *Service) openSession(ctx context.Context, user store.User, client Clien
 	}
 	err := s.store.CreateSession(ctx, session, user)
 	if errors.Is(err, store.ErrNotFound) {
-		s.event(slog.LevelWarn, "login.failure", "user", user.Username, "reason", "the user changed", "remote", client.Remote)
-		return nil, spec.Unauthorized("auth.invalid_credentials", "the username or the password is wrong")
+		s.event(slog.LevelWarn, "login.failure", "user", user.Email, "reason", "the user changed", "remote", client.Remote)
+		return nil, spec.Unauthorized("auth.invalid_credentials", "the email or the password is wrong")
 	}
 	if err != nil {
 		return nil, err
@@ -549,7 +553,7 @@ func (s *Service) authenticate(r *http.Request) (*Principal, error) {
 	if subtle.ConstantTimeCompare(hashToken(keyOf(r)), session.KeyHash) != 1 {
 		// Another application of the server has the cookie, or somebody
 		// opened an address of the API by hand.
-		s.event(slog.LevelWarn, "session.without_key", "user", user.Username, "remote", ClientOf(r).Remote)
+		s.event(slog.LevelWarn, "session.without_key", "user", user.Email, "remote", ClientOf(r).Remote)
 		return nil, errNoKey
 	}
 	if now.Sub(session.LastUsedAt) >= touchInterval {
@@ -596,23 +600,23 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 	if err != nil {
 		return nil, err
 	}
-	audit.From(r.Context()).By(principal.Username, principal.Token)
+	audit.From(r.Context()).By(principal.Email, principal.Token)
 	if op.SessionOnly && principal.Token != "" {
-		s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "token", principal.Token, "operation", op.ID)
+		s.event(slog.LevelWarn, "access.denied", "user", principal.Email, "token", principal.Token, "operation", op.ID)
 		return nil, spec.Forbidden("auth.session_only", "a token cannot do this: log in to the panel")
 	}
 	if op.HasParam(ServerParam) {
 		server, err := strconv.ParseInt(r.PathValue(ServerParam), 10, 64)
 		if err != nil || server <= 0 || !principal.Sees(server) {
 			if err == nil && server > 0 {
-				s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "operation", op.ID, "server", server)
+				s.event(slog.LevelWarn, "access.denied", "user", principal.Email, "operation", op.ID, "server", server)
 			}
 			return nil, NoServer()
 		}
 		principal = principal.On(server)
 	}
 	if op.Permission != spec.Authenticated && !principal.Can(rbac.Permission(op.Permission)) {
-		s.event(slog.LevelWarn, "access.denied", "user", principal.Username, "operation", op.ID, "permission", op.Permission, "server", principal.Server)
+		s.event(slog.LevelWarn, "access.denied", "user", principal.Email, "operation", op.ID, "permission", op.Permission, "server", principal.Server)
 		return nil, spec.Forbidden("auth.forbidden", "your role cannot do this")
 	}
 	return WithPrincipal(r.Context(), principal), nil
@@ -664,7 +668,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	if err := s.store.DeleteSession(ctx, principal.session); err != nil {
 		return err
 	}
-	s.event(slog.LevelInfo, "logout", "user", principal.Username)
+	s.event(slog.LevelInfo, "logout", "user", principal.Email)
 	return nil
 }
 

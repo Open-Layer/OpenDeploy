@@ -127,7 +127,7 @@ func TestReleases(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
 	for number := int64(1); number <= 3; number++ {
-		r, err := s.CreateRelease(ctx, stack.ID, Release{Origin: OriginPerson, Username: "ana", Branch: "main", File: "f", Variables: "A=1"})
+		r, err := s.CreateRelease(ctx, stack.ID, Release{Origin: OriginPerson, User: "ana", Branch: "main", File: "f", Variables: "A=1"})
 		if err != nil || r.Number != number || r.State != StackDeploying || r.StartedAt.IsZero() || !r.CommitAt.IsZero() || len(r.Images) != 0 {
 			t.Fatalf("created %+v, %v", r, err)
 		}

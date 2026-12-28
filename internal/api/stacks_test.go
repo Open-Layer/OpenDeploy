@@ -165,7 +165,7 @@ func TestStacks(t *testing.T) {
 	}
 
 	logs := p.logs.String()
-	for _, event := range []string{"event=stack.create user=operator stack=shop", "event=stack.update", "event=stack.delete user=operator stack=shop volumes=false", "a stack was deployed", "code=stack.start_failed about=services.db restored=true"} {
+	for _, event := range []string{"event=stack.create user=operator@example.com stack=shop", "event=stack.update", "event=stack.delete user=operator@example.com stack=shop volumes=false", "a stack was deployed", "code=stack.start_failed about=services.db restored=true"} {
 		if !strings.Contains(logs, event) {
 			t.Errorf("the log has no %q: %s", event, logs)
 		}

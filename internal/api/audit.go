@@ -33,7 +33,7 @@ type AuditEntry struct {
 	Action     string        `json:"action" example:"containers.stop" doc:"The operation of the API. \"access.read\" is seeing something without permission, and \"access.recover\" the command that gives a new password on the server."`
 	Outcome    string        `json:"outcome" enum:"done,refused,failed"`
 	Code       string        `json:"code" doc:"The code of the error, or empty. The one of a field has its name before, as days.too_large."`
-	Username   string        `json:"username" doc:"Who did it. It can be empty."`
+	User       string        `json:"user" doc:"The email of who did it. It can be empty."`
 	Known      bool          `json:"known" doc:"Whether the panel knew that it was that user. If not, the name is the account that somebody tried to use."`
 	Token      string        `json:"token" doc:"The name of the token that did it, or empty."`
 	Remote     string        `json:"remote" doc:"The address that it came from."`
@@ -50,7 +50,7 @@ type AuditPage struct {
 
 // AuditPeople are the names that the audit log can be filtered by.
 type AuditPeople struct {
-	Usernames []string `json:"usernames" doc:"Also the ones of users that do not exist anymore."`
+	Users []string `json:"users" doc:"Also the ones of users that do not exist anymore."`
 }
 
 // note says in the audit log what a request is about, when the log of the panel
@@ -141,7 +141,7 @@ func (deps Dependencies) audit(ctx context.Context, event string, attrs ...any) 
 	}
 	user := ""
 	if principal := auth.PrincipalFrom(ctx); principal != nil {
-		user = principal.Username
+		user = principal.Email
 		if principal.Token != "" {
 			attrs = append(attrs, "token", principal.Token)
 		}
@@ -186,7 +186,7 @@ func registerAudit(reg *spec.Registry, deps Dependencies) {
 		Before   int64  `query:"before" minimum:"0" doc:"Only what is older than this entry, as next says."`
 		Limit    int    `query:"limit" minimum:"0" maximum:"200" doc:"How many entries to return at most. Zero, or nothing, is 200."`
 	}) (AuditPage, error) {
-		filter := store.AuditFilter{Username: in.User, Server: in.Server, Area: in.Area, Problems: in.Problems, Before: in.Before}
+		filter := store.AuditFilter{User: in.User, Server: in.Server, Area: in.Area, Problems: in.Problems, Before: in.Before}
 		var err error
 		if filter.From, err = sinceFrom(in.From); err != nil {
 			return AuditPage{}, err
@@ -216,7 +216,7 @@ func registerAudit(reg *spec.Registry, deps Dependencies) {
 			}
 			page.Entries = append(page.Entries, AuditEntry{
 				ID: e.ID, At: e.At, LastAt: e.LastAt, Times: e.Times, Action: e.Action, Outcome: e.Outcome, Code: e.Code,
-				Username: e.Username, Known: e.Known, Token: e.Token, Remote: e.Remote, Server: e.Server, ServerName: e.ServerName, Facts: facts,
+				User: e.User, Known: e.Known, Token: e.Token, Remote: e.Remote, Server: e.Server, ServerName: e.ServerName, Facts: facts,
 			})
 		}
 		return page, nil
@@ -227,6 +227,6 @@ func registerAudit(reg *spec.Registry, deps Dependencies) {
 		Summary: "Returns the names of who is in the audit log.",
 	}, func(ctx context.Context, _ *struct{}) (AuditPeople, error) {
 		names, err := deps.Audit.People(ctx)
-		return AuditPeople{Usernames: list(names)}, err
+		return AuditPeople{Users: list(names)}, err
 	})
 }

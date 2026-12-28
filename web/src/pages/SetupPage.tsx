@@ -12,7 +12,7 @@ export function SetupPage() {
   const i18n = useI18n()
   const { t } = i18n
   const { start } = useSession()
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -28,9 +28,9 @@ export function SetupPage() {
     setBusy(true)
     setErrors(noErrors)
     try {
-      start(await call('setupCreate', { body: { username, displayName, password } }))
+      start(await call('setupCreate', { body: { email, displayName, password } }))
     } catch (error) {
-      setErrors(formErrors(error, ['username', 'displayName', 'password'], i18n))
+      setErrors(formErrors(error, ['email', 'displayName', 'password'], i18n))
       setBusy(false)
     }
   }
@@ -51,15 +51,16 @@ export function SetupPage() {
           autoFocus
         />
         <TextField
-          label={t('setup.username')}
-          name="username"
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-          error={errors.fields.username}
-          help={t('setup.usernameHelp')}
+          label={t('setup.email')}
+          name="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.fields.email}
           autoComplete="username"
+          inputMode="email"
           autoCapitalize="none"
           spellCheck={false}
+          placeholder="ana@example.com"
         />
         <PasswordField
           label={t('setup.password')}

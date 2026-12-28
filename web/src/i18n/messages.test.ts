@@ -96,7 +96,7 @@ test('fieldProblemMessage prefers the message of the field', () => {
   assert.equal(fieldProblemMessage('en', 'password', 'too_short'), en.fieldProblems['password.too_short'])
   assert.equal(fieldProblemMessage('en', 'newPassword', 'too_short'), en.fieldProblems['password.too_short'])
   assert.equal(fieldProblemMessage('en', 'currentPassword', 'wrong'), en.fieldProblems['currentPassword.wrong'])
-  assert.equal(fieldProblemMessage('es', 'username', 'invalid_format'), es.fieldProblems['username.invalid_format'])
+  assert.equal(fieldProblemMessage('es', 'email', 'invalid_format'), es.fieldProblems['email.invalid_format'])
   assert.equal(fieldProblemMessage('es', 'role', 'not_allowed'), es.fieldProblems.not_allowed)
   assert.equal(fieldProblemMessage('es', 'owner.email', 'required'), es.fieldProblems.required)
   assert.equal(fieldProblemMessage('es', 'anything', 'a_code_that_nobody_knows'), es.fieldProblems.unknown)

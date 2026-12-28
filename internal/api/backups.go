@@ -138,7 +138,7 @@ type BackupRun struct {
 	Folder     string          `json:"folder" doc:"Where the place has it: the folder of the backup, and the one of the copy."`
 	Kind       string          `json:"kind" enum:"volumes,stack,server,panel"`
 	Origin     string          `json:"origin" enum:"person,schedule,search" doc:"With search, somebody found it in the place."`
-	Username   string          `json:"username" doc:"Who asked for it."`
+	User       string          `json:"user" doc:"The email of who asked for it."`
 	State      string          `json:"state" enum:"waiting,running,done,failed,canceled"`
 	Kept       bool            `json:"kept" doc:"Whether the place still has it. It can be restored when it also ended well."`
 	Protected  bool            `json:"protected" doc:"Whether it needs the permission host.access."`
@@ -227,7 +227,7 @@ func backupOf(ctx context.Context, p store.BackupPlan, last *backups.Run) Backup
 func backupRunOf(ctx context.Context, r backups.Run) BackupRun {
 	out := BackupRun{
 		ID: r.ID, Action: r.Action, Backup: r.Plan, Place: r.Place, BackupName: r.PlanName, PlaceName: r.PlaceName, Folder: r.Folder + "/" + r.Stamp, Kind: r.Kind, Origin: r.Origin,
-		Username: r.Username, State: r.State, Kept: r.Kept, Protected: r.HostAccess, Problem: r.Problem, Incomplete: r.Content.Incomplete, Size: r.Size, Sent: r.Sent,
+		User: r.User, State: r.State, Kept: r.Kept, Protected: r.HostAccess, Problem: r.Problem, Incomplete: r.Content.Incomplete, Size: r.Size, Sent: r.Sent,
 		Volumes: []BackupVolume{}, Stacks: list(r.Content.Stacks), FromGit: list(r.Content.FromGit), Targets: []BackupTarget{}, Stack: r.Content.Stack,
 		CreatedAt: r.CreatedAt, StartedAt: moment(r.StartedAt), EndedAt: moment(r.EndedAt),
 	}
@@ -468,7 +468,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		Description: "One runs at a time on each server, and the others wait. `backupRuns.list` says how they go.",
 	}, func(ctx context.Context, in *backupInput) ([]BackupRun, error) {
 		name := notePlan(ctx, in.ID)
-		found, err := on(ctx).Backups.Start(ctx, in.ID, auth.PrincipalFrom(ctx).Username, can(ctx, rbac.HostAccess))
+		found, err := on(ctx).Backups.Start(ctx, in.ID, auth.PrincipalFrom(ctx).Email, can(ctx, rbac.HostAccess))
 		if err != nil {
 			return nil, err
 		}
@@ -544,7 +544,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		ID   int64 `path:"id" doc:"The identifier of the copy."`
 		Body BackupRestore
 	}) (BackupRun, error) {
-		request := backups.RestoreRequest{Stack: in.Body.Stack, By: auth.PrincipalFrom(ctx).Username, Access: can(ctx, rbac.HostAccess), StackAccess: in.Body.AllowHostAccess}
+		request := backups.RestoreRequest{Stack: in.Body.Stack, By: auth.PrincipalFrom(ctx).Email, Access: can(ctx, rbac.HostAccess), StackAccess: in.Body.AllowHostAccess}
 		for _, t := range in.Body.Volumes {
 			request.Targets = append(request.Targets, backups.Target{Volume: t.Volume, As: t.As})
 		}

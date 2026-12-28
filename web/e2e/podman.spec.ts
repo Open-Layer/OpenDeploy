@@ -105,7 +105,7 @@ volumes: {data: {}}
   test('can have the panel itself', async () => {
     test.skip(panelImage === '', 'needs an image of the panel: ODTEST_PANEL_IMAGE, in that Docker')
     await installPanel(second)
-    const created = await askPanel<{ key: string }>(second, 'POST', '/setup', {}, { username: 'ana', password: newPassword() })
+    const created = await askPanel<{ key: string }>(second, 'POST', '/setup', {}, { email: 'ana@example.com', password: newPassword() })
     const session = { Cookie: /^set-cookie: ([^;\s]+)/im.exec(created.text)?.[1] ?? '', 'OpenDeploy-Session-Key': created.body.key }
     const { body: engine } = await askPanel<{ engine: string; rootless: boolean }>(second, 'GET', '/servers/1/system/info', session)
     expect(engine).toMatchObject({ engine: 'podman', rootless: true })

@@ -99,14 +99,14 @@ func TestAlertsAndTheirMessages(t *testing.T) {
 		t.Errorf("silencing an alert: %d %s", got.Code, got.Body)
 	}
 	p.do("GET", "/alerts?open=true", nil, viewer).decode(t, &page)
-	if len(page.Open) != 1 || page.Open[0].SilencedBy != "operator" {
+	if len(page.Open) != 1 || page.Open[0].SilencedBy != "operator@example.com" {
 		t.Errorf("after the silence: %+v", page)
 	}
 	// Whoever has no role on the server does not know about it.
-	if got := p.do("POST", "/users", NewUser{Username: "nobody", Password: testPassword}, admin); got.Code != http.StatusCreated {
+	if got := p.do("POST", "/users", NewUser{Email: "nobody@example.com", Password: testPassword}, admin); got.Code != http.StatusCreated {
 		t.Fatalf("a user without roles: %d %s", got.Code, got.Body)
 	}
-	nobody := p.do("POST", "/auth/login", LoginRequest{Username: "nobody", Password: testPassword}, nil).caller(t)
+	nobody := p.do("POST", "/auth/login", LoginRequest{Email: "nobody@example.com", Password: testPassword}, nil).caller(t)
 	p.do("GET", "/alerts", nil, nobody).decode(t, &page)
 	if len(page.Open)+len(page.Past) != 0 {
 		t.Errorf("a user without roles sees %+v", page)

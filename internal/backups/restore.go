@@ -61,7 +61,7 @@ func (s *Service) Restore(ctx context.Context, id int64, request RestoreRequest)
 	}
 	out, err := s.Store.AddBackupRun(ctx, store.BackupRun{
 		Server: s.Server, Action: "restore", Source: run.ID, Plan: run.Plan, Place: run.Place, PlanName: run.PlanName, PlaceName: run.PlaceName, Folder: run.Folder, Stamp: run.Stamp,
-		Kind: run.Kind, Origin: "person", Username: request.By, State: store.BackupWaiting, HostAccess: request.Access, CreatedAt: s.Now(),
+		Kind: run.Kind, Origin: "person", User: request.By, State: store.BackupWaiting, HostAccess: request.Access, CreatedAt: s.Now(),
 		Content: Content{Targets: request.Targets, Stack: request.Stack, StackAccess: request.StackAccess && request.Access && request.Stack != ""}.text(),
 	})
 	if err == nil {
@@ -228,7 +228,7 @@ func (s *Service) deploy(ctx context.Context, run *store.BackupRun, m manifest, 
 	}
 	text := m.Stacks[at]
 	err := s.Stacks.Deploy(ctx, stacks.Request{
-		Source: stacks.Source{Name: name, File: text.File, Variables: text.Variables}, New: true, By: run.Username,
+		Source: stacks.Source{Name: name, File: text.File, Variables: text.Variables}, New: true, By: run.User,
 	}, docker.ChangeOptions{AllowHostAccess: access})
 	var known *spec.Error
 	if errors.As(err, &known) {

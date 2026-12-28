@@ -23,7 +23,7 @@ type AccessModel struct {
 
 // NewUser creates a user.
 type NewUser struct {
-	Username    string       `json:"username" maxLength:"64" doc:"3 to 32 characters: lower case letters, digits, dots, dashes and underscores."`
+	Email       string       `json:"email" maxLength:"254" example:"ana@example.com"`
 	DisplayName string       `json:"displayName,omitempty" maxLength:"64"`
 	Password    string       `json:"password" maxLength:"512" format:"password" doc:"12 to 128 characters."`
 	Admin       bool         `json:"admin,omitempty" doc:"Whether it can do everything, on every server."`
@@ -32,6 +32,7 @@ type NewUser struct {
 
 // UserUpdate changes a user. A field that is left out stays as it is.
 type UserUpdate struct {
+	Email       *string      `json:"email,omitempty" maxLength:"254" doc:"The address that it logs in with from now on."`
 	DisplayName *string      `json:"displayName,omitempty" maxLength:"64"`
 	Admin       *bool        `json:"admin,omitempty"`
 	Roles       []ServerRole `json:"roles,omitempty" doc:"The role on every server: the ones that are not here are lost. An administrator has none."`
@@ -122,7 +123,7 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 			return User{}, err
 		}
 		user, err := deps.Auth.CreateUser(ctx, auth.NewUser{
-			Username:    in.Body.Username,
+			Email:       in.Body.Email,
 			DisplayName: in.Body.DisplayName,
 			Password:    in.Body.Password,
 			Admin:       in.Body.Admin,
@@ -167,7 +168,7 @@ func registerUsers(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return User{}, err
 		}
-		user, err := deps.Auth.UpdateUser(ctx, in.ID, auth.UserChange{DisplayName: in.Body.DisplayName, Admin: in.Body.Admin, Roles: roles, Disabled: in.Body.Disabled})
+		user, err := deps.Auth.UpdateUser(ctx, in.ID, auth.UserChange{Email: in.Body.Email, DisplayName: in.Body.DisplayName, Admin: in.Body.Admin, Roles: roles, Disabled: in.Body.Disabled})
 		if err != nil {
 			return User{}, err
 		}

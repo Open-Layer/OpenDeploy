@@ -6,7 +6,7 @@ import (
 )
 
 // throttle slows down repeated failures, as wrong passwords. Each key, such
-// as a username or an address, can fail a few times. After that it has to
+// as a email or an address, can fail a few times. After that it has to
 // wait, and each new failure doubles the wait.
 //
 // It lives in memory: a restart of the panel forgets it, and that is fine,

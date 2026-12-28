@@ -28,9 +28,9 @@ func here(role string) map[int64]string { return map[int64]string{LocalServer: r
 
 // mustCreate creates an administrator, or a user with a role on the server of
 // the panel.
-func mustCreate(t *testing.T, s *Store, username, role string) User {
+func mustCreate(t *testing.T, s *Store, email, role string) User {
 	t.Helper()
-	u := NewUser{Username: username, DisplayName: "Test " + username, PasswordHash: "hash-of-" + username}
+	u := NewUser{Email: email, DisplayName: "Test " + email, PasswordHash: "hash-of-" + email}
 	if u.Admin = role == "admin"; !u.Admin {
 		u.Roles = here(role)
 	}
@@ -51,28 +51,28 @@ func TestCreateAndReadUsers(t *testing.T) {
 		t.Fatalf("count = %d, %v", count, err)
 	}
 	alice := mustCreate(t, s, "alice", "admin")
-	if alice.ID == 0 || alice.Username != "alice" || !alice.Admin || len(alice.Roles) != 0 || alice.Disabled || alice.Theme != "system" || alice.Locale != "" {
+	if alice.ID == 0 || alice.Email != "alice" || !alice.Admin || len(alice.Roles) != 0 || alice.Disabled || alice.Theme != "system" || alice.Locale != "" {
 		t.Errorf("unexpected user: %+v", alice)
 	}
 	if alice.CreatedAt.IsZero() || !alice.CreatedAt.Equal(alice.UpdatedAt) || alice.LastLoginAt != nil {
 		t.Errorf("unexpected dates: %+v", alice)
 	}
 
-	if _, err := s.CreateUser(ctx, NewUser{Username: "ALICE", PasswordHash: "x", Roles: here("viewer")}); !errors.Is(err, ErrUsernameTaken) {
-		t.Errorf("a username that only differs in its case was accepted: %v", err)
+	if _, err := s.CreateUser(ctx, NewUser{Email: "ALICE", PasswordHash: "x", Roles: here("viewer")}); !errors.Is(err, ErrEmailTaken) {
+		t.Errorf("a email that only differs in its case was accepted: %v", err)
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Username: "mallory", PasswordHash: "x", Roles: here("root")}); err == nil {
+	if _, err := s.CreateUser(ctx, NewUser{Email: "mallory", PasswordHash: "x", Roles: here("root")}); err == nil {
 		t.Error("the database accepted a role that does not exist")
 	}
-	if _, err := s.CreateUser(ctx, NewUser{Username: "mallory", PasswordHash: "x", Roles: map[int64]string{7: "viewer"}}); !errors.Is(err, ErrNoServer) {
+	if _, err := s.CreateUser(ctx, NewUser{Email: "mallory", PasswordHash: "x", Roles: map[int64]string{7: "viewer"}}); !errors.Is(err, ErrNoServer) {
 		t.Errorf("a role on a server that does not exist: %v", err)
 	}
 
-	found, err := s.UserByUsername(ctx, "Alice")
+	found, err := s.UserByEmail(ctx, "Alice")
 	if err != nil || found.ID != alice.ID {
-		t.Errorf("UserByUsername = %+v, %v", found, err)
+		t.Errorf("UserByEmail = %+v, %v", found, err)
 	}
-	if _, err := s.UserByUsername(ctx, "nobody"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UserByEmail(ctx, "nobody"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 	if _, err := s.User(ctx, 9999); !errors.Is(err, ErrNotFound) {
@@ -85,8 +85,8 @@ func TestCreateAndReadUsers(t *testing.T) {
 	if err != nil || len(users) != 3 {
 		t.Fatalf("users = %v, %v", users, err)
 	}
-	if users[0].Username != "alice" || users[1].Username != "bob" || users[2].Username != "Zoe" {
-		t.Errorf("the users are not sorted by name whatever their case: %s, %s, %s", users[0].Username, users[1].Username, users[2].Username)
+	if users[0].Email != "alice" || users[1].Email != "bob" || users[2].Email != "Zoe" {
+		t.Errorf("the users are not sorted by name whatever their case: %s, %s, %s", users[0].Email, users[1].Email, users[2].Email)
 	}
 }
 
@@ -98,7 +98,7 @@ func TestOnlyOneFirstUser(t *testing.T) {
 	results := make([]error, 8)
 	for i := range results {
 		wg.Go(func() {
-			_, results[i] = s.CreateFirstUser(ctx, NewUser{Username: "admin" + string(rune('a'+i)), PasswordHash: "x", Admin: true})
+			_, results[i] = s.CreateFirstUser(ctx, NewUser{Email: "admin" + string(rune('a'+i)), PasswordHash: "x", Admin: true})
 		})
 	}
 	wg.Wait()

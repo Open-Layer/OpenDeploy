@@ -123,13 +123,13 @@ func (a *Act) change(fn func(e *store.AuditEntry)) {
 
 // By says who does it. token is the name of the token, or empty.
 func (a *Act) By(username, token string) {
-	a.change(func(e *store.AuditEntry) { e.Username, e.Token, e.Known = username, token, true })
+	a.change(func(e *store.AuditEntry) { e.User, e.Token, e.Known = username, token, true })
 }
 
 // About says whose account somebody tries to use, when the panel does not know
 // yet that it is that person.
 func (a *Act) About(username string) {
-	a.change(func(e *store.AuditEntry) { e.Username = username })
+	a.change(func(e *store.AuditEntry) { e.User = username })
 }
 
 // On says which server it is about.
@@ -330,13 +330,13 @@ func (r *Recorder) Write(ctx context.Context, entry store.AuditEntry) {
 			entry.Remote, entry.Facts, entry.Server, entry.ServerName = "", nil, 0, ""
 		}
 	case entry.Outcome != store.AuditDone:
-		if count, err := r.store.CountAuditProblems(ctx, entry.Username, since); err == nil && count >= maxProblems {
+		if count, err := r.store.CountAuditProblems(ctx, entry.User, since); err == nil && count >= maxProblems {
 			entry.Remote, entry.Server, entry.ServerName = "", 0, ""
 			entry.Facts = slices.DeleteFunc(slices.Clone(entry.Facts), func(f store.AuditFact) bool { return f.Name != FactOperation })
 		}
 	}
 	if err := r.store.AddAudit(ctx, entry, since); err != nil {
-		r.log.Error("could not write the audit log", "action", entry.Action, "user", entry.Username, "error", err)
+		r.log.Error("could not write the audit log", "action", entry.Action, "user", entry.User, "error", err)
 	}
 }
 

@@ -371,7 +371,7 @@ func TestACopyKeepsTheLastOnes(t *testing.T) {
 		t.Errorf("the folder of the plan is %q", plan.Folder)
 	}
 	first := f.copied(t, plan)
-	if first.State != store.BackupDone || !first.Kept || first.Size != 1024 || first.Sent != 100 || first.HostAccess || first.Username != "ana" || first.PlaceName != "Disk" {
+	if first.State != store.BackupDone || !first.Kept || first.Size != 1024 || first.Sent != 100 || first.HostAccess || first.User != "ana" || first.PlaceName != "Disk" {
 		t.Fatalf("the first copy: %+v", first)
 	}
 	var m manifest

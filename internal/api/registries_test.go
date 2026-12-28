@@ -88,7 +88,7 @@ func TestRegistries(t *testing.T) {
 	if strings.Contains(logs, registrySecret) {
 		t.Errorf("the log has the password: %s", logs)
 	}
-	for _, event := range []string{"event=registry.create user=root registry=ghcr.io", "event=registry.update", "event=registry.delete"} {
+	for _, event := range []string{"event=registry.create user=root@example.com registry=ghcr.io", "event=registry.update", "event=registry.delete"} {
 		if !strings.Contains(logs, event) {
 			t.Errorf("the log has no %q: %s", event, logs)
 		}

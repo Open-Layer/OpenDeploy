@@ -42,7 +42,7 @@ func (s *Service) proven(ctx context.Context, password, field string, client Cli
 	if user, err = s.User(ctx, principal.UserID); err != nil {
 		return store.User{}, nil, err
 	}
-	pair := user.Username + "|" + client.network()
+	pair := user.Email + "|" + client.network()
 	release, err := s.turn(ctx)
 	if err != nil {
 		return store.User{}, nil, err
@@ -67,7 +67,7 @@ func (s *Service) proven(ctx context.Context, password, field string, client Cli
 	if !matches {
 		s.logins.fail(pair)
 		s.proofs.fail(account)
-		s.event(slog.LevelWarn, "password.check_failed", "user", user.Username, "remote", client.Remote)
+		s.event(slog.LevelWarn, "password.check_failed", "user", user.Email, "remote", client.Remote)
 		return store.User{}, nil, invalid(spec.FieldError{Field: field, Code: "wrong", Detail: "it is not your current password"})
 	}
 	s.logins.succeed(pair)
@@ -82,12 +82,12 @@ func (s *Service) checkCode(ctx context.Context, user store.User, code string, c
 	key := strconv.FormatInt(user.ID, 10)
 	// Six digits are few, so every address counts together.
 	if wait := s.codes.wait(key); wait > 0 {
-		s.event(slog.LevelWarn, "login.throttled", "user", user.Username, "remote", client.Remote)
+		s.event(slog.LevelWarn, "login.throttled", "user", user.Email, "remote", client.Remote)
 		return spec.TooManyRequests("auth.throttled", "too many attempts: wait before trying again", wait)
 	}
 	wrong := func(reason string) error {
 		s.codes.fail(key)
-		s.event(slog.LevelWarn, "second_factor.failure", "user", user.Username, "reason", reason, "remote", client.Remote)
+		s.event(slog.LevelWarn, "second_factor.failure", "user", user.Email, "reason", reason, "remote", client.Remote)
 		return spec.Unauthorized("auth.code_wrong", "the code is wrong, or somebody already used it")
 	}
 	second, err := s.store.SecondFactor(ctx, user.ID)
@@ -106,13 +106,13 @@ func (s *Service) checkCode(ctx context.Context, user store.User, code string, c
 			return err
 		}
 		s.codes.succeed(key)
-		s.event(slog.LevelWarn, "second_factor.recovery_code_used", "user", user.Username, "left", second.Codes-1, "remote", client.Remote)
+		s.event(slog.LevelWarn, "second_factor.recovery_code_used", "user", user.Email, "left", second.Codes-1, "remote", client.Remote)
 		audit.From(ctx).Note("recovery_code", true)
 		return nil
 	}
 	secret, err := s.box.Open(second.Secret, secondPurpose(user.ID))
 	if err != nil {
-		s.log.Error("the second factor of a user cannot be read with the key of the panel", "user", user.Username)
+		s.log.Error("the second factor of a user cannot be read with the key of the panel", "user", user.Email)
 		return spec.Conflict("auth.code_lost", "the panel cannot read the second factor anymore: use a code to recover the access")
 	}
 	step, matches := matchingStep(secret, code, s.now())
@@ -149,7 +149,7 @@ func (s *Service) StartSecondFactor(ctx context.Context, password, host string, 
 		}
 	}
 	s.pairings[user.ID] = pairing{secret: secret, at: s.now()}
-	return Pairing{Secret: secret, Address: totpAddress(user.Username, host, secret)}, nil
+	return Pairing{Secret: secret, Address: totpAddress(user.Email, host, secret)}, nil
 }
 
 // ConfirmSecondFactor turns on the second factor with the first code of the
@@ -192,7 +192,7 @@ func (s *Service) ConfirmSecondFactor(ctx context.Context, code string, client C
 	if err := s.store.DeleteOtherSessions(ctx, user.ID, principal.session); err != nil {
 		return nil, err
 	}
-	s.event(slog.LevelInfo, "second_factor.on", "user", user.Username, "remote", client.Remote)
+	s.event(slog.LevelInfo, "second_factor.on", "user", user.Email, "remote", client.Remote)
 	return codes, nil
 }
 
@@ -232,7 +232,7 @@ func (s *Service) StopSecondFactor(ctx context.Context, password, code string, c
 	if _, err := s.store.DeleteSecondFactor(ctx, user.ID); err != nil {
 		return err
 	}
-	s.event(slog.LevelWarn, "second_factor.off", "user", user.Username, "remote", client.Remote)
+	s.event(slog.LevelWarn, "second_factor.off", "user", user.Email, "remote", client.Remote)
 	return nil
 }
 
@@ -247,7 +247,7 @@ func (s *Service) RenewRecoveryCodes(ctx context.Context, password, code string,
 	if err := s.store.SetRecoveryCodes(ctx, user.ID, hashes); err != nil {
 		return nil, err
 	}
-	s.event(slog.LevelInfo, "second_factor.new_codes", "user", user.Username, "remote", client.Remote)
+	s.event(slog.LevelInfo, "second_factor.new_codes", "user", user.Email, "remote", client.Remote)
 	return codes, nil
 }
 
@@ -267,7 +267,7 @@ func (s *Service) ResetSecondFactor(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	audit.From(ctx).Note("user", user.Username)
+	audit.From(ctx).Note("user", user.Email)
 	if principal := PrincipalFrom(ctx); principal != nil && principal.UserID == id {
 		return spec.Conflict("user.self_change", "turn off your own second factor in your settings")
 	}
@@ -278,6 +278,6 @@ func (s *Service) ResetSecondFactor(ctx context.Context, id int64) error {
 	if !had {
 		return spec.Conflict("second_factor.off", "the user has no second factor")
 	}
-	s.event(slog.LevelWarn, "second_factor.reset", "user", user.Username, "by", actor(ctx))
+	s.event(slog.LevelWarn, "second_factor.reset", "user", user.Email, "by", actor(ctx))
 	return nil
 }

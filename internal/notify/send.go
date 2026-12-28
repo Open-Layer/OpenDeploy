@@ -54,7 +54,9 @@ const (
 	// does not accept, and also the chat of Telegram.
 	ProblemSender   = "sender"
 	ProblemReceiver = "receiver"
-	ProblemLimit    = "limit"
+	// ProblemNobody is that no user that has to receive it can log in.
+	ProblemNobody = "nobody"
+	ProblemLimit  = "limit"
 	// ProblemStatus is a webhook that does not answer that it is fine.
 	ProblemStatus = "status"
 	// ProblemWebhook is a bot of Telegram that sends its messages to another

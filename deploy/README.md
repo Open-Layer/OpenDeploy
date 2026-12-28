@@ -50,7 +50,7 @@ Run the commands from the root of the source code.
 
 The browser warns about the certificate, because the panel created it and no authority signed it. See [The certificate](#the-certificate).
 
-5. Create the first administrator, with a username and a password of at least 12 characters. The panel has no default user or password.
+5. Create the first administrator, with an email and a password of at least 12 characters. The panel has no default user or password.
 
    Do it as soon as the panel starts: until then, whoever opens it first becomes its administrator. This user has the power of the root user of the server.
 
@@ -100,7 +100,7 @@ These are for the user that will have the containers, without root. For the ones
 | Back up | `systemctl --user stop opendeploy`, then `(umask 077 && podman volume export opendeploy_data > opendeploy-backup.tar)`, and start it again |
 | Restore | `systemctl --user stop opendeploy`, then `podman volume rm opendeploy_data && podman volume create opendeploy_data && podman volume import opendeploy_data opendeploy-backup.tar`, and start it again |
 | See the log | `journalctl --user --unit opendeploy --follow` |
-| Give a user a new password | `podman exec opendeploy /opendeploy admin reset-password USERNAME` |
+| Give a user a new password | `podman exec opendeploy /opendeploy admin reset-password EMAIL` |
 | Remove it | `systemctl --user stop opendeploy`, delete the file and run `systemctl --user daemon-reload`. `podman volume rm opendeploy_data` deletes its data, and cannot be undone |
 
 What is written above about the backups is true here too: whoever has that file can take control of the panel and of its servers.
@@ -319,7 +319,7 @@ docker compose -f deploy/compose.yaml logs -f
 When nobody can log in, give a user a new password from the server. The command prints a new random password once, ends the sessions of that user and enables it. It also turns off its second factor and deletes its access tokens:
 
 ```bash
-docker compose -f deploy/compose.yaml exec opendeploy /opendeploy admin reset-password USERNAME
+docker compose -f deploy/compose.yaml exec opendeploy /opendeploy admin reset-password EMAIL
 ```
 
 ## Alerts

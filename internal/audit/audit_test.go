@@ -94,7 +94,7 @@ func TestWhatAnEntrySays(t *testing.T) {
 	got := f.all(t)[0]
 	got.Facts[4].Value = fmt.Sprint(len([]rune(got.Facts[4].Value)))
 	want := store.AuditEntry{
-		ID: 1, At: f.at, LastAt: f.at, Times: 1, Action: "containers.stop", Outcome: "done", Username: "ana", Known: true, Token: "deployments", Remote: "192.0.2.1", Server: 2, ServerName: "Shop",
+		ID: 1, At: f.at, LastAt: f.at, Times: 1, Action: "containers.stop", Outcome: "done", User: "ana", Known: true, Token: "deployments", Remote: "192.0.2.1", Server: 2, ServerName: "Shop",
 		Facts: []store.AuditFact{{Name: "container", Value: "shop-web"}, {Name: "credentials", Value: "true"}, {Name: "names", Value: "a, b"}, {Name: "address", Value: "two lines"}, {Name: "place", Value: "201"}},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -210,7 +210,7 @@ func TestAStrangerDoesNotFillTheLog(t *testing.T) {
 		From(ctx).By("ana", "")
 		return spec.Forbidden("auth.forbidden", "no")
 	})
-	if last := f.all(t)[0]; last.Username != "ana" || last.Remote != "192.0.2.1" || len(last.Facts) != 1 {
+	if last := f.all(t)[0]; last.User != "ana" || last.Remote != "192.0.2.1" || len(last.Facts) != 1 {
 		t.Errorf("the entry of a user: %+v", last)
 	}
 }
@@ -232,13 +232,13 @@ func TestAUserDoesNotFillTheLog(t *testing.T) {
 	}
 	refused("ana", 3*maxProblems)
 	got := f.all(t)
-	if len(got) != maxProblems+1 || got[0].Times != 2*maxProblems || got[0].Username != "ana" || got[0].Remote != "" || got[0].Server != 0 || len(got[0].Facts) != 0 {
+	if len(got) != maxProblems+1 || got[0].Times != 2*maxProblems || got[0].User != "ana" || got[0].Remote != "" || got[0].Server != 0 || len(got[0].Facts) != 0 {
 		t.Fatalf("%d entries, and the last one is %+v", len(got), got[0])
 	}
 	// The ones of the others are whole, and so is what works.
 	refused("luis", 1)
 	f.request(stop, "192.0.2.1", func(ctx context.Context) error { From(ctx).By("ana", ""); return nil })
-	if got = f.all(t); got[0].Outcome != store.AuditDone || len(got[0].Facts) != 1 || got[1].Username != "luis" || len(got[1].Facts) != 1 {
+	if got = f.all(t); got[0].Outcome != store.AuditDone || len(got[0].Facts) != 1 || got[1].User != "luis" || len(got[1].Facts) != 1 {
 		t.Errorf("the next entries are %+v", got[:2])
 	}
 	// The next hour starts again.
@@ -277,7 +277,7 @@ func TestHalfOfALogin(t *testing.T) {
 	}
 	time.Sleep(f.patience / 4)
 	got := f.all(t)
-	if len(got) != 3 || got[0].Code != "auth.code_required" || got[0].Username != "luis" || got[0].Known || got[0].Times != 1 {
+	if len(got) != 3 || got[0].Code != "auth.code_required" || got[0].User != "luis" || got[0].Known || got[0].Times != 1 {
 		t.Errorf("the entries are %+v", got)
 	}
 }

@@ -26,7 +26,7 @@ import { useSession } from '../session/SessionProvider.tsx'
 
 /** The name that the panel shows for a user. */
 function nameOf(user: User): string {
-  return user.displayName || user.username
+  return user.displayName || user.email
 }
 
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'password' | 'tokens' | 'second' | 'delete'; user: User }
@@ -42,7 +42,7 @@ function CreateDialog({ onClose, onDone }: DialogProps) {
   const { t } = i18n
   const toast = useToast()
   const { list, several } = useServers()
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [displayName, setDisplayName] = useState('')
   // Somebody new only looks. With several servers, the person chooses where.
   const [access, setAccess] = useState<Access>(() => ({ admin: false, roles: several || !list[0] ? {} : { [list[0].id]: 'viewer' } }))
@@ -55,12 +55,12 @@ function CreateDialog({ onClose, onDone }: DialogProps) {
     setBusy(true)
     setErrors(noErrors)
     try {
-      const created = await call('usersCreate', { body: { username, displayName, password, ...bodyOf(access) } })
+      const created = await call('usersCreate', { body: { email, displayName, password, ...bodyOf(access) } })
       toast.success(t('users.created', { name: nameOf(created) }))
       onDone()
       onClose()
     } catch (error) {
-      setErrors(formErrors(error, ['username', 'displayName', 'roles', 'password'], i18n))
+      setErrors(formErrors(error, ['email', 'displayName', 'roles', 'password'], i18n))
       setBusy(false)
     }
   }
@@ -70,15 +70,16 @@ function CreateDialog({ onClose, onDone }: DialogProps) {
       <ModalBody>
         <FormError message={errors.form} />
         <TextField
-          label={t('users.username')}
-          name="username"
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-          error={errors.fields.username}
-          help={t('users.usernameHelp')}
+          label={t('users.email')}
+          name="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.fields.email}
           autoComplete="off"
+          inputMode="email"
           autoCapitalize="none"
           spellCheck={false}
+          placeholder="ana@example.com"
           data-autofocus
         />
         <TextField
@@ -115,6 +116,7 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
   const i18n = useI18n()
   const { t } = i18n
   const toast = useToast()
+  const [email, setEmail] = useState(user.email)
   const [displayName, setDisplayName] = useState(user.displayName)
   const [access, setAccess] = useState(() => accessOf(user))
   const [enabled, setEnabled] = useState(!user.disabled)
@@ -131,6 +133,7 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
       const updated = await call('usersUpdate', {
         path: { id: user.id },
         body: {
+          ...(email.trim() !== user.email && { email }),
           ...(displayName !== user.displayName && { displayName }),
           ...(!sameAccess(access, accessOf(user)) && bodyOf(access)),
           ...(enabled === user.disabled && { disabled: !enabled }),
@@ -140,7 +143,7 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
       onDone()
       onClose()
     } catch (error) {
-      setErrors(formErrors(error, ['displayName', 'roles'], i18n))
+      setErrors(formErrors(error, ['email', 'displayName', 'roles'], i18n))
       setBusy(false)
     }
   }
@@ -158,6 +161,19 @@ function EditDialog({ user, self, onClose, onDone }: DialogProps & { user: User;
           autoComplete="off"
           optional
           data-autofocus
+        />
+        <TextField
+          label={t('users.email')}
+          name="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.fields.email}
+          help={t('users.emailHelp')}
+          placeholder="ana@example.com"
+          autoComplete="off"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
         />
         <AccessFields
           value={access}
@@ -285,13 +301,13 @@ function UserCard({ user, self, onAction }: UserCardProps) {
   return (
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex items-start gap-3">
-        <Avatar displayName={user.displayName} username={user.username} className="size-10" />
+        <Avatar displayName={user.displayName} email={user.email} className="size-10" />
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
             <span className="truncate">{name}</span>
             {self && <Badge tone="info">{t('users.you')}</Badge>}
           </h2>
-          <p className="truncate font-mono text-xs text-muted">{user.username}</p>
+          <p className="truncate font-mono text-xs text-muted">{user.email}</p>
         </div>
         <ActionMenu
           label={t('users.actions', { name })}
@@ -323,6 +339,7 @@ function UserCard({ user, self, onAction }: UserCardProps) {
         <Badge tone={user.disabled ? 'warn' : 'ok'} dot>
           {t(user.disabled ? 'users.disabled' : 'users.active')}
         </Badge>
+        {!user.email.includes('@') && <Badge tone="warn">{t('users.noEmail')}</Badge>}
         {user.secondFactor && <Badge>{t('users.secondFactor')}</Badge>}
         {user.tokens > 0 && <Badge>{t('users.tokenCount', { count: user.tokens })}</Badge>}
       </div>

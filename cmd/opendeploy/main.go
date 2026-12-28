@@ -53,7 +53,7 @@ Usage:
 Commands:
   serve        Run the panel. It is the default.
   healthcheck  Ask the running panel whether it works. The image uses it.
-  admin reset-password USERNAME
+  admin reset-password EMAIL
                Give a user a new random password, end its sessions and enable
                it. It prints the password once. Use it when nobody can log in.
   version      Print the version.
@@ -274,7 +274,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 // panel. They work on the database directly, also while the panel runs.
 func admin(ctx context.Context, args, environ []string, stdout, stderr io.Writer) int {
 	if len(args) != 2 || args[0] != "reset-password" {
-		_, _ = fmt.Fprintln(stderr, "usage: opendeploy admin reset-password USERNAME")
+		_, _ = fmt.Fprintln(stderr, "usage: opendeploy admin reset-password EMAIL")
 		return 2
 	}
 	cfg, err := config.Load(environ)

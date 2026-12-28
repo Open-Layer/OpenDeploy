@@ -51,9 +51,9 @@ func (f *fixture) codeNow(secret string) string { return codeAt(secret, stepOf(f
 
 func TestTurningOnTheSecondFactor(t *testing.T) {
 	f := newFixture(t)
-	user := f.user(t, "ana", rbac.Viewer)
+	user := f.user(t, "ana@example.com", rbac.Viewer)
 	ana := f.as(t, user)
-	other, err := f.Login(ana, "ana", goodPassword, "", client)
+	other, err := f.Login(ana, "ana@example.com", goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,11 +71,11 @@ func TestTurningOnTheSecondFactor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if address.Scheme != "otpauth" || address.Host != "totp" || address.Path != "/OpenDeploy:ana@panel.example.com" || address.Query().Get("secret") != pairing.Secret || address.Query().Get("issuer") != "OpenDeploy" {
+	if address.Scheme != "otpauth" || address.Host != "totp" || address.Path != "/OpenDeploy:ana@example.com (panel.example.com)" || address.Query().Get("secret") != pairing.Secret || address.Query().Get("issuer") != "OpenDeploy" {
 		t.Errorf("the address is %s", pairing.Address)
 	}
 	// Nothing changed yet.
-	if _, err := f.Login(ana, "ana", goodPassword, "", client); err != nil {
+	if _, err := f.Login(ana, "ana@example.com", goodPassword, "", client); err != nil {
 		t.Fatalf("a second factor that nobody confirmed asks for a code: %v", err)
 	}
 	wrong := "000000"
@@ -111,13 +111,13 @@ func TestTurningOnTheSecondFactor(t *testing.T) {
 		t.Error("the secret is in the database or in the log")
 	}
 	// The code that confirmed it does not work again.
-	_, err = f.Login(ana, "ana", goodPassword, code, client)
+	_, err = f.Login(ana, "ana@example.com", goodPassword, code, client)
 	wantError(t, err, http.StatusUnauthorized, "auth.code_wrong")
 }
 
 func TestAPairingEnds(t *testing.T) {
 	f := newFixture(t)
-	ana := f.as(t, f.user(t, "ana", rbac.Viewer))
+	ana := f.as(t, f.user(t, "ana@example.com", rbac.Viewer))
 	pairing, err := f.StartSecondFactor(ana, goodPassword, "", client)
 	if err != nil {
 		t.Fatal(err)
@@ -130,46 +130,46 @@ func TestAPairingEnds(t *testing.T) {
 func TestLoginWithASecondFactor(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	secret, codes := f.pair(t, f.as(t, f.user(t, "ana", rbac.Viewer)))
+	secret, codes := f.pair(t, f.as(t, f.user(t, "ana@example.com", rbac.Viewer)))
 
 	// Only whoever has the password learns that a code is missing.
-	_, err := f.Login(ctx, "ana", "not the password", "", client)
+	_, err := f.Login(ctx, "ana@example.com", "not the password", "", client)
 	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
-	_, err = f.Login(ctx, "ana", "not the password", f.codeNow(secret), client)
+	_, err = f.Login(ctx, "ana@example.com", "not the password", f.codeNow(secret), client)
 	wantError(t, err, http.StatusUnauthorized, "auth.invalid_credentials")
-	_, err = f.Login(ctx, "ana", goodPassword, " ", client)
+	_, err = f.Login(ctx, "ana@example.com", goodPassword, " ", client)
 	wantError(t, err, http.StatusUnauthorized, "auth.code_required")
 
 	code := f.codeNow(secret)
-	if _, err := f.Login(ctx, "ana", goodPassword, code, client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, code, client); err != nil {
 		t.Fatalf("the code of now: %v", err)
 	}
-	_, err = f.Login(ctx, "ana", goodPassword, code, client)
+	_, err = f.Login(ctx, "ana@example.com", goodPassword, code, client)
 	wantError(t, err, http.StatusUnauthorized, "auth.code_wrong")
 
 	// The clock of a phone can be 30 seconds late or early, and not more.
 	f.clock.Advance(5 * time.Minute)
 	now := stepOf(f.clock.Now())
 	for step, good := range map[int64]bool{now - 2: false, now + 2: false, now - 1: true} {
-		_, err := f.Login(ctx, "ana", goodPassword, codeAt(secret, step), client)
+		_, err := f.Login(ctx, "ana@example.com", goodPassword, codeAt(secret, step), client)
 		if (err == nil) != good {
 			t.Errorf("the code of %d periods away: %v", step-now, err)
 		}
 	}
-	if _, err := f.Login(ctx, "ana", goodPassword, codeAt(secret, now+1), client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, codeAt(secret, now+1), client); err != nil {
 		t.Errorf("the next code: %v", err)
 	}
 	// An older one than the last does not work anymore.
-	_, err = f.Login(ctx, "ana", goodPassword, codeAt(secret, now), client)
+	_, err = f.Login(ctx, "ana@example.com", goodPassword, codeAt(secret, now), client)
 	wantError(t, err, http.StatusUnauthorized, "auth.code_wrong")
 
 	// Each code to recover the access works once, as people write it.
-	if _, err := f.Login(ctx, "ana", goodPassword, strings.ToUpper(strings.ReplaceAll(codes[0], "-", " ")), client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, strings.ToUpper(strings.ReplaceAll(codes[0], "-", " ")), client); err != nil {
 		t.Errorf("a code to recover the access: %v", err)
 	}
-	_, err = f.Login(ctx, "ana", goodPassword, codes[0], client)
+	_, err = f.Login(ctx, "ana@example.com", goodPassword, codes[0], client)
 	wantError(t, err, http.StatusUnauthorized, "auth.code_wrong")
-	user, _ := f.store.UserByUsername(ctx, "ana")
+	user, _ := f.store.UserByEmail(ctx, "ana@example.com")
 	if left, err := f.RecoveryCodes(ctx, user.ID); err != nil || left != recoveryCodes-1 {
 		t.Errorf("%d codes are left (%v)", left, err)
 	}
@@ -180,11 +180,11 @@ func TestLoginWithASecondFactor(t *testing.T) {
 func TestGuessingTheCodeIsSlowedDown(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	secret, _ := f.pair(t, f.as(t, f.user(t, "ana", rbac.Viewer)))
+	secret, _ := f.pair(t, f.as(t, f.user(t, "ana@example.com", rbac.Viewer)))
 	from := func(i int) Client { return Client{Remote: "198.51.100." + string(rune('1'+i))} }
 	var waited bool
 	for i := range 8 {
-		_, err := f.Login(ctx, "ana", goodPassword, "00000"+string(rune('0'+i)), from(i))
+		_, err := f.Login(ctx, "ana@example.com", goodPassword, "00000"+string(rune('0'+i)), from(i))
 		var visible *spec.Error
 		if !errors.As(err, &visible) {
 			t.Fatalf("err = %v", err)
@@ -194,10 +194,10 @@ func TestGuessingTheCodeIsSlowedDown(t *testing.T) {
 	if !waited {
 		t.Fatal("nobody has to wait after eight wrong codes")
 	}
-	_, err := f.Login(ctx, "ana", goodPassword, f.codeNow(secret), from(8))
+	_, err := f.Login(ctx, "ana@example.com", goodPassword, f.codeNow(secret), from(8))
 	wantError(t, err, http.StatusTooManyRequests, "auth.throttled")
 	f.clock.Advance(time.Hour)
-	if _, err := f.Login(ctx, "ana", goodPassword, f.codeNow(secret), client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, f.codeNow(secret), client); err != nil {
 		t.Errorf("after waiting: %v", err)
 	}
 }
@@ -205,7 +205,7 @@ func TestGuessingTheCodeIsSlowedDown(t *testing.T) {
 func TestTurningOffTheSecondFactor(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	user := f.user(t, "ana", rbac.Viewer)
+	user := f.user(t, "ana@example.com", rbac.Viewer)
 	ana := f.as(t, user)
 	wantError(t, f.StopSecondFactor(ana, goodPassword, "123456", client), http.StatusConflict, "second_factor.off")
 	secret, codes := f.pair(t, ana)
@@ -220,7 +220,7 @@ func TestTurningOffTheSecondFactor(t *testing.T) {
 	if err := f.StopSecondFactor(ana, goodPassword, fresh[0], client); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Login(ctx, "ana", goodPassword, "", client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, "", client); err != nil {
 		t.Errorf("a login without a second factor: %v", err)
 	}
 }
@@ -228,7 +228,7 @@ func TestTurningOffTheSecondFactor(t *testing.T) {
 func TestAnAdministratorTurnsOffTheSecondFactorOfAnother(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	root, ana := f.user(t, "root", rbac.Admin), f.user(t, "ana", rbac.Viewer)
+	root, ana := f.user(t, "root@example.com", rbac.Admin), f.user(t, "ana@example.com", rbac.Viewer)
 	asRoot := f.as(t, root)
 	wantError(t, f.ResetSecondFactor(asRoot, ana.ID), http.StatusConflict, "second_factor.off")
 	f.pair(t, f.as(t, ana))
@@ -237,15 +237,15 @@ func TestAnAdministratorTurnsOffTheSecondFactorOfAnother(t *testing.T) {
 	if err := f.ResetSecondFactor(asRoot, ana.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Login(ctx, "ana", goodPassword, "", client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, "", client); err != nil {
 		t.Errorf("after it: %v", err)
 	}
 	// The server turns off the one of the only administrator.
-	password, second, err := f.RecoverAccess(ctx, "root")
+	password, second, err := f.RecoverAccess(ctx, "root@example.com")
 	if err != nil || !second {
 		t.Fatalf("the access of root: %v, %v", second, err)
 	}
-	if _, err := f.Login(ctx, "root", password, "", client); err != nil {
+	if _, err := f.Login(ctx, "root@example.com", password, "", client); err != nil {
 		t.Errorf("the recovered administrator: %v", err)
 	}
 }
@@ -255,11 +255,11 @@ func TestAnAdministratorTurnsOffTheSecondFactorOfAnother(t *testing.T) {
 func TestALostKeyLeavesTheCodesToRecoverTheAccess(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	secret, codes := f.pair(t, f.as(t, f.user(t, "ana", rbac.Viewer)))
+	secret, codes := f.pair(t, f.as(t, f.user(t, "ana@example.com", rbac.Viewer)))
 	f.Service.box = newFixture(t).Service.box
-	_, err := f.Login(ctx, "ana", goodPassword, f.codeNow(secret), client)
+	_, err := f.Login(ctx, "ana@example.com", goodPassword, f.codeNow(secret), client)
 	wantError(t, err, http.StatusConflict, "auth.code_lost")
-	if _, err := f.Login(ctx, "ana", goodPassword, codes[0], client); err != nil {
+	if _, err := f.Login(ctx, "ana@example.com", goodPassword, codes[0], client); err != nil {
 		t.Errorf("a code to recover the access: %v", err)
 	}
 }
@@ -298,8 +298,8 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := f.as(t, f.user(t, "root", rbac.Admin))
-	olga := f.as(t, f.user(t, "olga", rbac.Operator))
+	root := f.as(t, f.user(t, "root@example.com", rbac.Admin))
+	olga := f.as(t, f.user(t, "olga@example.com", rbac.Operator))
 	other := strconv.FormatInt(second.ID, 10)
 
 	all := f.token(t, root, NewToken{Name: "all", Scope: ScopeAll})
@@ -355,9 +355,9 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 
 func TestATokenEnds(t *testing.T) {
 	f := newFixture(t)
-	root := f.user(t, "root", rbac.Admin)
+	root := f.user(t, "root@example.com", rbac.Admin)
 	asRoot := f.as(t, root)
-	olga := f.user(t, "olga", rbac.Operator)
+	olga := f.user(t, "olga@example.com", rbac.Operator)
 	asOlga := f.as(t, olga)
 	enter := func(text string) (context.Context, error) {
 		return f.Authorize(onServer(bearer(text), "1"), aboutServer(rbac.ResourcesWrite))
@@ -427,7 +427,7 @@ func TestATokenEnds(t *testing.T) {
 func TestCreateToken(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	user := f.user(t, "olga", rbac.Operator)
+	user := f.user(t, "olga@example.com", rbac.Operator)
 	olga := f.as(t, user)
 
 	text, token, err := f.CreateToken(olga, NewToken{Name: "  Deployments ", Scope: "operator", Server: 1, Days: 90})
@@ -463,7 +463,7 @@ func TestCreateToken(t *testing.T) {
 // send in the same header.
 func TestAnotherPasswordInTheHeaderIsNotAToken(t *testing.T) {
 	f := newFixture(t)
-	login, err := f.openSession(context.Background(), f.user(t, "ana", rbac.Viewer), client)
+	login, err := f.openSession(context.Background(), f.user(t, "ana@example.com", rbac.Viewer), client)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-import type { NotificationChannel, NotificationSettings } from '../api/schema.ts'
+import type { NotificationChannel, NotificationSettings, User } from '../api/schema.ts'
 
 export const channelsPath = '/notifications'
 export const rulesPath = '/notifications/alerts'
@@ -20,11 +20,16 @@ export function addressesOf(text: string): string[] {
   return [...new Set(text.split(/[\s,;]+/).filter((address) => address !== ''))]
 }
 
+/** Whether a user has an address. The ones of before v1.0.0 can have only a name. */
+export function hasEmail(user: Pick<User, 'email'>): boolean {
+  return user.email.includes('@')
+}
+
 /** Where a way to notify sends, in a few words. */
-export function whereOf(kind: ChannelKind, { to, chat, chatTitle, url }: NotificationSettings): string {
+export function whereOf(kind: ChannelKind, { to, users, chat, chatTitle, url }: NotificationSettings, people: readonly Pick<User, 'id' | 'email'>[]): string {
   switch (kind) {
     case 'email':
-      return (to ?? []).join(', ')
+      return [...new Set([...people.filter((user) => users?.includes(user.id)).map((user) => user.email), ...(to ?? [])])].join(', ')
     case 'telegram':
       return chatTitle || (chat ?? '')
     case 'webhook':

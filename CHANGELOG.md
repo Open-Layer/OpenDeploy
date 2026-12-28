@@ -18,10 +18,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Interface with a side menu, light and dark themes, English and Spanish, and a layout for phones.
 - Docker image and `deploy/compose.yaml`, with the installation guide in `deploy/README.md`.
 - CI jobs for the binary, the interface and the image.
-- First-run setup: the first page creates the first administrator, with a username and a password.
+- First-run setup: the first page creates the first administrator, with an email and a password.
 - Native authentication: passwords stored with Argon2id, sessions that other applications of the same server cannot use, and waits after repeated failed logins.
 - Users and three fixed roles: administrator, operator and viewer. The server checks the permission of every operation.
 - Settings of each user: name, language, theme and password. The language and the theme follow the user to every browser.
+- The user is an email. The notifications by email go to the users that somebody chooses, and each one receives what it can see. The users of before keep their name until somebody writes their address.
 - `opendeploy admin reset-password`, to recover the access of a user from the server.
 - End-to-end tests in a real browser, on a computer and on a phone.
 - Dashboard: the processor, the memory and the storage of the server in real time, and the counts of the resources of Docker.

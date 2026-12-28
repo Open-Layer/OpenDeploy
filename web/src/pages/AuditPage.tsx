@@ -72,7 +72,7 @@ function Row({ entry }: { entry: AuditEntry }) {
     }
     return value
   }
-  const who = entry.username === '' ? t(entry.known ? 'audit.fromServer' : 'audit.nobody') : entry.username
+  const who = entry.user === '' ? t(entry.known ? 'audit.fromServer' : 'audit.nobody') : entry.user
   const why = entry.code === 'auth.forbidden' ? t('audit.forbidden') : entry.code === 'auth.code_required' ? t('audit.codeMissing') : reason(entry.code)
   const where = [several ? server : '', entry.remote].filter(Boolean)
 
@@ -99,7 +99,7 @@ function Row({ entry }: { entry: AuditEntry }) {
       <div className="min-w-0 text-[13px]">
         <p className="flex flex-wrap items-center gap-x-1.5 text-ink">
           <span className="min-w-0 break-words">{who}</span>
-          {!entry.known && entry.username !== '' && <span className="text-muted">({t('audit.unproven')})</span>}
+          {!entry.known && entry.user !== '' && <span className="text-muted">({t('audit.unproven')})</span>}
         </p>
         {entry.token !== '' && <p className="break-words text-muted">{t('audit.withToken', { name: entry.token })}</p>}
         {where.length > 0 && <p className="break-words text-muted">{where.join(' · ')}</p>}
@@ -191,7 +191,7 @@ export function AuditPage() {
             label={t('audit.who')}
             value={filter.user}
             onChange={(user) => change({ user })}
-            options={[{ value: '', label: t('audit.everybody') }, ...(people.data?.usernames ?? []).map((name) => ({ value: name, label: name }))]}
+            options={[{ value: '', label: t('audit.everybody') }, ...(people.data?.users ?? []).map((name) => ({ value: name, label: name }))]}
           />
           <SelectField
             label={t('audit.area')}

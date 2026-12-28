@@ -89,8 +89,8 @@ export interface AuditEntry {
   times: number;
   /** The name of the token that did it, or empty. */
   token: string;
-  /** Who did it. It can be empty. */
-  username: string;
+  /** The email of who did it. It can be empty. */
+  user: string;
 }
 
 export interface AuditPage {
@@ -101,7 +101,7 @@ export interface AuditPage {
 
 export interface AuditPeople {
   /** Also the ones of users that do not exist anymore. */
-  usernames: string[];
+  users: string[];
 }
 
 export interface Backup {
@@ -341,8 +341,8 @@ export interface BackupRun {
   state: "waiting" | "running" | "done" | "failed" | "canceled";
   /** What a restoration writes. */
   targets: BackupTarget[];
-  /** Who asked for it. */
-  username: string;
+  /** The email of who asked for it. */
+  user: string;
   /** What the copy has. */
   volumes: BackupVolume[];
 }
@@ -646,6 +646,12 @@ export interface DomainFields {
   stack?: string;
   /** Automatic asks Let's Encrypt for it. Internal is signed by the proxy itself, and the browsers warn about it. None is only HTTP. */
   tls: "automatic" | "own" | "internal" | "none";
+}
+
+export interface EmailChange {
+  currentPassword: string;
+  /** The address to log in with from now on. */
+  email: string;
 }
 
 export interface EngineComponent {
@@ -975,8 +981,8 @@ export interface LogLine {
 export interface LoginRequest {
   /** For a user with a second factor: the code of the application, or one to recover the access. */
   code?: string;
+  email: string;
   password: string;
-  username: string;
 }
 
 export interface Mount {
@@ -1145,12 +1151,11 @@ export interface NewUser {
   /** Whether it can do everything, on every server. */
   admin?: boolean;
   displayName?: string;
+  email: string;
   /** 12 to 128 characters. */
   password: string;
   /** The role on each server of who is not an administrator. */
   roles?: ServerRole[];
-  /** 3 to 32 characters: lower case letters, digits, dots, dashes and underscores. */
-  username: string;
 }
 
 export interface NewVolume {
@@ -1222,6 +1227,8 @@ export interface NotificationSettings {
   /** Where the webhook goes. */
   url?: string;
   username?: string;
+  /** The users of the panel that receive it, besides the addresses. Whoever cannot log in, or has no role on the server of an alert, does not receive it. */
+  users?: number[];
 }
 
 export interface NotificationTest {
@@ -1640,10 +1647,9 @@ export interface Session {
 
 export interface SetupRequest {
   displayName?: string;
+  email: string;
   /** 12 to 128 characters. */
   password: string;
-  /** 3 to 32 characters: lower case letters, digits, dots, dashes and underscores. */
-  username: string;
 }
 
 export interface StackAbout {
@@ -1796,8 +1802,8 @@ export interface StackRelease {
   problem: StackProblem | null;
   startedAt: string;
   state: "deploying" | "deployed" | "failed" | "interrupted";
-  /** Who started it. Empty for a push. */
-  username: string;
+  /** The email of who started it. Empty for a push. */
+  user: string;
 }
 
 export interface StackRepository {
@@ -2078,6 +2084,8 @@ export interface User {
   disabled: boolean;
   /** The name that the interface shows. It can be empty. */
   displayName: string;
+  /** The address to log in with. It is unique, in lower case. A user of before v1.0.0 has a name here until somebody writes its address. */
+  email: string;
   id: number;
   /** Null when the user never logged in. */
   lastLoginAt: string | null;
@@ -2087,14 +2095,14 @@ export interface User {
   secondFactor: boolean;
   /** How many tokens of the API it has. */
   tokens: number;
-  /** The name to log in with. It is unique, in lower case. */
-  username: string;
 }
 
 export interface UserUpdate {
   admin?: boolean;
   disabled?: boolean;
   displayName?: string;
+  /** The address that it logs in with from now on. */
+  email?: string;
   /** The role on every server: the ones that are not here are lost. An administrator has none. */
   roles?: ServerRole[];
 }
@@ -2132,6 +2140,13 @@ export interface VolumeSizes {
 
 /** The parameters, the body and the result of each operation. */
 export interface Operations {
+  /** Changes the email of the user of the session. */
+  accountChangeEmail: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: EmailChange;
+    result: User;
+  };
   /** Changes the password of the user of the session. */
   accountChangePassword: {
     path: Record<string, never>;
@@ -2215,7 +2230,7 @@ export interface Operations {
     body: undefined;
     result: AuditPeople;
   };
-  /** Starts a session with a username and a password. */
+  /** Starts a session with an email and a password. */
   authLogin: {
     path: Record<string, never>;
     query: Record<string, never>;
@@ -3899,7 +3914,7 @@ export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
@@ -3920,6 +3935,7 @@ export type Role = (typeof roles)[number];
 
 /** How to call each operation. */
 export const operations = {
+  accountChangeEmail: { id: "account.changeEmail", method: "PUT", path: "/account/email", permission: "authenticated", kind: "json" },
   accountChangePassword: { id: "account.changePassword", method: "POST", path: "/account/password", permission: "authenticated", kind: "json" },
   accountUpdate: { id: "account.update", method: "PATCH", path: "/account", permission: "authenticated", kind: "json" },
   alertsList: { id: "alerts.list", method: "GET", path: "/alerts", permission: "authenticated", kind: "json" },

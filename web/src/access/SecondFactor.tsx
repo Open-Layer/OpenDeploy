@@ -86,7 +86,7 @@ function Codes({ codes, session, onClose }: { codes: readonly string[]; session:
         </div>
       </ModalBody>
       <ModalFooter>
-        <Button onClick={() => download(`opendeploy-${session.user.username}.txt`, `${window.location.host} — ${session.user.username}\n\n${text}\n`, 'text/plain')}>
+        <Button onClick={() => download(`opendeploy-${session.user.email}.txt`, `${window.location.host} — ${session.user.email}\n\n${text}\n`, 'text/plain')}>
           <DownloadIcon className="size-[18px]" />
           {t('secondFactor.download')}
         </Button>
@@ -180,7 +180,7 @@ function PasswordNow({ value, onChange, error, session }: PasswordNowProps) {
   return (
     <>
       {/* It tells the password manager of the browser whose password this is. */}
-      <input type="text" name="username" value={session.user.username} autoComplete="username" readOnly hidden />
+      <input type="text" name="username" value={session.user.email} autoComplete="username" readOnly hidden />
       <PasswordField
         label={t('settings.currentPassword')}
         name="password"

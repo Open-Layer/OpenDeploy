@@ -121,8 +121,8 @@ func (h *Hasher) Verify(ctx context.Context, password, encoded string) (matches,
 }
 
 // Waste spends the time of checking a password without a user to check. A
-// login with a username that does not exist then takes as long as one with
-// a wrong password, and the time does not say which usernames exist.
+// login with an email that does not exist then takes as long as one with
+// a wrong password, and the time does not say which emails exist.
 func (h *Hasher) Waste(ctx context.Context, password string) {
 	_, _, _ = h.Verify(ctx, password, h.dummy)
 }
@@ -164,20 +164,21 @@ func decodeHash(encoded string) (hashParams, []byte, []byte, error) {
 const (
 	PasswordTooShort       = "too_short"
 	PasswordTooLong        = "too_long"
-	PasswordIsTheUsername  = "same_as_username"
+	PasswordIsTheEmail     = "same_as_email"
 	PasswordIsOneCharacter = "too_simple"
 )
 
 // CheckPassword returns why a password is not acceptable, or an empty text.
-func CheckPassword(password, username string) string {
+func CheckPassword(password, email string) string {
 	length := utf8.RuneCountInString(password)
+	name, _, _ := strings.Cut(email, "@")
 	switch {
 	case length < MinPasswordLength:
 		return PasswordTooShort
 	case length > MaxPasswordLength:
 		return PasswordTooLong
-	case username != "" && strings.EqualFold(password, username):
-		return PasswordIsTheUsername
+	case email != "" && (strings.EqualFold(password, email) || strings.EqualFold(password, name)):
+		return PasswordIsTheEmail
 	}
 	first, _ := utf8.DecodeRuneInString(password)
 	if strings.Count(password, string(first)) == length {

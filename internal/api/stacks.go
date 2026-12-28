@@ -56,7 +56,7 @@ type StackRelease struct {
 	State      string        `json:"state" enum:"deploying,deployed,failed,interrupted"`
 	Problem    *StackProblem `json:"problem" doc:"Why it failed. Null when it did not."`
 	Origin     string        `json:"origin" enum:"person,push,rollback" doc:"What started it: a person, a push to the branch, or a person who goes back to another release."`
-	Username   string        `json:"username" doc:"Who started it. Empty for a push."`
+	User       string        `json:"user" doc:"The email of who started it. Empty for a push."`
 	GoesBack   int64         `json:"goesBack" doc:"The number of the release that it goes back to, or zero."`
 	Branch     string        `json:"branch"`
 	Commit     Commit        `json:"commit" doc:"Its hash is empty when the panel could not read the repository."`
@@ -263,7 +263,7 @@ func problemOf(problem *stacks.Problem, secrets bool) *StackProblem {
 
 func releaseOf(r store.Release, secrets bool) StackRelease {
 	out := StackRelease{
-		Number: r.Number, State: r.State, Problem: problemOf(stacks.ProblemOf(r.Problem), secrets), Origin: r.Origin, Username: r.Username, GoesBack: r.GoesBack, Branch: r.Branch,
+		Number: r.Number, State: r.State, Problem: problemOf(stacks.ProblemOf(r.Problem), secrets), Origin: r.Origin, User: r.User, GoesBack: r.GoesBack, Branch: r.Branch,
 		Commit: Commit{Hash: r.Hash, Message: r.Message, Author: r.Author, At: moment(r.CommitAt)}, Images: []string{}, StartedAt: r.StartedAt, FinishedAt: moment(r.FinishedAt),
 	}
 	for _, image := range r.Images {
@@ -384,7 +384,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		if !can(ctx, rbac.SecretsRead) {
 			return StackDetail{}, spec.Forbidden("auth.forbidden", "deploying a stack needs the permission secrets.read")
 		}
-		err := start(auth.PrincipalFrom(ctx).Username, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		err := start(auth.PrincipalFrom(ctx).Email, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, event, append([]any{"stack", name, "failed", err != nil}, attrs...)...)
 		if err != nil {
 			return StackDetail{}, err

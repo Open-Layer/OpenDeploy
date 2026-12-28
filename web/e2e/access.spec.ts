@@ -18,21 +18,21 @@ test('the panel asks to log in', async ({ page }) => {
 
 test('a wrong password is refused without saying what was wrong', async ({ page }) => {
   await page.goto('/')
-  const username = page.getByLabel('Username')
+  const email = page.getByLabel('Email')
   const password = page.getByLabel('Password', { exact: true })
   const submit = page.getByRole('button', { name: 'Log in' })
 
   for (const [name, secret] of [
-    [admin().username, 'this is not the password'],
+    [admin().email, 'this is not the password'],
     ['nobody.here', 'this is not the password'],
   ] as const) {
-    await username.fill(name)
+    await email.fill(name)
     await password.fill(secret)
     await submit.click()
-    await expect(page.getByRole('alert')).toHaveText('The username or the password is wrong.')
+    await expect(page.getByRole('alert')).toHaveText('The email or the password is wrong.')
   }
 
-  await username.fill('')
+  await email.fill('')
   await password.fill('')
   await submit.click()
   await expect(page.getByText('This field is required.')).toBeVisible()

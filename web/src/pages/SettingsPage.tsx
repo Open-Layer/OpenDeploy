@@ -8,6 +8,7 @@ import { useRememberPreference } from '../components/layout/Preferences.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Section } from '../components/ui/Card.tsx'
 import { FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
+import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { localeNames, locales, type Locale } from '../i18n/messages.ts'
@@ -24,6 +25,7 @@ function Profile({ session }: { session: Session }) {
   const { update } = useSession()
   const toast = useToast()
   const [displayName, setDisplayName] = useState(session.user.displayName)
+  const [changing, setChanging] = useState(false)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
 
@@ -42,9 +44,15 @@ function Profile({ session }: { session: Session }) {
 
   return (
     <Section title={t('settings.profile')}>
+      {!session.user.email.includes('@') && <p className="rounded-lg bg-warn-soft px-4 py-3 text-[13px] text-warn">{t('settings.noEmail')}</p>}
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-2 text-sm">
-        <dt className="text-muted">{t('settings.username')}</dt>
-        <dd className="font-mono text-[13px] text-ink">{session.user.username}</dd>
+        <dt className="text-muted">{t('settings.email')}</dt>
+        <dd className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="min-w-0 font-mono text-[13px] break-all text-ink">{session.user.email}</span>
+          <Button size="sm" onClick={() => setChanging(true)}>
+            {t('settings.changeEmail')}
+          </Button>
+        </dd>
         <dt className="text-muted">{t('settings.role')}</dt>
         <dd className="flex flex-wrap gap-1.5">
           <RoleBadges user={session.user} tone="info" />
@@ -68,7 +76,73 @@ function Profile({ session }: { session: Session }) {
           </Button>
         </div>
       </form>
+      <Modal ofPanel open={changing} onClose={() => setChanging(false)} title={t('settings.emailTitle')}>
+        <EmailForm session={session} onClose={() => setChanging(false)} />
+      </Modal>
     </Section>
+  )
+}
+
+/** Changes the address that the user logs in with. */
+function EmailForm({ session, onClose }: { session: Session; onClose: () => void }) {
+  const i18n = useI18n()
+  const { t } = i18n
+  const { update } = useSession()
+  const toast = useToast()
+  const [email, setEmail] = useState(session.user.email.includes('@') ? session.user.email : '')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [errors, setErrors] = useState(noErrors)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    setErrors(noErrors)
+    try {
+      const user = await call('accountChangeEmail', { body: { email, currentPassword } })
+      update({ ...session, user })
+      toast.success(t('settings.emailChanged', { email: user.email }))
+      onClose()
+    } catch (error) {
+      setErrors(formErrors(error, ['email', 'currentPassword'], i18n))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <ModalBody>
+        <FormError message={errors.form} />
+        <TextField
+          label={t('settings.newEmail')}
+          name="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.fields.email}
+          help={t('settings.newEmailHelp')}
+          placeholder="ana@example.com"
+          autoComplete="email"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          data-autofocus
+        />
+        <PasswordField
+          label={t('settings.currentPassword')}
+          name="currentPassword"
+          value={currentPassword}
+          onChange={(event) => setCurrentPassword(event.target.value)}
+          error={errors.fields.currentPassword}
+          autoComplete="current-password"
+        />
+      </ModalBody>
+      <ModalFooter>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button type="submit" variant="primary" disabled={busy}>
+          {busy ? t('common.saving') : t('settings.emailSubmit')}
+        </Button>
+      </ModalFooter>
+    </form>
   )
 }
 
@@ -143,7 +217,7 @@ function Password({ session }: { session: Session }) {
     <Section title={t('settings.password')}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         {/* It tells the password manager of the browser whose password this is. */}
-        <input type="text" name="username" value={session.user.username} autoComplete="username" readOnly hidden />
+        <input type="text" name="username" value={session.user.email} autoComplete="username" readOnly hidden />
         <FormError message={errors.form} />
         <PasswordField
           label={t('settings.currentPassword')}

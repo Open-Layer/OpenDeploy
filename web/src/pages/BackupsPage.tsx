@@ -143,7 +143,7 @@ function RunDetail({ run, onClose, onRestore }: { run: BackupRun; onClose: () =>
           )}
           <Fact label={t('backups.detail.started')}>{formatDateTime(locale, run.startedAt ?? run.createdAt)}</Fact>
           {run.startedAt && run.finishedAt && <Fact label={t('backups.detail.took')}>{formatDuration(locale, (Date.parse(run.finishedAt) - Date.parse(run.startedAt)) / 1000)}</Fact>}
-          <Fact label={t('backups.detail.by')}>{run.origin === 'person' ? run.username || t('backups.origins.person') : t(`backups.origins.${run.origin}`)}</Fact>
+          <Fact label={t('backups.detail.by')}>{run.origin === 'person' ? run.user || t('backups.origins.person') : t(`backups.origins.${run.origin}`)}</Fact>
           {run.size > 0 && <Fact label={t('backups.detail.size')}>{formatBytes(locale, run.size)}</Fact>}
           {run.sent > 0 && run.origin !== 'search' && <Fact label={t('backups.detail.sent')}>{formatBytes(locale, run.sent)}</Fact>}
           {stacks.length > 0 && <Fact label={t('backups.detail.stacks')}>{stacks.join(', ')}</Fact>}

@@ -23,7 +23,7 @@ var (
 
 // NewUser is what creating a user needs.
 type NewUser struct {
-	Username    string
+	Email       string
 	DisplayName string
 	Password    string
 	// Admin makes the user an administrator, on every server.
@@ -35,6 +35,7 @@ type NewUser struct {
 // UserChange is what an administrator can change in a user. A nil field
 // stays as it is.
 type UserChange struct {
+	Email       *string
 	DisplayName *string
 	Admin       *bool
 	// Roles replaces the role on every server when it is not nil.
@@ -58,7 +59,7 @@ func passwordProblem(field, reason string) spec.FieldError {
 	details := map[string]string{
 		PasswordTooShort:       "it needs at least 12 characters",
 		PasswordTooLong:        "it accepts at most 128 characters",
-		PasswordIsTheUsername:  "it cannot be the username",
+		PasswordIsTheEmail:     "it cannot be the email",
 		PasswordIsOneCharacter: "it cannot be one character repeated",
 	}
 	return spec.FieldError{Field: field, Code: reason, Detail: details[reason]}
@@ -84,10 +85,10 @@ func checkRoles(admin bool, roles map[int64]rbac.Role) (map[int64]string, []spec
 // created only if no other exists.
 func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store.User, error) {
 	var problems []spec.FieldError
-	username := normalizeUsername(in.Username)
-	if !usernamePattern.MatchString(username) {
-		problems = append(problems, spec.FieldError{Field: "username", Code: "invalid_format",
-			Detail: "it needs 3 to 32 characters: lower case letters, digits, dots, dashes and underscores, starting with a letter or a digit"})
+	email := cleanEmail(in.Email)
+	if !ValidEmail(email) {
+		problems = append(problems, spec.FieldError{Field: "email", Code: "invalid_format",
+			Detail: "it is an address as ana@example.com"})
 	}
 	displayName, ok := cleanDisplayName(in.DisplayName)
 	if !ok {
@@ -95,7 +96,7 @@ func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store
 	}
 	roles, wrong := checkRoles(in.Admin, in.Roles)
 	problems = append(problems, wrong...)
-	if reason := CheckPassword(in.Password, username); reason != "" {
+	if reason := CheckPassword(in.Password, email); reason != "" {
 		problems = append(problems, passwordProblem("password", reason))
 	}
 	if len(problems) > 0 {
@@ -106,7 +107,7 @@ func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store
 	if err != nil {
 		return store.User{}, err
 	}
-	record := store.NewUser{Username: username, DisplayName: displayName, PasswordHash: hash, Admin: in.Admin, Roles: roles}
+	record := store.NewUser{Email: email, DisplayName: displayName, PasswordHash: hash, Admin: in.Admin, Roles: roles}
 	if first {
 		user, err := s.store.CreateFirstUser(ctx, record)
 		if errors.Is(err, store.ErrAlreadySetUp) {
@@ -115,13 +116,31 @@ func (s *Service) createUser(ctx context.Context, in NewUser, first bool) (store
 		return user, err
 	}
 	user, err := s.store.CreateUser(ctx, record)
-	if errors.Is(err, store.ErrUsernameTaken) {
-		return store.User{}, spec.Conflict("user.username_taken", "another user has this username")
-	}
 	if errors.Is(err, store.ErrNoServer) {
 		return store.User{}, NoServer()
 	}
-	return user, err
+	return user, emailTaken(err)
+}
+
+func emailTaken(err error) error {
+	if errors.Is(err, store.ErrEmailTaken) {
+		return spec.Conflict("user.email_taken", "another user has this email")
+	}
+	return notFound(err)
+}
+
+// newEmail checks the address that a user has from now on, or returns nil when
+// it is the one that it has.
+func newEmail(act *audit.Act, user store.User, text string) (*string, error) {
+	email := cleanEmail(text)
+	if email == user.Email {
+		return nil, nil
+	}
+	if !ValidEmail(email) {
+		return nil, invalid(spec.FieldError{Field: "email", Code: "invalid_format", Detail: "it is an address as ana@example.com"})
+	}
+	act.Note("email", email)
+	return &email, nil
 }
 
 func notFound(err error) error {
@@ -146,12 +165,12 @@ func (s *Service) User(ctx context.Context, id int64) (store.User, error) {
 
 // CreateUser creates a user.
 func (s *Service) CreateUser(ctx context.Context, in NewUser) (store.User, error) {
-	audit.From(ctx).Note("user", normalizeUsername(in.Username), "admin", in.Admin)
+	audit.From(ctx).Note("user", cleanEmail(in.Email), "admin", in.Admin)
 	user, err := s.createUser(ctx, in, false)
 	if err != nil {
 		return store.User{}, err
 	}
-	s.event(slog.LevelInfo, "user.created", "user", user.Username, "admin", user.Admin, "roles", user.Roles, "by", actor(ctx))
+	s.event(slog.LevelInfo, "user.created", "user", user.Email, "admin", user.Admin, "roles", user.Roles, "by", actor(ctx))
 	return user, nil
 }
 
@@ -167,8 +186,13 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 		return store.User{}, err
 	}
 	act := audit.From(ctx)
-	act.Note("user", current.Username)
+	act.Note("user", current.Email)
 	record := store.UserChange{Disabled: change.Disabled}
+	if change.Email != nil {
+		if record.Email, err = newEmail(act, current, *change.Email); err != nil {
+			return store.User{}, err
+		}
+	}
 	if change.DisplayName != nil {
 		name, ok := cleanDisplayName(*change.DisplayName)
 		if !ok {
@@ -207,14 +231,14 @@ func (s *Service) UpdateUser(ctx context.Context, id int64, change UserChange) (
 		return store.User{}, NoServer()
 	}
 	if err != nil {
-		return store.User{}, notFound(err)
+		return store.User{}, emailTaken(err)
 	}
 	if newRole || (newState && updated.Disabled) {
 		if _, err := s.store.DeleteUserSessions(ctx, id); err != nil {
 			return store.User{}, err
 		}
 	}
-	s.event(slog.LevelInfo, "user.updated", "user", updated.Username, "admin", updated.Admin, "roles", updated.Roles, "disabled", updated.Disabled, "by", actor(ctx))
+	s.event(slog.LevelInfo, "user.updated", "user", updated.Email, "admin", updated.Admin, "roles", updated.Roles, "disabled", updated.Disabled, "by", actor(ctx))
 	return updated, nil
 }
 
@@ -225,14 +249,14 @@ func (s *Service) SetUserPassword(ctx context.Context, id int64, password string
 	if err != nil {
 		return err
 	}
-	audit.From(ctx).Note("user", user.Username)
-	if reason := CheckPassword(password, user.Username); reason != "" {
+	audit.From(ctx).Note("user", user.Email)
+	if reason := CheckPassword(password, user.Email); reason != "" {
 		return invalid(passwordProblem("password", reason))
 	}
 	if err := s.replacePassword(ctx, user, password); err != nil {
 		return err
 	}
-	s.event(slog.LevelInfo, "user.password_reset", "user", user.Username, "by", actor(ctx))
+	s.event(slog.LevelInfo, "user.password_reset", "user", user.Email, "by", actor(ctx))
 	return nil
 }
 
@@ -252,7 +276,7 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	audit.From(ctx).Note("user", user.Username)
+	audit.From(ctx).Note("user", user.Email)
 	if principal := PrincipalFrom(ctx); principal != nil && principal.UserID == id {
 		return spec.Conflict("user.self_delete", "another administrator has to delete your user")
 	}
@@ -263,13 +287,13 @@ func (s *Service) DeleteUser(ctx context.Context, id int64) error {
 	if err != nil {
 		return notFound(err)
 	}
-	s.event(slog.LevelInfo, "user.deleted", "user", user.Username, "by", actor(ctx))
+	s.event(slog.LevelInfo, "user.deleted", "user", user.Email, "by", actor(ctx))
 	return nil
 }
 
 func actor(ctx context.Context) string {
 	if principal := PrincipalFrom(ctx); principal != nil {
-		return principal.Username
+		return principal.Email
 	}
 	return ""
 }
@@ -314,6 +338,26 @@ func (s *Service) UpdateAccount(ctx context.Context, change ProfileChange) (stor
 	return user, notFound(err)
 }
 
+// ChangeEmail gives the user of the request another address, after it proves that
+// it knows its password.
+func (s *Service) ChangeEmail(ctx context.Context, password, email string, client Client) (store.User, error) {
+	user, done, err := s.proven(ctx, password, "currentPassword", client)
+	if err != nil {
+		return store.User{}, err
+	}
+	defer done()
+	next, err := newEmail(audit.From(ctx), user, email)
+	if err != nil || next == nil {
+		return user, err
+	}
+	updated, err := s.store.UpdateUser(ctx, user.ID, store.UserChange{Email: next})
+	if err != nil {
+		return store.User{}, emailTaken(err)
+	}
+	s.event(slog.LevelInfo, "email.changed", "user", updated.Email, "before", user.Email, "remote", client.Remote)
+	return updated, nil
+}
+
 // ChangePassword replaces the password of the user of the request, who has
 // to prove that it knows the current one. Every session of the user ends,
 // and a new one starts for this browser.
@@ -324,7 +368,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string, clie
 	}
 	defer done()
 
-	if reason := CheckPassword(next, user.Username); reason != "" {
+	if reason := CheckPassword(next, user.Email); reason != "" {
 		return nil, invalid(passwordProblem("newPassword", reason))
 	}
 	if next == current {
@@ -347,15 +391,15 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string, clie
 	if _, err := s.store.DeleteUserSessions(ctx, user.ID); err != nil {
 		return nil, err
 	}
-	s.event(slog.LevelInfo, "password.changed", "user", user.Username, "remote", client.Remote)
+	s.event(slog.LevelInfo, "password.changed", "user", user.Email, "remote", client.Remote)
 	return s.openSession(ctx, user, client)
 }
 
 // RecoverAccess gives a user a new random password, ends its sessions, deletes
 // its tokens, turns off its second factor and enables it again. It is for the
 // command that somebody with access to the server runs when nobody can log in.
-func (s *Service) RecoverAccess(ctx context.Context, username string) (password string, second bool, err error) {
-	user, err := s.store.UserByUsername(ctx, normalizeUsername(username))
+func (s *Service) RecoverAccess(ctx context.Context, email string) (password string, second bool, err error) {
+	user, err := s.store.UserByEmail(ctx, cleanEmail(email))
 	if err != nil {
 		return "", false, err
 	}
@@ -372,6 +416,6 @@ func (s *Service) RecoverAccess(ctx context.Context, username string) (password 
 			return "", false, err
 		}
 	}
-	s.event(slog.LevelWarn, "user.access_recovered", "user", user.Username, "second_factor", second)
+	s.event(slog.LevelWarn, "user.access_recovered", "user", user.Email, "second_factor", second)
 	return password, second, nil
 }

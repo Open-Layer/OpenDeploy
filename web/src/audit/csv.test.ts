@@ -5,7 +5,7 @@ import { cellOf, csvOf } from './csv.ts'
 
 const entry: AuditEntry = {
   id: 7, at: '2026-12-28T10:00:00Z', lastAt: '2026-12-28T10:00:00Z', times: 1, action: 'containers.stop', outcome: 'done', code: '',
-  username: 'ana', known: true, token: '', remote: '192.0.2.7', server: 1, serverName: '', facts: [{ name: 'container', value: 'shop' }, { name: 'image', value: 'nginx:1' }],
+  user: 'ana', known: true, token: '', remote: '192.0.2.7', server: 1, serverName: '', facts: [{ name: 'container', value: 'shop' }, { name: 'image', value: 'nginx:1' }],
 }
 
 test('a CSV file has a row for each entry', () => {

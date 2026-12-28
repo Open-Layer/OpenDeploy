@@ -252,11 +252,11 @@ func TestAServerIsNotTheOthers(t *testing.T) {
 	}
 
 	// The same person can be one thing here and another one there.
-	created := p.do("POST", "/users", NewUser{Username: "both", Password: testPassword, Roles: []ServerRole{{Server: 1, Role: "viewer"}, {Server: server.ID, Role: "operator"}}}, admin)
+	created := p.do("POST", "/users", NewUser{Email: "both@example.com", Password: testPassword, Roles: []ServerRole{{Server: 1, Role: "viewer"}, {Server: server.ID, Role: "operator"}}}, admin)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("a user of two servers: %d %s", created.Code, created.Body)
 	}
-	both := p.do("POST", "/auth/login", LoginRequest{Username: "both", Password: testPassword}, nil).caller(t)
+	both := p.do("POST", "/auth/login", LoginRequest{Email: "both@example.com", Password: testPassword}, nil).caller(t)
 	if refused := p.do("POST", here+"/containers/here/stop", nil, both); refused.Code != http.StatusForbidden {
 		t.Errorf("a viewer here stopped a container: %d", refused.Code)
 	}

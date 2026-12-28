@@ -45,9 +45,9 @@ interface ReleaseProps {
 function Release({ release, repository, current, open, onLog, onReturn, stack }: ReleaseProps) {
   const i18n = useI18n()
   const { t, locale, problem: messageOf } = i18n
-  const { number, state, commit, origin, username, goesBack, startedAt, problem } = release
+  const { number, state, commit, origin, user, goesBack, startedAt, problem } = release
   const subject = problem && subjectOf(problem, i18n)
-  const who = origin === 'push' ? t('git.history.push', { branch: release.branch }) : goesBack > 0 ? t('git.history.goesBack', { number: goesBack, name: username }) : t('git.history.by', { name: username })
+  const who = origin === 'push' ? t('git.history.push', { branch: release.branch }) : goesBack > 0 ? t('git.history.goesBack', { number: goesBack, name: user }) : t('git.history.by', { name: user })
   return (
     <li className="py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">

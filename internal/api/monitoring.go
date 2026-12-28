@@ -270,7 +270,7 @@ func registerMonitoring(reg *spec.Registry, deps Dependencies) {
 		note(ctx, "id", in.ID, "silent", in.Body.Silent)
 		by := ""
 		if in.Body.Silent {
-			by = auth.PrincipalFrom(ctx).Username
+			by = auth.PrincipalFrom(ctx).Email
 		}
 		return spec.None{}, deps.Monitor.Silence(ctx, on(ctx).ID, in.ID, by)
 	})
@@ -326,7 +326,7 @@ func registerMonitoring(reg *spec.Registry, deps Dependencies) {
 		ID: "checks.test", Method: http.MethodPost, Path: onServer + "/checks/test", Tag: tagAlerts, Permission: manage, ReadOnly: true, Timeout: serverTime,
 		Summary: "Visits what a health check says, without storing it.",
 	}, func(ctx context.Context, in *struct{ Body HealthCheckDraft }) (HealthVisit, error) {
-		v, err := deps.Monitor.TryCheck(ctx, on(ctx).ID, in.Body.ID, in.Body.draft(), can(ctx, rbac.HostAccess), auth.PrincipalFrom(ctx).Username)
+		v, err := deps.Monitor.TryCheck(ctx, on(ctx).ID, in.Body.ID, in.Body.draft(), can(ctx, rbac.HostAccess), auth.PrincipalFrom(ctx).Email)
 		return HealthVisit{Problem: v.Problem, Status: v.Status, Took: int(v.Took.Milliseconds()), CertificateAt: moment(v.CertificateAt)}, err
 	})
 

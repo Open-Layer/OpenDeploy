@@ -105,7 +105,7 @@ func TestDeletingAServer(t *testing.T) {
 	ctx := context.Background()
 	s := openTest(t)
 	shop := mustServer(t, s, "shop", "shop.example.com")
-	ana, err := s.CreateUser(ctx, NewUser{Username: "ana", PasswordHash: "x", Roles: map[int64]string{LocalServer: "viewer", shop.ID: "operator"}})
+	ana, err := s.CreateUser(ctx, NewUser{Email: "ana", PasswordHash: "x", Roles: map[int64]string{LocalServer: "viewer", shop.ID: "operator"}})
 	if err != nil || ana.Roles[LocalServer] != "viewer" || ana.Roles[shop.ID] != "operator" {
 		t.Fatalf("a role on each server: %+v, %v", ana, err)
 	}

@@ -99,7 +99,7 @@ func (s *Service) CreateToken(ctx context.Context, in NewToken) (text string, to
 	case err != nil:
 		return "", token, err
 	}
-	s.event(slog.LevelInfo, "token.created", "user", principal.Username, "token", token.Name, "scope", token.Scope, "token_server", token.Server, "ends", in.Days > 0)
+	s.event(slog.LevelInfo, "token.created", "user", principal.Email, "token", token.Name, "scope", token.Scope, "token_server", token.Server, "ends", in.Days > 0)
 	return text, token, nil
 }
 
@@ -110,7 +110,7 @@ func (s *Service) DeleteToken(ctx context.Context, user, id int64) error {
 		err = store.ErrNotFound
 	}
 	if err == nil {
-		audit.From(ctx).Note("user", token.Username, "token", token.Name)
+		audit.From(ctx).Note("user", token.Email, "token", token.Name)
 		err = s.store.DeleteToken(ctx, id)
 	}
 	if errors.Is(err, store.ErrNotFound) {
@@ -119,7 +119,7 @@ func (s *Service) DeleteToken(ctx context.Context, user, id int64) error {
 	if err != nil {
 		return err
 	}
-	s.event(slog.LevelInfo, "token.deleted", "user", token.Username, "token", token.Name, "by", actor(ctx))
+	s.event(slog.LevelInfo, "token.deleted", "user", token.Email, "token", token.Name, "by", actor(ctx))
 	return nil
 }
 

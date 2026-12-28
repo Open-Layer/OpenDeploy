@@ -317,10 +317,10 @@ type BackupRun struct {
 	Folder string
 	Stamp  string
 	Kind   string
-	// Origin is "person", "schedule" or "search", and Username who asked.
-	Origin   string
-	Username string
-	State    string
+	// Origin is "person", "schedule" or "search", and User who asked.
+	Origin string
+	User   string
+	State  string
 	// Kept says that the place has something of it.
 	Kept       bool
 	HostAccess bool
@@ -346,7 +346,7 @@ func scanRun(row scanner) (BackupRun, error) {
 		stopped, created    string
 		started, ended      sql.NullString
 	)
-	err := row.Scan(&r.ID, &r.Server, &r.Action, &source, &plan, &place, &r.PlanName, &r.PlaceName, &r.Folder, &r.Stamp, &r.Kind, &r.Origin, &r.Username, &r.State, &r.Kept, &r.HostAccess,
+	err := row.Scan(&r.ID, &r.Server, &r.Action, &source, &plan, &place, &r.PlanName, &r.PlaceName, &r.Folder, &r.Stamp, &r.Kind, &r.Origin, &r.User, &r.State, &r.Kept, &r.HostAccess,
 		&r.Problem, &r.Detail, &r.Size, &r.Sent, &r.Content, &stopped, &created, &started, &ended)
 	if errors.Is(err, sql.ErrNoRows) {
 		return BackupRun{}, ErrNotFound
@@ -413,7 +413,7 @@ func (s *Store) AddBackupRun(ctx context.Context, r BackupRun) (BackupRun, error
 			size, sent, content, stopped, created_at, started_at, ended_at)
 		VALUES (?, ?, NULLIF(?, 0), NULLIF(?, 0), NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		RETURNING `+runColumns,
-		r.Server, r.Action, r.Source, r.Plan, r.Place, r.PlanName, r.PlaceName, r.Folder, r.Stamp, r.Kind, r.Origin, r.Username, r.State, r.Kept, r.HostAccess, r.Problem, r.Detail,
+		r.Server, r.Action, r.Source, r.Plan, r.Place, r.PlanName, r.PlaceName, r.Folder, r.Stamp, r.Kind, r.Origin, r.User, r.State, r.Kept, r.HostAccess, r.Problem, r.Detail,
 		r.Size, r.Sent, r.Content, string(stopped), formatTime(r.CreatedAt), nullTime(r.StartedAt), nullTime(r.EndedAt)))
 }
 

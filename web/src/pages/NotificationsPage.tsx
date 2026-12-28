@@ -50,6 +50,8 @@ function Channels() {
     useCallback(() => call('notificationsList'), []),
     { refreshMs: 30_000 },
   )
+  const users = useQuery(useCallback(() => call('usersList'), []))
+  const people = users.data ?? []
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   const all = list.data ?? []
@@ -93,7 +95,7 @@ function Channels() {
               <li key={channel.id}>
                 <ResourceCard
                   name={channel.name}
-                  detail={whereOf(channel.kind, channel.settings)}
+                  detail={whereOf(channel.kind, channel.settings, people)}
                   onOpen={() => setDialog({ kind: 'edit', channel })}
                   actions={[
                     { label: t('common.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => setDialog({ kind: 'edit', channel }) },
@@ -125,8 +127,8 @@ function Channels() {
         </>
       )}
       <Modal open={dialog !== undefined} onClose={close} title={dialog === undefined ? '' : dialog.kind === 'add' ? t('notifications.add') : t(dialog.kind === 'edit' ? 'notifications.editTitle' : 'notifications.delete.title', { name: dialog.channel.name })}>
-        {dialog?.kind === 'add' && <ChannelForm onClose={close} onDone={list.reload} />}
-        {dialog?.kind === 'edit' && <ChannelForm channel={dialog.channel} onClose={close} onDone={list.reload} />}
+        {dialog?.kind === 'add' && <ChannelForm people={people} onClose={close} onDone={list.reload} />}
+        {dialog?.kind === 'edit' && <ChannelForm people={people} channel={dialog.channel} onClose={close} onDone={list.reload} />}
         {dialog?.kind === 'delete' && (
           <Confirm
             body={t('notifications.delete.body')}

@@ -12,7 +12,7 @@ export function LoginPage() {
   const i18n = useI18n()
   const { t } = i18n
   const { start, expired } = useSession()
-  const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   // The panel asks for a code only when the password is correct.
   const [asksCode, setAsksCode] = useState(false)
@@ -25,7 +25,7 @@ export function LoginPage() {
     setBusy(true)
     setErrors(noErrors)
     try {
-      start(await call('authLogin', { body: { username, password, ...(asksCode ? { code } : {}) } }))
+      start(await call('authLogin', { body: { email, password, ...(asksCode ? { code } : {}) } }))
     } catch (error) {
       setBusy(false)
       const problem = error instanceof ApiError ? error.code : ''
@@ -42,7 +42,7 @@ export function LoginPage() {
       if (problem === 'auth.invalid_credentials') {
         back()
       }
-      setErrors(formErrors(error, ['username', 'password'], i18n))
+      setErrors(formErrors(error, ['email', 'password'], i18n))
     }
   }
   const back = () => {
@@ -78,12 +78,13 @@ export function LoginPage() {
         )}
         <FormError message={errors.form} />
         <TextField
-          label={t('login.username')}
-          name="username"
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-          error={errors.fields.username}
+          label={t('login.email')}
+          name="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          error={errors.fields.email}
           autoComplete="username"
+          inputMode="email"
           autoCapitalize="none"
           spellCheck={false}
           autoFocus

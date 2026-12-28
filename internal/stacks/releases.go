@@ -137,7 +137,7 @@ func deployedRelease(releases []store.Release) (store.Release, bool) {
 // resolve finds out what a request deploys: the repository, the commit and the
 // file. It changes nothing.
 func (s *Service) resolve(ctx context.Context, request Request) (*work, error) {
-	w := &work{request: request, release: store.Release{Origin: request.origin(), Username: request.By}}
+	w := &work{request: request, release: store.Release{Origin: request.origin(), User: request.By}}
 	id, stored, err := s.repositoryOf(ctx, request.Name)
 	if err != nil {
 		return nil, err
@@ -642,7 +642,7 @@ func (s *Service) Return(ctx context.Context, name string, number int64, by stri
 	w := &work{
 		request: request, repository: repository, before: repository, options: options, images: old.Images,
 		release: store.Release{
-			Origin: store.OriginRollback, Username: by, GoesBack: number, Branch: old.Branch,
+			Origin: store.OriginRollback, User: by, GoesBack: number, Branch: old.Branch,
 			Hash: old.Hash, Message: old.Message, Author: old.Author, CommitAt: old.CommitAt,
 		},
 	}

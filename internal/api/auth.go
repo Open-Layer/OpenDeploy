@@ -15,7 +15,7 @@ import (
 // User is a user of the panel. The API never returns a password or its hash.
 type User struct {
 	ID          int64        `json:"id"`
-	Username    string       `json:"username" doc:"The name to log in with. It is unique, in lower case."`
+	Email       string       `json:"email" doc:"The address to log in with. It is unique, in lower case. A user of before v1.0.0 has a name here until somebody writes its address."`
 	DisplayName string       `json:"displayName" doc:"The name that the interface shows. It can be empty."`
 	Admin       bool         `json:"admin" doc:"Whether it can do everything, on every server."`
 	Roles       []ServerRole `json:"roles" doc:"The role on each server of who is not an administrator. A server that is not here does not exist for the user."`
@@ -44,7 +44,7 @@ func rolesOf(roles map[int64]string) []ServerRole {
 func userOf(u store.User) User {
 	return User{
 		ID:          u.ID,
-		Username:    u.Username,
+		Email:       u.Email,
 		DisplayName: u.DisplayName,
 		Admin:       u.Admin,
 		Roles:       rolesOf(u.Roles),
@@ -94,14 +94,14 @@ type Status struct {
 
 // SetupRequest creates the first administrator.
 type SetupRequest struct {
-	Username    string `json:"username" maxLength:"64" doc:"3 to 32 characters: lower case letters, digits, dots, dashes and underscores."`
+	Email       string `json:"email" maxLength:"254" example:"ana@example.com"`
 	DisplayName string `json:"displayName,omitempty" maxLength:"64"`
 	Password    string `json:"password" maxLength:"512" format:"password" doc:"12 to 128 characters."`
 }
 
 // LoginRequest starts a session.
 type LoginRequest struct {
-	Username string `json:"username" maxLength:"64"`
+	Email    string `json:"email" maxLength:"254" example:"ana@example.com"`
 	Password string `json:"password" maxLength:"512" format:"password"`
 	Code     string `json:"code,omitempty" maxLength:"64" example:"123456" doc:"For a user with a second factor: the code of the application, or one to recover the access."`
 }
@@ -112,6 +112,12 @@ type AccountUpdate struct {
 	DisplayName *string `json:"displayName,omitempty" maxLength:"64"`
 	Locale      *string `json:"locale,omitempty" enum:",en,es" doc:"Empty follows the language of the browser."`
 	Theme       *string `json:"theme,omitempty" enum:"light,dark,system"`
+}
+
+// EmailChange replaces the email of the user of the session.
+type EmailChange struct {
+	Email           string `json:"email" maxLength:"254" example:"ana@example.com" doc:"The address to log in with from now on."`
+	CurrentPassword string `json:"currentPassword" maxLength:"512" format:"password"`
 }
 
 // PasswordChange replaces the password of the user of the session.
@@ -150,7 +156,7 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Permission: spec.Public,
 		Status:     http.StatusCreated,
 	}, func(ctx context.Context, in *struct{ Body SetupRequest }) (NewSession, error) {
-		login, err := deps.Auth.Setup(ctx, in.Body.Username, in.Body.DisplayName, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
+		login, err := deps.Auth.Setup(ctx, in.Body.Email, in.Body.DisplayName, in.Body.Password, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
 			return NewSession{}, err
 		}
@@ -163,13 +169,13 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Method:  http.MethodPost,
 		Path:    "/auth/login",
 		Tag:     tagAccess,
-		Summary: "Starts a session with a username and a password.",
-		Description: "The answer sets the cookie of the session, and has its key. A wrong username, a wrong password and a disabled user get the same answer. " +
+		Summary: "Starts a session with an email and a password.",
+		Description: "The answer sets the cookie of the session, and has its key. A wrong email, a wrong password and a disabled user get the same answer. " +
 			"When the password is correct and the user has a second factor, a login without a code answers `auth.code_required`: send all of it again with the code. " +
 			"After several failures the panel answers 429 and says in `Retry-After` how many seconds to wait.",
 		Permission: spec.Public,
 	}, func(ctx context.Context, in *struct{ Body LoginRequest }) (NewSession, error) {
-		login, err := deps.Auth.Login(ctx, in.Body.Username, in.Body.Password, in.Body.Code, auth.ClientOf(spec.Request(ctx)))
+		login, err := deps.Auth.Login(ctx, in.Body.Email, in.Body.Password, in.Body.Code, auth.ClientOf(spec.Request(ctx)))
 		if err != nil {
 			return NewSession{}, err
 		}
@@ -226,6 +232,15 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 			return Session{}, err
 		}
 		return sessionOf(ctx, user), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "account.changeEmail", Method: http.MethodPut, Path: "/account/email", Tag: tagAccess, Permission: spec.Authenticated, SessionOnly: true,
+		Summary:     "Changes the email of the user of the session.",
+		Description: "It needs the current password, because the next login is with the new address. The panel does not write to it to know whether it exists.",
+	}, func(ctx context.Context, in *struct{ Body EmailChange }) (User, error) {
+		user, err := deps.Auth.ChangeEmail(ctx, in.Body.CurrentPassword, in.Body.Email, auth.ClientOf(spec.Request(ctx)))
+		return userOf(user), err
 	})
 
 	spec.Handle(reg, spec.Operation{

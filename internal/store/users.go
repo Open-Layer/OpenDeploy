@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	// ErrUsernameTaken says that another user has the username.
-	ErrUsernameTaken = errors.New("store: the username is taken")
+	// ErrEmailTaken says that another user has the email.
+	ErrEmailTaken = errors.New("store: the email is taken")
 	// ErrAlreadySetUp says that the first user already exists.
 	ErrAlreadySetUp = errors.New("store: the panel already has users")
 	// ErrLastAdmin says that a change would leave the panel without an
@@ -24,7 +24,7 @@ var (
 // User is a user of the panel.
 type User struct {
 	ID           int64
-	Username     string
+	Email        string
 	DisplayName  string
 	PasswordHash string
 	// Admin says that the user can do everything, on every server. The
@@ -47,7 +47,7 @@ type User struct {
 
 // NewUser is what creating a user needs.
 type NewUser struct {
-	Username     string
+	Email        string
 	DisplayName  string
 	PasswordHash string
 	Admin        bool
@@ -57,6 +57,7 @@ type NewUser struct {
 
 // UserChange is what can change in a user. A nil field stays as it is.
 type UserChange struct {
+	Email       *string
 	DisplayName *string
 	Admin       *bool
 	// Roles replaces the role on every server when it is not nil.
@@ -66,7 +67,7 @@ type UserChange struct {
 	Theme    *string
 }
 
-const userColumns = `id, username, display_name, password_hash, admin, disabled, locale, theme, created_at, updated_at, last_login_at,
+const userColumns = `id, email, display_name, password_hash, admin, disabled, locale, theme, created_at, updated_at, last_login_at,
 	(SELECT json_group_object(server_id, role) FROM server_roles WHERE user_id = users.id),
 	EXISTS (SELECT 1 FROM second_factors WHERE user_id = users.id), (SELECT COUNT(*) FROM access_tokens WHERE user_id = users.id)`
 
@@ -83,7 +84,7 @@ func scanUser(row scanner) (User, error) {
 		second           int
 		roles            string
 	)
-	err := row.Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &admin, &disabled, &u.Locale, &u.Theme, &created, &updated, &lastLogin, &roles, &second, &u.Tokens)
+	err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &admin, &disabled, &u.Locale, &u.Theme, &created, &updated, &lastLogin, &roles, &second, &u.Tokens)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -135,10 +136,10 @@ func (s *Store) CountUsers(ctx context.Context) (int, error) {
 func (s *Store) CreateFirstUser(ctx context.Context, u NewUser) (User, error) {
 	now := formatTime(s.now())
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO users (username, display_name, password_hash, admin, created_at, updated_at)
+		INSERT INTO users (email, display_name, password_hash, admin, created_at, updated_at)
 		SELECT ?, ?, ?, 1, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM users)`,
-		u.Username, u.DisplayName, u.PasswordHash, now, now)
+		u.Email, u.DisplayName, u.PasswordHash, now, now)
 	if err != nil {
 		return User{}, fmt.Errorf("store: create the first user: %w", err)
 	}
@@ -152,8 +153,8 @@ func (s *Store) CreateFirstUser(ctx context.Context, u NewUser) (User, error) {
 	return s.User(ctx, id)
 }
 
-// CreateUser creates a user. It fails with ErrUsernameTaken when another
-// user has the username, whatever its case, and with ErrNoServer when it has a
+// CreateUser creates a user. It fails with ErrEmailTaken when another
+// user has the email, whatever its case, and with ErrNoServer when it has a
 // role on a server that does not exist.
 func (s *Store) CreateUser(ctx context.Context, u NewUser) (User, error) {
 	fail := func(err error) (User, error) { return User{}, fmt.Errorf("store: create the user: %w", err) }
@@ -165,11 +166,11 @@ func (s *Store) CreateUser(ctx context.Context, u NewUser) (User, error) {
 
 	now := formatTime(s.now())
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO users (username, display_name, password_hash, admin, created_at, updated_at)
+		INSERT INTO users (email, display_name, password_hash, admin, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
-		u.Username, u.DisplayName, u.PasswordHash, bit(u.Admin), now, now)
+		u.Email, u.DisplayName, u.PasswordHash, bit(u.Admin), now, now)
 	if isUnique(err) {
-		return User{}, ErrUsernameTaken
+		return User{}, ErrEmailTaken
 	}
 	if err != nil {
 		return fail(err)
@@ -222,19 +223,19 @@ func (s *Store) User(ctx context.Context, id int64) (User, error) {
 	return u, err
 }
 
-// UserByUsername returns a user by its username, whatever its case, or
+// UserByEmail returns a user by its email, whatever its case, or
 // ErrNotFound.
-func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
-	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE username = ?`, username))
+func (s *Store) UserByEmail(ctx context.Context, email string) (User, error) {
+	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE email = ?`, email))
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return User{}, fmt.Errorf("store: read the user: %w", err)
 	}
 	return u, err
 }
 
-// Users lists the users, by username.
+// Users lists the users, by email.
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+userColumns+` FROM users ORDER BY username COLLATE NOCASE`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userColumns+` FROM users ORDER BY email COLLATE NOCASE`)
 	if err != nil {
 		return nil, fmt.Errorf("store: list the users: %w", err)
 	}
@@ -281,6 +282,9 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, change UserChange) (Us
 	}
 
 	next := current
+	if change.Email != nil {
+		next.Email = *change.Email
+	}
 	if change.DisplayName != nil {
 		next.DisplayName = *change.DisplayName
 	}
@@ -316,8 +320,11 @@ func (s *Store) UpdateUser(ctx context.Context, id int64, change UserChange) (Us
 	}
 
 	_, err = tx.ExecContext(ctx, `
-		UPDATE users SET display_name = ?, admin = ?, disabled = ?, locale = ?, theme = ?, updated_at = ? WHERE id = ?`,
-		next.DisplayName, bit(next.Admin), bit(next.Disabled), next.Locale, next.Theme, formatTime(s.now()), id)
+		UPDATE users SET email = ?, display_name = ?, admin = ?, disabled = ?, locale = ?, theme = ?, updated_at = ? WHERE id = ?`,
+		next.Email, next.DisplayName, bit(next.Admin), bit(next.Disabled), next.Locale, next.Theme, formatTime(s.now()), id)
+	if isUnique(err) {
+		return User{}, ErrEmailTaken
+	}
 	if err != nil {
 		return User{}, fmt.Errorf("store: update the user %d: %w", id, err)
 	}

@@ -235,7 +235,7 @@ func (p *panel) doContext(ctx context.Context, method, path string, body any, as
 // setup creates the first administrator and returns its session.
 func (p *panel) setup() *caller {
 	p.t.Helper()
-	created := p.do("POST", "/setup", SetupRequest{Username: "root", DisplayName: "Root", Password: testPassword}, nil)
+	created := p.do("POST", "/setup", SetupRequest{Email: "root@example.com", DisplayName: "Root", Password: testPassword}, nil)
 	if created.Code != http.StatusCreated {
 		p.t.Fatalf("setup: %d %s", created.Code, created.Body)
 	}
@@ -247,13 +247,13 @@ func (p *panel) setup() *caller {
 func (p *panel) member(admin *caller, username string, role rbac.Role, server ...int64) (User, *caller) {
 	p.t.Helper()
 	server = append(server, 1)
-	created := p.do("POST", "/users", NewUser{Username: username, Password: testPassword, Roles: []ServerRole{{Server: server[0], Role: string(role)}}}, admin)
+	created := p.do("POST", "/users", NewUser{Email: username + "@example.com", Password: testPassword, Roles: []ServerRole{{Server: server[0], Role: string(role)}}}, admin)
 	if created.Code != http.StatusCreated {
 		p.t.Fatalf("create %s: %d %s", username, created.Code, created.Body)
 	}
 	var user User
 	created.decode(p.t, &user)
-	login := p.do("POST", "/auth/login", LoginRequest{Username: username, Password: testPassword}, nil)
+	login := p.do("POST", "/auth/login", LoginRequest{Email: username + "@example.com", Password: testPassword}, nil)
 	if login.Code != http.StatusOK {
 		p.t.Fatalf("login of %s: %d %s", username, login.Code, login.Body)
 	}
@@ -274,14 +274,14 @@ func TestSetupLoginAndLogout(t *testing.T) {
 	if status.SetupRequired {
 		t.Error("the panel still asks for its first administrator")
 	}
-	if again := p.do("POST", "/setup", SetupRequest{Username: "intruder", Password: testPassword}, nil); again.Code != http.StatusConflict || again.code(t) != "setup.completed" || again.sessionCookie() != nil {
+	if again := p.do("POST", "/setup", SetupRequest{Email: "intruder@example.com", Password: testPassword}, nil); again.Code != http.StatusConflict || again.code(t) != "setup.completed" || again.sessionCookie() != nil {
 		t.Errorf("a second first administrator: %d %s", again.Code, again.Body)
 	}
 
 	var session Session
 	current := p.do("GET", "/auth/session", nil, root)
 	current.decode(t, &session)
-	if current.Code != http.StatusOK || session.User.Username != "root" || session.User.DisplayName != "Root" || !session.User.Admin || len(session.User.Roles) != 0 {
+	if current.Code != http.StatusOK || session.User.Email != "root@example.com" || session.User.DisplayName != "Root" || !session.User.Admin || len(session.User.Roles) != 0 {
 		t.Fatalf("unexpected session: %d %+v", current.Code, session)
 	}
 	if len(session.Permissions) != len(rbac.Permissions) || session.Theme != "system" || session.Locale != "" {
@@ -296,10 +296,10 @@ func TestSetupLoginAndLogout(t *testing.T) {
 		t.Errorf("the session works after the logout: %d %s", after.Code, after.Body)
 	}
 
-	if wrong := p.do("POST", "/auth/login", LoginRequest{Username: "root", Password: "not the password at all"}, nil); wrong.Code != http.StatusUnauthorized || wrong.code(t) != "auth.invalid_credentials" || wrong.sessionCookie() != nil {
+	if wrong := p.do("POST", "/auth/login", LoginRequest{Email: "root@example.com", Password: "not the password at all"}, nil); wrong.Code != http.StatusUnauthorized || wrong.code(t) != "auth.invalid_credentials" || wrong.sessionCookie() != nil {
 		t.Errorf("a wrong password: %d %s", wrong.Code, wrong.Body)
 	}
-	login := p.do("POST", "/auth/login", LoginRequest{Username: "ROOT", Password: testPassword}, nil)
+	login := p.do("POST", "/auth/login", LoginRequest{Email: "ROOT@EXAMPLE.COM", Password: testPassword}, nil)
 	if login.Code != http.StatusOK {
 		t.Fatalf("login: %d %s", login.Code, login.Body)
 	}
@@ -311,7 +311,7 @@ func TestSetupLoginAndLogout(t *testing.T) {
 func TestTheSessionCookieIsProtected(t *testing.T) {
 	p := newPanel(t)
 	p.setup()
-	login := p.do("POST", "/auth/login", LoginRequest{Username: "root", Password: testPassword}, nil)
+	login := p.do("POST", "/auth/login", LoginRequest{Email: "root@example.com", Password: testPassword}, nil)
 
 	header := login.Header().Get("Set-Cookie")
 	for _, want := range []string{"__Host-opendeploy_session=", "Path=/", "HttpOnly", "Secure", "SameSite=Strict", "Max-Age="} {
@@ -389,7 +389,7 @@ func TestEveryOperationIsGuarded(t *testing.T) {
 			as := callers[role]
 			if op.ID == "auth.logout" {
 				username := map[rbac.Role]string{rbac.Admin: "root", rbac.Operator: "operator", rbac.Viewer: "viewer"}[role]
-				as = p.do("POST", "/auth/login", LoginRequest{Username: username, Password: testPassword}, nil).caller(t)
+				as = p.do("POST", "/auth/login", LoginRequest{Email: username + "@example.com", Password: testPassword}, nil).caller(t)
 			}
 			got := p.send(op, as)
 			switch {
@@ -451,13 +451,13 @@ func TestATokenNeverChangesWhoEnters(t *testing.T) {
 	got.decode(t, &created)
 	var session Session
 	call("GET", "/auth/session").decode(t, &session)
-	if session.User.Username != "root" || !slices.Equal(session.Permissions, []string{"resources.read"}) {
+	if session.User.Email != "root@example.com" || !slices.Equal(session.Permissions, []string{"resources.read"}) {
 		t.Errorf("the session of a token that only sees: %+v", session)
 	}
 	if refused := call("GET", "/users"); refused.Code != http.StatusForbidden {
 		t.Errorf("a token that only sees read the users: %d", refused.Code)
 	}
-	if entries := p.audit(admin, "?problems=true"); len(entries) == 0 || entries[0].Token != "eyes" || entries[0].Username != "root" {
+	if entries := p.audit(admin, "?problems=true"); len(entries) == 0 || entries[0].Token != "eyes" || entries[0].User != "root@example.com" {
 		t.Errorf("the audit log does not say which token it was: %+v", entries)
 	}
 
@@ -512,7 +512,7 @@ func TestUsers(t *testing.T) {
 	var users []User
 	list := p.do("GET", "/users", nil, admin)
 	list.decode(t, &users)
-	if len(users) != 2 || users[0].Username != "bob" || users[1].Username != "root" {
+	if len(users) != 2 || users[0].Email != "bob@example.com" || users[1].Email != "root@example.com" {
 		t.Fatalf("unexpected users: %s", list.Body)
 	}
 	for _, secret := range []string{"argon2", "password", "hash", testPassword} {
@@ -521,13 +521,13 @@ func TestUsers(t *testing.T) {
 		}
 	}
 
-	if taken := p.do("POST", "/users", NewUser{Username: "BOB", Password: testPassword, Roles: []ServerRole{{Server: 1, Role: "viewer"}}}, admin); taken.Code != http.StatusConflict || taken.code(t) != "user.username_taken" {
-		t.Errorf("a taken username: %d %s", taken.Code, taken.Body)
+	if taken := p.do("POST", "/users", NewUser{Email: "BOB@EXAMPLE.COM", Password: testPassword, Roles: []ServerRole{{Server: 1, Role: "viewer"}}}, admin); taken.Code != http.StatusConflict || taken.code(t) != "user.email_taken" {
+		t.Errorf("a taken email: %d %s", taken.Code, taken.Body)
 	}
-	if weak := p.do("POST", "/users", NewUser{Username: "carol", Password: "short", Roles: []ServerRole{{Server: 1, Role: "viewer"}}}, admin); weak.Code != http.StatusUnprocessableEntity {
+	if weak := p.do("POST", "/users", NewUser{Email: "carol@example.com", Password: "short", Roles: []ServerRole{{Server: 1, Role: "viewer"}}}, admin); weak.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a short password: %d %s", weak.Code, weak.Body)
 	}
-	if unknown := p.do("POST", "/users", map[string]any{"username": "carol", "password": testPassword, "role": "viewer"}, admin); unknown.Code != http.StatusUnprocessableEntity {
+	if unknown := p.do("POST", "/users", map[string]any{"email": "carol@example.com", "password": testPassword, "role": "viewer"}, admin); unknown.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a field that does not exist was accepted: %d %s", unknown.Code, unknown.Body)
 	}
 
@@ -535,7 +535,7 @@ func TestUsers(t *testing.T) {
 	changed := p.do("PATCH", "/users/"+itoa(bob.ID), UserUpdate{Roles: []ServerRole{{Server: 1, Role: "operator"}}}, admin)
 	var updated User
 	changed.decode(t, &updated)
-	if changed.Code != http.StatusOK || !slices.Equal(updated.Roles, []ServerRole{{Server: 1, Role: "operator"}}) || updated.Username != "bob" {
+	if changed.Code != http.StatusOK || !slices.Equal(updated.Roles, []ServerRole{{Server: 1, Role: "operator"}}) || updated.Email != "bob@example.com" {
 		t.Fatalf("update: %d %s", changed.Code, changed.Body)
 	}
 	if stale := p.do("GET", "/auth/session", nil, asBob); stale.Code != http.StatusUnauthorized {
@@ -545,10 +545,10 @@ func TestUsers(t *testing.T) {
 	if reset := p.do("POST", "/users/"+itoa(bob.ID)+"/password", NewPassword{Password: "another good password"}, admin); reset.Code != http.StatusNoContent {
 		t.Fatalf("new password: %d %s", reset.Code, reset.Body)
 	}
-	if old := p.do("POST", "/auth/login", LoginRequest{Username: "bob", Password: testPassword}, nil); old.Code != http.StatusUnauthorized {
+	if old := p.do("POST", "/auth/login", LoginRequest{Email: "bob@example.com", Password: testPassword}, nil); old.Code != http.StatusUnauthorized {
 		t.Errorf("the old password still works: %d", old.Code)
 	}
-	if fresh := p.do("POST", "/auth/login", LoginRequest{Username: "bob", Password: "another good password"}, nil); fresh.Code != http.StatusOK {
+	if fresh := p.do("POST", "/auth/login", LoginRequest{Email: "bob@example.com", Password: "another good password"}, nil); fresh.Code != http.StatusOK {
 		t.Errorf("the new password does not work: %d %s", fresh.Code, fresh.Body)
 	}
 
