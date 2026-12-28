@@ -26,6 +26,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
+	"github.com/Open-Layer/OpenDeploy/internal/uploads"
 )
 
 type logs struct {
@@ -68,9 +69,14 @@ func start(t *testing.T, dir string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	uploaded, err := uploads.New(filepath.Join(dir, "code"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	f.Service, err = New(ctx, Options{
-		Store: db, Box: box, Registries: registries.NewService(db, box), Log: logger,
+		Uploads: uploaded,
+		Store:   db, Box: box, Registries: registries.NewService(db, box), Log: logger,
 		Engine: &dockertest.Fake{}, Host: hostinfo.NewSampler(hostinfo.NewReader(dir), time.Second, 2),
 		Open:     func(docker.Door) (docker.Engine, error) { return f.away, nil },
 		StackKey: []byte("only for the tests"), Explain: func(err error) error { return err },

@@ -138,6 +138,10 @@ func (s *Store) DeleteGitAccount(ctx context.Context, id int64) error {
 	return nil
 }
 
+// KindUpload is the kind of a StackRepository that is code that somebody
+// uploaded. It has no account, address, repository, branch or webhook.
+const KindUpload = "upload"
+
 // StackRepository is where the code of a stack is.
 type StackRepository struct {
 	// Account is zero for a public repository, or when somebody deleted it.
@@ -217,14 +221,17 @@ func (s *Store) StackRepositories(ctx context.Context, server int64) (map[int64]
 	return out, nil
 }
 
-// SetStackRepository stores where the code of a stack is, without its webhook,
-// which stays as it is. The panel has not seen any commit of it.
+// SetStackRepository stores where the code of a stack is. Its webhook stays as it
+// is, and code that somebody uploaded has none. The panel has not seen any commit
+// of it.
 func (s *Store) SetStackRepository(ctx context.Context, stack int64, r StackRepository) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO stack_repositories (stack_id, account_id, kind, address, repository, branch, folder, file, builder)
 		VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (stack_id) DO UPDATE SET account_id = excluded.account_id, kind = excluded.kind, address = excluded.address,
-			repository = excluded.repository, branch = excluded.branch, folder = excluded.folder, file = excluded.file, builder = excluded.builder, seen = ''`,
+			repository = excluded.repository, branch = excluded.branch, folder = excluded.folder, file = excluded.file, builder = excluded.builder, seen = '',
+			hook = iif(excluded.kind = 'upload', NULL, hook), hook_secret = iif(excluded.kind = 'upload', NULL, hook_secret), hook_url = iif(excluded.kind = 'upload', '', hook_url),
+			hook_id = iif(excluded.kind = 'upload', '', hook_id), hook_any = iif(excluded.kind = 'upload', 0, hook_any)`,
 		stack, r.Account, r.Kind, r.Address, r.Repository, r.Branch, r.Folder, r.File, r.Builder)
 	if isForeign(err) {
 		return ErrNoGitAccount
@@ -443,4 +450,31 @@ func (s *Store) DeleteReleases(ctx context.Context, stack, before int64) error {
 		return fmt.Errorf("store: delete the old releases: %w", err)
 	}
 	return nil
+}
+
+// UploadsInUse returns the hashes of the uploads that the stacks of a server
+// need: the one of the last release of each stack, and the ones of the releases
+// that worked.
+func (s *Store) UploadsInUse(ctx context.Context, server int64) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT r.commit_hash FROM stack_releases r JOIN stacks s ON s.id = r.stack_id
+		WHERE s.server_id = ? AND r.commit_hash <> '' AND (r.state IN ('deployed', 'deploying') OR r.number = (SELECT MAX(number) FROM stack_releases WHERE stack_id = r.stack_id))
+		UNION
+		SELECT r.seen FROM stack_repositories r JOIN stacks s ON s.id = r.stack_id WHERE s.server_id = ? AND r.kind = 'upload'`, server, server)
+	if err != nil {
+		return nil, fmt.Errorf("store: list the uploads in use: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var hash string
+		if err := rows.Scan(&hash); err != nil {
+			return nil, fmt.Errorf("store: list the uploads in use: %w", err)
+		}
+		out[hash] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: list the uploads in use: %w", err)
+	}
+	return out, nil
 }

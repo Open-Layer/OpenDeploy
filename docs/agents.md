@@ -84,12 +84,13 @@ Do not turn off the check of the certificates: whoever is in the middle would ge
 
 Say it with your words. For example:
 
-- "Deploy this repository on the server and give me the address."
+- "Deploy this folder on the server and give me the address."
+- "Deploy the last commit of this repository."
 - "Why does the stack shop restart all the time?"
 - "Run the tests of this folder in a sandbox."
 - "Which images are old? Update the ones of the blog."
 
-An agent deploys in the same steps as a person: it checks the Compose file, starts the deployment, waits for it and reads the log if it failed.
+For what is not in a repository, the agent uploads the files, and for each change only the ones that are different. It deploys in the same steps as a person: it checks the Compose file, starts the deployment, waits for it and reads the log if it failed.
 
 ## What it can and cannot do
 
@@ -97,13 +98,14 @@ An agent deploys in the same steps as a person: it checks the Compose file, star
 |---|---|
 | Stacks | See, check, create, change, start, stop, go back to a release, delete |
 | Repositories | See the accounts and the branches, look at what a repository has, build it and deploy it |
+| Code | Upload the files that it wrote, without a repository, change some of them, and deploy them |
 | Catalog | See the templates and use them |
 | Containers | See them, their logs and what they use; start, stop and delete them |
 | Sandboxes | Open and close them, run commands, write and read files |
 | The server | See its resources, the ports in use, the images that are old and the problems |
 | Domains | See them, give one to an application and take it away |
 
-- It cannot delete volumes, or accept that a repository has access to the server. A person does it in the panel.
+- It cannot delete volumes, or accept that the code of a repository or of a file has access to the server. A person does it in the panel.
 - It has no tool for the users, the tokens, the servers, the backups, the registries or the notifications. No token can change who enters the panel. The rest is in [the API](api.md), for the tokens that can do it.
 - The audit log says what each agent did, with the name of its token.
 - To stop an agent, delete its token in **Settings**.

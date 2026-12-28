@@ -56,6 +56,8 @@ type PanelFiles struct {
 	Folder string
 	// Files are the others, by their name in the copy.
 	Files map[string]string
+	// Folders are the ones whose files go too, by their name in the copy.
+	Folders map[string]string
 }
 
 // Options is what the service of a server needs.

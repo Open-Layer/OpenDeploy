@@ -29,6 +29,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
+	"github.com/Open-Layer/OpenDeploy/internal/uploads"
 )
 
 const (
@@ -61,7 +62,9 @@ type Options struct {
 	// their code is, and a folder to keep it while it is built.
 	Repositories *repositories.Service
 	Builds       string
-	Log          *slog.Logger
+	// Uploads has the code of the stacks that somebody uploaded.
+	Uploads *uploads.Folder
+	Log     *slog.Logger
 	// Engine and Host are the ones of the server of the panel.
 	Engine docker.Engine
 	Host   *hostinfo.Sampler
@@ -252,7 +255,7 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 	var err error
 	server.Stacks, err = stacks.New(server.ctx, stacks.Options{
 		Store: s.Store, Server: stored.ID, Engine: server.Engine, Registries: s.Registries,
-		Repositories: s.Repositories, Builds: s.Builds, Key: s.StackKey, Log: s.Log, Explain: s.Explain,
+		Repositories: s.Repositories, Builds: s.Builds, Uploads: s.Uploads, Key: s.StackKey, Log: s.Log, Explain: s.Explain,
 	})
 	if err != nil {
 		server.stop()
@@ -1064,5 +1067,8 @@ func (s *Service) Delete(ctx context.Context, id int64, force bool) (View, error
 	delete(s.servers, id)
 	s.mu.Unlock()
 	server.close(closeTime)
+	if err := s.Uploads.Forget(id); err != nil {
+		s.Log.Warn("the code of the stacks of a deleted server stays in the disk of the panel", "server", id, "error", err)
+	}
 	return view, nil
 }

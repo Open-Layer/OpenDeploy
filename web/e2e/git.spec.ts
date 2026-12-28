@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { docker, image, needImage, removeStacks, testName } from './docker.ts'
+import { docker, image, needImage, removeBuilt, removeStacks, testName } from './docker.ts'
 import { FakeGitea } from './gitea.ts'
 import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, origin, test, type Credentials } from './support.ts'
 
@@ -10,14 +10,7 @@ test.beforeAll(() => gitea.start())
 test.afterAll(async () => {
   if (dockerHost) {
     await removeStacks(run)
-    const images = await docker<{ Id: string; RepoTags: string[] | null }[]>('GET', '/images/json')
-    for (const { RepoTags } of images.body) {
-      for (const tag of RepoTags ?? []) {
-        if (tag.startsWith(`opendeploy/${run}`)) {
-          await docker('DELETE', `/images/${tag}?force=1`)
-        }
-      }
-    }
+    await removeBuilt(run)
   }
   await gitea.stop()
 })
@@ -119,9 +112,9 @@ test.describe('an application of a repository', () => {
     test.slow()
     await addAccount(page, account)
     await page.goto('/stacks')
-    await page.getByRole('main').getByRole('button', { name: 'From Git' }).click()
+    await page.getByRole('main').getByRole('button', { name: 'From code' }).click()
     await expect(page).toHaveURL(/\/stacks\/_git$/)
-    await page.getByLabel('Account', { exact: true }).selectOption(account)
+    await page.getByLabel('Where the code is').selectOption(account)
     await page.getByRole('searchbox', { name: 'Search a repository' }).fill('shop')
     await page.getByRole('button', { name: /acme\/shop/ }).click()
 
@@ -227,7 +220,7 @@ test.describe('an application of a repository', () => {
 
     // Its file is not changed here, and its variables are.
     await page.getByRole('link', { name: 'File' }).click()
-    await expect(page.getByText('This file is compose.yaml of the repository, and it changes there.')).toBeVisible()
+    await expect(page.getByText('This file is compose.yaml of the code, and it changes there.')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Compose file' })).toBeHidden()
     await page.getByRole('textbox', { name: 'Variables' }).fill('COLOR=green\n')
     await page.getByRole('button', { name: 'Deploy', exact: true }).click()
@@ -277,7 +270,7 @@ test.describe('an application of a repository', () => {
     await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Git' })).toBeHidden()
     expect((await api(page).get('/api/v1/git/accounts')).status()).toBe(403)
     await page.goto('/stacks/_git')
-    await expect(page.getByLabel('Account', { exact: true }).getByRole('option', { name: account })).toBeAttached()
+    await expect(page.getByLabel('Where the code is').getByRole('option', { name: account })).toBeAttached()
     await page.goto(`/stacks/${name}/deployments`)
     await expect(entry(page, 1).getByRole('button', { name: 'Go back to the deployment 1' })).toBeVisible()
     // The address of the panel is the one that the administrator wrote.

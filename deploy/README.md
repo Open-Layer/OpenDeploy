@@ -298,6 +298,7 @@ The volume `opendeploy_data` holds everything that the panel stores, in `/data`.
 | `secret.key` | The key that encrypts those credentials and the SSH key. Without it, they have to be written again, a user with a second factor needs a recovery code, the panel creates another SSH key that each server needs, and the next deployment of each stack creates its containers again. |
 | `tls/` | The certificate that the panel created, and its key. |
 | `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
+| `code/` | The code that somebody uploaded to deploy it without a repository. |
 
 ## Logs
 

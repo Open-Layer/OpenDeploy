@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { commitPage, repositoryPage, serverName, short, tokenPage, webhookPage } from './providers.ts'
+import { commitPage, inRepository, repositoryPage, serverName, short, tokenPage, uploadName, webhookPage } from './providers.ts'
 
 test('the pages of each provider', () => {
   const github = { kind: 'github', address: 'https://github.com', path: 'acme/shop' } as const
@@ -20,4 +20,13 @@ test('serverName says the name that people know', () => {
   assert.equal(serverName({ address: 'https://codeberg.org' }), 'Codeberg')
   assert.equal(serverName({ address: 'http://git.example.com:3000' }), 'git.example.com:3000')
   assert.equal(short('0123456789abcdef'), '0123456')
+})
+
+test('the code that somebody uploaded has no pages', () => {
+  const upload = { account: 0, address: '', automatic: false, branch: '', builder: '', file: '', folder: '', path: '' }
+  assert.equal(inRepository({ ...upload, kind: 'upload' }), false)
+  assert.equal(inRepository({ ...upload, kind: 'gitea' }), true)
+  assert.equal(uploadName('shop.tar.gz'), 'shop')
+  assert.equal(uploadName('My.Shop.ZIP'), 'My.Shop')
+  assert.equal(uploadName('shop'), 'shop')
 })

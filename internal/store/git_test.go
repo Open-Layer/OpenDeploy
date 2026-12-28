@@ -180,3 +180,47 @@ func TestReleases(t *testing.T) {
 		}
 	}
 }
+
+func TestUpgradeToUploadedCode(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	migrations, err := loadMigrations(embedded, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := open(ctx, dir, quiet(), migrations[:17], clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const at = "2026-12-28T10:00:00.000Z"
+	_, err = before.db.ExecContext(ctx, `
+		INSERT INTO git_accounts (id, name, kind, address, login, secret, created_at, updated_at) VALUES (4, 'Work', 'gitea', 'https://git.example.com', 'ana', x'02', '`+at+`', '`+at+`');
+		INSERT INTO stacks (id, server_id, name, file, variables, state, started_at, created_at, updated_at) VALUES (7, 1, 'shop', 'f', '', 'deployed', '`+at+`', '`+at+`', '`+at+`');
+		INSERT INTO stack_repositories (stack_id, account_id, kind, address, repository, branch, folder, file, builder, hook, hook_url, hook_secret, hook_id, hook_any, seen) VALUES
+			(7, 4, 'gitea', 'https://git.example.com', 'team/shop', 'main', 'web', 'compose.yaml', 'b', 'key', 'https://panel', x'01', '9', 1, 'abc');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := before.StackRepository(ctx, 7)
+	if err != nil || want.HookID != "9" || want.Seen != "abc" {
+		t.Fatalf("before: %+v, %v", want, err)
+	}
+	if err := before.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(ctx, dir, quiet(), migrations, clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	if got, err := s.StackRepository(ctx, 7); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("after: %+v, %v; want %+v", got, err, want)
+	}
+	// Leaving the repository also leaves its webhook.
+	if err := s.SetStackRepository(ctx, 7, StackRepository{Kind: KindUpload, Folder: "web"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.StackRepository(ctx, 7); err != nil || !reflect.DeepEqual(got, StackRepository{Kind: KindUpload, Folder: "web"}) {
+		t.Errorf("uploaded code: %+v, %v", got, err)
+	}
+}

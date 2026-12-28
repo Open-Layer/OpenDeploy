@@ -41,7 +41,7 @@ export function StacksPage() {
     <>
       <Button onClick={() => go(newFromGitPath)}>
         <GitIcon className="size-[18px]" />
-        {t('stacks.fromGit')}
+        {t('stacks.fromCode')}
       </Button>
       <Button variant="primary" onClick={() => go(newStackPath)}>
         <PlusIcon className="size-[18px]" />

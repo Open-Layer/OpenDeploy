@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '../api/query.ts'
-import type { GitAccountChoice, Repository, RepositoryLook } from '../api/schema.ts'
-import { GitIcon } from '../components/icons.tsx'
+import type { GitAccountChoice, Repository, RepositoryLook, StackRepositoryChoice, UploadedCode } from '../api/schema.ts'
+import { FileIcon, GitIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { matches, SearchField } from '../components/ui/Filters.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
-import { formatDateTime } from '../lib/format.ts'
+import { formatBytes, formatDateTime } from '../lib/format.ts'
 import { Link } from '../router/router.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
-import { foldersOf } from './application.ts'
+import { foldersOf, repositoryName } from './application.ts'
 import { gitPath } from './controls.tsx'
-import { serverName, short } from './providers.ts'
+import { serverName, short, uploadName } from './providers.ts'
+import { UploadField } from './UploadField.tsx'
 
-/** Where the code of a stack is. */
+/** Where the code of a stack is in Git. */
 export interface Choice {
   account: number
   path: string
@@ -24,13 +25,33 @@ export interface Choice {
   folder: string
 }
 
-/** A choice, and what the panel found there. */
-export interface Found extends Choice {
-  look: RepositoryLook
-}
+/** What the panel found where the code is. */
+export type Found = { folder: string } & ((Choice & { look: RepositoryLook; upload?: undefined }) | { look: UploadedCode; upload: string })
 
 /** The account of the public repositories, which need none. */
 const noAccount = 0
+/** The one of the code that is in a file, and in no repository. */
+const inFile = -1
+
+/** What the API needs to find the code again. */
+export function sourceOf(found: Found): Omit<StackRepositoryChoice, 'file' | 'builder'> {
+  const { folder } = found
+  if (found.upload !== undefined) {
+    return { code: found.look.hash, message: found.upload.slice(0, 200), folder }
+  }
+  const { account, path, branch } = found
+  return { account, path, branch, folder }
+}
+
+/** What tells apart two places of code. Another branch of a repository is the same one. */
+export function placeOf(found: Found | undefined): string | undefined {
+  return found?.upload ?? found?.path
+}
+
+/** How the application is called where its code is. */
+export function nameOf(found: Found): string {
+  return found.upload === undefined ? repositoryName(found.look.repository) : uploadName(found.upload)
+}
 
 /** The repositories of an account, to choose one. */
 function RepositoryList({ account, busy, onChoose }: { account: number; busy: string | undefined; onChoose: (path: string) => void }) {
@@ -104,8 +125,8 @@ function RepositoryList({ account, busy, onChoose }: { account: number; busy: st
 }
 
 interface RepositoryFieldsProps {
-  /** What the stack has now, to change a part of it. */
-  initial?: Choice
+  /** What the stack has now, to change a part of it. Of code that somebody uploaded, only its folder. */
+  initial?: Choice | { folder: string }
   found: Found | undefined
   onFind: (found: Found | undefined) => void
 }
@@ -120,7 +141,7 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
   const { call } = useServer()
   const session = useSession()
   const accounts = useQuery(useCallback(() => call('repositoriesAccounts'), [call]))
-  const [chosen, setChosen] = useState<number | undefined>(initial?.account)
+  const [chosen, setChosen] = useState<number | undefined>(initial && ('account' in initial ? initial.account : inFile))
   const [address, setAddress] = useState('')
   const [branches, setBranches] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string>()
@@ -129,7 +150,7 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
   const question = useRef(0)
 
   const list: readonly GitAccountChoice[] = accounts.data ?? []
-  const account = chosen !== undefined && (chosen === noAccount || list.some(({ id }) => id === chosen)) ? chosen : (list[0]?.id ?? noAccount)
+  const account = chosen !== undefined && (chosen === noAccount || chosen === inFile || list.some(({ id }) => id === chosen)) ? chosen : (list[0]?.id ?? noAccount)
 
   const look = async (choice: Choice) => {
     const own = ++question.current
@@ -142,7 +163,7 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
         return
       }
       onFind({ account, path: account === noAccount ? path : seen.repository, branch: seen.branch, folder, look: seen })
-      if (found?.path !== choice.path || branches.length === 0) {
+      if (placeOf(found) !== choice.path || branches.length === 0) {
         setBranches([])
         // The person can go on without the other branches.
         const others = await call('repositoriesBranches', { query: { account, repository: path } }).catch(() => [])
@@ -160,8 +181,33 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
     }
   }
 
+  /** Looks at another folder of the code that somebody uploaded. */
+  const lookUpload = async (code: UploadedCode, upload: string, folder: string) => {
+    const own = ++question.current
+    setBusy(upload)
+    setErrors(noErrors)
+    try {
+      const seen = folder === '' && code.folders.length > 0 && found === undefined ? code : await call('codeGet', { path: { hash: code.hash }, query: { folder } })
+      if (own === question.current) {
+        onFind({ folder, look: seen, upload })
+      }
+    } catch (error) {
+      if (own === question.current) {
+        setErrors(formErrors(error, ['folder'], i18n))
+      }
+    }
+    if (own === question.current) {
+      setBusy(undefined)
+    }
+  }
+  const uploaded = (code: UploadedCode, name: string) => {
+    // The new version of an application is usually in the same folder.
+    const folder = initial?.folder ?? ''
+    void lookUpload(code, name, code.paths.some((path) => path.startsWith(`${folder}/`)) ? folder : '')
+  }
+
   // A stack that has a repository starts with it.
-  const first = useRef(initial)
+  const first = useRef(initial && 'account' in initial ? initial : undefined)
   const lookFirst = useRef(look)
   useEffect(() => {
     const { current } = first
@@ -176,16 +222,17 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
   }
 
   if (found) {
-    const { commit, folders } = found.look
-    const options = [...new Set([found.branch, ...branches])]
-    const places = foldersOf(found.folder, folders)
+    const places = foldersOf(found.folder, found.look.folders)
+    const enterFolder = (folder: string) => void (found.upload === undefined ? look({ ...found, folder }) : lookUpload(found.look, found.upload, folder))
     return (
       <div className="flex flex-col gap-5">
         <div className="flex items-center gap-3 rounded-lg border border-line px-4 py-3">
-          <GitIcon className="size-5 shrink-0 text-faint" />
+          {found.upload === undefined ? <GitIcon className="size-5 shrink-0 text-faint" /> : <FileIcon className="size-5 shrink-0 text-faint" />}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium text-ink">{found.look.repository}</p>
-            <p className="truncate text-xs text-muted">{serverName(found.look)}</p>
+            <p className="truncate text-sm font-medium text-ink">{found.upload ?? found.look.repository}</p>
+            <p className="truncate text-xs text-muted">
+              {found.upload === undefined ? serverName(found.look) : t('git.upload.content', { count: found.look.files, size: formatBytes(locale, found.look.size) })}
+            </p>
           </div>
           <Button
             size="sm"
@@ -201,34 +248,38 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
           </Button>
         </div>
         <FormError message={errors.form ?? errors.fields.repository} detail={errors.detail} />
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <SelectField
-            label={t('git.fields.branch')}
-            value={found.branch}
-            onChange={(branch) => void look({ ...found, branch })}
-            options={options.map((branch) => ({ value: branch, label: branch }))}
-            error={errors.fields.branch}
-            disabled={busy !== undefined}
-          />
+        <div className="grid grid-cols-1 gap-5 empty:hidden sm:grid-cols-2">
+          {found.upload === undefined && (
+            <SelectField
+              label={t('git.fields.branch')}
+              value={found.branch}
+              onChange={(branch) => void look({ ...found, branch })}
+              options={[...new Set([found.branch, ...branches])].map((branch) => ({ value: branch, label: branch }))}
+              error={errors.fields.branch}
+              disabled={busy !== undefined}
+            />
+          )}
           {places.length > 1 && (
             <SelectField
               label={t('git.fields.folder')}
               value={found.folder}
-              onChange={(folder) => void look({ ...found, folder })}
+              onChange={enterFolder}
               options={places.map((folder) => ({ value: folder, label: folder === '' ? t('git.fields.mainFolder') : folder }))}
               error={errors.fields.folder}
               disabled={busy !== undefined}
             />
           )}
         </div>
-        <p role="status" className="text-[13px] break-words text-muted">
+        <p role="status" className="text-[13px] break-words text-muted empty:hidden">
           {busy !== undefined ? (
             <span className="animate-pulse">{t('git.fields.looking')}</span>
           ) : (
-            <>
-              <span className="font-mono text-xs text-ink">{short(commit.hash)}</span> {commit.message}
-              {commit.at && <span className="text-faint"> · {formatDateTime(locale, commit.at)}</span>}
-            </>
+            found.upload === undefined && (
+              <>
+                <span className="font-mono text-xs text-ink">{short(found.look.commit.hash)}</span> {found.look.commit.message}
+                {found.look.commit.at && <span className="text-faint"> · {formatDateTime(locale, found.look.commit.at)}</span>}
+              </>
+            )
           )}
         </p>
       </div>
@@ -244,20 +295,24 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
   }
   return (
     <div className="flex flex-col gap-5">
-      {list.length > 0 && (
-        <SelectField
-          label={t('git.fields.account')}
-          value={String(account)}
-          onChange={(value) => {
-            question.current++
-            setBusy(undefined)
-            setErrors(noErrors)
-            setChosen(Number(value))
-          }}
-          options={[...list.map(({ id, name }) => ({ value: String(id), label: name })), { value: String(noAccount), label: t('git.fields.public') }]}
-        />
-      )}
-      {account === noAccount ? (
+      <SelectField
+        label={t('git.fields.where')}
+        value={String(account)}
+        onChange={(value) => {
+          question.current++
+          setBusy(undefined)
+          setErrors(noErrors)
+          setChosen(Number(value))
+        }}
+        options={[
+          ...list.map(({ id, name }) => ({ value: String(id), label: name })),
+          { value: String(noAccount), label: t('git.fields.public') },
+          { value: String(inFile), label: t('git.fields.file') },
+        ]}
+      />
+      {account === inFile ? (
+        <UploadField onUpload={uploaded} />
+      ) : account === noAccount ? (
         <>
           <FormError message={errors.form} detail={errors.detail} />
           <div className="flex flex-col gap-3">

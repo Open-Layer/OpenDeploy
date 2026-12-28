@@ -1423,6 +1423,83 @@
         ],
         "type": "object"
       },
+      "CodeChange": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "description": "The hash of the code that these files change. The rest of its files stay. Without it, the code only has the files of the request.",
+            "pattern": "^([0-9a-f]{64})?$",
+            "type": "string"
+          },
+          "files": {
+            "description": "The files that are new or have another content. A request has up to 1 MiB: with more, use the answer of one as the base of the next one.",
+            "items": {
+              "$ref": "#/components/schemas/CodeFile"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "remove": {
+            "description": "The files and the folders of the base that go away.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "CodeContent": {
+        "properties": {
+          "base64": {
+            "description": "Whether it is not a text, so the content is in base64.",
+            "type": "boolean"
+          },
+          "content": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "base64",
+          "content",
+          "path"
+        ],
+        "type": "object"
+      },
+      "CodeFile": {
+        "additionalProperties": false,
+        "properties": {
+          "base64": {
+            "description": "Whether the content is in base64.",
+            "type": "boolean"
+          },
+          "content": {
+            "description": "Its text, or its bytes in base64. Without it, the file is empty.",
+            "maxLength": 800000,
+            "type": "string"
+          },
+          "executable": {
+            "type": "boolean"
+          },
+          "path": {
+            "description": "From the main folder.",
+            "examples": [
+              "src/main.py"
+            ],
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "Commit": {
         "properties": {
           "at": {
@@ -7074,10 +7151,12 @@
             "type": "string"
           },
           "kind": {
+            "description": "The program of its server, or \"upload\" for code that somebody uploaded. That one has no account, address, path or branch, and the commit of its releases is the hash of the code.",
             "enum": [
               "github",
               "gitlab",
-              "gitea"
+              "gitea",
+              "upload"
             ],
             "type": "string"
           },
@@ -7112,12 +7191,16 @@
           },
           "branch": {
             "maxLength": 250,
-            "minLength": 1,
             "type": "string"
           },
           "builder": {
             "description": "Another image of Buildpacks, for what has no Dockerfile.",
             "maxLength": 255,
+            "type": "string"
+          },
+          "code": {
+            "description": "The hash of code that somebody uploaded, in the place of the account, the path and the branch. See code.upload and code.write.",
+            "pattern": "^([0-9a-f]{64})?$",
             "type": "string"
           },
           "file": {
@@ -7133,20 +7216,23 @@
             "maxLength": 255,
             "type": "string"
           },
+          "message": {
+            "description": "What the code changes, for who sees the releases. Only with code: a commit has its own.",
+            "examples": [
+              "Adds the cart"
+            ],
+            "maxLength": 200,
+            "type": "string"
+          },
           "path": {
-            "description": "The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy.",
+            "description": "The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy. A repository needs it, and its branch.",
             "examples": [
               "Open-Layer/OpenDeploy"
             ],
             "maxLength": 512,
-            "minLength": 1,
             "type": "string"
           }
         },
-        "required": [
-          "branch",
-          "path"
-        ],
         "type": "object"
       },
       "StackSource": {
@@ -7819,6 +7905,78 @@
           "scope",
           "server",
           "start"
+        ],
+        "type": "object"
+      },
+      "UploadedCode": {
+        "properties": {
+          "compose": {
+            "description": "The name of the Compose file of that folder. Empty when it has none.",
+            "type": "string"
+          },
+          "dockerfile": {
+            "type": "boolean"
+          },
+          "files": {
+            "description": "How many files it has.",
+            "type": "integer"
+          },
+          "folders": {
+            "description": "The ones that are inside of the folder of the question, or of the main one.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hash": {
+            "description": "What identifies it, as repository.code of a stack. The same files have the same one.",
+            "type": "string"
+          },
+          "language": {
+            "description": "What the application is written in, by its files. Empty when the panel does not recognize it.",
+            "enum": [
+              "",
+              "go",
+              "python",
+              "ruby",
+              "php",
+              "java",
+              "scala",
+              "node",
+              "dotnet"
+            ],
+            "type": "string"
+          },
+          "paths": {
+            "description": "The paths of the files, in order. Only the first 1000.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "description": "The ones that its Dockerfile exposes.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "How many bytes they add up to.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "compose",
+          "dockerfile",
+          "files",
+          "folders",
+          "hash",
+          "language",
+          "paths",
+          "ports",
+          "size"
         ],
         "type": "object"
       },
@@ -11176,6 +11334,219 @@
           "Alerts"
         ],
         "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/code": {
+      "post": {
+        "description": "It deploys nothing: create or change a stack with the hash in `repository.code`. When everything is inside of one folder, that folder is the main one. The history of Git and what a system adds to an archive are left out. The panel deletes the code that no stack uses after a day.",
+        "operationId": "codeUpload",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "description": "A file of up to 100 MiB.",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedCode"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Receives the code of an application, as a .zip or a .tar.gz file.",
+        "tags": [
+          "Code"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/code/files": {
+      "post": {
+        "description": "The code of the base does not change: the answer has the hash of the new one. It deploys nothing: create or change a stack with the hash in `repository.code`.",
+        "operationId": "codeWrite",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedCode"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Writes the code of an application file by file, or changes some files of another one.",
+        "tags": [
+          "Code"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/code/{hash}": {
+      "get": {
+        "operationId": "codeGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The hash of the code. The one of a stack is in the commit of its releases.",
+            "in": "path",
+            "name": "hash",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The folder of the application. Without it, the main one.",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedCode"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Says what the code that somebody uploaded has, to deploy it.",
+        "tags": [
+          "Code"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/code/{hash}/file": {
+      "get": {
+        "operationId": "codeRead",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The hash of the code.",
+            "in": "path",
+            "name": "hash",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The path of the file, from the main folder.",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeContent"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Reads a file of the code that somebody uploaded, of up to 256 KiB.",
+        "tags": [
+          "Code"
+        ],
+        "x-permission": "resources.write"
       }
     },
     "/servers/{server}/connect": {
@@ -16298,6 +16669,10 @@
     {
       "description": "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from.",
       "name": "Git"
+    },
+    {
+      "description": "The code of the applications that are not in a repository: somebody uploads it.",
+      "name": "Code"
     },
     {
       "description": "The proxy of a server, the domains of its applications, and their certificates.",

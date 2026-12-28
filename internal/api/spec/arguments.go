@@ -28,6 +28,9 @@ func (reg *Registry) Operation(id string) *Operation {
 // references to other schemas. Who does not speak HTTP uses it, as the tools of
 // the agents.
 func (reg *Registry) Arguments(op *Operation) map[string]any {
+	if op.upload > 0 {
+		panic(fmt.Sprintf("spec: operation %q receives a file, and not arguments", op.ID))
+	}
 	properties := map[string]any{}
 	required := []string{}
 	add := func(name string, schema any) {

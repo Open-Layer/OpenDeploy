@@ -10,7 +10,7 @@ Lightweight, self-hosted panel to manage Docker and Podman, on its way to a comp
 - **Containers:** create, edit, start, stop and delete them, with their logs, statistics and an interactive terminal in real time.
 - **Catalog:** [applications that you install in one step](docs/catalog.md), as WordPress, Gitea or PostgreSQL, and your own templates.
 - **Stacks:** applications of several containers from a [Docker Compose file](docs/stacks.md), with an editor. An update that does not start goes back.
-- **Deployments from Git:** [choose a repository](docs/git.md) of GitHub, GitLab or Gitea, and the panel builds it and runs it. A push can deploy it again, and any previous deployment can come back.
+- **Deployments from Git:** [choose a repository](docs/git.md) of GitHub, GitLab or Gitea, or upload a `.zip` with the code, and the panel builds it and runs it. A push can deploy it again, and any previous deployment can come back.
 - **Domains:** [give a name to an application](docs/domains.md), with a certificate that renews itself.
 - **Backups:** [copies of the data](docs/backups.md) in another server, a NAS, another disk or S3, with a schedule, and their restoration.
 - **Monitoring:** [the history of each server and container, alerts, and health checks](docs/monitoring.md) of your applications, with messages by email, Telegram or a webhook.

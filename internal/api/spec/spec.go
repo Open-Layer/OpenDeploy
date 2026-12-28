@@ -8,7 +8,10 @@ package spec
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"reflect"
 	"regexp"
@@ -71,7 +74,10 @@ type Operation struct {
 	// with a session.
 	SessionOnly bool
 
-	kind   Kind
+	kind Kind
+	// upload is how large the file of its body can be, or zero when its body is
+	// not one.
+	upload int64
 	input  *inputSpec
 	output reflect.Type
 	serve  http.HandlerFunc
@@ -321,35 +327,70 @@ func (reg *Registry) add(op Operation, kind Kind, in, out reflect.Type) *Operati
 // output for an answer without a body.
 func Handle[In, Out any](reg *Registry, op Operation, fn func(ctx context.Context, in *In) (Out, error)) {
 	stored := reg.add(op, KindJSON, reflect.TypeFor[In](), reflect.TypeFor[Out]())
-	stored.serve = func(w http.ResponseWriter, r *http.Request) {
+	stored.serve = answer(reg, stored, func(ctx context.Context, in *In, _ http.ResponseWriter, _ *http.Request) (Out, error) {
+		return fn(ctx, in)
+	})
+}
+
+// FileType is the type of the body of an operation of Upload.
+const FileType = "application/octet-stream"
+
+// Upload registers an operation that receives a file as its body, of up to limit
+// bytes, and answers with JSON. Reading more than the limit is an error that the
+// client understands.
+func Upload[In, Out any](reg *Registry, op Operation, limit int64, fn func(ctx context.Context, in *In, file io.Reader) (Out, error)) {
+	stored := reg.add(op, KindJSON, reflect.TypeFor[In](), reflect.TypeFor[Out]())
+	if stored.input.body != nil || limit <= 0 || op.Method == http.MethodGet || op.Method == http.MethodDelete {
+		panic(fmt.Sprintf("spec: operation %q cannot receive a file", op.ID))
+	}
+	stored.upload = limit
+	stored.serve = answer(reg, stored, func(ctx context.Context, in *In, w http.ResponseWriter, r *http.Request) (Out, error) {
+		var none Out
+		if kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || kind != FileType {
+			return none, NewError(http.StatusUnsupportedMediaType, "request.unsupported_media_type", "the body must be a file, as "+FileType)
+		}
+		if r.ContentLength > limit {
+			return none, bodyError(&http.MaxBytesError{Limit: limit})
+		}
+		out, err := fn(ctx, in, http.MaxBytesReader(w, r.Body, limit))
+		if tooLarge := new(http.MaxBytesError); errors.As(err, &tooLarge) {
+			err = bodyError(err)
+		}
+		return out, err
+	})
+}
+
+// answer reads the input of an operation, runs it and writes its output.
+func answer[In, Out any](reg *Registry, op *Operation, run func(ctx context.Context, in *In, w http.ResponseWriter, r *http.Request) (Out, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		var in In
-		if err := reg.bind(w, r, stored.input, &in); err != nil {
-			reg.writeError(w, r, stored, err)
+		if err := reg.bind(w, r, op.input, &in); err != nil {
+			reg.writeError(w, r, op, err)
 			return
 		}
 		ctx := r.Context()
-		if stored.Timeout > 0 {
-			limited, cancel := context.WithTimeout(ctx, stored.Timeout)
+		if op.Timeout > 0 {
+			limited, cancel := context.WithTimeout(ctx, op.Timeout)
 			defer cancel()
 			ctx = limited
 			// The connection stays open a little longer, for the answer. The
 			// time to read matters too: when it ends, the server takes the
 			// client for gone.
 			control := http.NewResponseController(w)
-			deadline := time.Now().Add(stored.Timeout + 10*time.Second)
+			deadline := time.Now().Add(op.Timeout + 10*time.Second)
 			_ = control.SetWriteDeadline(deadline)
 			_ = control.SetReadDeadline(deadline)
 		}
-		out, err := fn(ctx, &in)
+		out, err := run(ctx, &in, w, r)
 		if err != nil {
-			reg.writeError(w, r, stored, err)
+			reg.writeError(w, r, op, err)
 			return
 		}
-		if stored.output == noneType {
-			w.WriteHeader(stored.successStatus())
+		if op.output == noneType {
+			w.WriteHeader(op.successStatus())
 			return
 		}
-		writeJSON(w, stored.successStatus(), out)
+		writeJSON(w, op.successStatus(), out)
 	}
 }
 

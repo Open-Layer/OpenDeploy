@@ -162,6 +162,9 @@ function answerOf(contract: Contract, operation: OperationDoc): Operation['answe
   return schema ? { kind: 'json', type: typeOf(contract, schema), fields: fieldsOf(contract, schema) } : { kind: 'empty', type: '', fields: [] }
 }
 
+/** The type of the body of an operation that receives a file. */
+const fileType = 'application/octet-stream'
+
 const methodOrder = ['get', 'post', 'put', 'patch', 'delete']
 
 /** Returns the operations of the API by their group, in the order of the contract. */
@@ -174,6 +177,7 @@ export function groupsOf(contract: Contract): Group[] {
         continue
       }
       const body = operation.requestBody?.content['application/json']?.schema
+      const file = operation.requestBody?.content[fileType]?.schema
       groups.get(operation.tags[0] ?? '')?.operations.push({
         id: operation.operationId,
         method: method.toUpperCase(),
@@ -184,7 +188,7 @@ export function groupsOf(contract: Contract): Group[] {
         parameters: (operation.parameters ?? []).map((parameter) =>
           fieldOf(contract, parameter.name, parameter.schema, parameter.required, parameter.description),
         ),
-        body: body ? fieldsOf(contract, body) : [],
+        body: body ? fieldsOf(contract, body) : file ? [fieldOf(contract, fileType, file, true)] : [],
         answer: answerOf(contract, operation),
       })
     }

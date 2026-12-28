@@ -1,6 +1,6 @@
 # Deployments from Git
 
-The panel takes a repository of GitHub, GitLab or Gitea, builds its image and runs it as a [stack](stacks.md). It can do it again when somebody pushes, and any previous deployment can come back. The decision and its reasons are in [ADR 0012](adr/0012-deployments-from-git.md).
+The panel takes a repository of GitHub, GitLab or Gitea, or [a file with your code](#code-without-git), builds its image and runs it as a [stack](stacks.md). It can do it again when somebody pushes, and any previous deployment can come back. The decision and its reasons are in [ADR 0012](adr/0012-deployments-from-git.md) and [ADR 0024](adr/0024-code-without-git.md).
 
 ## What each role can do
 
@@ -8,6 +8,7 @@ The panel takes a repository of GitHub, GitLab or Gitea, builds its image and ru
 |---|---|---|---|
 | Add, change and delete accounts of Git | Yes | No | No |
 | Choose a repository of the accounts and deploy it | Yes | Yes | No |
+| Upload code, and see the one that somebody uploaded | Yes | Yes | No |
 | Go back to a deployment, stop one, and turn on the automatic ones | Yes | Yes | No |
 | See the history | Yes | Yes | Yes |
 | See what a build wrote | Yes | Yes | No |
@@ -35,7 +36,7 @@ A server with a certificate of a private authority needs one more step: mount th
 
 ## Deploy a repository
 
-In **Stacks**, choose **From Git**. Choose the repository, and the branch and the folder if they are not the main ones. The panel looks inside and chooses how to deploy it:
+In **Stacks**, choose **From code**. Choose the repository, and the branch and the folder if they are not the main ones. The panel looks inside and chooses how to deploy it:
 
 | What the folder has | What the panel does |
 |---|---|
@@ -69,6 +70,24 @@ volumes:
 
 - The application has to listen on the port of the form, on every address and not only on `localhost`. It also receives that port in `PORT`.
 - The variables are always of the panel, and the application receives all of them. Do not write passwords in the repository.
+
+## Code without Git
+
+An application that is only a folder of your computer does not need a repository. In **Stacks**, **From code**, choose **A .zip or .tar.gz file** and leave the file there. The rest is the same: the panel looks inside, chooses how to build it, and runs it as a stack.
+
+- The file can have up to 100 MiB. Leave out what is built or downloaded, as `node_modules`, and also the secrets: the code stays in the panel and in the image, and the variables are the place for them. The folder `.git` is left out by itself.
+- For another version, in **Deployments** of the stack, choose **Upload another version**. The panel keeps the code of the last five that worked, so you can go back to any of them.
+- **Deploy again** builds the same code. Nobody pushes to a file, so there is no automatic deployment.
+- The stack can go to a repository later: in the same dialog, choose it.
+
+From a terminal, or from another program, with [an access token](access.md):
+
+```bash
+tar -czf - --exclude .git --exclude node_modules . | curl --fail -X POST -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/octet-stream" --data-binary @- https://panel.example.com:9700/api/v1/servers/1/code
+```
+
+The answer has the `hash` of the code. Creating or changing a stack with that hash in `repository.code` deploys it: [the API](api.md#deploy-code-without-git) has the whole example.
 
 ## The field `build`
 

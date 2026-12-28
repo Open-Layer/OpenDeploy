@@ -390,6 +390,32 @@ export interface CertificateFiles {
   key: string;
 }
 
+export interface CodeChange {
+  /** The hash of the code that these files change. The rest of its files stay. Without it, the code only has the files of the request. */
+  base?: string;
+  /** The files that are new or have another content. A request has up to 1 MiB: with more, use the answer of one as the base of the next one. */
+  files?: CodeFile[];
+  /** The files and the folders of the base that go away. */
+  remove?: string[];
+}
+
+export interface CodeContent {
+  /** Whether it is not a text, so the content is in base64. */
+  base64: boolean;
+  content: string;
+  path: string;
+}
+
+export interface CodeFile {
+  /** Whether the content is in base64. */
+  base64?: boolean;
+  /** Its text, or its bytes in base64. Without it, the file is empty. */
+  content?: string;
+  executable?: boolean;
+  /** From the main folder. */
+  path: string;
+}
+
 export interface Commit {
   at: string | null;
   author: string;
@@ -1993,22 +2019,27 @@ export interface StackRepository {
   file: string;
   /** Where the application is. Empty for the main folder. */
   folder: string;
-  kind: "github" | "gitlab" | "gitea";
+  /** The program of its server, or "upload" for code that somebody uploaded. That one has no account, address, path or branch, and the commit of its releases is the hash of the code. */
+  kind: "github" | "gitlab" | "gitea" | "upload";
   path: string;
 }
 
 export interface StackRepositoryChoice {
   /** An account of Git. Zero, or nothing, is a public repository. */
   account?: number;
-  branch: string;
+  branch?: string;
   /** Another image of Buildpacks, for what has no Dockerfile. */
   builder?: string;
+  /** The hash of code that somebody uploaded, in the place of the account, the path and the branch. See code.upload and code.write. */
+  code?: string;
   /** A Compose file of the repository, from that folder. Each deployment reads it again. Without it, the panel has the file. */
   file?: string;
   /** Where the application is, when it is not in the main folder. */
   folder?: string;
-  /** The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy. */
-  path: string;
+  /** What the code changes, for who sees the releases. Only with code: a commit has its own. */
+  message?: string;
+  /** The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy. A repository needs it, and its branch. */
+  path?: string;
 }
 
 export interface StackSource {
@@ -2222,6 +2253,26 @@ export interface Token {
   server: number;
   /** The first letters of the token, to tell it apart. */
   start: string;
+}
+
+export interface UploadedCode {
+  /** The name of the Compose file of that folder. Empty when it has none. */
+  compose: string;
+  dockerfile: boolean;
+  /** How many files it has. */
+  files: number;
+  /** The ones that are inside of the folder of the question, or of the main one. */
+  folders: string[];
+  /** What identifies it, as repository.code of a stack. The same files have the same one. */
+  hash: string;
+  /** What the application is written in, by its files. Empty when the panel does not recognize it. */
+  language: "" | "go" | "python" | "ruby" | "php" | "java" | "scala" | "node" | "dotnet";
+  /** The paths of the files, in order. Only the first 1000. */
+  paths: string[];
+  /** The ones that its Dockerfile exposes. */
+  ports: number[];
+  /** How many bytes they add up to. */
+  size: number;
 }
 
 export interface UsageHistory {
@@ -2740,6 +2791,56 @@ export interface Operations {
     query: Record<string, never>;
     body: HealthCheckFields;
     result: HealthCheck;
+  };
+  /** Says what the code that somebody uploaded has, to deploy it. */
+  codeGet: {
+    path: {
+      /** The hash of the code. The one of a stack is in the commit of its releases. */
+      hash: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** The folder of the application. Without it, the main one. */
+      folder?: string;
+    };
+    body: undefined;
+    result: UploadedCode;
+  };
+  /** Reads a file of the code that somebody uploaded, of up to 256 KiB. */
+  codeRead: {
+    path: {
+      /** The hash of the code. */
+      hash: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** The path of the file, from the main folder. */
+      path: string;
+    };
+    body: undefined;
+    result: CodeContent;
+  };
+  /** Receives the code of an application, as a .zip or a .tar.gz file. */
+  codeUpload: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: Blob;
+    result: UploadedCode;
+  };
+  /** Writes the code of an application file by file, or changes some files of another one. */
+  codeWrite: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: CodeChange;
+    result: UploadedCode;
   };
   /** Creates a container and starts it. */
   containersCreate: {
@@ -4315,15 +4416,15 @@ export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "code.upload", "code.write", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
-export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "sandboxes", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "updates", "users", "volumes", "webhooks"] as const;
+export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "code", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "sandboxes", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "updates", "users", "volumes", "webhooks"] as const;
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
@@ -4378,6 +4479,10 @@ export const operations = {
   checksList: { id: "checks.list", method: "GET", path: "/servers/{server}/checks", permission: "resources.read", kind: "json" },
   checksTest: { id: "checks.test", method: "POST", path: "/servers/{server}/checks/test", permission: "checks.manage", kind: "json" },
   checksUpdate: { id: "checks.update", method: "PUT", path: "/servers/{server}/checks/{id}", permission: "checks.manage", kind: "json" },
+  codeGet: { id: "code.get", method: "GET", path: "/servers/{server}/code/{hash}", permission: "resources.write", kind: "json" },
+  codeRead: { id: "code.read", method: "GET", path: "/servers/{server}/code/{hash}/file", permission: "resources.write", kind: "json" },
+  codeUpload: { id: "code.upload", method: "POST", path: "/servers/{server}/code", permission: "resources.write", kind: "json" },
+  codeWrite: { id: "code.write", method: "POST", path: "/servers/{server}/code/files", permission: "resources.write", kind: "json" },
   containersCreate: { id: "containers.create", method: "POST", path: "/servers/{server}/containers", permission: "resources.write", kind: "json" },
   containersDelete: { id: "containers.delete", method: "DELETE", path: "/servers/{server}/containers/{id}", permission: "resources.write", kind: "json" },
   containersGet: { id: "containers.get", method: "GET", path: "/servers/{server}/containers/{id}", permission: "resources.read", kind: "json" },

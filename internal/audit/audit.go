@@ -64,7 +64,7 @@ const FactOperation = "operation"
 var Facts = []string{
 	FactOperation, "id", "name", "user", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days",
 	"address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template",
-	"stack", "release", "import", "commit", "enabled",
+	"stack", "release", "import", "commit", "code", "enabled",
 	"container", "container_user", "pod", "image", "recreated", "volume", "network",
 	"containers", "images", "volumes", "networks", "build_cache",
 	"domain", "domains", "kind", "names", "http", "https", "authority",

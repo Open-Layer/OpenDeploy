@@ -9,7 +9,8 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { noStackErrors, stackErrors } from '../stacks/problems.ts'
 import { acceptance, Approval, needsApproval } from './Approval.tsx'
-import { RepositoryFields, type Found } from './RepositoryFields.tsx'
+import { inRepository } from './providers.ts'
+import { RepositoryFields, sourceOf, type Found } from './RepositoryFields.tsx'
 
 /** The file that the panel has, and not one of the repository. */
 const ofPanel = ''
@@ -41,8 +42,7 @@ function Form({ name, repository, source, onClose, onDone }: FormProps) {
     if (!found) {
       return
     }
-    const { account, path, branch, folder } = found
-    const body = { file: file === ofPanel ? texts.file : '', variables: texts.variables, repository: { account, path, branch, folder, file, builder: repository.builder } }
+    const body = { file: file === ofPanel ? texts.file : '', variables: texts.variables, repository: { ...sourceOf(found), file, builder: repository.builder } }
     try {
       await call('stacksUpdate', { path: { name }, body: { ...body, ...(accepted ? acceptance(accepted) : {}) } })
     } catch (error) {
@@ -78,7 +78,11 @@ function Form({ name, repository, source, onClose, onDone }: FormProps) {
           detail={errors.form ? errors.detail : spots.map((spot) => [spot.field, spot.detail].filter(Boolean).join(': ')).join('\n') || undefined}
         />
         <RepositoryFields
-          initial={{ account: repository.account, path: repository.account === 0 ? `${repository.address}/${repository.path}` : repository.path, branch: repository.branch, folder: repository.folder }}
+          initial={
+            inRepository(repository)
+              ? { account: repository.account, path: repository.account === 0 ? `${repository.address}/${repository.path}` : repository.path, branch: repository.branch, folder: repository.folder }
+              : { folder: repository.folder }
+          }
           found={found}
           onFind={setFound}
         />
@@ -90,12 +94,12 @@ function Form({ name, repository, source, onClose, onDone }: FormProps) {
             options={files.map((value) => ({ value, label: value === ofPanel ? t('git.repository.ofPanel') : t('git.repository.ofRepository', { file: value }) }))}
           />
         )}
-        {found && <p className="text-[13px] text-muted">{t('git.repository.changeHelp')}</p>}
+        {found && found.upload === undefined && <p className="text-[13px] text-muted">{t('git.repository.changeHelp')}</p>}
       </ModalBody>
       <ModalFooter>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button variant="primary" disabled={!found || busy} onClick={() => void save()}>
-          {t(busy ? 'stacks.form.deploying' : 'git.repository.submit')}
+          {t(busy ? 'stacks.form.deploying' : inRepository(repository) ? 'git.repository.submit' : 'git.upload.submit')}
         </Button>
       </ModalFooter>
     </>

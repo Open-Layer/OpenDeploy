@@ -16,9 +16,9 @@ import { stackPath } from '../stacks/controls.tsx'
 import { noStackErrors, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
 import { linesOf, Spots } from '../stacks/Spots.tsx'
 import { acceptance } from './Approval.tsx'
-import { composeFor, firstPort, freePort, languageNames, methodsOf, readPort, repositoryName, type Method } from './application.ts'
+import { composeFor, firstPort, freePort, languageNames, methodsOf, readPort, type Method } from './application.ts'
 import type { Taken } from './controls.tsx'
-import { RepositoryFields, type Found } from './RepositoryFields.tsx'
+import { nameOf, placeOf, RepositoryFields, sourceOf, type Found } from './RepositoryFields.tsx'
 
 /** What a person answers about an application. Without an answer, the panel has one. */
 interface Answers {
@@ -31,7 +31,7 @@ interface Answers {
 
 type Problems = Partial<Record<'port' | 'hostPort' | 'hostIp', string>>
 
-/** Deploys the code of a repository: choosing it is enough, and the rest has an answer. */
+/** Deploys the code of a repository or of a file: choosing it is enough, and the rest has an answer. */
 export function DeployForm({ taken }: { taken: Taken }) {
   const i18n = useI18n()
   const { t } = i18n
@@ -51,7 +51,7 @@ export function DeployForm({ taken }: { taken: Taken }) {
   const methods = found ? methodsOf(found.look) : []
   const method = answers.method && methods.includes(answers.method) ? answers.method : methods[0]
   const ownFile = method === 'compose'
-  const name = answers.name ?? (found ? stackNameFrom(repositoryName(found.look.repository), taken.names) : '')
+  const name = answers.name ?? (found ? stackNameFrom(nameOf(found), taken.names) : '')
   const port = answers.port ?? (found ? String(firstPort(found.look)) : '')
   const opens = port.trim() !== ''
   const hostPort = answers.hostPort ?? String(freePort(readPort(port) ?? 0, new Set(taken.ports.keys())))
@@ -66,7 +66,7 @@ export function DeployForm({ taken }: { taken: Taken }) {
   const find = (next: Found | undefined) => {
     setFound(next)
     setErrors(noStackErrors)
-    if (next?.path !== found?.path) {
+    if (placeOf(next) !== placeOf(found)) {
       // The answers were about another application.
       setAnswers({})
       setProblems({})
@@ -111,8 +111,7 @@ export function DeployForm({ taken }: { taken: Taken }) {
     }
     setBusy(true)
     const file = ownFile ? '' : composeFor({ port: opens ? readPort(port) : undefined, hostPort: readPort(hostPort) ?? 0, hostIp: hostIp.trim() })
-    const { account, path, branch, folder, look } = found
-    const body = { name, file, variables, repository: { account, path, branch, folder, file: ownFile ? look.compose : '' } }
+    const body = { name, file, variables, repository: { ...sourceOf(found), file: ownFile ? found.look.compose : '' } }
     try {
       if (!accepted) {
         const check = await call('stacksCheck', { body })
@@ -141,8 +140,8 @@ export function DeployForm({ taken }: { taken: Taken }) {
   return (
     <>
       <form ref={form} onSubmit={(event) => void submit(event)} noValidate className="flex max-w-3xl flex-col gap-5">
-        <Card role="group" aria-label={t('git.deploy.repository')}>
-          <CardHeader title={t('git.deploy.repository')} />
+        <Card role="group" aria-label={t('git.deploy.code')}>
+          <CardHeader title={t('git.deploy.code')} />
           <CardBody>
             <RepositoryFields found={found} onFind={find} />
           </CardBody>

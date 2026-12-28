@@ -35,6 +35,26 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 
 The answer arrives before the deployment ends. `GET /servers/1/stacks/shop/progress` follows it, and `GET /servers/1/stacks/shop` says how it went. To deploy the last commit of a repository, `POST /servers/1/stacks/shop/deploy`.
 
+## Deploy code without Git
+
+First, upload the code. The answer has its hash:
+
+```bash
+tar -czf code.tar.gz --exclude .git --exclude node_modules .
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/octet-stream" \
+  --data-binary @code.tar.gz https://panel.example.com:9700/api/v1/servers/1/code
+```
+
+Then create the stack with it. The first time:
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"shop","file":"services:\n  app:\n    build: .\n    ports: [\"3000:3000\"]\n","repository":{"code":"THE-HASH","message":"First version"}}' \
+  https://panel.example.com:9700/api/v1/servers/1/stacks
+```
+
+For another version, upload the code again and send the same fields without `name`, with `PUT`, to `/api/v1/servers/1/stacks/shop`. The variables go in `variables`: without them, the stack loses the ones that it had.
+
 ## Errors
 
 An answer that is not a `2xx` has a problem in JSON ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)):

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -194,6 +195,8 @@ type fixture struct {
 	other  *other
 	stacks *fakeStacks
 	place  int64
+	// dir is the folder of the panel.
+	dir string
 
 	mu  sync.Mutex
 	now time.Time
@@ -235,7 +238,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{
-		db: db, other: &other{copies: map[string]string{}}, now: time.Date(2026, 12, 28, 6, 0, 0, 0, time.UTC),
+		db: db, dir: dir, other: &other{copies: map[string]string{}}, now: time.Date(2026, 12, 28, 6, 0, 0, 0, time.UTC),
 		stacks: &fakeStacks{texts: map[string]store.StackText{"shop": {File: "services: {}", Variables: "PASSWORD=secret"}}, ends: stacks.Deployment{State: store.StackDeployed}},
 	}
 	f.engine = &dockertest.Fake{CopierRun: f.other.run, CopierOwner: probeOwner, InfoValue: docker.Info{ID: "one"}}
@@ -267,7 +270,7 @@ func newFixture(t *testing.T) *fixture {
 		ctx, cancel := context.WithCancel(context.Background())
 		f.Service = New(ctx, Options{
 			Store: db, Places: places, Server: store.LocalServer, Engine: f.engine, Stacks: f.stacks, Log: log,
-			Panel:   &PanelFiles{Folder: dir, Files: map[string]string{secrets.KeyFile: path.Join(dir, secrets.KeyFile), "tls/cert.pem": path.Join(dir, "nothing")}},
+			Panel:   &PanelFiles{Folder: dir, Folders: map[string]string{"code": path.Join(dir, "code"), "none": path.Join(dir, "none")}, Files: map[string]string{secrets.KeyFile: path.Join(dir, secrets.KeyFile), "tls/cert.pem": path.Join(dir, "nothing")}},
 			Change:  func() (func(), error) { return func() {}, nil },
 			Explain: func(err error) error { return spec.Conflict("docker", docker.Message(err)) },
 			Now:     f.clock,
@@ -984,6 +987,10 @@ func TestTheWholeServerAndThePanel(t *testing.T) {
 		t.Errorf("the copy of the server: %+v with %v", run, names)
 	}
 
+	uploaded := path.Join(f.dir, "code", "1")
+	if err := errors.Join(os.MkdirAll(uploaded, 0o700), os.WriteFile(path.Join(uploaded, "abc.tar.gz"), []byte("the code"), 0o600), os.Symlink("/etc/hosts", path.Join(uploaded, "link"))); err != nil {
+		t.Fatal(err)
+	}
 	run = f.copied(t, f.plan(t, func(d *PlanDraft) { d.Name, d.Kind = "Panel", kindPanel }))
 	if run.State != store.BackupDone || !run.Content.Panel {
 		t.Fatalf("the copy of the panel: %+v", run)
@@ -991,6 +998,9 @@ func TestTheWholeServerAndThePanel(t *testing.T) {
 	files := f.engine.Copiers[len(f.engine.Copiers)-1].Files
 	if !strings.HasPrefix(string(files[panelFolder+"/opendeploy.db"]), "SQLite format 3") || len(files[panelFolder+"/secret.key"]) == 0 {
 		t.Error("the copy does not have the database and the key of the panel")
+	}
+	if _, link := files[panelFolder+"/code/1/link"]; link || string(files[panelFolder+"/code/1/abc.tar.gz"]) != "the code" {
+		t.Error("the copy does not have the uploaded code, or has more than that")
 	}
 	if _, found := files[panelFolder+"/tls/cert.pem"]; found {
 		t.Error("the copy has a file that does not exist")

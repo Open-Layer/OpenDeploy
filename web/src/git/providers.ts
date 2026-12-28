@@ -1,4 +1,4 @@
-import type { GitAccount } from '../api/schema.ts'
+import type { GitAccount, StackRepository } from '../api/schema.ts'
 
 /** The programs of a server of repositories. Forgejo is one of Gitea for the panel. */
 export type GitKind = GitAccount['kind']
@@ -17,6 +17,14 @@ export interface Place {
   kind: GitKind
   address: string
   path: string
+}
+
+/** The code of a stack that is in a repository. */
+export type InRepository = StackRepository & { kind: GitKind }
+
+/** Whether the code of a stack is in a repository, and not one that somebody uploaded. */
+export function inRepository(repository: StackRepository): repository is InRepository {
+  return repository.kind !== 'upload'
 }
 
 /** The name of a server for a person: the one of a public one, or its host. */
@@ -46,6 +54,11 @@ export function commitPage(place: Place, hash: string): string {
 export function webhookPage(place: Place): string {
   const pages: Record<GitKind, string> = { github: '/settings/hooks/new', gitlab: '/-/hooks', gitea: '/settings/hooks/gitea/new' }
   return repositoryPage(place) + pages[place.kind]
+}
+
+/** The name of an application from the one of the file with its code. */
+export function uploadName(file: string): string {
+  return file.replace(/\.(zip|tgz|tar\.gz)$/i, '')
 }
 
 /** A hash as people write it. */

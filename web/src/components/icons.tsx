@@ -359,6 +359,14 @@ export const ChartIcon = icon(
   </>,
 )
 
+export const UploadIcon = icon(
+  <>
+    <path d="M12 15V4" />
+    <path d="m7.5 8.5 4.5-4.5 4.5 4.5" />
+    <path d="M4.5 16v2.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V16" />
+  </>,
+)
+
 export const DownloadIcon = icon(
   <>
     <path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5" />

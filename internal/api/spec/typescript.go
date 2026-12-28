@@ -56,6 +56,9 @@ func (reg *Registry) TypeScript() []byte {
 				body += " | undefined"
 			}
 		}
+		if op.upload > 0 {
+			body = "Blob"
+		}
 		result := "void"
 		if op.output != nil && op.output != noneType {
 			result = tsType(reg.schemas.of(op.output, rules{}), "    ")

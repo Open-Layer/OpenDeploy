@@ -31,7 +31,7 @@ type StackSummary struct {
 // StackRepository is the repository of a stack.
 type StackRepository struct {
 	Account   int64  `json:"account" doc:"The account of Git that enters it. Zero for a public repository, and when somebody deleted the account."`
-	Kind      string `json:"kind" enum:"github,gitlab,gitea"`
+	Kind      string `json:"kind" enum:"github,gitlab,gitea,upload" doc:"The program of its server, or \"upload\" for code that somebody uploaded. That one has no account, address, path or branch, and the commit of its releases is the hash of the code."`
 	Address   string `json:"address" doc:"The one of its server."`
 	Path      string `json:"path" example:"Open-Layer/OpenDeploy"`
 	Branch    string `json:"branch"`
@@ -41,11 +41,14 @@ type StackRepository struct {
 	Automatic bool   `json:"automatic" doc:"Whether a push to the branch deploys it."`
 }
 
-// StackRepositoryChoice is the repository that somebody chooses for a stack.
+// StackRepositoryChoice is where the code of a stack is: a repository, or code
+// that somebody uploaded.
 type StackRepositoryChoice struct {
 	Account int64  `json:"account,omitempty" minimum:"0" doc:"An account of Git. Zero, or nothing, is a public repository."`
-	Path    string `json:"path" minLength:"1" maxLength:"512" example:"Open-Layer/OpenDeploy" doc:"The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy."`
-	Branch  string `json:"branch" minLength:"1" maxLength:"250"`
+	Path    string `json:"path,omitempty" maxLength:"512" example:"Open-Layer/OpenDeploy" doc:"The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy. A repository needs it, and its branch."`
+	Branch  string `json:"branch,omitempty" maxLength:"250"`
+	Code    string `json:"code,omitempty" pattern:"^([0-9a-f]{64})?$" doc:"The hash of code that somebody uploaded, in the place of the account, the path and the branch. See code.upload and code.write."`
+	Message string `json:"message,omitempty" maxLength:"200" example:"Adds the cart" doc:"What the code changes, for who sees the releases. Only with code: a commit has its own."`
 	Folder  string `json:"folder,omitempty" maxLength:"255" doc:"Where the application is, when it is not in the main folder."`
 	File    string `json:"file,omitempty" maxLength:"255" example:"compose.yaml" doc:"A Compose file of the repository, from that folder. Each deployment reads it again. Without it, the panel has the file."`
 	Builder string `json:"builder,omitempty" maxLength:"255" doc:"Another image of Buildpacks, for what has no Dockerfile."`
@@ -248,7 +251,7 @@ func (c *StackRepositoryChoice) chosen() *stacks.Repository {
 	if c == nil {
 		return nil
 	}
-	return &stacks.Repository{Account: c.Account, Path: c.Path, Branch: c.Branch, Folder: c.Folder, File: c.File, Builder: c.Builder}
+	return &stacks.Repository{Account: c.Account, Path: c.Path, Branch: c.Branch, Folder: c.Folder, File: c.File, Builder: c.Builder, Code: c.Code, Message: c.Message}
 }
 
 func problemOf(problem *stacks.Problem, secrets bool) *StackProblem {

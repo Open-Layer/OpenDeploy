@@ -6,7 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -373,8 +376,28 @@ func (s *Service) putPanel(ctx context.Context, copier docker.Copier) error {
 	if err := put(databaseName, database); err != nil {
 		return err
 	}
-	for name, from := range s.Panel.Files {
-		if err := put(name, from); err != nil {
+	files := maps.Clone(s.Panel.Files)
+	if files == nil {
+		files = map[string]string{}
+	}
+	for name, folder := range s.Panel.Folders {
+		err := filepath.WalkDir(folder, func(from string, entry fs.DirEntry, err error) error {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			if err != nil || !entry.Type().IsRegular() {
+				return err
+			}
+			inside, err := filepath.Rel(folder, from)
+			files[path.Join(name, filepath.ToSlash(inside))] = from
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if err := put(name, files[name]); err != nil {
 			return err
 		}
 	}

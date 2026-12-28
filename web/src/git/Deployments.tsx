@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { StackAccess, StackDeployment, StackDetail, StackRelease, StackRepository } from '../api/schema.ts'
-import { LogsIcon, PencilIcon, RestartIcon } from '../components/icons.tsx'
+import { LogsIcon, PencilIcon, RestartIcon, UploadIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
@@ -20,7 +20,7 @@ import { accessIn, subjectOf } from '../stacks/problems.ts'
 import { Automatic } from './Automatic.tsx'
 import { BuildLog } from './BuildLog.tsx'
 import { ChangeRepository } from './ChangeRepository.tsx'
-import { commitPage, repositoryPage, serverName, short } from './providers.ts'
+import { commitPage, inRepository, repositoryPage, serverName, short } from './providers.ts'
 
 /** A link to a page of the server of the repository. */
 function Outside({ href, children }: { href: string; children: string }) {
@@ -47,6 +47,8 @@ function Release({ release, repository, current, open, onLog, onReturn, stack }:
   const { t, locale, problem: messageOf } = i18n
   const { number, state, commit, origin, user, goesBack, startedAt, problem } = release
   const subject = problem && subjectOf(problem, i18n)
+  // One of before can be of code that somebody uploaded, and has no branch.
+  const linked = inRepository(repository) && release.branch !== ''
   const who = origin === 'push' ? t('git.history.push', { branch: release.branch }) : goesBack > 0 ? t('git.history.goesBack', { number: goesBack, name: user }) : t('git.history.by', { name: user })
   return (
     <li className="py-4 first:pt-0 last:pb-0">
@@ -69,7 +71,7 @@ function Release({ release, repository, current, open, onLog, onReturn, stack }:
           {commit.hash !== '' && (
             <p className="mt-1 text-sm break-words text-ink">
               <span className="font-mono text-xs text-muted">
-                <Outside href={commitPage(repository, commit.hash)}>{short(commit.hash)}</Outside>
+                {linked ? <Outside href={commitPage(repository, commit.hash)}>{short(commit.hash)}</Outside> : short(commit.hash)}
               </span>{' '}
               {commit.message}
             </p>
@@ -155,34 +157,41 @@ export function Deployments({ stack, repository, deployment, reload }: Deploymen
   }, [running, secrets])
 
   const releases = list.data ?? []
+  const inGit = inRepository(repository)
+  const title = t(inGit ? 'git.repository.title' : 'git.upload.title')
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <Card role="group" aria-label={t('git.repository.title')}>
+        <Card role="group" aria-label={title}>
           <CardHeader
-            title={t('git.repository.title')}
+            title={title}
             aside={
               editable && (
                 <Button variant="ghost" size="sm" disabled={deploying} onClick={() => setChanging(true)}>
-                  <PencilIcon className="size-4" />
-                  {t('git.repository.change')}
+                  {inGit ? <PencilIcon className="size-4" /> : <UploadIcon className="size-4" />}
+                  {t(inGit ? 'git.repository.change' : 'git.upload.another')}
                 </Button>
               )
             }
           />
           <CardBody>
             <Facts>
-              <Fact label={serverName(repository)}>
-                <Outside href={repositoryPage(repository)}>{repository.path}</Outside>
-              </Fact>
-              <Fact label={t('git.fields.branch')}>{repository.branch}</Fact>
+              {inGit && (
+                <>
+                  <Fact label={serverName(repository)}>
+                    <Outside href={repositoryPage(repository)}>{repository.path}</Outside>
+                  </Fact>
+                  <Fact label={t('git.fields.branch')}>{repository.branch}</Fact>
+                </>
+              )}
+              {!inGit && stack.release && <Fact label={t('git.upload.version')}>{[short(stack.release.commit.hash), stack.release.commit.message].filter(Boolean).join(' · ')}</Fact>}
               {repository.folder !== '' && <Fact label={t('git.fields.folder')}>{repository.folder}</Fact>}
-              <Fact label={t('stacks.form.file')}>{repository.file === '' ? t('git.repository.ofPanel') : t('git.repository.ofRepository', { file: repository.file })}</Fact>
-              {!editable && <Fact label={t('git.automatic.title')}>{t(repository.automatic ? 'git.automatic.on' : 'git.automatic.off')}</Fact>}
+              <Fact label={t('stacks.form.file')}>{repository.file === '' ? t('git.repository.ofPanel') : t(inGit ? 'git.repository.ofRepository' : 'git.upload.ofCode', { file: repository.file })}</Fact>
+              {!editable && inGit && <Fact label={t('git.automatic.title')}>{t(repository.automatic ? 'git.automatic.on' : 'git.automatic.off')}</Fact>}
             </Facts>
           </CardBody>
         </Card>
-        {editable && <Automatic stack={stack} repository={repository} reload={reload} />}
+        {editable && inGit && <Automatic stack={stack} repository={repository} reload={reload} />}
       </div>
       <Card role="group" aria-label={t('git.history.title')}>
         <CardHeader title={t('git.history.title')} />
@@ -213,7 +222,7 @@ export function Deployments({ stack, repository, deployment, reload }: Deploymen
           )}
         </CardBody>
       </Card>
-      <Modal open={changing} onClose={() => setChanging(false)} size="lg" title={t('git.repository.changeTitle')}>
+      <Modal open={changing} onClose={() => setChanging(false)} size="lg" title={t(inGit ? 'git.repository.changeTitle' : 'git.upload.changeTitle')}>
         <ChangeRepository name={name} repository={repository} onClose={() => setChanging(false)} onDone={reload} />
       </Modal>
       <Modal open={returning !== undefined} onClose={() => askReturn(undefined)} title={t('git.history.returnTitle', { number: returning?.number ?? 0 })}>

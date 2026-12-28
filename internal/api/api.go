@@ -62,6 +62,7 @@ const (
 	tagNetworks   = "Networks"
 	tagRegistries = "Registries"
 	tagGit        = "Git"
+	tagCode       = "Code"
 	tagDomains    = "Domains"
 	tagBackups    = "Backups"
 	tagAudit      = "Audit"
@@ -166,6 +167,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagNetworks, Description: "The networks, the containers that are in them, and the ports of the server that they use."},
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
+		{Name: tagCode, Description: "The code of the applications that are not in a repository: somebody uploads it."},
 		{Name: tagDomains, Description: "The proxy of a server, the domains of its applications, and their certificates."},
 		{Name: tagBackups, Description: "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted."},
 		{Name: tagAlerts, Description: "The problems that the panel finds, and the health checks: the pages and the ports that it visits again and again."},
@@ -209,6 +211,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerSandboxes(reg, deps)
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)
+	registerCode(reg)
 	registerDomains(reg, deps)
 	registerBackups(reg, deps)
 	registerMonitoring(reg, deps)

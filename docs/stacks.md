@@ -60,7 +60,7 @@ The panel never ignores a field. What it does not support is an error with the n
 
 | It does not work | What to do |
 |---|---|
-| `build` | It works in a stack [from a repository](git.md). In the others, use an image that exists. |
+| `build` | It works in a stack [from a repository or from a file with the code](git.md). In the others, use an image that exists. |
 | `include`, `extends`, `label_file`, and an `env_file` that is not `.env` | Write everything in one file. The anchors of YAML repeat a part of it. |
 | `configs` and `secrets` with `file` | Use `content` or `environment` in a config, and `environment` in a secret. |
 | Relative paths, as `./data` | Use a named volume, or a complete path. |

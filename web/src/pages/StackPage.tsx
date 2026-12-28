@@ -3,7 +3,7 @@ import { useQuery } from '../api/query.ts'
 import type { ContainerSummary, StackCheck, StackDeploy, StackDetail } from '../api/schema.ts'
 import { copyPath } from '../catalog/controls.tsx'
 import { onlyServer, textIn } from '../catalog/install.ts'
-import { AlertIcon, ArrowLeftIcon, CopyIcon, FileIcon, GitIcon, LinkIcon, LogsIcon, MoreIcon, RestartIcon, TrashIcon } from '../components/icons.tsx'
+import { AlertIcon, ArrowLeftIcon, CopyIcon, FileIcon, LinkIcon, LogsIcon, MoreIcon, RestartIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Button, IconButton, LinkButton } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
@@ -17,11 +17,11 @@ import { portText, StateBadges } from '../containers/controls.tsx'
 import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { AppDomains } from '../domains/AppDomains.tsx'
-import { useTaken } from '../git/controls.tsx'
+import { CodeIcon, useTaken } from '../git/controls.tsx'
 import { DeployForm } from '../git/DeployForm.tsx'
 import { acceptance, Approval, needsApproval } from '../git/Approval.tsx'
 import { Deployments } from '../git/Deployments.tsx'
-import { short } from '../git/providers.ts'
+import { inRepository, short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
@@ -301,9 +301,9 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
         </h1>
         {repository && (
           <p className="order-last flex w-full min-w-0 items-center gap-1.5 text-[13px] text-muted">
-            <GitIcon className="size-4 shrink-0" />
+            <CodeIcon repository={repository} className="size-4 shrink-0" />
             <span className="min-w-0 truncate">
-              {`${repository.path} · ${repository.branch}`}
+              {inRepository(repository) ? `${repository.path} · ${repository.branch}` : t('git.upload.title')}
               {stack.release && (
                 <>
                   {' · '}
@@ -329,8 +329,8 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
             ))}
           {editable && repository && (
             <Button variant="primary" disabled={waiting || asking} onClick={() => void deploy(false)}>
-              <GitIcon className="size-4" />
-              {t(asking ? 'stacks.form.deploying' : 'git.deploy.last')}
+              <CodeIcon repository={repository} className="size-4" />
+              {t(asking ? 'stacks.form.deploying' : inRepository(repository) ? 'git.deploy.last' : 'git.upload.last')}
             </Button>
           )}
           {editable && !stack.managed && (
@@ -423,7 +423,7 @@ export function NewStackPage() {
   )
 }
 
-/** The form that deploys the code of a repository as a new stack. */
+/** The form that deploys the code of a repository, or of a file, as a new stack. */
 export function NewFromGitPage() {
   const { t } = useI18n()
   const scope = useServer()

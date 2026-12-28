@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -835,4 +837,35 @@ func TestTwoTypesWithTheSameNamePanic(t *testing.T) {
 		Handle(reg, Operation{ID: "things.get", Method: "GET", Path: "/things", Tag: "Things", Summary: "Returns a thing.", Permission: "things.read"},
 			func(context.Context, *struct{}) (Widget, error) { return Widget{}, nil })
 	})
+}
+
+func TestAnOperationThatReceivesAFile(t *testing.T) {
+	reg := NewRegistry(Info{}, "/api")
+	reg.MaxBodyBytes = 4
+	Upload(reg, Operation{ID: "widgets.draw", Method: "POST", Path: "/widgets/{id}/drawing", Tag: "Widgets", Summary: "Receives a drawing.", Permission: Public, Status: http.StatusCreated}, 8,
+		func(_ context.Context, in *idInput, file io.Reader) (map[string]string, error) {
+			content, err := io.ReadAll(file)
+			if err != nil {
+				return nil, fmt.Errorf("read the drawing: %w", err)
+			}
+			return map[string]string{in.ID: string(content)}, nil
+		})
+	w := do(t, reg, request{method: "POST", path: "/api/widgets/w1/drawing", body: "12345678", content: FileType})
+	if w.Code != http.StatusCreated || strings.TrimSpace(w.Body.String()) != `{"w1":"12345678"}` {
+		t.Errorf("a file: %d %s", w.Code, w.Body)
+	}
+	for want, content := range map[string][2]string{"request.too_large": {"123456789", FileType}, "request.unsupported_media_type": {"{}", "application/json"}} {
+		if w := do(t, reg, request{method: "POST", path: "/api/widgets/w1/drawing", body: content[0], content: content[1]}); problemOf(t, w).Code != want {
+			t.Errorf("%s: %d %s", want, w.Code, w.Body)
+		}
+	}
+	// A client does not always say how large its file is.
+	r := httptest.NewRequest("POST", "/api/widgets/w1/drawing", io.MultiReader(strings.NewReader("12345"), strings.NewReader("67890")))
+	r.Header.Set("Content-Type", FileType)
+	r.ContentLength = -1
+	recorder := httptest.NewRecorder()
+	reg.Handler().ServeHTTP(recorder, r)
+	if problem := problemOf(t, recorder); recorder.Code != http.StatusRequestEntityTooLarge || problem.Code != "request.too_large" {
+		t.Errorf("a file without its size: %d %+v", recorder.Code, problem)
+	}
 }

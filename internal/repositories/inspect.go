@@ -22,6 +22,11 @@ type Look struct {
 	// Branch is the one that somebody asked for, or the main one.
 	Branch string
 	Commit git.Commit
+	Content
+}
+
+// Content is what a folder has, to know how to deploy it.
+type Content struct {
 	// Folders are the ones inside of the folder that somebody asked for.
 	Folders []string
 	// Compose is its Compose file, or empty.
@@ -71,6 +76,39 @@ func languageOf(files []git.File) string {
 	return ""
 }
 
+// ContentOf says what a folder has. dockerfile reads its Dockerfile, and it only
+// runs when there is one.
+func ContentOf(files []git.File, dockerfile func() (string, error)) (out Content, err error) {
+	for _, f := range files {
+		if f.Folder && !strings.HasPrefix(f.Name, ".") {
+			out.Folders = append(out.Folders, f.Name)
+		}
+	}
+	for _, name := range composeNames {
+		if slices.Contains(files, git.File{Name: name}) {
+			out.Compose = name
+			break
+		}
+	}
+	out.Language = languageOf(files)
+	if out.Dockerfile = slices.Contains(files, git.File{Name: "Dockerfile"}); !out.Dockerfile {
+		return out, nil
+	}
+	text, err := dockerfile()
+	if err != nil {
+		return Content{}, err
+	}
+	read, _ := source.ReadDockerfile(text, nil)
+	for _, port := range read.Ports {
+		if number, protocol, _ := strings.Cut(port, "/"); protocol == "tcp" {
+			if n, err := strconv.Atoi(number); err == nil {
+				out.Ports = append(out.Ports, n)
+			}
+		}
+	}
+	return out, nil
+}
+
 // Inspect looks inside a repository. Without a branch, it is the main one.
 func (s *Service) Inspect(ctx context.Context, account int64, text, branch, folder string) (Look, error) {
 	folder, valid := git.CleanPath(folder)
@@ -109,32 +147,16 @@ func (s *Service) Inspect(ctx context.Context, account int64, text, branch, fold
 	if err != nil {
 		return Look{}, Explain(err)
 	}
-	for _, f := range files {
-		if f.Folder && !strings.HasPrefix(f.Name, ".") {
-			out.Folders = append(out.Folders, f.Name)
-		}
-	}
-	for _, name := range composeNames {
-		if slices.Contains(files, git.File{Name: name}) {
-			out.Compose = name
-			break
-		}
-	}
-	out.Language = languageOf(files)
-	if out.Dockerfile = slices.Contains(files, git.File{Name: "Dockerfile"}); out.Dockerfile {
+	out.Content, err = ContentOf(files, func() (string, error) {
 		content, err := s.Git.File(ctx, host, from.Path, out.Commit.Hash, path.Join(folder, "Dockerfile"))
-		if err != nil && !errors.Is(err, git.ErrTooLarge) {
-			return Look{}, Explain(err)
+		if errors.Is(err, git.ErrTooLarge) {
+			// It has no ports to propose. The build says it.
+			return "", nil
 		}
-		// One that is too large has no ports to propose. The build says it.
-		read, _ := source.ReadDockerfile(string(content), nil)
-		for _, port := range read.Ports {
-			if number, protocol, _ := strings.Cut(port, "/"); protocol == "tcp" {
-				if n, err := strconv.Atoi(number); err == nil {
-					out.Ports = append(out.Ports, n)
-				}
-			}
-		}
+		return string(content), Explain(err)
+	})
+	if err != nil {
+		return Look{}, err
 	}
 	return out, nil
 }

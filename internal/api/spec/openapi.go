@@ -3,6 +3,7 @@ package spec
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"strconv"
@@ -173,6 +174,17 @@ func (reg *Registry) operationDoc(op *Operation) map[string]any {
 			"required": !body.optional,
 			"content": map[string]any{
 				"application/json": map[string]any{"schema": reg.schemas.of(body.typ, rules{})},
+			},
+		}
+	}
+
+	if op.upload > 0 {
+		doc["requestBody"] = map[string]any{
+			"required": true,
+			"content": map[string]any{
+				FileType: map[string]any{"schema": map[string]any{
+					"type": "string", "contentMediaType": FileType, "description": fmt.Sprintf("A file of up to %d MiB.", op.upload>>20),
+				}},
 			},
 		}
 	}

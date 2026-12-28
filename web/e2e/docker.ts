@@ -257,3 +257,13 @@ export async function pushImage({ address, username, password }: PrivateRegistry
   }
   return repository
 }
+
+/** Deletes the images that the panel built for the stacks of a run of the tests. */
+export async function removeBuilt(run: string): Promise<void> {
+  const images = await docker<{ RepoTags: string[] | null }[]>('GET', '/images/json')
+  for (const tag of images.body.flatMap(({ RepoTags }) => RepoTags ?? [])) {
+    if (tag.startsWith(`opendeploy/${run}`)) {
+      await docker('DELETE', `/images/${tag}?force=1`)
+    }
+  }
+}

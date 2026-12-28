@@ -29,7 +29,7 @@ Each operation of the API is declared once in Go. Code of the project, which onl
 
 **Shape of the API**
 
-- The base path is `/api/v1`. Requests and answers use JSON.
+- The base path is `/api/v1`. Requests and answers use JSON. An operation can also receive a file as its body, as [0024](0024-code-without-git.md) says.
 - Errors use the problem details format (`application/problem+json`, RFC 9457) with a stable `code`, such as `container.not_found`. The interface translates the codes. The `detail` is in English.
 - Each operation declares the permission that it needs ([ADR 0006](0006-security-model.md)), and the contract shows it.
 - The interface authenticates with the session cookie. API keys arrive in v0.8.0.

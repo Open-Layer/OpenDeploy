@@ -26,6 +26,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/source"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
+	"github.com/Open-Layer/OpenDeploy/internal/uploads"
 )
 
 // A stack can have a repository. Then each deployment is a release: it has a
@@ -58,6 +59,10 @@ type Repository struct {
 	File string
 	// Builder is an image of Buildpacks, or empty for the one of the panel.
 	Builder string
+	// Code is the hash of an upload, in the place of a repository. Message is
+	// what changed in it, for who sees the releases.
+	Code    string
+	Message string
 }
 
 func invalidField(field, code, detail string) error {
@@ -66,14 +71,25 @@ func invalidField(field, code, detail string) error {
 
 // locate checks what a person chose, and returns what the panel stores.
 func (s *Service) locate(ctx context.Context, in Repository) (store.StackRepository, error) {
-	found, err := s.Repositories.Find(ctx, in.Account, in.Path)
-	if err != nil {
-		return store.StackRepository{}, err
+	out := store.StackRepository{Kind: store.KindUpload}
+	if in.Code != "" {
+		if in.Account != 0 || in.Path != "" || in.Branch != "" {
+			return store.StackRepository{}, invalidField("repository.code", "not_together", "it takes the place of the account, the path and the branch")
+		}
+	} else {
+		if strings.TrimSpace(in.Path) == "" {
+			return store.StackRepository{}, invalidField("repository.path", "required", "it is the repository, unless there is code")
+		}
+		found, err := s.Repositories.Find(ctx, in.Account, in.Path)
+		if err != nil {
+			return store.StackRepository{}, err
+		}
+		out = store.StackRepository{Account: found.Account, Kind: string(found.Kind), Address: found.Address, Repository: found.Path, Branch: strings.TrimSpace(in.Branch)}
+		if !git.ValidBranch(out.Branch) {
+			return store.StackRepository{}, invalidField("repository.branch", "invalid_format", "it is not the name of a branch")
+		}
 	}
-	out := store.StackRepository{Account: found.Account, Kind: string(found.Kind), Address: found.Address, Repository: found.Path, Branch: strings.TrimSpace(in.Branch), Builder: strings.TrimSpace(in.Builder)}
-	if !git.ValidBranch(out.Branch) {
-		return store.StackRepository{}, invalidField("repository.branch", "invalid_format", "it is not the name of a branch")
-	}
+	out.Builder = strings.TrimSpace(in.Builder)
 	var valid bool
 	if out.Folder, valid = git.CleanPath(in.Folder); !valid {
 		return store.StackRepository{}, invalidField("repository.folder", "invalid_format", "it is a folder of the repository, as web")
@@ -148,7 +164,7 @@ func (s *Service) resolve(ctx context.Context, request Request) (*work, error) {
 		if err != nil {
 			return nil, err
 		}
-		if stored != nil {
+		if stored != nil && located.Kind != store.KindUpload {
 			located.Hook, located.HookURL, located.HookSecret, located.HookID = stored.Hook, stored.HookURL, stored.HookSecret, stored.HookID
 		}
 		w.repository, w.moved = &located, true
@@ -159,13 +175,19 @@ func (s *Service) resolve(ctx context.Context, request Request) (*work, error) {
 		}
 		return w, s.read(ctx, w)
 	}
+	w.written = w.repository.File == "" && !request.Latest
+	if w.repository.Kind == store.KindUpload {
+		if err := s.resolveUpload(ctx, w, id); err != nil {
+			return nil, err
+		}
+		return w, s.read(ctx, w)
+	}
 
 	from := repositories.SourceOf(*w.repository)
 	host, err := s.Repositories.Host(ctx, from)
 	if err != nil {
 		return nil, err
 	}
-	w.written = w.repository.File == "" && !request.Latest
 	ref := w.repository.Branch
 	switch {
 	case request.Commit != "":
@@ -200,6 +222,49 @@ func (s *Service) resolve(ctx context.Context, request Request) (*work, error) {
 		w.request.File = string(text)
 	}
 	return w, s.read(ctx, w)
+}
+
+// resolveUpload finds out which code a request deploys: the one that it says, the
+// one that works now for another text, or the last one.
+func (s *Service) resolveUpload(ctx context.Context, w *work, id int64) error {
+	var releases []store.Release
+	if id != 0 {
+		var err error
+		if releases, err = s.Store.Releases(ctx, id); err != nil {
+			return err
+		}
+	}
+	hash := w.repository.Seen
+	if now, found := deployedRelease(releases); found && !w.request.Latest && uploads.ValidHash(now.Hash) {
+		hash = now.Hash
+	}
+	if w.moved {
+		hash = w.request.Repository.Code
+	}
+	if w.request.Commit != "" {
+		hash = w.request.Commit
+	}
+	w.head = true
+	w.release.Hash = hash
+	if w.moved {
+		w.release.Message = strings.TrimSpace(w.request.Repository.Message)
+	} else if at := slices.IndexFunc(releases, func(r store.Release) bool { return r.Hash == hash }); at >= 0 {
+		w.release.Message = releases[at].Message
+	}
+	// The code has to be here before the stack changes.
+	code, err := s.Uploads.Open(ctx, s.Server, hash)
+	if err != nil || w.repository.File == "" {
+		return err
+	}
+	text, found, err := code.Text(ctx, path.Join(w.repository.Folder, w.repository.File))
+	if err != nil {
+		return uploads.Explain(err)
+	}
+	if !found {
+		return spec.NewError(http.StatusUnprocessableEntity, "git.no_file", "the code does not have the Compose file")
+	}
+	w.request.File = text
+	return nil
 }
 
 // read turns the texts of a request into what the engine needs.
@@ -392,7 +457,11 @@ func (s *Service) build(d *deployment, w *work, id int64) (release func(), err e
 	}
 
 	d.step(Progress{Step: docker.StepBuilding}, names...)
-	d.write(fmt.Sprintf("Downloading the code of %s\n", short(w.release.Hash)))
+	if w.repository.Kind == store.KindUpload {
+		d.write(fmt.Sprintf("Reading the code %s\n", short(w.release.Hash)))
+	} else {
+		d.write(fmt.Sprintf("Downloading the code of %s\n", short(w.release.Hash)))
+	}
 	code, remove, err := s.download(ctx, w)
 	if err != nil {
 		return release, err
@@ -424,6 +493,10 @@ func short(hash string) string { return hash[:min(len(hash), 7)] }
 
 // download brings the code of a release to the disk of the panel.
 func (s *Service) download(ctx context.Context, w *work) (code *source.Code, remove func(), err error) {
+	if w.repository.Kind == store.KindUpload {
+		code, err = s.Uploads.Open(ctx, s.Server, w.release.Hash)
+		return code, func() {}, err
+	}
 	from := repositories.SourceOf(*w.repository)
 	host, err := s.Repositories.Host(ctx, from)
 	if err != nil {
@@ -528,10 +601,17 @@ func (s *Service) tidy(ctx context.Context, name string, id int64) {
 		s.Log.Warn("could not read the releases of a stack", "stack", name, "error", err)
 		return
 	}
+	most := keepReleases
+	repository, err := s.Store.StackRepository(ctx, id)
+	uploaded := err == nil && repository.Kind == store.KindUpload
 	keep, worked := map[string]bool{}, 0
 	for i, r := range releases {
 		if r.State == store.StackDeployed {
 			worked++
+		}
+		if uploaded && worked == keepImages {
+			// The panel has the code of each one of these, and nobody else does.
+			most = min(most, i+1)
 		}
 		if i == 0 || r.State == store.StackDeployed && worked <= keepImages {
 			for _, image := range r.Images {
@@ -541,15 +621,27 @@ func (s *Service) tidy(ctx context.Context, name string, id int64) {
 	}
 	s.removeImages(ctx, name, releases, keep)
 
-	if len(releases) <= keepReleases {
-		return
+	if len(releases) > most {
+		last := releases[most-1].Number
+		if now, found := deployedRelease(releases); found {
+			last = min(last, now.Number)
+		}
+		if err := s.Store.DeleteReleases(ctx, id, last); err != nil {
+			s.Log.Warn("could not delete the old releases of a stack", "stack", name, "error", err)
+		}
 	}
-	last := releases[keepReleases-1].Number
-	if now, found := deployedRelease(releases); found {
-		last = min(last, now.Number)
+	s.CleanUploads(ctx)
+}
+
+// CleanUploads deletes the code that no stack needs. A stack needs the one of its
+// last release and of the ones that worked: with it, it can go back to them.
+func (s *Service) CleanUploads(ctx context.Context) {
+	used, err := s.Store.UploadsInUse(ctx, s.Server)
+	if err == nil {
+		err = s.Uploads.Clean(s.Server, used)
 	}
-	if err := s.Store.DeleteReleases(ctx, id, last); err != nil {
-		s.Log.Warn("could not delete the old releases of a stack", "stack", name, "error", err)
+	if err != nil {
+		s.Log.Warn("some old code stays in the disk of the panel", "server", s.Server, "error", err)
 	}
 }
 

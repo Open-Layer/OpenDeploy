@@ -11,7 +11,7 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
 import { OpenFile } from '../editor/OpenFile.tsx'
 import { acceptance } from '../git/Approval.tsx'
-import { short } from '../git/providers.ts'
+import { inRepository, short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
@@ -395,7 +395,11 @@ export function StackForm({ mode, name = '', source, state, repository, release 
           {repository && (
             <p className="rounded-xl bg-info-soft px-4 py-3 text-sm text-info">
               {outside !== '' && `${t('git.repository.fileOutside', { file: outside })} `}
-              {release ? t('git.repository.sameCode', { hash: short(release.commit.hash) }) : t('git.repository.lastCode')}
+              {!inRepository(repository)
+                ? t('git.upload.sameCode')
+                : release
+                  ? t('git.repository.sameCode', { hash: short(release.commit.hash) })
+                  : t('git.repository.lastCode')}
             </p>
           )}
           <div className="flex flex-col gap-2">

@@ -21,6 +21,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
+	"github.com/Open-Layer/OpenDeploy/internal/uploads"
 )
 
 // The operations are tested with the API. These tests are about what happens
@@ -57,10 +58,14 @@ func start(t *testing.T, dir string, engine docker.Engine) (s *Service, logs *lo
 	if err != nil {
 		t.Fatal(err)
 	}
+	uploaded, err := uploads.New(filepath.Join(dir, "code"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err = New(ctx, Options{
 		Store: db, Server: store.LocalServer, Engine: engine, Registries: registries.NewService(db, box), Key: []byte("only for the tests"), Log: logger,
-		Repositories: repositories.NewService(db, box, git.NewClient(nil)), Builds: filepath.Join(dir, "builds"),
+		Repositories: repositories.NewService(db, box, git.NewClient(nil)), Builds: filepath.Join(dir, "builds"), Uploads: uploaded,
 		Explain: func(err error) error { return err },
 	})
 	if err != nil {

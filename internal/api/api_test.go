@@ -40,6 +40,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 	"github.com/Open-Layer/OpenDeploy/internal/updates"
+	"github.com/Open-Layer/OpenDeploy/internal/uploads"
 )
 
 const testPassword = "correct horse battery staple"
@@ -97,8 +98,12 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	code := repositories.NewService(db, box, git.NewClient(nil))
 	places := backups.NewPlaces(db, box)
 	away := &dockertest.Fake{InfoValue: docker.Info{Version: "29.1.0"}}
+	uploaded, err := uploads.New(filepath.Join(dataDir, "code"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	machines, err := servers.New(ctx, servers.Options{
-		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Log: events, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy, Places: places, ExplainBackup: ExplainBackup,
+		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Uploads: uploaded, Log: events, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy, Places: places, ExplainBackup: ExplainBackup,
 		Open: func(docker.Door) (docker.Engine, error) { return away, nil },
 	})
 	if err != nil {

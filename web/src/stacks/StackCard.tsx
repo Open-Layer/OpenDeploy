@@ -1,8 +1,10 @@
 import type { Project, StackSummary } from '../api/schema.ts'
-import { FileIcon, GitIcon, MoreIcon, TrashIcon } from '../components/icons.tsx'
+import { FileIcon, MoreIcon, TrashIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
+import { CodeIcon } from '../git/controls.tsx'
+import { inRepository } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
@@ -71,8 +73,8 @@ export function StackCard({ stack, busy, onControl, onDelete, project, outdated 
           <div className="mt-auto flex flex-col gap-1 text-xs text-muted">
             {stack.repository && (
               <p className="flex min-w-0 items-center gap-1.5">
-                <GitIcon className="size-3.5 shrink-0" />
-                <span className="truncate">{`${stack.repository.path} · ${stack.repository.branch}`}</span>
+                <CodeIcon repository={stack.repository} className="size-3.5 shrink-0" />
+                <span className="truncate">{inRepository(stack.repository) ? `${stack.repository.path} · ${stack.repository.branch}` : t('git.upload.title')}</span>
               </p>
             )}
             <p>{stack.deployedAt ? t('stacks.deployedAt', { when: formatDateTime(locale, stack.deployedAt) }) : t('stacks.neverDeployed')}</p>

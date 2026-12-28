@@ -86,7 +86,7 @@ func (s *Service) withRepository(ctx context.Context, name string) (int64, store
 		return 0, store.StackRepository{}, err
 	case id == 0:
 		return 0, store.StackRepository{}, s.unmanaged(ctx, name)
-	case repository == nil:
+	case repository == nil || repository.Kind == store.KindUpload:
 		return 0, store.StackRepository{}, spec.Conflict("stack.no_repository", "the stack does not have a repository")
 	}
 	return id, *repository, nil
@@ -188,15 +188,20 @@ func (s *Service) deleteHook(ctx context.Context, name string, repository store.
 func (s *Service) moveHook(ctx context.Context, name string, before store.StackRepository) {
 	s.hooks.Lock()
 	defer s.hooks.Unlock()
-	id, now, err := s.withRepository(ctx, name)
-	if err != nil || before.Hook == "" || before.Hook != now.Hook ||
+	id, now, err := s.repositoryOf(ctx, name)
+	if err == nil && now != nil && now.Kind == store.KindUpload {
+		// Nobody pushes to code that somebody uploads.
+		s.deleteHook(ctx, name, before)
+		return
+	}
+	if err != nil || now == nil || before.Hook == "" || before.Hook != now.Hook ||
 		before.Account == now.Account && before.Address == now.Address && before.Repository == now.Repository && before.Branch == now.Branch {
 		return
 	}
 	created := before.HookID != ""
 	s.deleteHook(ctx, name, before)
 	now.HookID = ""
-	if err := s.Store.SetStackHook(ctx, id, now); err != nil {
+	if err := s.Store.SetStackHook(ctx, id, *now); err != nil {
 		s.Log.Warn("could not store the webhook of a stack", "stack", name, "error", err)
 		return
 	}
@@ -204,9 +209,9 @@ func (s *Service) moveHook(ctx context.Context, name string, before store.StackR
 		// A person created the one of before, and has to do the same again.
 		return
 	}
-	secret, err := s.Repositories.HookSecret(now)
+	secret, err := s.Repositories.HookSecret(*now)
 	if err == nil {
-		_, _, err = s.createHook(ctx, id, now, secret)
+		_, _, err = s.createHook(ctx, id, *now, secret)
 	}
 	if err != nil {
 		s.Log.Warn("could not move the webhook of a stack", "stack", name, "error", err)

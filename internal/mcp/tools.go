@@ -15,6 +15,7 @@ const instructions = `OpenDeploy manages Docker or Podman on one or more servers
 
 - An application is a stack: a Compose file, its variables, and optionally a Git repository that the panel builds. To deploy one: check_stack, then create_stack, then wait_for_deployment until its state is not "deploying". If it failed, its problem and container_logs say why. update_stack changes it.
 - To deploy a repository: inspect_repository first. With a Compose file in it, give its name in repository.file. Otherwise write a file whose service has "build: ." and deploy that.
+- To deploy code that is not in a repository, as the one that you write: write_code with its files, and then create_stack with the hash of the answer in repository.code and a file whose service has "build: .". To change it, write_code with that hash as its base and only the files that change, and then update_stack with the new hash. Say what changed in repository.message.
 - The catalog has files that already work, for databases and common applications: list_templates and get_template. Put the answers to its questions in the variables of create_stack.
 - Publish only the ports that somebody needs from outside, and look at list_ports first. create_domain gives an application a name and a certificate.
 - To try code that is not an application yet, open a sandbox. It is a container that ends by itself, and that reaches no application.
@@ -111,6 +112,13 @@ func catalog() []*tool {
 			about: "Lists the branches of a repository."},
 		{name: "inspect_repository", title: "Look at a repository", op: "repositories.inspect",
 			about: "Says what a repository has to deploy it: a Compose file, a Dockerfile and its ports, or the language. Without a Dockerfile, the panel builds the image with Buildpacks."},
+
+		{name: "write_code", title: "Upload code", op: "code.write",
+			about: "Uploads the files of an application, or changes some files of code that is already there, and answers with its hash and with what it has. It deploys nothing: give the hash to create_stack or update_stack. Do not upload secrets: they go in the variables of the stack."},
+		{name: "look_at_code", title: "See what uploaded code has", op: "code.get",
+			about: "Lists the files of code that somebody uploaded. The hash of the one of a stack is the commit of its release."},
+		{name: "read_code", title: "Read a file of uploaded code", op: "code.read",
+			about: "Returns a file of code that somebody uploaded."},
 
 		{name: "list_containers", title: "List the containers", op: "containers.list",
 			about: "Lists the containers of a server, with their state, their ports and their stack."},

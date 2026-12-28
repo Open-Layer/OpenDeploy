@@ -69,3 +69,4 @@ Link related ADRs when applicable.
 | [0021](0021-image-updates.md) | Outdated images | Accepted, with details that wait for a review |
 | [0022](0022-sandboxes.md) | Sandboxes | Accepted, with details that wait for a review |
 | [0023](0023-agents.md) | Agents of artificial intelligence | Accepted, with details that wait for a review |
+| [0024](0024-code-without-git.md) | Code without Git | Accepted, with details that wait for a review |

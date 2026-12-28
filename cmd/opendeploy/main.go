@@ -44,6 +44,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 	"github.com/Open-Layer/OpenDeploy/internal/updates"
+	"github.com/Open-Layer/OpenDeploy/internal/uploads"
 	"github.com/Open-Layer/OpenDeploy/internal/version"
 	"github.com/Open-Layer/OpenDeploy/internal/webui"
 )
@@ -199,6 +200,11 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	if err := stacks.CleanCode(builds); err != nil {
 		logger.Warn("the code of a build that did not end stays in the disk", "error", err)
 	}
+	uploadsFolder := filepath.Join(cfg.DataDir, "code")
+	uploaded, err := uploads.New(uploadsFolder)
+	if err != nil {
+		logger.Warn("code that nobody finished to upload stays in the disk", "error", err)
+	}
 	key, err := box.Derive("labels of the stacks")
 	if err != nil {
 		logger.Error("could not prepare the key of the panel", "error", err)
@@ -216,6 +222,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	places := backups.NewPlaces(db, box)
 	copied := &backups.PanelFiles{Folder: cfg.DataDir, Files: map[string]string{secrets.KeyFile: filepath.Join(cfg.DataDir, secrets.KeyFile)}}
 	maps.Copy(copied.Files, server.Files(cfg))
+	copied.Folders = map[string]string{"code": uploadsFolder}
 	if err := backups.CleanPanel(copied.Folder); err != nil {
 		logger.Warn("a copy of the panel that did not end stays in the disk", "error", err)
 	}
@@ -226,7 +233,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		logger.Warn("the proxy cannot enter the panel", "error", err)
 	}
 	machines, err := servers.New(ctx, servers.Options{
-		Store: db, Box: box, Registries: images, Repositories: code, Builds: builds, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
+		Store: db, Box: box, Registries: images, Repositories: code, Builds: builds, Uploads: uploaded, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
 		ExplainProxy: api.ExplainProxy, Panel: inside, Places: places, PanelFiles: copied, ExplainBackup: api.ExplainBackup,
 		Open: func(door docker.Door) (docker.Engine, error) { return docker.NewRemote(door, userAgent, self) },
 	})

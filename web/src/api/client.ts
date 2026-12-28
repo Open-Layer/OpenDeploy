@@ -97,7 +97,10 @@ export function requestOf(name: OperationName, accept: string, body: unknown): R
     headers[keyHeader] = key
   }
   const init: RequestInit = { method: operations[name].method, credentials: 'same-origin', headers }
-  if (body !== undefined) {
+  if (body instanceof Blob) {
+    headers['Content-Type'] = 'application/octet-stream'
+    init.body = body
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body)
   }

@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { useQuery } from '../api/query.ts'
-import type { StackDetail, StackRepository, StackWebhook } from '../api/schema.ts'
+import type { StackDetail, StackWebhook } from '../api/schema.ts'
 import { AlertIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button, LinkButton } from '../components/ui/Button.tsx'
@@ -13,10 +13,10 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { isLocalAddress } from '../servers/address.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
-import { serverName, webhookPage } from './providers.ts'
+import { serverName, webhookPage, type InRepository } from './providers.ts'
 
 /** The address of the panel for the server of the repository, before it creates the webhook. */
-function TurnOn({ name, repository, panel, onClose, onDone }: { name: string; repository: StackRepository; panel: string; onClose: () => void; onDone: (webhook: StackWebhook) => void }) {
+function TurnOn({ name, repository, panel, onClose, onDone }: { name: string; repository: InRepository; panel: string; onClose: () => void; onDone: (webhook: StackWebhook) => void }) {
   const i18n = useI18n()
   const { t } = i18n
   const { can, call } = useServer()
@@ -93,7 +93,7 @@ function Value({ label, text, secret = false }: { label: string; text: string; s
 }
 
 /** Whether a push deploys the stack, and what the server of the repository needs to say it. */
-export function Automatic({ stack, repository, reload }: { stack: StackDetail; repository: StackRepository; reload: () => void }) {
+export function Automatic({ stack, repository, reload }: { stack: StackDetail; repository: InRepository; reload: () => void }) {
   const { t, problem } = useI18n()
   const { call } = useServer()
   const toast = useToast()

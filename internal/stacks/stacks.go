@@ -25,6 +25,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
+	"github.com/Open-Layer/OpenDeploy/internal/uploads"
 )
 
 // Options is what the service needs.
@@ -38,6 +39,8 @@ type Options struct {
 	Repositories *repositories.Service
 	// Builds is a folder for the code, while the panel builds it.
 	Builds string
+	// Uploads has the code of the stacks that have no repository.
+	Uploads *uploads.Folder
 	// Key is a secret of the panel, for the labels that say which
 	// configuration a container has.
 	Key []byte
@@ -751,6 +754,9 @@ func (s *Service) Remove(ctx context.Context, name string, volumes bool, options
 	}
 	if err := s.Store.DeleteStack(context.WithoutCancel(ctx), s.Server, name); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
+	}
+	if repository != nil {
+		s.CleanUploads(context.WithoutCancel(ctx))
 	}
 	s.mu.Lock()
 	delete(s.last, name)
