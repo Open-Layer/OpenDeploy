@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/config"
@@ -71,6 +72,32 @@ func loadCertificate(cfg config.Config, now time.Time) (cert tls.Certificate, cr
 		return cert, false, fmt.Errorf("load the new certificate: %w", err)
 	}
 	return cert, true, nil
+}
+
+// Shown returns the certificate that the panel shows, and one of the names that
+// it has, or nothing when the panel speaks HTTP. With it, the proxy of the panel
+// knows who it speaks with.
+func Shown(cfg config.Config) (der []byte, name string, err error) {
+	if cfg.TLS == config.TLSOff {
+		return nil, "", nil
+	}
+	cert, _, err := loadCertificate(cfg, time.Now())
+	if err != nil {
+		return nil, "", fmt.Errorf("server: %w", err)
+	}
+	leaf, err := leafOf(cert)
+	if err != nil {
+		return nil, "", fmt.Errorf("server: %w", err)
+	}
+	switch {
+	case len(leaf.DNSNames) > 0:
+		name = strings.Replace(leaf.DNSNames[0], "*.", "panel.", 1)
+	case len(leaf.IPAddresses) > 0:
+		name = leaf.IPAddresses[0].String()
+	default:
+		return nil, "", errors.New("server: the certificate of the panel has no names")
+	}
+	return leaf.Raw, name, nil
 }
 
 func leafOf(cert tls.Certificate) (*x509.Certificate, error) {

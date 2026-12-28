@@ -475,3 +475,65 @@ func TestRunFailsWhenTheAddressIsTaken(t *testing.T) {
 		t.Errorf("err = %v, want a failure to listen", err)
 	}
 }
+
+// Only the proxy that has the secret says who the client is. Otherwise whoever
+// tries passwords would write another address in each request.
+func TestTheAddressBehindTheProxy(t *testing.T) {
+	seen, leaked := "", ""
+	h := forwarding{header: "OpenDeploy-Proxy", secret: "between-us"}.handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen, leaked = r.RemoteAddr, r.Header.Get("OpenDeploy-Proxy")
+	}))
+	const direct = "172.18.0.5:4711"
+	for name, test := range map[string]struct {
+		secrets, forwarded []string
+		want               string
+	}{
+		"nobody says it":           {nil, nil, direct},
+		"a client writes it":       {nil, []string{"198.51.100.7"}, direct},
+		"with another secret":      {[]string{"guess"}, []string{"198.51.100.7"}, direct},
+		"with an empty one":        {[]string{""}, []string{"198.51.100.7"}, direct},
+		"with two":                 {[]string{"between-us", "guess"}, []string{"198.51.100.7"}, direct},
+		"the proxy":                {[]string{"between-us"}, []string{"198.51.100.7"}, "198.51.100.7:0"},
+		"the proxy, after another": {[]string{"between-us"}, []string{"203.0.113.1", "203.0.113.2, 198.51.100.7"}, "198.51.100.7:0"},
+		"the proxy, with IPv6":     {[]string{"between-us"}, []string{"2001:db8::7"}, "[2001:db8::7]:0"},
+		"the proxy, without one":   {[]string{"between-us"}, nil, direct},
+		"the proxy, with a name":   {[]string{"between-us"}, []string{"example.com"}, direct},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = direct
+		r.Header["Opendeploy-Proxy"], r.Header["X-Forwarded-For"] = test.secrets, test.forwarded
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if seen != test.want {
+			t.Errorf("%s: %s", name, seen)
+		}
+		if leaked != "" {
+			t.Errorf("%s: the secret goes on", name)
+		}
+	}
+	// Without a secret, nobody has it.
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.RemoteAddr = direct
+	r.Header.Set("OpenDeploy-Proxy", "")
+	r.Header.Set("X-Forwarded-For", "198.51.100.7")
+	forwarding{header: "OpenDeploy-Proxy"}.handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r.RemoteAddr })).ServeHTTP(httptest.NewRecorder(), r)
+	if seen != direct {
+		t.Errorf("a panel without a secret believes %s", seen)
+	}
+}
+
+func TestTheCertificateThatTheProxyKnows(t *testing.T) {
+	cfg := config.Config{Listen: "127.0.0.1:0", DataDir: t.TempDir(), TLS: config.TLSAuto}
+	der, name, err := Shown(cfg)
+	if err != nil || name != "localhost" {
+		t.Fatalf("%q, %v", name, err)
+	}
+	// It is the one that the server shows.
+	cert, created, err := loadCertificate(cfg, time.Now())
+	if err != nil || created || !bytes.Equal(cert.Certificate[0], der) {
+		t.Errorf("the server shows another one: %v, %v", created, err)
+	}
+	cfg.TLS = config.TLSOff
+	if der, _, err := Shown(cfg); der != nil || err != nil {
+		t.Errorf("a panel without HTTPS shows %d bytes, %v", len(der), err)
+	}
+}

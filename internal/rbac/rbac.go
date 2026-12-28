@@ -45,6 +45,9 @@ const (
 	// HostAccess uses the options of Docker that reach the host: privileged
 	// mode, paths of the host, its namespaces, devices and capabilities.
 	HostAccess Permission = "host.access"
+	// DomainsManage gives domains to the applications, and brings their
+	// certificates. The proxy itself needs HostAccess.
+	DomainsManage Permission = "domains.manage"
 	// SystemPrune deletes every unused resource at once.
 	SystemPrune Permission = "system.prune"
 	// ServersManage adds, edits and deletes the servers that the panel
@@ -72,6 +75,7 @@ var Permissions = []Permission{
 	ContainersRun,
 	ContainersExec,
 	HostAccess,
+	DomainsManage,
 	SystemPrune,
 	ServersManage,
 	RegistriesManage,
@@ -94,6 +98,7 @@ var granted = map[Role][]Permission{
 		ResourcesWrite,
 		ContainersRun,
 		ContainersExec,
+		DomainsManage,
 	},
 	Viewer: {
 		ResourcesRead,

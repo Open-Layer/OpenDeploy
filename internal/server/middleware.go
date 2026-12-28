@@ -4,17 +4,46 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 )
+
+// forwarding is how the panel knows the proxy that the panel itself runs.
+type forwarding struct {
+	header, secret string
+}
+
+// handler puts the address of the client in the place of the one of the proxy.
+// Anybody can write another address in a request: only the proxy has the
+// secret, which goes no further than this.
+func (f forwarding) handler(next http.Handler) http.Handler {
+	if f.header == "" {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		secrets := r.Header.Values(f.header)
+		r.Header.Del(f.header)
+		if f.secret != "" && len(secrets) == 1 && subtle.ConstantTimeCompare([]byte(secrets[0]), []byte(f.secret)) == 1 {
+			// The proxy adds the client at the end of what it received.
+			said := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
+			if address, err := netip.ParseAddr(strings.TrimSpace(said[strings.LastIndexByte(said, ',')+1:])); err == nil {
+				r.RemoteAddr = netip.AddrPortFrom(address, 0).String()
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 type requestIDKey struct{}
 

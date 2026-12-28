@@ -22,6 +22,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
+	"github.com/Open-Layer/OpenDeploy/internal/proxy"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
@@ -70,6 +71,10 @@ type Options struct {
 	// StackKey and Explain are for the stacks.
 	StackKey []byte
 	Explain  func(err error) error
+	// ExplainProxy is for the proxies. Panel is how the one of the server of
+	// the panel speaks with the panel, or nil when it cannot.
+	ExplainProxy func(err error) error
+	Panel        *proxy.PanelAccess
 	// Timing is only for the tests, which cannot wait as much.
 	Timing remote.Timing
 }
@@ -94,6 +99,7 @@ type Server struct {
 	ID     int64
 	Engine docker.Engine
 	Stacks *stacks.Service
+	Proxy  *proxy.Service
 	Host   *hostinfo.Sampler
 
 	log *slog.Logger
@@ -241,6 +247,11 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 		server.unlink()
 		return nil, err
 	}
+	options := proxy.Options{Store: s.Store, Box: s.Box, Server: stored.ID, Engine: server.Engine, Log: server.log, Explain: s.ExplainProxy}
+	if stored.ID == store.LocalServer {
+		options.Panel = s.Panel
+	}
+	server.Proxy = proxy.New(server.ctx, options)
 	if server.link != nil {
 		server.jobs.Go(func() { server.link.Run(linked) })
 		server.jobs.Go(func() { server.Host.Run(server.ctx) })
@@ -261,6 +272,7 @@ func (s *Server) close(limit time.Duration) {
 	s.changesMu.Unlock()
 	s.stop()
 	s.Stacks.Wait(limit)
+	s.Proxy.Wait(limit)
 	for s.changing() && time.Since(started) < limit {
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -269,6 +281,7 @@ func (s *Server) close(limit time.Duration) {
 		s.jobs.Wait()
 		// Without the link, what did not end fails at once.
 		s.Stacks.Wait(limit)
+		s.Proxy.Wait(limit)
 		_ = s.Engine.Close()
 	}
 }

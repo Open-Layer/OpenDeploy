@@ -83,6 +83,22 @@ func ExplainStack(err error) error {
 	return out
 }
 
+// ExplainProxy turns an error of the engine about the proxy into one that the
+// client sees. The panel uses it also for what it does by itself.
+func ExplainProxy(err error) error {
+	switch {
+	case errors.Is(err, docker.ErrProxyConfig):
+		return spec.Conflict("proxy.refused", docker.Message(err))
+	case errors.Is(err, docker.ErrNameTaken):
+		return spec.Conflict("proxy.name_taken", docker.Message(err))
+	case errors.Is(err, docker.ErrPortTaken):
+		return spec.Conflict("proxy.port_taken", docker.Message(err))
+	case errors.Is(err, docker.ErrBusy):
+		return spec.Conflict("proxy.busy", "another change of the proxy is running")
+	}
+	return dockerError(err, kindImage)
+}
+
 // startDetail says how a container that did not stay up ended.
 func startDetail(start *docker.StartError) string {
 	detail := "exit code " + strconv.Itoa(start.ExitCode)

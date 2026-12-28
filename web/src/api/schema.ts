@@ -15,6 +15,27 @@ export interface AccountUpdate {
   theme?: "light" | "dark" | "system";
 }
 
+export interface Certificate {
+  createdAt: string;
+  /** The domains of the server that use it. */
+  domains: string[];
+  endsAt: string;
+  id: number;
+  issuer: string;
+  /** The domains that it is good for. */
+  names: string[];
+  startsAt: string;
+  state: "valid" | "expired" | "unreadable";
+  updatedAt: string;
+}
+
+export interface CertificateFiles {
+  /** The certificate, and after it the ones of who signed it, in PEM. */
+  chain: string;
+  /** Its private key, in PEM and without a password. The panel encrypts it, and the API never returns it. */
+  key: string;
+}
+
 export interface Commit {
   at: string | null;
   author: string;
@@ -210,6 +231,57 @@ export interface DiskUsage {
   containers: ResourceUsage;
   images: ResourceUsage;
   volumes: ResourceUsage;
+}
+
+export interface Domain {
+  certificate: DomainCertificate;
+  /** The certificate that somebody brought. Zero for the others. */
+  certificateId: number;
+  container: string;
+  createdAt: string;
+  host: string;
+  id: number;
+  kind: "service" | "container" | "panel" | "redirect";
+  /** The one of the application, inside of its container. Zero for a domain of the panel and for a redirection. */
+  port: number;
+  /** Why the application does not answer. With not_allowed, it got access to the server after somebody without the permission host.access wrote the domain. */
+  problem: "" | "missing" | "stopped" | "no_network" | "not_allowed";
+  /** Whether it is the panel, or an application with access to the server. Then only who has the permission host.access can change it. */
+  protected: boolean;
+  /** The domain where it sends. */
+  redirect: string;
+  service: string;
+  stack: string;
+  tls: "automatic" | "own" | "internal" | "none";
+  updatedAt: string;
+}
+
+export interface DomainCertificate {
+  /** What the authority said. */
+  detail: string;
+  endsAt: string | null;
+  issuer: string;
+  /** Why the authority did not sign it, when the state is failed. */
+  refused: "" | "dns" | "connection" | "answer" | "limit" | "caa" | "name" | "unreachable" | "other";
+  /** With failed, the proxy tries again. Unreadable is one that somebody brought, after the panel lost its key. Unknown is when the proxy is off, or does not answer. */
+  state: "none" | "valid" | "expired" | "pending" | "failed" | "unreadable" | "unknown";
+}
+
+export interface DomainFields {
+  /** Only for own. */
+  certificateId?: number;
+  container?: string;
+  /** A name with ASCII letters. One with others goes in its form with xn--. A name as *.example.com needs a certificate of yours. */
+  host: string;
+  /** A service of a stack, a container, the panel itself, or only a redirection to another domain. */
+  kind: "service" | "container" | "panel" | "redirect";
+  /** The port where the application listens, inside of its container. It does not need to be published. */
+  port?: number;
+  redirect?: string;
+  service?: string;
+  stack?: string;
+  /** Automatic asks Let's Encrypt for it. Internal is signed by the proxy itself, and the browsers warn about it. None is only HTTP. */
+  tls: "automatic" | "own" | "internal" | "none";
 }
 
 export interface EngineComponent {
@@ -635,6 +707,43 @@ export interface Problem {
   title: string;
   /** Always "about:blank". The code identifies the error. */
   type: string;
+}
+
+export interface Proxy {
+  /** The address of the server where it listens. Empty is all of them. */
+  address: string;
+  /** Who signs the automatic certificates. Empty is Let's Encrypt. */
+  authority: string;
+  /** The certificate that proves who the authority is, in PEM. Empty when everybody knows it. */
+  authorityRoot: string;
+  httpPort: number;
+  httpsPort: number;
+  /** Without it, the domains do not work. The other fields are empty. */
+  on: boolean;
+  /** Whether this server is the one of the panel, so the panel can have a domain here. */
+  panel: boolean;
+  /** Why it is not as it has to be, or nothing. */
+  problem: ProxyProblem | null;
+  /** The state of its container, or empty when there is none. */
+  state: string;
+  version: string;
+}
+
+export interface ProxyProblem {
+  code: string;
+  detail: string;
+}
+
+export interface ProxySettings {
+  address?: string;
+  /** The directory of another authority that speaks ACME. Without it, Let's Encrypt. */
+  authority?: string;
+  /** Its root certificate, in PEM, when the usual ones do not include it. */
+  authorityRoot?: string;
+  /** Without it, 80. Let's Encrypt enters by the ports 80 or 443, so with others something has to send those here. */
+  httpPort?: number;
+  /** Without it, 443. */
+  httpsPort?: number;
 }
 
 export interface PruneReport {
@@ -1343,6 +1452,50 @@ export interface Operations {
     body: undefined;
     result: Session;
   };
+  /** Adds a certificate with its key, for the domains of the server. */
+  certificatesCreate: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: CertificateFiles;
+    result: Certificate;
+  };
+  /** Deletes a certificate that no domain uses. */
+  certificatesDelete: {
+    path: {
+      /** The identifier of the certificate. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the certificates that people brought to the server. */
+  certificatesList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Certificate[];
+  };
+  /** Puts another certificate in the place of one, as before it ends. */
+  certificatesUpdate: {
+    path: {
+      /** The identifier of the certificate. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: CertificateFiles;
+    result: Certificate;
+  };
   /** Creates a container and starts it. */
   containersCreate: {
     path: {
@@ -1551,6 +1704,50 @@ export interface Operations {
     body: undefined;
     result: ContainersUsage;
   };
+  /** Gives a domain to an application. */
+  domainsCreate: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: DomainFields;
+    result: Domain;
+  };
+  /** Deletes a domain. Its application goes on. */
+  domainsDelete: {
+    path: {
+      /** The identifier of the domain. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the domains of the server, with the state of each certificate. */
+  domainsList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Domain[];
+  };
+  /** Changes a domain. */
+  domainsUpdate: {
+    path: {
+      /** The identifier of the domain. */
+      id: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: DomainFields;
+    result: Domain;
+  };
   /** Adds an account of Git. */
   gitAccountsCreate: {
     path: Record<string, never>;
@@ -1734,6 +1931,36 @@ export interface Operations {
     query: Record<string, never>;
     body: undefined;
     result: NetworkSummary[];
+  };
+  /** Turns the proxy of the server off. */
+  proxyDelete: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Describes the proxy of the server. */
+  proxyGet: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: Proxy;
+  };
+  /** Turns the proxy of the server on, or changes how it is. */
+  proxySet: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: ProxySettings;
+    result: Proxy;
   };
   /** Tries the connection with a registry. */
   registriesCheck: {
@@ -2371,10 +2598,10 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "git.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "domains.manage" | "git.manage" | "host.access" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "servers.manage", "registries.manage", "git.manage", "templates.manage", "users.manage", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "domains.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "templates.manage", "users.manage", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -2388,6 +2615,10 @@ export const operations = {
   authLogin: { id: "auth.login", method: "POST", path: "/auth/login", permission: "public", kind: "json" },
   authLogout: { id: "auth.logout", method: "POST", path: "/auth/logout", permission: "authenticated", kind: "json" },
   authSession: { id: "auth.session", method: "GET", path: "/auth/session", permission: "authenticated", kind: "json" },
+  certificatesCreate: { id: "certificates.create", method: "POST", path: "/servers/{server}/certificates", permission: "domains.manage", kind: "json" },
+  certificatesDelete: { id: "certificates.delete", method: "DELETE", path: "/servers/{server}/certificates/{id}", permission: "domains.manage", kind: "json" },
+  certificatesList: { id: "certificates.list", method: "GET", path: "/servers/{server}/certificates", permission: "resources.read", kind: "json" },
+  certificatesUpdate: { id: "certificates.update", method: "PUT", path: "/servers/{server}/certificates/{id}", permission: "domains.manage", kind: "json" },
   containersCreate: { id: "containers.create", method: "POST", path: "/servers/{server}/containers", permission: "resources.write", kind: "json" },
   containersDelete: { id: "containers.delete", method: "DELETE", path: "/servers/{server}/containers/{id}", permission: "resources.write", kind: "json" },
   containersGet: { id: "containers.get", method: "GET", path: "/servers/{server}/containers/{id}", permission: "resources.read", kind: "json" },
@@ -2404,6 +2635,10 @@ export const operations = {
   containersUnpause: { id: "containers.unpause", method: "POST", path: "/servers/{server}/containers/{id}/unpause", permission: "containers.run", kind: "json" },
   containersUpdate: { id: "containers.update", method: "PUT", path: "/servers/{server}/containers/{id}", permission: "resources.write", kind: "json" },
   containersUsage: { id: "containers.usage", method: "GET", path: "/servers/{server}/system/container-usage", permission: "resources.read", kind: "stream" },
+  domainsCreate: { id: "domains.create", method: "POST", path: "/servers/{server}/domains", permission: "domains.manage", kind: "json" },
+  domainsDelete: { id: "domains.delete", method: "DELETE", path: "/servers/{server}/domains/{id}", permission: "domains.manage", kind: "json" },
+  domainsList: { id: "domains.list", method: "GET", path: "/servers/{server}/domains", permission: "resources.read", kind: "json" },
+  domainsUpdate: { id: "domains.update", method: "PUT", path: "/servers/{server}/domains/{id}", permission: "domains.manage", kind: "json" },
   gitAccountsCreate: { id: "gitAccounts.create", method: "POST", path: "/git/accounts", permission: "git.manage", kind: "json" },
   gitAccountsDelete: { id: "gitAccounts.delete", method: "DELETE", path: "/git/accounts/{id}", permission: "git.manage", kind: "json" },
   gitAccountsList: { id: "gitAccounts.list", method: "GET", path: "/git/accounts", permission: "git.manage", kind: "json" },
@@ -2422,6 +2657,9 @@ export const operations = {
   networksDisconnect: { id: "networks.disconnect", method: "DELETE", path: "/servers/{server}/networks/{id}/containers/{container}", permission: "resources.write", kind: "json" },
   networksGet: { id: "networks.get", method: "GET", path: "/servers/{server}/networks/{id}", permission: "resources.read", kind: "json" },
   networksList: { id: "networks.list", method: "GET", path: "/servers/{server}/networks", permission: "resources.read", kind: "json" },
+  proxyDelete: { id: "proxy.delete", method: "DELETE", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },
+  proxyGet: { id: "proxy.get", method: "GET", path: "/servers/{server}/proxy", permission: "resources.read", kind: "json" },
+  proxySet: { id: "proxy.set", method: "PUT", path: "/servers/{server}/proxy", permission: "host.access", kind: "json" },
   registriesCheck: { id: "registries.check", method: "POST", path: "/registries/check", permission: "registries.manage", kind: "json" },
   registriesCreate: { id: "registries.create", method: "POST", path: "/registries", permission: "registries.manage", kind: "json" },
   registriesDelete: { id: "registries.delete", method: "DELETE", path: "/registries/{id}", permission: "registries.manage", kind: "json" },

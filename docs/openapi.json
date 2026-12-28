@@ -64,6 +64,91 @@
         },
         "type": "object"
       },
+      "Certificate": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "domains": {
+            "description": "The domains of the server that use it.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "names": {
+            "description": "The domains that it is good for.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "valid",
+              "expired",
+              "unreadable"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "domains",
+          "endsAt",
+          "id",
+          "issuer",
+          "names",
+          "startsAt",
+          "state",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CertificateFiles": {
+        "additionalProperties": false,
+        "properties": {
+          "chain": {
+            "description": "The certificate, and after it the ones of who signed it, in PEM.",
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
+          },
+          "key": {
+            "description": "Its private key, in PEM and without a password. The panel encrypts it, and the API never returns it.",
+            "format": "password",
+            "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "chain",
+          "key"
+        ],
+        "type": "object"
+      },
       "Commit": {
         "additionalProperties": false,
         "properties": {
@@ -759,6 +844,231 @@
           "containers",
           "images",
           "volumes"
+        ],
+        "type": "object"
+      },
+      "Domain": {
+        "additionalProperties": false,
+        "properties": {
+          "certificate": {
+            "$ref": "#/components/schemas/DomainCertificate"
+          },
+          "certificateId": {
+            "description": "The certificate that somebody brought. Zero for the others.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "container": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "examples": [
+              "shop.example.com"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "service",
+              "container",
+              "panel",
+              "redirect"
+            ],
+            "type": "string"
+          },
+          "port": {
+            "description": "The one of the application, inside of its container. Zero for a domain of the panel and for a redirection.",
+            "type": "integer"
+          },
+          "problem": {
+            "description": "Why the application does not answer. With not_allowed, it got access to the server after somebody without the permission host.access wrote the domain.",
+            "enum": [
+              "",
+              "missing",
+              "stopped",
+              "no_network",
+              "not_allowed"
+            ],
+            "type": "string"
+          },
+          "protected": {
+            "description": "Whether it is the panel, or an application with access to the server. Then only who has the permission host.access can change it.",
+            "type": "boolean"
+          },
+          "redirect": {
+            "description": "The domain where it sends.",
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "stack": {
+            "type": "string"
+          },
+          "tls": {
+            "enum": [
+              "automatic",
+              "own",
+              "internal",
+              "none"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "certificate",
+          "certificateId",
+          "container",
+          "createdAt",
+          "host",
+          "id",
+          "kind",
+          "port",
+          "problem",
+          "protected",
+          "redirect",
+          "service",
+          "stack",
+          "tls",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "DomainCertificate": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "What the authority said.",
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "refused": {
+            "description": "Why the authority did not sign it, when the state is failed.",
+            "enum": [
+              "",
+              "dns",
+              "connection",
+              "answer",
+              "limit",
+              "caa",
+              "name",
+              "unreachable",
+              "other"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "With failed, the proxy tries again. Unreadable is one that somebody brought, after the panel lost its key. Unknown is when the proxy is off, or does not answer.",
+            "enum": [
+              "none",
+              "valid",
+              "expired",
+              "pending",
+              "failed",
+              "unreadable",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail",
+          "endsAt",
+          "issuer",
+          "refused",
+          "state"
+        ],
+        "type": "object"
+      },
+      "DomainFields": {
+        "additionalProperties": false,
+        "properties": {
+          "certificateId": {
+            "description": "Only for own.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "container": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "host": {
+            "description": "A name with ASCII letters. One with others goes in its form with xn--. A name as *.example.com needs a certificate of yours.",
+            "examples": [
+              "shop.example.com"
+            ],
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "description": "A service of a stack, a container, the panel itself, or only a redirection to another domain.",
+            "enum": [
+              "service",
+              "container",
+              "panel",
+              "redirect"
+            ],
+            "type": "string"
+          },
+          "port": {
+            "description": "The port where the application listens, inside of its container. It does not need to be published.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "redirect": {
+            "examples": [
+              "example.com"
+            ],
+            "maxLength": 253,
+            "type": "string"
+          },
+          "service": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "stack": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "tls": {
+            "description": "Automatic asks Let's Encrypt for it. Internal is signed by the proxy itself, and the browsers warn about it. None is only HTTP.",
+            "enum": [
+              "automatic",
+              "own",
+              "internal",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "kind",
+          "tls"
         ],
         "type": "object"
       },
@@ -2276,6 +2586,122 @@
           "title",
           "type"
         ],
+        "type": "object"
+      },
+      "Proxy": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address of the server where it listens. Empty is all of them.",
+            "type": "string"
+          },
+          "authority": {
+            "description": "Who signs the automatic certificates. Empty is Let's Encrypt.",
+            "type": "string"
+          },
+          "authorityRoot": {
+            "description": "The certificate that proves who the authority is, in PEM. Empty when everybody knows it.",
+            "type": "string"
+          },
+          "httpPort": {
+            "type": "integer"
+          },
+          "httpsPort": {
+            "type": "integer"
+          },
+          "on": {
+            "description": "Without it, the domains do not work. The other fields are empty.",
+            "type": "boolean"
+          },
+          "panel": {
+            "description": "Whether this server is the one of the panel, so the panel can have a domain here.",
+            "type": "boolean"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProxyProblem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it is not as it has to be, or nothing."
+          },
+          "state": {
+            "description": "The state of its container, or empty when there is none.",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "authority",
+          "authorityRoot",
+          "httpPort",
+          "httpsPort",
+          "on",
+          "panel",
+          "problem",
+          "state",
+          "version"
+        ],
+        "type": "object"
+      },
+      "ProxyProblem": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "ProxySettings": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "192.0.2.10"
+            ],
+            "maxLength": 64,
+            "type": "string"
+          },
+          "authority": {
+            "description": "The directory of another authority that speaks ACME. Without it, Let's Encrypt.",
+            "examples": [
+              "https://acme.example.com/directory"
+            ],
+            "maxLength": 512,
+            "type": "string"
+          },
+          "authorityRoot": {
+            "description": "Its root certificate, in PEM, when the usual ones do not include it.",
+            "maxLength": 65536,
+            "type": "string"
+          },
+          "httpPort": {
+            "description": "Without it, 80. Let's Encrypt enters by the ports 80 or 443, so with others something has to send those here.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "httpsPort": {
+            "description": "Without it, 443.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "PruneReport": {
@@ -4565,7 +4991,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -5444,6 +5870,187 @@
         "x-permission": "servers.manage"
       }
     },
+    "/servers/{server}/certificates": {
+      "get": {
+        "operationId": "certificatesList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Certificate"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the certificates that people brought to the server.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "operationId": "certificatesCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds a certificate with its key, for the domains of the server.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "domains.manage"
+      }
+    },
+    "/servers/{server}/certificates/{id}": {
+      "delete": {
+        "operationId": "certificatesDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the certificate.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a certificate that no domain uses.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "domains.manage"
+      },
+      "put": {
+        "description": "The domains that use it go on with the new one, which has to be good for all of them.",
+        "operationId": "certificatesUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the certificate.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CertificateFiles"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Certificate"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Puts another certificate in the place of one, as before it ends.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "domains.manage"
+      }
+    },
     "/servers/{server}/connect": {
       "post": {
         "description": "It answers when it knows how the server is.",
@@ -6232,6 +6839,188 @@
         "x-permission": "containers.run"
       }
     },
+    "/servers/{server}/domains": {
+      "get": {
+        "operationId": "domainsList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Domain"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the domains of the server, with the state of each certificate.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "resources.read"
+      },
+      "post": {
+        "description": "The answer comes when the proxy uses it. A certificate from Let's Encrypt takes some seconds more, and `domains.list` says how it goes. The panel, and an application with access to the server, need the permission `host.access` too. So does a name that the panel had before.",
+        "operationId": "domainsCreate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Gives a domain to an application.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "domains.manage"
+      }
+    },
+    "/servers/{server}/domains/{id}": {
+      "delete": {
+        "operationId": "domainsDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the domain.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes a domain. Its application goes on.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "domains.manage"
+      },
+      "put": {
+        "description": "The answer comes when the proxy uses it. A certificate from Let's Encrypt takes some seconds more, and `domains.list` says how it goes. The panel, and an application with access to the server, need the permission `host.access` too. So does a name that the panel had before.",
+        "operationId": "domainsUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the domain.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes a domain.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "domains.manage"
+      }
+    },
     "/servers/{server}/images": {
       "get": {
         "operationId": "imagesList",
@@ -6741,6 +7530,118 @@
         "x-permission": "resources.write"
       }
     },
+    "/servers/{server}/proxy": {
+      "delete": {
+        "description": "No domain of the server works until it is on again. The domains and their certificates stay.",
+        "operationId": "proxyDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Turns the proxy of the server off.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "host.access"
+      },
+      "get": {
+        "operationId": "proxyGet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proxy"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Describes the proxy of the server.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "resources.read"
+      },
+      "put": {
+        "description": "The panel installs Caddy in a container. It takes the ports 80 and 443 of the server, or others. If it does not start, nothing changes.",
+        "operationId": "proxySet",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Proxy"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Turns the proxy of the server on, or changes how it is.",
+        "tags": [
+          "Domains"
+        ],
+        "x-permission": "host.access"
+      }
+    },
     "/servers/{server}/repositories": {
       "get": {
         "description": "The ones that changed last come first. For an account with many, only the first ones: the others can be written.",
@@ -7078,7 +7979,7 @@
     },
     "/servers/{server}/stacks/{name}": {
       "delete": {
-        "description": "Its volumes stay, with their data, unless the request says otherwise. If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`. A stack with a container that has access to the server needs the permission `host.access` too.",
+        "description": "Its volumes stay, with their data, unless the request says otherwise. Its domains are deleted. If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`. A stack with a container that has access to the server needs the permission `host.access` too.",
         "operationId": "stacksDelete",
         "parameters": [
           {
@@ -8830,6 +9731,10 @@
     {
       "description": "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from.",
       "name": "Git"
+    },
+    {
+      "description": "The proxy of a server, the domains of its applications, and their certificates.",
+      "name": "Domains"
     },
     {
       "description": "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources.",

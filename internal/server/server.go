@@ -28,6 +28,11 @@ type Options struct {
 	// QuietPaths are the paths whose successful requests only reach the log
 	// at the debug level, as the health check that runs twice a minute.
 	QuietPaths []string
+	// ProxyHeader is where the proxy of the panel says that it is the proxy,
+	// with ProxySecret. Then the panel believes the address of the client that
+	// it says.
+	ProxyHeader string
+	ProxySecret string
 }
 
 // Server is the HTTP server of the panel.
@@ -36,6 +41,7 @@ type Server struct {
 	log        *slog.Logger
 	registry   *spec.Registry
 	quietPaths []string
+	proxy      forwarding
 	handler    http.Handler
 
 	ready sync.Once
@@ -51,6 +57,7 @@ func New(opts Options) *Server {
 		log:        opts.Logger,
 		registry:   opts.Registry,
 		quietPaths: opts.QuietPaths,
+		proxy:      forwarding{header: opts.ProxyHeader, secret: opts.ProxySecret},
 		bound:      make(chan struct{}),
 	}
 	s.registry.RequestID = RequestID
@@ -73,7 +80,7 @@ func New(opts Options) *Server {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", crossOrigin.Handler(s.registry.Handler()))
 	mux.Handle("/", opts.UI)
-	s.handler = s.identified(s.logged(s.secured(mux)))
+	s.handler = s.proxy.handler(s.identified(s.logged(s.secured(mux))))
 	return s
 }
 

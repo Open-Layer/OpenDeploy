@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -23,6 +25,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
+	"github.com/Open-Layer/OpenDeploy/internal/proxy"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
@@ -132,8 +135,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 			logger.Error("could not read the accounts of Git", "error", err)
 			return 1
 		}
-		if lost > 0 || tokens > 0 {
-			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens)
+		keys, err := db.CountCertificates(ctx)
+		if err != nil {
+			logger.Error("could not read the certificates", "error", err)
+			return 1
+		}
+		if lost > 0 || tokens > 0 || keys > 0 {
+			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys)
 		}
 	}
 
@@ -174,8 +182,14 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	host := hostinfo.NewSampler(hostinfo.NewReader(cfg.DataDir), 2*time.Second, 150)
 	go host.Run(ctx)
 
+	inside, err := panelAccess(cfg, box)
+	if err != nil {
+		// The panel works, and it cannot have a domain of its proxy.
+		logger.Warn("the proxy cannot enter the panel", "error", err)
+	}
 	machines, err := servers.New(ctx, servers.Options{
 		Store: db, Box: box, Registries: images, Repositories: code, Builds: builds, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
+		ExplainProxy: api.ExplainProxy, Panel: inside,
 		Open: func(dial func(ctx context.Context) (net.Conn, error)) (docker.Engine, error) {
 			return docker.NewRemote(dial, userAgent, self)
 		},
@@ -199,6 +213,8 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Catalog: templates, Log: logger}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
+
+		ProxyHeader: proxy.Header, ProxySecret: secretOf(inside),
 	})
 	if err := srv.Run(ctx); err != nil {
 		logger.Error("the panel stopped", "error", err)
@@ -242,6 +258,35 @@ func admin(ctx context.Context, args, environ []string, stdout, stderr io.Writer
 	}
 	_, _ = fmt.Fprintln(stdout, password)
 	return 0
+}
+
+// panelAccess is how the proxy of this server enters the panel, or nil when it
+// cannot.
+func panelAccess(cfg config.Config, box *secrets.Box) (*proxy.PanelAccess, error) {
+	_, text, err := net.SplitHostPort(cfg.Listen)
+	if err != nil {
+		return nil, err
+	}
+	port, err := strconv.Atoi(text)
+	if err != nil {
+		return nil, err
+	}
+	secret, err := box.Derive("header of the proxy")
+	if err != nil {
+		return nil, err
+	}
+	certificate, name, err := server.Shown(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &proxy.PanelAccess{Port: port, Secret: hex.EncodeToString(secret), Certificate: certificate, Name: name}, nil
+}
+
+func secretOf(access *proxy.PanelAccess) string {
+	if access == nil {
+		return ""
+	}
+	return access.Secret
 }
 
 func healthcheck(ctx context.Context, environ []string, stderr io.Writer) int {

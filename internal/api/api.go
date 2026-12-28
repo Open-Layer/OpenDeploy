@@ -29,7 +29,7 @@ const (
 	HealthPath = BasePath + "/health"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "0.5.0"
+	ContractVersion = "0.6.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -52,6 +52,7 @@ const (
 	tagNetworks   = "Networks"
 	tagRegistries = "Registries"
 	tagGit        = "Git"
+	tagDomains    = "Domains"
 )
 
 // Pinger says whether something answers.
@@ -126,6 +127,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagNetworks, Description: "The networks, and the containers that are in them."},
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
+		{Name: tagDomains, Description: "The proxy of a server, the domains of its applications, and their certificates."},
 		{Name: tagSystem, Description: "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources."},
 	}
 	roles := make([]string, len(rbac.Roles))
@@ -158,6 +160,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerNetworks(reg, deps)
 	registerRegistries(reg, deps)
 	registerGit(reg, deps)
+	registerDomains(reg, deps)
 	registerTerminal(reg, deps)
 	return reg
 }

@@ -596,7 +596,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		ID: "stacks.delete", Method: http.MethodDelete, Path: onServer + "/stacks/{name}", Tag: tagStacks, Permission: write,
 		Timeout: stackTime,
 		Summary: "Deletes a stack, with its containers and its networks.",
-		Description: "Its volumes stay, with their data, unless the request says otherwise. " +
+		Description: "Its volumes stay, with their data, unless the request says otherwise. Its domains are deleted. " +
 			"If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`. " +
 			"A stack with a container that has access to the server needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct {
@@ -605,6 +605,14 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	}) (spec.None, error) {
 		err := on(ctx).Stacks.Remove(ctx, in.Name, in.Volumes, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "stack.delete", "stack", in.Name, "volumes", in.Volumes, "failed", err != nil)
+		if err != nil {
+			return spec.None{}, err
+		}
+		// Another stack with the name does not get its domains.
+		domains, err := on(ctx).Proxy.ForgetStack(ctx, in.Name)
+		if domains > 0 {
+			deps.audit(ctx, "domain.delete", "stack", in.Name, "domains", domains)
+		}
 		return spec.None{}, err
 	})
 }
