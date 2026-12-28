@@ -139,10 +139,12 @@ type Containers interface {
 	// ReplaceContainer changes a container. Most changes need a new one with
 	// the same name: the old one comes back if the new one does not start.
 	ReplaceContainer(ctx context.Context, id string, spec ContainerSpec, options ChangeOptions) (ContainerChange, error)
-	// RemoveContainer deletes a container.
+	// RemoveContainer deletes a container. One with access to the server needs
+	// the option that allows it.
 	RemoveContainer(ctx context.Context, id string, options RemoveOptions) error
-	// ControlContainer starts, stops or pauses a container.
-	ControlContainer(ctx context.Context, id string, action Action) error
+	// ControlContainer starts, stops or pauses a container. Stopping one that
+	// the engine deletes then is deleting it, and needs the same as that.
+	ControlContainer(ctx context.Context, id string, action Action, options ChangeOptions) error
 	// ContainerLogs sends what a container wrote and, if it runs, what it
 	// writes from then on. It returns when the container stops or the
 	// context ends.
@@ -350,10 +352,11 @@ type ContainerSpec struct {
 	HostIPC    bool
 }
 
-// ChangeOptions says how to create or replace a container.
+// ChangeOptions says how to change what the engine has.
 type ChangeOptions struct {
-	// AllowHostAccess lets the container use options that give access to the
-	// server. Without it, the change fails with a HostAccessError.
+	// AllowHostAccess lets a container use options that give access to the
+	// server, and lets one that has them go. Without it, the change fails with
+	// a HostAccessError.
 	AllowHostAccess bool
 	// Recreate makes a new container also when nothing changed, as to use a
 	// newer image with the same name.
@@ -371,6 +374,9 @@ type ContainerChange struct {
 
 // RemoveOptions says how to delete a container.
 type RemoveOptions struct {
+	// AllowHostAccess lets a container with access to the server go. Without
+	// it, deleting one fails with a HostAccessError.
+	AllowHostAccess bool
 	// Force deletes a container that runs.
 	Force bool
 	// Volumes deletes also its volumes without a name.

@@ -86,7 +86,7 @@ export interface ContainerDetail {
   finishedAt: string | null;
   /** "starting", "healthy" or "unhealthy". Empty for a container without a health check. */
   health: string;
-  /** The options that give it access to the server. With any of them, only a user with the permission host.access can change it or open a terminal in it. */
+  /** The options that give it access to the server. With any of them, only a user with the permission host.access can change it, delete it or open a terminal in it. */
   hostAccess: string[];
   id: string;
   /** The environment variables that come from the image. */

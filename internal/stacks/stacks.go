@@ -444,18 +444,18 @@ func (s *Service) Deploy(ctx context.Context, request Request, options docker.Ch
 
 // Control starts, stops or restarts the containers of a stack, also of one
 // that the panel does not have.
-func (s *Service) Control(ctx context.Context, name string, action docker.Action) error {
+func (s *Service) Control(ctx context.Context, name string, action docker.Action, options docker.ChangeOptions) error {
 	release, err := s.reserve(name)
 	if err != nil {
 		return err
 	}
 	defer release()
-	return s.Explain(s.Engine.ControlStack(ctx, name, action))
+	return s.Explain(s.Engine.ControlStack(ctx, name, action, options))
 }
 
 // Remove deletes a stack: its containers, its networks and its text, and its
 // volumes if volumes says so.
-func (s *Service) Remove(ctx context.Context, name string, volumes bool) error {
+func (s *Service) Remove(ctx context.Context, name string, volumes bool, options docker.ChangeOptions) error {
 	release, err := s.reserve(name)
 	if err != nil {
 		return err
@@ -464,7 +464,7 @@ func (s *Service) Remove(ctx context.Context, name string, volumes bool) error {
 	if err := s.Require(ctx, name); err != nil {
 		return err
 	}
-	if err := s.Engine.RemoveStack(ctx, name, volumes); err != nil {
+	if err := s.Engine.RemoveStack(ctx, name, volumes, options); err != nil {
 		return s.Explain(err)
 	}
 	// It is gone: the panel must not keep it because somebody closed the page.

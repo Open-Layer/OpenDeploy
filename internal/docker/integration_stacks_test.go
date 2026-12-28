@@ -209,7 +209,7 @@ func TestIntegrationStack(t *testing.T) {
 
 	// Stop, start and restart.
 	for _, action := range []Action{ActionStop, ActionStart, ActionRestart} {
-		if err := c.ControlStack(ctx, spec.Name, action); err != nil {
+		if err := c.ControlStack(ctx, spec.Name, action, ChangeOptions{}); err != nil {
 			t.Fatalf("%s: %v", action, err)
 		}
 		after := stackState(ctx, t, c, spec.Name)
@@ -224,7 +224,7 @@ func TestIntegrationStack(t *testing.T) {
 	// Its network is in use by somebody else: nothing is deleted.
 	outsider := testContainer(ctx, t, c, ContainerSpec{Networks: []string{spec.Name + "_default"}}, ChangeOptions{})
 	var resource *ResourceError
-	if err := c.RemoveStack(ctx, spec.Name, false); !errors.As(err, &resource) || !errors.Is(err, ErrResourceUsed) || !slices.Equal(resource.UsedBy, []string{outsider.Name}) {
+	if err := c.RemoveStack(ctx, spec.Name, false, ChangeOptions{}); !errors.As(err, &resource) || !errors.Is(err, ErrResourceUsed) || !slices.Equal(resource.UsedBy, []string{outsider.Name}) {
 		t.Errorf("a network in use: %v", err)
 	}
 	if len(stackState(ctx, t, c, spec.Name)) != 3 {
@@ -240,7 +240,7 @@ func TestIntegrationStack(t *testing.T) {
 			unnamed = m.Name
 		}
 	}
-	if err := c.RemoveStack(ctx, spec.Name, false); err != nil {
+	if err := c.RemoveStack(ctx, spec.Name, false, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if left := stackState(ctx, t, c, spec.Name); len(left) != 0 {
@@ -269,7 +269,7 @@ func TestIntegrationStack(t *testing.T) {
 			second = m.Name
 		}
 	}
-	if err := c.RemoveStack(ctx, spec.Name, true); err != nil {
+	if err := c.RemoveStack(ctx, spec.Name, true, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.api.VolumeInspect(ctx, second, client.VolumeInspectOptions{}); second == "" || !errors.Is(translate(err), ErrNotFound) {
@@ -487,5 +487,92 @@ func TestIntegrationTheProcessesOfAContainerWithAccess(t *testing.T) {
 	refused := ContainerSpec{Name: name + "-refused", Image: shellImage, Labels: testLabels, Mounts: []MountSpec{{Type: MountVolume, Source: conf, Target: "/conf"}}}
 	if _, err := c.CreateContainer(ctx, refused, ChangeOptions{}); !errors.As(err, &access) || !slices.Equal(access.Reasons, []string{HostShared}) {
 		t.Errorf("its volume: %v", err)
+	}
+}
+
+// The whole way that a person without access to the server could take: delete
+// a container that has it, change its volume, and wait.
+func TestIntegrationDeletingWhatHasAccessToTheServer(t *testing.T) {
+	c, ctx := engine(t)
+	needImage(ctx, t, c)
+	name, conf := testName(t), testVolume(ctx, t, c, nil)
+	var access *HostAccessError
+	refused := func(what string, err error) {
+		t.Helper()
+		if !errors.As(err, &access) {
+			t.Errorf("%s: %v, want a refusal", what, err)
+		}
+	}
+	runs := func(container string) bool {
+		t.Helper()
+		found, err := c.Container(ctx, container)
+		return err == nil && found.State == StateRunning
+	}
+
+	agent := testContainer(ctx, t, c, ContainerSpec{Name: name + "-agent", Mounts: []MountSpec{
+		{Type: MountBind, Source: "/etc/hostname", Target: "/of-the-server", ReadOnly: true}, {Type: MountVolume, Source: conf, Target: "/conf"},
+	}}, everything)
+	refused("delete the container", c.RemoveContainer(ctx, agent.Name, RemoveOptions{Force: true}))
+	refused("write in its volume", func() error {
+		_, err := c.CreateContainer(ctx, ContainerSpec{Name: name + "-refused", Image: shellImage, Labels: testLabels, Mounts: []MountSpec{{Type: MountVolume, Source: conf, Target: "/conf"}}}, ChangeOptions{})
+		return err
+	}())
+	if !runs(agent.Name) {
+		t.Error("the container is gone")
+	}
+
+	// The same as docker run --rm.
+	once := name + "-once"
+	cleanup(t, func(ctx context.Context) {
+		_, _ = c.api.ContainerRemove(ctx, once, client.ContainerRemoveOptions{Force: true})
+	})
+	if _, err := c.api.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Name:       once,
+		Config:     &container.Config{Image: shellImage, Cmd: []string{"sleep", "600"}, Labels: testLabels},
+		HostConfig: &container.HostConfig{AutoRemove: true, Init: new(true), Binds: []string{"/etc/hostname:/of-the-server:ro"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ControlContainer(ctx, once, ActionStart, ChangeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	refused("stop one that Docker deletes then", c.ControlContainer(ctx, once, ActionStop, ChangeOptions{}))
+	refused("kill it", c.ControlContainer(ctx, once, ActionKill, ChangeOptions{}))
+	if !runs(once) {
+		t.Error("the container that Docker deletes is gone")
+	}
+
+	// A stack that an administrator deployed.
+	stack := testStack(ctx, t, c)
+	side := len(stack.Services) - 1
+	stack.Services[side].Mounts = []StackMount{{MountSpec: MountSpec{Type: MountBind, Source: "/etc/hostname", Target: "/of-the-server", ReadOnly: true}}}
+	if _, err := deploy(t, c, stack, everything); err != nil {
+		t.Fatal(err)
+	}
+	before := ids(stackState(ctx, t, c, stack.Name))
+	smaller := stack
+	smaller.Services = slices.Clone(stack.Services[:side])
+	refused("delete the stack", c.RemoveStack(ctx, stack.Name, true, ChangeOptions{}))
+	_, err := deploy(t, c, smaller, ChangeOptions{})
+	refused("deploy it without the service", err)
+	if after := ids(stackState(ctx, t, c, stack.Name)); !maps.Equal(before, after) {
+		t.Errorf("the containers changed: %v, and before %v", after, before)
+	}
+
+	// An administrator does all of it, and then nothing is left to protect.
+	if _, err := deploy(t, c, smaller, everything); err != nil {
+		t.Errorf("deploy it without the service, by an administrator: %v", err)
+	}
+	if err := c.RemoveStack(ctx, stack.Name, true, ChangeOptions{}); err != nil {
+		t.Errorf("delete a stack without access: %v", err)
+	}
+	if err := c.ControlContainer(ctx, once, ActionStop, everything); err != nil {
+		t.Errorf("stop it, by an administrator: %v", err)
+	}
+	if err := c.RemoveContainer(ctx, agent.Name, RemoveOptions{Force: true, AllowHostAccess: true}); err != nil {
+		t.Errorf("delete the container, by an administrator: %v", err)
+	}
+	if runs(agent.Name) || runs(once) {
+		t.Error("the containers are still there")
 	}
 }

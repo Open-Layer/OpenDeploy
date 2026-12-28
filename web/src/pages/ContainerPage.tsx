@@ -137,6 +137,7 @@ function Overview({ container }: { container: ContainerDetail }) {
           <p>
             {t('containers.detail.hostAccess')}{' '}
             {container.hostAccess.map((reason) => t(`containers.hostAccess.${reason}` as 'containers.hostAccess.privileged')).join(', ')}.
+            {!can('host.access') && can('resources.write') && ` ${t('containers.hostOnlyShort')}`}
           </p>
         </div>
       )}
@@ -330,13 +331,16 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
       (item !== 'logs' || !own || can('users.manage')),
   )
   const current: Tab = visible.find((item) => item === tab) ?? 'overview'
-  const controls = can('containers.run') && !own ? controlsFor(container.state) : []
+  const controls = (can('containers.run') && !own ? controlsFor(container.state) : []).filter(
+    // Docker deletes some containers when they stop.
+    (control) => !(hostOnly && container.autoRemove && (control === 'stop' || control === 'kill')),
+  )
   const waiting = busy.has(container.id)
   const main: Control[] = controls.filter((control) => control !== 'pause' && control !== 'kill')
   const actions: Action[] = controls
     .filter((control) => !main.includes(control))
     .map((control) => ({ label: t(`containers.controls.${control}`), icon: icons[control], danger: control === 'kill', onSelect: () => void run(container, control) }))
-  if (can('resources.write') && !own) {
+  if (can('resources.write') && !own && !hostOnly) {
     actions.push({ label: t('containers.delete.action'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDialog('delete') })
   }
   // A new value each time that the container starts, so its streams go on.

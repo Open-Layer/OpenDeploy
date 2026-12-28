@@ -40,7 +40,7 @@ func realEngine(t *testing.T) (*docker.Client, context.Context, string) {
 		cancel()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		if err := engine.RemoveStack(ctx, name, true); err != nil {
+		if err := engine.RemoveStack(ctx, name, true, docker.ChangeOptions{AllowHostAccess: true}); err != nil {
 			t.Errorf("clean up: %v", err)
 		}
 		_ = engine.Close()
@@ -82,7 +82,7 @@ func TestIntegrationStoredStack(t *testing.T) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		_ = engine.RemoveStack(ctx, name, true)
+		_ = engine.RemoveStack(ctx, name, true, docker.ChangeOptions{AllowHostAccess: true})
 		_, _ = engine.RemoveImage(ctx, "busybox:1", false)
 	})
 
@@ -120,7 +120,7 @@ networks: {default: {` + testLabels + `}}
 		t.Errorf("the volume has %q", got)
 	}
 
-	if err := s.Remove(ctx, name, false); err != nil {
+	if err := s.Remove(ctx, name, false, docker.ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := engine.Volume(ctx, name+"_data"); err != nil {
@@ -182,7 +182,7 @@ networks: {default: {` + testLabels + `}}
 	if d := deployed(ctx, t, s, request); d.State != store.StackDeployed || d.Services[0].Step != docker.StepUnchanged {
 		t.Errorf("again: %+v, %+v", d, d.Problem)
 	}
-	if err := s.Remove(ctx, name, true); err != nil {
+	if err := s.Remove(ctx, name, true, docker.ChangeOptions{}); err != nil {
 		t.Error(err)
 	}
 }

@@ -81,7 +81,7 @@ volumes:
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		_ = engine.RemoveStack(ctx, name, true)
+		_ = engine.RemoveStack(ctx, name, true, docker.ChangeOptions{AllowHostAccess: true})
 	})
 
 	deploy := func() map[string]string {
@@ -125,7 +125,7 @@ volumes:
 	if steps := deploy(); steps["web"] != docker.StepUnchanged || steps["reader"] != docker.StepUnchanged {
 		t.Errorf("again: %v", steps)
 	}
-	if err := engine.RemoveStack(ctx, name, true); err != nil {
+	if err := engine.RemoveStack(ctx, name, true, docker.ChangeOptions{AllowHostAccess: true}); err != nil {
 		t.Error(err)
 	}
 }

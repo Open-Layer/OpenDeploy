@@ -116,6 +116,10 @@ func (c *Client) survey(ctx context.Context, spec StackSpec, options ChangeOptio
 	if err := d.readContainers(ctx); err != nil {
 		return nil, err
 	}
+	// The services that the stack does not have anymore go with their access.
+	if err := c.deletable(ctx, options, d.leftovers...); err != nil {
+		return nil, err
+	}
 	if err := d.readResources(ctx); err != nil {
 		return nil, err
 	}
@@ -971,7 +975,7 @@ func together(group []container.InspectResponse, do func(container.InspectRespon
 }
 
 // ControlStack starts, stops or restarts the containers of a project.
-func (c *Client) ControlStack(ctx context.Context, project string, action Action) error {
+func (c *Client) ControlStack(ctx context.Context, project string, action Action, options ChangeOptions) error {
 	unlock, ok := c.lock("stack " + project)
 	if !ok {
 		return ErrBusy
@@ -983,6 +987,17 @@ func (c *Client) ControlStack(ctx context.Context, project string, action Action
 	}
 	if len(list) == 0 {
 		return fmt.Errorf("%w: the stack %s has no containers", ErrNotFound, project)
+	}
+	if action != ActionStart {
+		var ending []container.InspectResponse
+		for _, item := range list {
+			if endsWithItself(item) {
+				ending = append(ending, item)
+			}
+		}
+		if err := c.deletable(ctx, options, ending...); err != nil {
+			return err
+		}
 	}
 	groups := inOrder(list)
 	ctx, cancel := detached(ctx, 15*time.Minute)
@@ -1054,7 +1069,7 @@ func (c *Client) ControlStack(ctx context.Context, project string, action Action
 }
 
 // RemoveStack deletes the containers and the networks of a project.
-func (c *Client) RemoveStack(ctx context.Context, project string, volumes bool) error {
+func (c *Client) RemoveStack(ctx context.Context, project string, volumes bool, options ChangeOptions) error {
 	unlock, ok := c.lock("stack " + project)
 	if !ok {
 		return ErrBusy
@@ -1062,6 +1077,9 @@ func (c *Client) RemoveStack(ctx context.Context, project string, volumes bool) 
 	defer unlock()
 	services, once, err := c.stackContainers(ctx, project)
 	if err != nil {
+		return err
+	}
+	if err := c.deletable(ctx, options, slices.Concat(services, once)...); err != nil {
 		return err
 	}
 	own := make(client.Filters).Add("label", composeProject+"="+project)

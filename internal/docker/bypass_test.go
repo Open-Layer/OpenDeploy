@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/mount"
 )
 
 // The local driver gives the options to mount. The kernel does not look at
@@ -233,7 +234,7 @@ func TestANameIsNotAPath(t *testing.T) {
 		for what, do := range map[string]func() error{
 			"describe a container": func() error { _, err := c.Container(ctx, name); return err },
 			"inspect a container":  func() error { _, err := c.InspectContainer(ctx, name); return err },
-			"stop a container":     func() error { return c.ControlContainer(ctx, name, ActionStop) },
+			"stop a container":     func() error { return c.ControlContainer(ctx, name, ActionStop, ChangeOptions{}) },
 			"delete a container":   func() error { return c.RemoveContainer(ctx, name, RemoveOptions{Force: true}) },
 			"change a container": func() error {
 				_, err := c.ReplaceContainer(ctx, name, ContainerSpec{Name: "x", Image: "nginx:1"}, everything)
@@ -312,5 +313,72 @@ func TestADownloadDoesNotTakeAReservedName(t *testing.T) {
 	}
 	if err := c.PullImage(ctx, "registry.local/agent", nil, everything, ignore); err != nil {
 		t.Errorf("an administrator cannot: %v", err)
+	}
+}
+
+// A container with access to the server protects its volumes and the name of
+// its image while it exists. Whoever could delete it could change them, and
+// wait for an administrator to create it again.
+func TestOnlyWhoCanDeletesWhatHasAccessToTheServer(t *testing.T) {
+	quick(t)
+	ctx := context.Background()
+	d := newDaemon(t)
+	uses := func(volume string, change func(host *container.HostConfig)) func(c *container.InspectResponse) {
+		return func(c *container.InspectResponse) {
+			c.HostConfig.Binds = []string{volume + ":/data"}
+			c.Mounts = []container.MountPoint{{Type: mount.TypeVolume, Name: volume, Destination: "/data"}}
+			if change != nil {
+				change(c.HostConfig)
+			}
+		}
+	}
+	agent := d.add("agent", "nginx:1", uses("agent-data", func(host *container.HostConfig) { host.Privileged = true }))
+	d.add("beside", "nginx:1", uses("agent-data", nil))
+	d.add("inside", "nginx:1", func(c *container.InspectResponse) {
+		c.HostConfig.PidMode = container.PidMode("container:" + agent)
+	})
+	d.add("once", "nginx:1", uses("once-data", func(host *container.HostConfig) { host.NetworkMode, host.AutoRemove = "host", true }))
+	d.add("web", "nginx:1", uses("web-data", nil))
+	d.add("job", "nginx:1", uses("job-data", func(host *container.HostConfig) { host.AutoRemove = true }))
+	c := d.client("")
+	refused := func(what string, err error, reason string) {
+		t.Helper()
+		var access *HostAccessError
+		if !errors.As(err, &access) || !slices.Contains(access.Reasons, reason) {
+			t.Errorf("%s: %v, want a refusal because of %s", what, err, reason)
+		}
+	}
+
+	for name, reason := range map[string]string{"agent": HostPrivileged, agent[:12]: HostPrivileged, "beside": HostShared, "inside": HostProcesses, "once": HostNetwork} {
+		refused("delete "+name, c.RemoveContainer(ctx, name, RemoveOptions{Force: true, Volumes: true}), reason)
+	}
+	// Docker deletes this one when it stops.
+	refused("stop it", c.ControlContainer(ctx, "once", ActionStop, ChangeOptions{}), HostNetwork)
+	refused("kill it", c.ControlContainer(ctx, "once", ActionKill, ChangeOptions{}), HostNetwork)
+	if len(d.steps) != 0 {
+		t.Errorf("a refused change reached Docker: %q", d.steps)
+	}
+
+	// The rest is as before.
+	for name, action := range map[string]Action{"agent": ActionStop, "once": ActionRestart, "job": ActionStop} {
+		if err := c.ControlContainer(ctx, name, action, ChangeOptions{}); err != nil {
+			t.Errorf("%s %s: %v", action, name, err)
+		}
+	}
+	for _, name := range []string{"web", "job"} {
+		if err := c.RemoveContainer(ctx, name, RemoveOptions{Force: true}); err != nil {
+			t.Errorf("delete %s: %v", name, err)
+		}
+	}
+	if err := c.ControlContainer(ctx, "once", ActionStop, everything); err != nil {
+		t.Errorf("an administrator cannot stop it: %v", err)
+	}
+	for _, name := range []string{"inside", "beside", "once", "agent"} {
+		if err := c.RemoveContainer(ctx, name, RemoveOptions{Force: true, AllowHostAccess: true}); err != nil {
+			t.Errorf("an administrator cannot delete %s: %v", name, err)
+		}
+	}
+	if len(d.names()) != 0 {
+		t.Errorf("containers %q", d.names())
 	}
 }

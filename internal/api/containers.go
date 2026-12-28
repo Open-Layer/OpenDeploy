@@ -167,7 +167,7 @@ type ContainerDetail struct {
 	Networks []ContainerNetwork `json:"networks"`
 	Mounts   []ContainerMount   `json:"mounts"`
 
-	HostAccess []string `json:"hostAccess" doc:"The options that give it access to the server. With any of them, only a user with the permission host.access can change it or open a terminal in it."`
+	HostAccess []string `json:"hostAccess" doc:"The options that give it access to the server. With any of them, only a user with the permission host.access can change it, delete it or open a terminal in it."`
 	Project    string   `json:"project" doc:"The project of Docker Compose, if it created the container."`
 	Service    string   `json:"service"`
 	InStack    bool     `json:"inStack" doc:"Whether a stack of the panel has it. Then its configuration changes with the stack, and not by itself."`
@@ -508,14 +508,15 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "containers.delete", Method: http.MethodDelete, Path: "/containers/{id}", Tag: tagContainers, Permission: write,
-		Timeout: time.Minute,
-		Summary: "Deletes a container.",
+		Timeout:     time.Minute,
+		Summary:     "Deletes a container.",
+		Description: "One that has access to the server needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct {
 		ID      string `path:"id" doc:"The identifier or the name of the container."`
 		Force   bool   `query:"force" doc:"Deletes it also if it runs."`
 		Volumes bool   `query:"volumes" doc:"Deletes also its volumes without a name."`
 	}) (spec.None, error) {
-		err := deps.Engine.RemoveContainer(ctx, in.ID, docker.RemoveOptions{Force: in.Force, Volumes: in.Volumes})
+		err := deps.Engine.RemoveContainer(ctx, in.ID, docker.RemoveOptions{Force: in.Force, Volumes: in.Volumes, AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "container.delete", "container", in.ID, "failed", err != nil)
 		return spec.None{}, dockerError(err, kindContainer)
 	})
@@ -529,22 +530,24 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		return raw, dockerError(err, kindContainer)
 	})
 
+	const ends = "If Docker deletes the container when it stops, and the container has access to the server, this needs the permission `host.access` too."
 	for _, action := range []struct {
-		name    docker.Action
-		summary string
+		name        docker.Action
+		summary     string
+		description string
 	}{
-		{docker.ActionStart, "Starts a container."},
-		{docker.ActionStop, "Stops a container, and gives it time to end."},
-		{docker.ActionRestart, "Stops a container and starts it again."},
-		{docker.ActionPause, "Freezes the processes of a container."},
-		{docker.ActionUnpause, "Lets the processes of a paused container go on."},
-		{docker.ActionKill, "Ends a container at once, without time to finish."},
+		{docker.ActionStart, "Starts a container.", ""},
+		{docker.ActionStop, "Stops a container, and gives it time to end.", ends},
+		{docker.ActionRestart, "Stops a container and starts it again.", ""},
+		{docker.ActionPause, "Freezes the processes of a container.", ""},
+		{docker.ActionUnpause, "Lets the processes of a paused container go on.", ""},
+		{docker.ActionKill, "Ends a container at once, without time to finish.", ends},
 	} {
 		spec.Handle(reg, spec.Operation{
 			ID: "containers." + string(action.name), Method: http.MethodPost, Path: "/containers/{id}/" + string(action.name),
-			Tag: tagContainers, Permission: run, Timeout: changeTime, Summary: action.summary,
+			Tag: tagContainers, Permission: run, Timeout: changeTime, Summary: action.summary, Description: action.description,
 		}, func(ctx context.Context, in *containerInput) (spec.None, error) {
-			err := deps.Engine.ControlContainer(ctx, in.ID, action.name)
+			err := deps.Engine.ControlContainer(ctx, in.ID, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 			return spec.None{}, dockerError(err, kindContainer)
 		})
 	}

@@ -10,6 +10,7 @@ A stack is an application of several containers that a Compose file describes, a
 | See the file and the variables | Yes | Yes | No |
 | Create, edit, deploy, start, stop and delete | Yes | Yes | No |
 | Deploy a file with access to the server | Yes | No | No |
+| Change or delete a stack that has a container with access to the server | Yes | No | No |
 
 A file has access to the server when it mounts a complete path of the server, uses `privileged`, the network or the processes of the server, devices, more capabilities, or anything else that the [security model](adr/0006-security-model.md) lists.
 
@@ -28,7 +29,7 @@ The file and its variables are plain text in the database of the panel. Protect 
 Edit the file or the variables and deploy again. Only the services that changed get new containers.
 
 - When a new container does not start, or ends with an error in its first seconds, the previous one comes back, and the panel says why.
-- A service that is not in the file anymore is deleted. The panel asks first. Its volumes stay.
+- A service that is not in the file anymore is deleted. The panel asks first. Its volumes stay. If it has access to the server, only an administrator can take it away.
 - **Look for newer images** downloads again the images that the server has, for the tags that move, as `latest`.
 - **Versions** has the last text that somebody wrote, the one in use and the one before. Load one of them and deploy it to go back. The data in the volumes do not go back with it.
 - A network or a volume cannot change its options. The panel says which one, and stops before changing anything. Give it another name in the file, or delete it first: a volume loses its data then.
@@ -44,6 +45,8 @@ After that, change the stack only from the panel. `docker compose up` on the ser
 ## Delete a stack
 
 Its containers and its networks are deleted, with its file and its variables. Its volumes stay with their data, unless you mark **Delete also its volumes**. Nobody can bring them back.
+
+If a container of the stack has access to the server, only an administrator can delete the stack. For anybody else, nothing is deleted.
 
 If a container that is not of the stack uses one of its networks, nothing is deleted, and the panel says which one.
 

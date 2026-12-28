@@ -333,7 +333,7 @@ func TestAServiceThatEnds(t *testing.T) {
 	if _, err := deploy(t, c, spec, ChangeOptions{}); err != nil || len(d.steps) != 0 {
 		t.Errorf("again: %v, steps %q", err, d.steps)
 	}
-	if err := c.ControlStack(context.Background(), "shop", ActionStart); err != nil || len(d.steps) != 0 {
+	if err := c.ControlStack(context.Background(), "shop", ActionStart, ChangeOptions{}); err != nil || len(d.steps) != 0 {
 		t.Errorf("start: %v, steps %q", err, d.steps)
 	}
 	// If it fails, what needs it does not start.
@@ -620,7 +620,7 @@ func TestTheStackOfThePanel(t *testing.T) {
 	_, check := c.CheckStack(ctx, shop(), everything)
 	_, deployed := deploy(t, c, shop(), everything)
 	for name, err := range map[string]error{
-		"check": check, "deploy": deployed, "stop": c.ControlStack(ctx, "shop", ActionStop), "delete": c.RemoveStack(ctx, "shop", true),
+		"check": check, "deploy": deployed, "stop": c.ControlStack(ctx, "shop", ActionStop, ChangeOptions{}), "delete": c.RemoveStack(ctx, "shop", true, ChangeOptions{}),
 	} {
 		if !errors.Is(err, ErrSelf) {
 			t.Errorf("%s: %v", name, err)
@@ -650,28 +650,28 @@ func TestControlAStack(t *testing.T) {
 		}
 		d.steps = nil
 	}
-	if err := c.ControlStack(ctx, "shop", ActionStop); err != nil {
+	if err := c.ControlStack(ctx, "shop", ActionStop, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	before("stop shop-web-1", "stop shop-db-1")
-	if err := c.ControlStack(ctx, "shop", ActionStart); err != nil {
+	if err := c.ControlStack(ctx, "shop", ActionStart, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	before("start shop-db-1", "start shop-web-1")
-	if err := c.ControlStack(ctx, "shop", ActionRestart); err != nil {
+	if err := c.ControlStack(ctx, "shop", ActionRestart, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	before("restart shop-db-1", "restart shop-web-1")
 
 	d.fail["stop shop-db-1"] = failure{http.StatusInternalServerError, "cannot stop container"}
 	var service *ServiceError
-	if err := c.ControlStack(ctx, "shop", ActionStop); !errors.As(err, &service) || service.Service != "db" {
+	if err := c.ControlStack(ctx, "shop", ActionStop, ChangeOptions{}); !errors.As(err, &service) || service.Service != "db" {
 		t.Errorf("error %v", err)
 	}
-	if err := c.ControlStack(ctx, "nothing", ActionStop); !errors.Is(err, ErrNotFound) {
+	if err := c.ControlStack(ctx, "nothing", ActionStop, ChangeOptions{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a stack that does not exist: %v", err)
 	}
-	if err := c.ControlStack(ctx, "shop", ActionKill); !errors.Is(err, ErrInvalid) {
+	if err := c.ControlStack(ctx, "shop", ActionKill, ChangeOptions{}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("another action: %v", err)
 	}
 }
@@ -695,12 +695,12 @@ func TestRemoveAStack(t *testing.T) {
 
 	// Somebody else uses its network. Nothing is deleted.
 	var resource *ResourceError
-	if err := c.RemoveStack(ctx, "shop", true); !errors.As(err, &resource) || !errors.Is(err, ErrResourceUsed) || resource.Name != "shop_default" || !slices.Equal(resource.UsedBy, []string{"other"}) || len(d.steps) != 0 {
+	if err := c.RemoveStack(ctx, "shop", true, ChangeOptions{}); !errors.As(err, &resource) || !errors.Is(err, ErrResourceUsed) || resource.Name != "shop_default" || !slices.Equal(resource.UsedBy, []string{"other"}) || len(d.steps) != 0 {
 		t.Errorf("error %v, steps %q", err, d.steps)
 	}
 	delete(d.containers[other].NetworkSettings.Networks, "shop_default")
 
-	if err := c.RemoveStack(ctx, "shop", false); err != nil {
+	if err := c.RemoveStack(ctx, "shop", false, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(d.names(), []string{"other running nginx:1"}) || len(d.networks) != 0 || d.volumes["shop_data"] == nil || d.volumes[unnamed] == nil {
@@ -709,18 +709,96 @@ func TestRemoveAStack(t *testing.T) {
 	d.ready(c, shop())
 	d.find("shop-db-1").Mounts = mounts
 	// The volumes only go when somebody says so.
-	if err := c.RemoveStack(ctx, "shop", true); err != nil {
+	if err := c.RemoveStack(ctx, "shop", true, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if d.volumes["shop_data"] != nil || d.volumes[unnamed] != nil || d.volumes["precious"] == nil || d.volumes[named] == nil {
 		t.Errorf("volumes %v", d.volumes)
 	}
 	// There is nothing left, and that is what somebody wants.
-	if err := c.RemoveStack(ctx, "shop", true); err != nil {
+	if err := c.RemoveStack(ctx, "shop", true, ChangeOptions{}); err != nil {
 		t.Errorf("again: %v", err)
 	}
-	if err := c.RemoveStack(ctx, "", true); !errors.Is(err, ErrInvalid) || len(d.names()) != 1 {
+	if err := c.RemoveStack(ctx, "", true, ChangeOptions{}); !errors.Is(err, ErrInvalid) || len(d.names()) != 1 {
 		t.Errorf("without a name: %v", err)
+	}
+}
+
+// The containers of a stack that have access to the server do not go either,
+// whatever the way.
+func TestOnlyWhoCanDeletesAStackWithAccessToTheServer(t *testing.T) {
+	impatient(t)
+	ctx := context.Background()
+	privileged := func(service int) StackSpec {
+		spec := shop()
+		spec.Services[service].Container.Privileged = true
+		return spec
+	}
+	without := func(spec StackSpec, service int) StackSpec {
+		name := spec.Services[service].Name
+		spec.Services = slices.Delete(spec.Services, service, service+1)
+		for i := range spec.Services {
+			spec.Services[i].DependsOn = slices.DeleteFunc(spec.Services[i].DependsOn, func(d StackDependency) bool { return d.Service == name })
+		}
+		return spec
+	}
+	last := len(shop().Services) - 1
+	service := shop().Services[last].Name
+	for name, tc := range map[string]struct {
+		prepare func(d *daemon)
+		do      func(c *Client, options ChangeOptions) error
+	}{
+		"delete the stack": {nil, func(c *Client, options ChangeOptions) error { return c.RemoveStack(ctx, "shop", false, options) }},
+		"deploy it without the service": {nil, func(c *Client, options ChangeOptions) error {
+			return c.DeployStack(ctx, without(shop(), last), options, func(StackProgress) {})
+		}},
+		"deploy it with no containers of the service": {nil, func(c *Client, options ChangeOptions) error {
+			spec := shop()
+			spec.Services[last].Replicas = 0
+			return c.DeployStack(ctx, spec, options, func(StackProgress) {})
+		}},
+		"stop it, when Docker deletes what stops": {func(d *daemon) {
+			d.find("shop-" + service + "-1").HostConfig.AutoRemove = true
+		}, func(c *Client, options ChangeOptions) error { return c.ControlStack(ctx, "shop", ActionStop, options) }},
+	} {
+		d := newDaemon(t)
+		c := d.client("")
+		d.ready(c, privileged(last))
+		if tc.prepare != nil {
+			tc.prepare(d)
+		}
+		before := d.names()
+		var access *HostAccessError
+		var about *ServiceError
+		if err := tc.do(c, ChangeOptions{}); !errors.As(err, &access) || !errors.As(err, &about) || about.Service != service {
+			t.Errorf("%s: %v", name, err)
+		}
+		if len(d.steps) != 0 || !slices.Equal(d.names(), before) {
+			t.Errorf("%s: something changed: %q", name, d.steps)
+		}
+		if err := tc.do(c, everything); err != nil || slices.Equal(d.names(), before) {
+			t.Errorf("%s, by an administrator: %v, containers %q", name, err, d.names())
+		}
+	}
+
+	// The review says it before anybody deploys.
+	d := newDaemon(t)
+	c := d.client("")
+	d.ready(c, privileged(last))
+	var access *HostAccessError
+	if _, err := c.CheckStack(ctx, without(shop(), last), ChangeOptions{}); !errors.As(err, &access) {
+		t.Errorf("review a file without the service: %v", err)
+	}
+	// One that somebody ran only once in the stack counts too.
+	d = newDaemon(t)
+	c = d.client("")
+	d.ready(c, shop())
+	d.add("shop-web-run-1", "nginx:1", func(c *container.InspectResponse) {
+		c.Config.Labels = map[string]string{composeProject: "shop", composeService: "web", composeOneOff: "True"}
+		c.HostConfig.Privileged = true
+	})
+	if err := c.RemoveStack(ctx, "shop", false, ChangeOptions{}); !errors.As(err, &access) || len(d.steps) != 0 {
+		t.Errorf("delete a stack with one that ran apart: %v, steps %q", err, d.steps)
 	}
 }
 
@@ -746,7 +824,7 @@ func TestOneChangeOfAStackAtATime(t *testing.T) {
 	}()
 	<-checking
 	for name, err := range map[string]error{
-		"deploy": c.DeployStack(ctx, spec, everything, func(StackProgress) {}), "stop": c.ControlStack(ctx, "shop", ActionStop), "delete": c.RemoveStack(ctx, "shop", false),
+		"deploy": c.DeployStack(ctx, spec, everything, func(StackProgress) {}), "stop": c.ControlStack(ctx, "shop", ActionStop, ChangeOptions{}), "delete": c.RemoveStack(ctx, "shop", false, ChangeOptions{}),
 	} {
 		if !errors.Is(err, ErrBusy) {
 			t.Errorf("%s at the same time: %v", name, err)

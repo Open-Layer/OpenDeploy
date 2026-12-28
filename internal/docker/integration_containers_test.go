@@ -273,7 +273,7 @@ func TestIntegrationLogsAndStats(t *testing.T) {
 	t.Logf("usage = %+v", usage)
 
 	// Both streams end by themselves when the container stops.
-	if err := c.ControlContainer(ctx, box.Name, ActionKill); err != nil {
+	if err := c.ControlContainer(ctx, box.Name, ActionKill, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.ContainerLogs(ctx, box.Name, LogOptions{Tail: 1}, func([]LogLine) error { return nil }); err != nil {
@@ -290,7 +290,7 @@ func TestIntegrationContainersUsage(t *testing.T) {
 	busy := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sh", "-c", "while :; do :; done"}, CPUs: 0.5}, ChangeOptions{})
 	idle := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sleep", "600"}}, ChangeOptions{})
 	paused := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sleep", "600"}}, ChangeOptions{})
-	if err := c.ControlContainer(ctx, paused.Name, ActionPause); err != nil {
+	if err := c.ControlContainer(ctx, paused.Name, ActionPause, ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 

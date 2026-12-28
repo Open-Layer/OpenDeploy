@@ -99,7 +99,7 @@ func TestIntegrationAFileCannotReachTheServer(t *testing.T) {
 	remove := func(project string) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		_ = engine.RemoveStack(ctx, project, true)
+		_ = engine.RemoveStack(ctx, project, true, docker.ChangeOptions{AllowHostAccess: true})
 	}
 	t.Cleanup(func() { remove(decoy); remove(name) })
 

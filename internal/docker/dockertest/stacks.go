@@ -24,6 +24,9 @@ func (f *Fake) checkStack(spec docker.StackSpec, options docker.ChangeOptions) (
 			return plan, docker.ErrSelf
 		}
 		if !slices.ContainsFunc(spec.Services, func(s docker.StackService) bool { return s.Name == c.Service }) {
+			if err := deletable(options.AllowHostAccess, c); err != nil {
+				return plan, err
+			}
 			plan.Removed = append(plan.Removed, c.Service)
 		}
 	}
@@ -111,7 +114,7 @@ func (f *Fake) project(name string) ([]*docker.Container, error) {
 }
 
 // ControlStack changes the state of the containers of a project.
-func (f *Fake) ControlStack(_ context.Context, project string, action docker.Action) error {
+func (f *Fake) ControlStack(_ context.Context, project string, action docker.Action, _ docker.ChangeOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	list, err := f.project(project)
@@ -136,10 +139,14 @@ func (f *Fake) ControlStack(_ context.Context, project string, action docker.Act
 
 // RemoveStack takes away the containers, the networks and maybe the volumes
 // of a project.
-func (f *Fake) RemoveStack(_ context.Context, project string, volumes bool) error {
+func (f *Fake) RemoveStack(_ context.Context, project string, volumes bool, options docker.ChangeOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, err := f.project(project); err != nil {
+	list, err := f.project(project)
+	if err != nil {
+		return err
+	}
+	if err := deletable(options.AllowHostAccess, list...); err != nil {
 		return err
 	}
 	f.record("RemoveStack", project, volumes)

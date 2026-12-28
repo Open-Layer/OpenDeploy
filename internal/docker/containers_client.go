@@ -227,10 +227,15 @@ func (c *Client) ours(ctx context.Context, id string) (container.InspectResponse
 }
 
 // ControlContainer starts, stops or pauses a container.
-func (c *Client) ControlContainer(ctx context.Context, id string, action Action) error {
+func (c *Client) ControlContainer(ctx context.Context, id string, action Action, options ChangeOptions) error {
 	target, err := c.ours(ctx, id)
 	if err != nil {
 		return err
+	}
+	if (action == ActionStop || action == ActionKill) && endsWithItself(target) {
+		if err := c.deletable(ctx, options, target); err != nil {
+			return err
+		}
 	}
 	// From here on use the identifier: the name can change hands.
 	id = target.ID
@@ -257,6 +262,9 @@ func (c *Client) ControlContainer(ctx context.Context, id string, action Action)
 func (c *Client) RemoveContainer(ctx context.Context, id string, options RemoveOptions) error {
 	target, err := c.ours(ctx, id)
 	if err != nil {
+		return err
+	}
+	if err := c.deletable(ctx, ChangeOptions{AllowHostAccess: options.AllowHostAccess}, target); err != nil {
 		return err
 	}
 	_, err = c.api.ContainerRemove(ctx, target.ID, client.ContainerRemoveOptions{Force: options.Force, RemoveVolumes: options.Volumes})

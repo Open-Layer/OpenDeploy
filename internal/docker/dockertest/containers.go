@@ -140,6 +140,22 @@ func hostAccess(spec docker.ContainerSpec) []string {
 	return reasons
 }
 
+// deletable fails if one of these containers has access to the server and that
+// is not allowed.
+func deletable(allowed bool, containers ...*docker.Container) error {
+	for _, c := range containers {
+		if len(c.HostAccess) == 0 || allowed {
+			continue
+		}
+		err := error(&docker.HostAccessError{Reasons: c.HostAccess})
+		if c.Service != "" {
+			err = &docker.ServiceError{Service: c.Service, Reason: err}
+		}
+		return err
+	}
+	return nil
+}
+
 func (f *Fake) check(spec docker.ContainerSpec, options docker.ChangeOptions, except string) error {
 	if reasons := hostAccess(spec); len(reasons) > 0 && !options.AllowHostAccess {
 		return &docker.HostAccessError{Reasons: reasons}
@@ -197,6 +213,9 @@ func (f *Fake) RemoveContainer(_ context.Context, id string, options docker.Remo
 	if err != nil {
 		return err
 	}
+	if err := deletable(options.AllowHostAccess, c); err != nil {
+		return err
+	}
 	f.record("RemoveContainer", id, options)
 	if c.State == docker.StateRunning && !options.Force {
 		return fmt.Errorf("%w: cannot remove container %q: container is running", docker.ErrConflict, "/"+c.Name)
@@ -206,12 +225,17 @@ func (f *Fake) RemoveContainer(_ context.Context, id string, options docker.Remo
 }
 
 // ControlContainer changes the state of a container.
-func (f *Fake) ControlContainer(_ context.Context, id string, action docker.Action) error {
+func (f *Fake) ControlContainer(_ context.Context, id string, action docker.Action, options docker.ChangeOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, err := f.ours(id)
 	if err != nil {
 		return err
+	}
+	if c.AutoRemove && (action == docker.ActionStop || action == docker.ActionKill) {
+		if err := deletable(options.AllowHostAccess, c); err != nil {
+			return err
+		}
 	}
 	f.record("ControlContainer", id, action)
 	if f.ChangeErr != nil {

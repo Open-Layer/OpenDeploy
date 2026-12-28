@@ -325,4 +325,33 @@ test.describe('the other roles', () => {
       expect(await attempt.json()).toMatchObject({ code: 'container.host_access' })
     }
   })
+
+  test('an operator only deletes the containers without access to the server', async ({ page }) => {
+    await logIn(page, operator)
+    await page.goto(`/containers/${powerful}`)
+    await expect(page.getByText('Only an administrator can change it or delete it.')).toBeVisible()
+    await page.getByRole('button', { name: `Actions for ${powerful}` }).click()
+    await expect(page.getByRole('menuitem', { name: 'Pause' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
+
+    // The list does not know which ones have it. The server does.
+    await page.goto('/containers')
+    for (const [name, deleted] of [
+      [powerful, false],
+      [plain, true],
+    ] as const) {
+      const card = page.getByRole('group', { name, exact: true })
+      await card.getByRole('button', { name: `Actions for ${name}` }).click()
+      await page.getByRole('menuitem', { name: 'Delete' }).click()
+      const dialog = page.getByRole('dialog', { name: `Delete ${name}?` })
+      await dialog.getByRole('button', { name: 'Delete the container' }).click()
+      if (deleted) {
+        await expect(card).toBeHidden()
+      } else {
+        await expect(dialog.getByRole('alert')).toContainText('Only an administrator can do this, because it involves access to the server.')
+        await dialog.getByRole('button', { name: 'Cancel' }).click()
+      }
+      expect((await docker('GET', `/containers/${name}/json`)).status).toBe(deleted ? 404 : 200)
+    }
+  })
 })

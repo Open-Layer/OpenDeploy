@@ -586,7 +586,7 @@ func TestThePanelDoesNotChangeItself(t *testing.T) {
 	c := d.client(id)
 	for _, name := range []string{"panel", id, id[:12]} {
 		for _, action := range []Action{ActionStart, ActionStop, ActionRestart, ActionPause, ActionUnpause, ActionKill} {
-			if err := c.ControlContainer(ctx, name, action); !errors.Is(err, ErrSelf) {
+			if err := c.ControlContainer(ctx, name, action, everything); !errors.Is(err, ErrSelf) {
 				t.Errorf("%s %s: %v", action, name, err)
 			}
 		}
@@ -620,11 +620,11 @@ func TestControlAndRemove(t *testing.T) {
 		{ActionPause, "web paused nginx:1"}, {ActionUnpause, "web running nginx:1"}, {ActionStop, "web exited nginx:1"},
 		{ActionStart, "web running nginx:1"}, {ActionKill, "web exited nginx:1"}, {ActionRestart, "web running nginx:1"},
 	} {
-		if err := c.ControlContainer(ctx, "web", step.action); err != nil || !slices.Equal(d.names(), []string{step.want}) {
+		if err := c.ControlContainer(ctx, "web", step.action, ChangeOptions{}); err != nil || !slices.Equal(d.names(), []string{step.want}) {
 			t.Errorf("%s: %v, containers %q", step.action, err, d.names())
 		}
 	}
-	if err := c.ControlContainer(ctx, "web", "explode"); !errors.Is(err, ErrInvalid) {
+	if err := c.ControlContainer(ctx, "web", "explode", ChangeOptions{}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("an unknown action: %v", err)
 	}
 	if err := c.RemoveContainer(ctx, "web", RemoveOptions{}); !errors.Is(err, ErrConflict) {

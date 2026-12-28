@@ -134,8 +134,8 @@ func (s *sharedEngine) RemoveContainer(ctx context.Context, id string, options R
 	return err
 }
 
-func (s *sharedEngine) ControlContainer(ctx context.Context, id string, action Action) error {
-	err := s.Engine.ControlContainer(ctx, id, action)
+func (s *sharedEngine) ControlContainer(ctx context.Context, id string, action Action, options ChangeOptions) error {
+	err := s.Engine.ControlContainer(ctx, id, action, options)
 	s.changed(err)
 	return err
 }
@@ -188,14 +188,14 @@ func (s *sharedEngine) DeployStack(ctx context.Context, spec StackSpec, options 
 	return err
 }
 
-func (s *sharedEngine) ControlStack(ctx context.Context, project string, action Action) error {
-	err := s.Engine.ControlStack(ctx, project, action)
+func (s *sharedEngine) ControlStack(ctx context.Context, project string, action Action, options ChangeOptions) error {
+	err := s.Engine.ControlStack(ctx, project, action, options)
 	s.changed(err)
 	return err
 }
 
-func (s *sharedEngine) RemoveStack(ctx context.Context, project string, volumes bool) error {
-	err := s.Engine.RemoveStack(ctx, project, volumes)
+func (s *sharedEngine) RemoveStack(ctx context.Context, project string, volumes bool, options ChangeOptions) error {
+	err := s.Engine.RemoveStack(ctx, project, volumes, options)
 	s.changed(err)
 	return err
 }

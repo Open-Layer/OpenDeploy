@@ -353,3 +353,55 @@ func visible(t *testing.T, err error) *spec.Error {
 	}
 	return out
 }
+
+// Whoever cannot give a container access to the server cannot make one that
+// has it go, by itself or with its stack.
+func TestDeletingWhatHasAccessToTheServer(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	p.engine.Set(func(f *fakeEngine) { f.Pulled = []string{"nginx:1"} })
+	access := []string{docker.HostPaths}
+	p.engine.Add(docker.Container{Name: "agent", HostAccess: access, State: docker.StateRunning})
+	p.engine.Add(docker.Container{Name: "once", HostAccess: access, AutoRemove: true, State: docker.StateRunning})
+	p.engine.Add(docker.Container{Name: "blog-web-1", Project: "blog", Service: "web", Spec: docker.ContainerSpec{Image: "nginx:1"}})
+	p.engine.Add(docker.Container{Name: "blog-backup-1", Project: "blog", Service: "backup", HostAccess: access})
+	refused := func(what string, got answer) {
+		t.Helper()
+		if got.Code != http.StatusForbidden || got.code(t) != "container.host_access" {
+			t.Errorf("%s: %d %s", what, got.Code, got.Body)
+		}
+	}
+
+	refused("delete a container", p.do("DELETE", "/containers/agent?force=true&volumes=true", nil, operator))
+	refused("stop one that Docker deletes then", p.do("POST", "/containers/once/stop", nil, operator))
+	refused("kill it", p.do("POST", "/containers/once/kill", nil, operator))
+	draft := StackDraft{Name: "blog", File: "services: {web: {image: 'nginx:1'}}"}
+	refused("review a file without the service", p.do("POST", "/stacks/check", draft, operator))
+	got := p.do("POST", "/stacks", NewStack{StackDraft: draft, Import: true}, operator)
+	refused("deploy it", got)
+	if !strings.Contains(got.Body.String(), "services.backup") {
+		t.Errorf("the answer does not say which service: %s", got.Body)
+	}
+	if last := p.engine.LastChange(); last.Method != "" {
+		t.Errorf("a refused change reached Docker: %+v", last)
+	}
+
+	// An administrator does all of it.
+	if got := p.do("POST", "/stacks", NewStack{StackDraft: draft, Import: true}, admin); got.Code != http.StatusAccepted {
+		t.Fatalf("deploy it, by an administrator: %d %s", got.Code, got.Body)
+	}
+	p.settled("blog", admin)
+	p.engine.Add(docker.Container{Name: "blog-agent-1", Project: "blog", Service: "agent", HostAccess: access})
+	refused("delete the stack", p.do("DELETE", "/stacks/blog?volumes=true", nil, operator))
+	if got := p.do("GET", "/stacks/blog/source", nil, operator); got.Code != http.StatusOK {
+		t.Errorf("the stack is not there after that: %d %s", got.Code, got.Body)
+	}
+	for _, request := range [][2]string{
+		{"DELETE", "/stacks/blog"}, {"POST", "/containers/once/stop"}, {"DELETE", "/containers/once"}, {"DELETE", "/containers/agent?force=true"},
+	} {
+		if got := p.do(request[0], request[1], nil, admin); got.Code != http.StatusNoContent {
+			t.Errorf("%s %s, by an administrator: %d %s", request[0], request[1], got.Code, got.Body)
+		}
+	}
+}

@@ -294,7 +294,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 			Tag: tagStacks, Permission: run, Timeout: stackTime, Summary: action.summary,
 			Description: "It works also for a project that the panel does not have.",
 		}, func(ctx context.Context, in *stackInput) (spec.None, error) {
-			return spec.None{}, deps.Stacks.Control(ctx, in.Name, action.name)
+			return spec.None{}, deps.Stacks.Control(ctx, in.Name, action.name, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		})
 	}
 
@@ -303,12 +303,13 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Timeout: stackTime,
 		Summary: "Deletes a stack, with its containers and its networks.",
 		Description: "Its volumes stay, with their data, unless the request says otherwise. " +
-			"If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`.",
+			"If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`. " +
+			"A stack with a container that has access to the server needs the permission `host.access` too.",
 	}, func(ctx context.Context, in *struct {
 		Name    string `path:"name" doc:"The name of the stack."`
 		Volumes bool   `query:"volumes" doc:"Deletes also its volumes, and the data in them. Nobody can bring it back."`
 	}) (spec.None, error) {
-		err := deps.Stacks.Remove(ctx, in.Name, in.Volumes)
+		err := deps.Stacks.Remove(ctx, in.Name, in.Volumes, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		deps.audit(ctx, "stack.delete", "stack", in.Name, "volumes", in.Volumes, "failed", err != nil)
 		return spec.None{}, err
 	})

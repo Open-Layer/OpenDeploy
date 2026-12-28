@@ -305,7 +305,7 @@
             "type": "string"
           },
           "hostAccess": {
-            "description": "The options that give it access to the server. With any of them, only a user with the permission host.access can change it or open a terminal in it.",
+            "description": "The options that give it access to the server. With any of them, only a user with the permission host.access can change it, delete it or open a terminal in it.",
             "items": {
               "type": "string"
             },
@@ -3331,6 +3331,7 @@
     },
     "/containers/{id}": {
       "delete": {
+        "description": "One that has access to the server needs the permission `host.access` too.",
         "operationId": "containersDelete",
         "parameters": [
           {
@@ -3502,6 +3503,7 @@
     },
     "/containers/{id}/kill": {
       "post": {
+        "description": "If Docker deletes the container when it stops, and the container has access to the server, this needs the permission `host.access` too.",
         "operationId": "containersKill",
         "parameters": [
           {
@@ -3722,6 +3724,7 @@
     },
     "/containers/{id}/stop": {
       "post": {
+        "description": "If Docker deletes the container when it stops, and the container has access to the server, this needs the permission `host.access` too.",
         "operationId": "containersStop",
         "parameters": [
           {
@@ -4631,7 +4634,7 @@
     },
     "/stacks/{name}": {
       "delete": {
-        "description": "Its volumes stay, with their data, unless the request says otherwise. If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`.",
+        "description": "Its volumes stay, with their data, unless the request says otherwise. If a container that is not of the stack uses one of its networks, nothing is deleted, and the answer has the code `stack.resource_used`. A stack with a container that has access to the server needs the permission `host.access` too.",
         "operationId": "stacksDelete",
         "parameters": [
           {

@@ -17,23 +17,61 @@ import (
 // the final configuration, and not at what a person asked for, so it also sees
 // the options that another tool set.
 //
-// This decides who can create, replace or open a terminal in a container. What
-// the panel does not know counts as access: a volume with options that are not
-// in the list of the safe ones, or a container that it cannot find.
+// This decides who can create, replace, delete or open a terminal in a
+// container. What the panel does not know counts as access: a volume with
+// options that are not in the list of the safe ones, or a container that it
+// cannot find.
 //
 // The identifier is empty for a container that does not exist yet.
 func (c *Client) hostAccess(ctx context.Context, id string, host *container.HostConfig) ([]string, error) {
-	reasons, volumes, err := c.ownAccess(ctx, host)
+	return (&neighbours{c: c}).accessOf(ctx, id, host)
+}
+
+// deletable fails if one of these containers has access to the server, and the
+// change does not allow it.
+//
+// A container protects its volumes and the name of its image while it exists.
+// Without it, whoever cannot have that access could change them, and wait for
+// an administrator to create the container again.
+func (c *Client) deletable(ctx context.Context, options ChangeOptions, containers ...container.InspectResponse) error {
+	if options.AllowHostAccess {
+		return nil
+	}
+	around := &neighbours{c: c}
+	for _, item := range containers {
+		reasons, err := around.accessOf(ctx, item.ID, item.HostConfig)
+		if err != nil {
+			return err
+		}
+		if len(reasons) == 0 {
+			continue
+		}
+		err = &HostAccessError{Reasons: reasons}
+		if item.Config != nil && item.Config.Labels[composeService] != "" {
+			err = &ServiceError{Service: item.Config.Labels[composeService], Reason: err}
+		}
+		return err
+	}
+	return nil
+}
+
+// endsWithItself says whether the engine deletes a container when it stops.
+func endsWithItself(c container.InspectResponse) bool {
+	return c.HostConfig != nil && c.HostConfig.AutoRemove
+}
+
+// accessOf is hostAccess, for who asks about several containers.
+func (n *neighbours) accessOf(ctx context.Context, id string, host *container.HostConfig) ([]string, error) {
+	reasons, volumes, err := n.c.ownAccess(ctx, host)
 	if err != nil || len(reasons) > 0 {
 		return reasons, err
 	}
-	around := &neighbours{c: c}
-	if shared, err := around.shareSpace(ctx, id, host, around.haveAccess); err != nil {
+	if shared, err := n.shareSpace(ctx, id, host, n.haveAccess); err != nil {
 		return nil, err
 	} else if shared {
 		return []string{HostProcesses}, nil
 	}
-	if shared, err := around.shareVolume(ctx, volumes); err != nil {
+	if shared, err := n.shareVolume(ctx, volumes); err != nil {
 		return nil, err
 	} else if shared {
 		return []string{HostShared}, nil

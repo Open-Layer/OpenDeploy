@@ -86,10 +86,12 @@ type Stacks interface {
 	DeployStack(ctx context.Context, spec StackSpec, options ChangeOptions, report func(StackProgress)) error
 	// ControlStack starts, stops or restarts the containers of a project, in
 	// the order that they depend on each other.
-	ControlStack(ctx context.Context, project string, action Action) error
+	ControlStack(ctx context.Context, project string, action Action, options ChangeOptions) error
 	// RemoveStack deletes the containers and the networks of a project, and
-	// its volumes with their data if volumes says so.
-	RemoveStack(ctx context.Context, project string, volumes bool) error
+	// its volumes with their data if volumes says so. It deletes nothing if one
+	// of the containers has access to the server and the options do not allow
+	// it.
+	RemoveStack(ctx context.Context, project string, volumes bool, options ChangeOptions) error
 }
 
 // The steps of a service while its stack is deployed.

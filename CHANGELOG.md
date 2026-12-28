@@ -43,5 +43,6 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - The projects that `docker compose` created are in the list of stacks. The panel starts and stops them, and imports them with their data.
 - Guide of the stacks, in `docs/stacks.md`: what each role can do, and which fields of a Compose file work.
 - Sharing the processes or the memory of a container with access to the server, and writing the labels of a stack by hand, are only for administrators.
+- Deleting a container with access to the server, by itself or with its stack, is only for administrators.
 - A viewer does not see why Docker could not start a container, because the reason can have its command.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

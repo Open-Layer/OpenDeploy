@@ -374,7 +374,7 @@ test.describe('the other roles', () => {
     await file.fill(small.replace('      - data:/data', '      - data:/data\n      - /etc:/host:ro'))
     await deploy.click()
     const alert = page.getByRole('main').getByRole('alert')
-    await expect(alert).toContainText('This needs access to the server, and only an administrator can give it.')
+    await expect(alert).toContainText('Only an administrator can do this, because it involves access to the server.')
     await expect(alert).toContainText('paths of the server')
     await expect(alert.getByRole('button', { name: /^Line \d+$/ })).toBeVisible()
     expect((await docker('GET', `/networks/${name}_default`)).status).toBe(404)
@@ -386,6 +386,38 @@ test.describe('the other roles', () => {
     const deployment = page.getByRole('group', { name: 'Last deployment' })
     await expect(deployment).toContainText('The deployment failed', { timeout: 60_000 })
     await expect(deployment).toContainText('version s3cret')
+  })
+
+  test('an operator does not delete a stack with access to the server', async ({ page, browser }) => {
+    test.slow()
+    const name = `${run}-host`
+    await needImage()
+    const powerful = small.replace('      - data:/data', '      - data:/data\n      - /etc/hostname:/of-the-server:ro')
+    await asAdmin(browser, async (request) => {
+      const started = await request.post('/api/v1/stacks', { data: { name, file: powerful, variables: 'VERSION=1\n', import: false } })
+      expect(started.status(), await started.text()).toBe(202)
+      await expect(async () => {
+        expect(await (await request.get(`/api/v1/stacks/${name}`)).json()).toMatchObject({ state: 'deployed', running: 1 })
+      }).toPass({ timeout: 60_000 })
+    })
+    const before = (await inspect(`${name}-web-1`)).Id
+
+    await logIn(page, operator)
+    await page.goto('/stacks')
+    const card = page.getByRole('group', { name, exact: true })
+    await card.getByRole('button', { name: `Actions for ${name}` }).click()
+    await page.getByRole('menuitem', { name: 'Delete' }).click()
+    const dialog = page.getByRole('dialog', { name: `Delete ${name}?` })
+    await dialog.getByRole('button', { name: 'Delete the stack' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('Only an administrator can do this, because it involves access to the server.')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+    // Nor does another file take the service away.
+    const other = small.replace('  web:', '  other:')
+    const refused = await api(page).put(`/api/v1/stacks/${name}`, { file: other, variables: 'VERSION=1\n' })
+    expect(refused.status()).toBe(403)
+    expect(await refused.json()).toMatchObject({ code: 'container.host_access' })
+    expect(await inspect(`${name}-web-1`)).toMatchObject({ Id: before, State: { Running: true } })
   })
 
   test('a viewer only looks', async ({ page }) => {
