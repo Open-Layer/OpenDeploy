@@ -6,13 +6,16 @@ import { useSession } from '../../session/SessionProvider.tsx'
 import { Logo } from '../icons.tsx'
 import { navigation } from './navigation.ts'
 
-/** The name of the panel with its mark. It leads to the dashboard. */
-export function Brand() {
+/**
+ * The name of the panel with its mark. It leads to the dashboard. In the bar
+ * of a very narrow screen, or of a page made much bigger, only the mark fits.
+ */
+export function Brand({ inBar = false }: { inBar?: boolean }) {
   const { t } = useI18n()
   return (
     <Link to="/" className="flex items-center gap-2.5 rounded-lg text-[15px] font-semibold tracking-tight text-ink">
       <Logo />
-      {t('app.name')}
+      <span className={cx(inBar && 'max-[23rem]:sr-only')}>{t('app.name')}</span>
     </Link>
   )
 }

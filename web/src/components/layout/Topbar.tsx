@@ -85,7 +85,7 @@ export function Topbar() {
     <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur sm:px-5 lg:px-8">
       <Drawer />
       <div className="lg:hidden">
-        <Brand />
+        <Brand inBar />
       </div>
       <div className="flex-1" />
       <Preferences />

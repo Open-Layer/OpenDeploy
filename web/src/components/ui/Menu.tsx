@@ -78,7 +78,8 @@ function usePopup(): Popup {
 const listStyle = 'fixed inset-auto m-0 min-w-44 rounded-xl border border-line bg-surface p-1 text-ink shadow-float'
 const itemStyle =
   'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm ' +
-  'hover:bg-raised focus-visible:bg-raised focus-visible:outline-none'
+  // The mark of the focus goes inside, because the list cuts what is outside.
+  'hover:bg-raised focus-visible:bg-raised focus-visible:-outline-offset-2'
 
 interface Option<Value extends string> {
   value: Value

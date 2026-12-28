@@ -45,6 +45,18 @@ test('no page is wider than the screen', async ({ page }) => {
   }
 })
 
+test('every page fits in a very narrow screen', async ({ page }) => {
+  // It is also what a person sees with the page four times bigger.
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const path of pages) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.locator('main div.animate-pulse')).toHaveCount(0)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect.soft(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
+})
+
 test('a long name does not make the page wider', async ({ page }) => {
   // The names of an image by its digest and of a container of a project are
   // this long. The answers are of the test, so it does not need Docker.

@@ -5,7 +5,8 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* The colors have a role, and not a name. A component says "surface" or
-   "muted" and works in both themes without knowing them. */
+   "muted" and works in both themes without knowing them. A test checks that
+   the ones for texts can be read: see src/theme/contrast.test.ts. */
 :root {
   color-scheme: light;
   --canvas: oklch(0.984 0.003 255);
@@ -15,7 +16,7 @@
   --line-strong: oklch(0.84 0.01 255);
   --ink: oklch(0.23 0.02 262);
   --muted: oklch(0.48 0.018 260);
-  --faint: oklch(0.6 0.014 258);
+  --faint: oklch(0.54 0.014 258);
   --accent: oklch(0.5 0.2 277);
   --accent-strong: oklch(0.44 0.2 277);
   --accent-soft: oklch(0.955 0.025 277);
@@ -49,7 +50,7 @@
   --line-strong: oklch(0.38 0.018 262);
   --ink: oklch(0.95 0.006 255);
   --muted: oklch(0.74 0.016 258);
-  --faint: oklch(0.6 0.016 258);
+  --faint: oklch(0.65 0.016 258);
   --accent: oklch(0.74 0.14 277);
   --accent-strong: oklch(0.8 0.12 277);
   --accent-soft: oklch(0.3 0.07 277);
