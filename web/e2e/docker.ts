@@ -86,6 +86,15 @@ export async function forgetImage(): Promise<void> {
   await docker('DELETE', `/images/${image}?force=1`)
 }
 
+/** Deletes the images of rsync that the panel of a run built. Another panel keeps its own. */
+export async function forgetCopier(since: number): Promise<void> {
+  const filters = encodeURIComponent(JSON.stringify({ reference: ['opendeploy/rsync'] }))
+  const { body } = await docker<{ Id: string; Created: number }[]>('GET', `/images/json?filters=${filters}`)
+  for (const { Id } of body.filter(({ Created }) => Created >= since)) {
+    await docker('DELETE', `/images/${Id}`)
+  }
+}
+
 /** Creates a container that runs, as another program would. It needs the image of the tests. */
 export async function runContainer(name: string, options: { command?: string[]; env?: string[]; binds?: string[]; cpus?: number } = {}): Promise<string> {
   const created = await docker<{ Id: string }>('POST', `/containers/create?name=${name}`, {

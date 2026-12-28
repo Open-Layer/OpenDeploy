@@ -83,6 +83,14 @@ export const VolumesIcon = icon(
   </>,
 )
 
+export const BackupsIcon = icon(
+  <>
+    <path d="M4.5 4.5v4.25h4.25" />
+    <path d="M4.8 8.75a8.25 8.25 0 1 1-.95 4.5" />
+    <path d="M12 8.25v4l2.75 1.75" />
+  </>,
+)
+
 export const NetworksIcon = icon(
   <>
     <circle cx="12" cy="5" r="2.25" />

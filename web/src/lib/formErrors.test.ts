@@ -24,6 +24,11 @@ test('an error about a field that the form does not show is not hidden', () => {
   assert.deepEqual(result, { form: 'problem:request.invalid', fields: { username: 'username:required' } })
 })
 
+test('a field that has the code of another error says that one', () => {
+  const result = formErrors(invalid({ field: 'place', code: 'backup.denied' }), ['name'], texts)
+  assert.deepEqual(result, { form: 'problem:backup.denied', fields: {} })
+})
+
 test('the first error of a field wins', () => {
   const result = formErrors(invalid({ field: 'password', code: 'too_short' }, { field: 'password', code: 'too_simple' }), ['password'], texts)
   assert.equal(result.fields.password, 'password:too_short')

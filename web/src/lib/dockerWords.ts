@@ -9,6 +9,7 @@ const explained = new Set([
   'docker.invalid',
   'docker.failed',
   'container.port_taken',
+  'backup.place_failed',
   'container.start_failed',
   'container.rollback_failed',
   'image.not_found',

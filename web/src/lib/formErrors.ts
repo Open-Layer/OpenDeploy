@@ -33,16 +33,19 @@ export function formErrors(error: unknown, known: readonly string[], texts: Text
   }
   const fields: Record<string, string> = {}
   let unplaced = false
+  // Some errors have the code of another one, which says more.
+  let inner: string | undefined
   for (const problem of error.problem?.errors ?? []) {
     const name = fieldName(problem.field)
     if (known.includes(name)) {
       fields[name] ??= texts.fieldProblem(problem.field, problem.code)
     } else {
       unplaced = true
+      inner ??= problem.code.includes('.') ? problem.code : undefined
     }
   }
   const explained = Object.keys(fields).length > 0 && !unplaced
-  const errors: FormErrors = { form: explained ? undefined : texts.problem(error.code), fields }
+  const errors: FormErrors = { form: explained ? undefined : texts.problem(inner ?? error.code), fields }
   const detail = dockerWords(error)
   if (detail) {
     errors.detail = detail

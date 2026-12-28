@@ -7,6 +7,7 @@ import { panelSections, serverSections, type Section } from './components/layout
 import { EngineEventsProvider } from './docker/EngineEvents.tsx'
 import { gitPath, newFromGitPath } from './git/controls.tsx'
 import { ApiPage } from './pages/ApiPage.tsx'
+import { BackupsPage } from './pages/BackupsPage.tsx'
 import { CatalogPage } from './pages/CatalogPage.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
 import { ContainersPage } from './pages/ContainersPage.tsx'
@@ -42,6 +43,7 @@ const serverPages: Record<string, () => ReactNode> = {
   '/catalog': () => <CatalogPage />,
   '/stacks': () => <StacksPage />,
   '/domains': () => <DomainsPage />,
+  '/backups': () => <BackupsPage />,
   '/containers': () => <ContainersPage />,
   '/images': () => <ImagesPage />,
   '/volumes': () => <VolumesPage />,
@@ -70,6 +72,8 @@ const innerRoutes: readonly Route[] = [
   { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
   { path: '/stacks/:name/:tab', render: ({ name = '', tab }) => <StackPage key={name} name={name} tab={tab} /> },
   { path: '/domains/certificates', render: () => <DomainsPage tab="certificates" /> },
+  { path: '/backups/history', render: () => <BackupsPage tab="history" /> },
+  { path: '/backups/destinations', render: () => <BackupsPage tab="places" /> },
   { path: '/containers/:name', render: ({ name = '' }) => <ContainerPage key={name} name={name} /> },
   { path: '/containers/:name/:tab', render: ({ name = '', tab }) => <ContainerPage key={name} name={name} tab={tab} /> },
 ]
