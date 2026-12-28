@@ -195,6 +195,40 @@ func TestSetupOnlyWorksOnce(t *testing.T) {
 	wantError(t, err, http.StatusConflict, "setup.completed")
 }
 
+// A panel that nobody finished to install does not wait forever on the Internet.
+func TestTheSetupClosesByItself(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	f.clock.Advance(SetupWindow - time.Second)
+	if f.SetupClosed() {
+		t.Error("the setup closed before its time")
+	}
+	f.clock.Advance(time.Second)
+	if required, err := f.SetupRequired(ctx); err != nil || !required || !f.SetupClosed() {
+		t.Errorf("required = %v, %v, closed = %v", required, err, f.SetupClosed())
+	}
+	_, err := f.Setup(ctx, "intruder@example.com", "", goodPassword, client)
+	wantError(t, err, http.StatusConflict, "setup.closed")
+	if count, err := f.store.CountUsers(ctx); err != nil || count != 0 {
+		t.Fatalf("the panel has %d users (%v)", count, err)
+	}
+	_ = f.store.Close()
+
+	// Who has the server starts it again, and it has the same time.
+	again := openFixture(t, f.dataDir, f.clock, f.logs)
+	if again.SetupClosed() {
+		t.Error("a restart did not open the setup")
+	}
+	if _, err := again.Setup(ctx, "root@example.com", "", goodPassword, client); err != nil {
+		t.Fatal(err)
+	}
+	// With an administrator, the reason is another one.
+	f.clock.Advance(SetupWindow)
+	_, err = again.Setup(ctx, "intruder@example.com", "", goodPassword, client)
+	wantError(t, err, http.StatusConflict, "setup.completed")
+}
+
 func TestLogin(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

@@ -241,6 +241,7 @@ type Service struct {
 	hasher     *Hasher
 	log        *slog.Logger
 	now        func() time.Time
+	started    time.Time
 	cookieName string
 	// A login fails for its account from its address, for its address and
 	// for its account. Each one has its own limit: the broad ones are
@@ -278,6 +279,7 @@ func newService(opts Options, hasher *Hasher, now func() time.Time) *Service {
 		hasher:     hasher,
 		log:        opts.Logger,
 		now:        now,
+		started:    now(),
 		cookieName: opts.CookieName,
 		logins:     newThrottle(now, 5),
 		addresses:  newThrottle(now, 20),
@@ -323,6 +325,19 @@ func cleanDisplayName(name string) (string, bool) {
 
 // --- The first administrator ---
 
+// SetupWindow is how long a panel without users lets somebody create its first
+// administrator, since it started. A panel can be on the Internet from its first
+// minute, and one that nobody finished to install must not wait there for a
+// stranger. Starting it again, which only who has the server can do, opens it
+// for the same time.
+const SetupWindow = time.Hour
+
+// SetupClosed says whether that time is over. It means nothing for a panel that
+// has users.
+func (s *Service) SetupClosed() bool {
+	return s.now().Sub(s.started) >= SetupWindow
+}
+
 // SetupRequired says whether the panel still needs its first administrator.
 func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 	count, err := s.store.CountUsers(ctx)
@@ -330,7 +345,8 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 }
 
 // Setup creates the first administrator and logs it in. It only works while
-// the panel has no users, and then whoever reaches the panel can call it.
+// the panel has no users, and during SetupWindow. Then whoever reaches the panel
+// can call it.
 func (s *Service) Setup(ctx context.Context, email, displayName, password string, client Client) (*Login, error) {
 	// The store decides which one is the first. This only avoids the work of
 	// hashing a password for nothing.
@@ -338,6 +354,9 @@ func (s *Service) Setup(ctx context.Context, email, displayName, password string
 		return nil, err
 	} else if !required {
 		return nil, spec.Conflict("setup.completed", "the panel already has an administrator")
+	}
+	if s.SetupClosed() {
+		return nil, spec.Conflict("setup.closed", "nobody created the first administrator in time: restart the panel to open it again")
 	}
 	user, err := s.createUser(ctx, NewUser{Email: email, DisplayName: displayName, Password: password, Admin: true}, true)
 	if err != nil {

@@ -6,6 +6,7 @@ import { Notice } from '../components/ui/Notice.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/messages.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { Line } from '../servers/Trouble.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 
 /** The page while the panel asks the server who is logged in. */
@@ -30,6 +31,26 @@ export function UnreachablePage() {
           <AlertIcon />
         </span>
         <p className="text-sm text-muted">{error && error.code !== 'network' ? problem(error.code) : t('unreachable.body')}</p>
+        <Button variant="primary" onClick={retry}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    </AuthLayout>
+  )
+}
+
+/** The page of a panel whose first administrator nobody created in time. */
+export function SetupClosedPage() {
+  const { t } = useI18n()
+  const { retry } = useSession()
+  return (
+    <AuthLayout title={t('setup.closed.title')}>
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted">{t('setup.closed.body')}</p>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[13px] text-muted">{t('setup.closed.how')}</p>
+          <Line text="sudo docker compose -p opendeploy restart" label={t('servers.copyCommand')} />
+        </div>
         <Button variant="primary" onClick={retry}>
           {t('common.retry')}
         </Button>

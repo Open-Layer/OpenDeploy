@@ -121,6 +121,11 @@ export const en = {
     mismatch: 'The two passwords are not the same.',
     submit: 'Create the administrator',
     submitting: 'Creating',
+    closed: {
+      title: 'The setup is closed',
+      body: 'Nobody created the first administrator in the first hour, so the panel stopped offering it. This way a stranger cannot take it.',
+      how: 'Restart the panel on the server, and you have another hour:',
+    },
   },
   session: {
     menu: 'Account of {name}',
@@ -2443,6 +2448,7 @@ const enProblems: Record<string, string> = {
   'token.not_found': 'This token does not exist anymore.',
   'token.name_taken': 'Another of your tokens has this name.',
   'token.too_many': 'You have too many tokens. Delete some of them first.',
+  'setup.closed': 'The time to create the first administrator is over. Restart the panel on the server, and you have another hour.',
   'setup.completed': 'This panel already has an administrator. Log in.',
   'user.not_found': 'This user does not exist anymore.',
   'user.email_taken': 'Another user has this email.',

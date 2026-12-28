@@ -11,10 +11,11 @@ import { useTheme } from '../theme/ThemeProvider.tsx'
  * - loading: it is asking the server.
  * - unreachable: the server does not answer.
  * - setup: the panel has no users, and needs its first administrator.
+ * - setupClosed: it has no users, and the time to create the first one is over.
  * - anonymous: nobody is logged in.
  * - signedIn: a user is logged in.
  */
-export type Phase = 'loading' | 'unreachable' | 'setup' | 'anonymous' | 'signedIn'
+export type Phase = 'loading' | 'unreachable' | 'setup' | 'setupClosed' | 'anonymous' | 'signedIn'
 
 interface SessionState {
   phase: Phase
@@ -88,7 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           return
         }
         if (status.setupRequired) {
-          setPhase('setup')
+          setPhase(status.setupClosed ? 'setupClosed' : 'setup')
           return
         }
         const current = await call('authSession')

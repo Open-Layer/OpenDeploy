@@ -7524,12 +7524,17 @@
       },
       "Status": {
         "properties": {
+          "setupClosed": {
+            "description": "True when nobody created the first administrator in the first hour. Starting the panel again opens it for another hour.",
+            "type": "boolean"
+          },
           "setupRequired": {
             "description": "True while the panel has no users. Whoever opens it then creates the first administrator.",
             "type": "boolean"
           }
         },
         "required": [
+          "setupClosed",
           "setupRequired"
         ],
         "type": "object"
@@ -15990,7 +15995,7 @@
     },
     "/setup": {
       "post": {
-        "description": "It only works while the panel has no users. The answer starts the session of the new administrator, as a login does.",
+        "description": "It only works while the panel has no users, and during the first hour after it starts. The answer starts the session of the new administrator, as a login does.",
         "operationId": "setupCreate",
         "requestBody": {
           "content": {

@@ -90,6 +90,7 @@ func newSessionOf(ctx context.Context, login *auth.Login) NewSession {
 // Status says what the panel needs before anybody can log in.
 type Status struct {
 	SetupRequired bool `json:"setupRequired" doc:"True while the panel has no users. Whoever opens it then creates the first administrator."`
+	SetupClosed   bool `json:"setupClosed" doc:"True when nobody created the first administrator in the first hour. Starting the panel again opens it for another hour."`
 }
 
 // SetupRequest creates the first administrator.
@@ -142,7 +143,7 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Permission:  spec.Public,
 	}, func(ctx context.Context, _ *struct{}) (Status, error) {
 		required, err := deps.Auth.SetupRequired(ctx)
-		return Status{SetupRequired: required}, err
+		return Status{SetupRequired: required, SetupClosed: required && deps.Auth.SetupClosed()}, err
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -151,7 +152,7 @@ func registerAuth(reg *spec.Registry, deps Dependencies) {
 		Path:    "/setup",
 		Tag:     tagAccess,
 		Summary: "Creates the first administrator.",
-		Description: "It only works while the panel has no users. " +
+		Description: "It only works while the panel has no users, and during the first hour after it starts. " +
 			"The answer starts the session of the new administrator, as a login does.",
 		Permission: spec.Public,
 		Status:     http.StatusCreated,

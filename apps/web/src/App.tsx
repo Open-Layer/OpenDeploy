@@ -11,7 +11,7 @@ import { OpenAlertsProvider } from './monitoring/OpenAlerts.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
-import { LoadingPage, NoAccessPage, NoServerPage, UnreachablePage } from './pages/StatusPages.tsx'
+import { LoadingPage, NoAccessPage, NoServerPage, SetupClosedPage, UnreachablePage } from './pages/StatusPages.tsx'
 import { loadPages, page, PageFrame } from './router/pages.tsx'
 import { navigate, Routes, usePathname, type Route } from './router/router.tsx'
 import { addressOf, placeOf, sectionOf, serversPath } from './servers/address.ts'
@@ -200,6 +200,8 @@ export function App() {
       return <UnreachablePage />
     case 'setup':
       return <SetupPage />
+    case 'setupClosed':
+      return <SetupClosedPage />
     case 'anonymous':
       return <LoginPage />
     case 'signedIn':

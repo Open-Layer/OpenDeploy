@@ -16,6 +16,21 @@ test('the panel asks to log in', async ({ page }) => {
   expect(await refused.json()).toMatchObject({ code: 'auth.required' })
 })
 
+// The panel of the tests has an administrator, so the answer is one of a panel
+// that waited for more than an hour. The unit tests check when it says it.
+test('a panel that nobody finished to install says how to open its setup again', async ({ page }) => {
+  let closed = true
+  await page.route('**/api/v1/status', (route) => route.fulfill({ json: { setupRequired: true, setupClosed: closed } }))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'The setup is closed' })).toBeVisible()
+  await expect(page.getByText('docker compose -p opendeploy restart')).toBeVisible()
+  await expect(page.getByLabel('Email')).toHaveCount(0)
+
+  closed = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { name: 'Create the first administrator' })).toBeVisible()
+})
+
 test('a wrong password is refused without saying what was wrong', async ({ page }) => {
   await page.goto('/')
   const email = page.getByLabel('Email')

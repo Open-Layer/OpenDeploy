@@ -130,7 +130,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		logger.Error("could not read the users", "error", err)
 		return 1
 	} else if required {
-		logger.Warn("the panel has no users yet: whoever opens it first creates the administrator")
+		logger.Warn("the panel has no users yet: whoever opens it first creates the administrator. It is possible during this time, and starting the panel again opens it for the same one", "time", auth.SetupWindow.String())
 	}
 	go access.KeepClean(ctx)
 	recorder := audit.New(db, logger, func(r *http.Request) string { return auth.ClientOf(r).Remote })

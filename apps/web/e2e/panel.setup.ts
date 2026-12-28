@@ -52,7 +52,7 @@ setup('a new panel asks for its first administrator', async ({ page }) => {
 
   await setup.step('the panel does not offer the setup again', async () => {
     const status = await page.request.get('/api/v1/status')
-    expect(await status.json()).toEqual({ setupRequired: false })
+    expect(await status.json()).toEqual({ setupRequired: false, setupClosed: false })
     const again = await page.request.post('/api/v1/setup', {
       data: { email: 'intruder@example.com', password: newPassword() },
     })

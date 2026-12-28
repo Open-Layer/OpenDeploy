@@ -272,7 +272,7 @@ func TestSetupLoginAndLogout(t *testing.T) {
 
 	var status Status
 	p.do("GET", "/status", nil, nil).decode(t, &status)
-	if !status.SetupRequired {
+	if !status.SetupRequired || status.SetupClosed {
 		t.Fatal("a new panel does not ask for its first administrator")
 	}
 

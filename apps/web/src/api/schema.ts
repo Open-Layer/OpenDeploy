@@ -2135,6 +2135,8 @@ export interface StackWebhookChange {
 }
 
 export interface Status {
+  /** True when nobody created the first administrator in the first hour. Starting the panel again opens it for another hour. */
+  setupClosed: boolean;
   /** True while the panel has no users. Whoever opens it then creates the first administrator. */
   setupRequired: boolean;
 }

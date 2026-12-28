@@ -117,6 +117,11 @@ const es: Messages = {
     mismatch: 'Las dos contraseñas no son iguales.',
     submit: 'Crear el administrador',
     submitting: 'Creando',
+    closed: {
+      title: 'La configuración se cerró',
+      body: 'Nadie creó el primer administrador en la primera hora, así que el panel dejó de ofrecerlo. Así un desconocido no puede quedarse con él.',
+      how: 'Reinicia el panel en el servidor y tendrás otra hora:',
+    },
   },
   session: {
     menu: 'Cuenta de {name}',
@@ -2437,6 +2442,7 @@ const esProblems: Record<string, string> = {
   'token.not_found': 'Esta clave ya no existe.',
   'token.name_taken': 'Otra de tus claves tiene este nombre.',
   'token.too_many': 'Tienes demasiadas claves. Elimina primero algunas.',
+  'setup.closed': 'El tiempo para crear el primer administrador terminó. Reinicia el panel en el servidor y tendrás otra hora.',
   'setup.completed': 'Este panel ya tiene un administrador. Inicia sesión.',
   'user.not_found': 'Este usuario ya no existe.',
   'user.email_taken': 'Otro usuario ya tiene este correo.',
