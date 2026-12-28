@@ -46,6 +46,9 @@ const (
 	// CodeUndefined is a service, a network or a volume that the file uses and
 	// does not describe. The detail is its name.
 	CodeUndefined = "undefined"
+	// CodeUnused is a question of a template about a variable that its file
+	// does not use.
+	CodeUnused = "unused"
 	// CodeRelativePath is a path of the server that is not complete. The
 	// panel has no folder of the project to start from.
 	CodeRelativePath = "relative_path"
@@ -124,6 +127,16 @@ const fileName = "compose.yaml"
 // parser or of this package, and not in the file.
 const crashed = "the parser of Compose files could not read it"
 
+// alone turns off every option of the parser that lets a file bring another
+// one.
+func alone(o *loader.Options) {
+	o.SkipInclude = true
+	o.SkipExtends = true
+	o.SkipResolveEnvironment = true
+	o.SkipResolveLabels = true
+	o.ResolvePaths = false
+}
+
 // Load reads a stack. The error is an *Error when the file is the problem.
 func Load(ctx context.Context, source Source) (stack Stack, err error) {
 	// The text is of anybody, and the parser is large. A mistake in it must
@@ -134,6 +147,11 @@ func Load(ctx context.Context, source Source) (stack Stack, err error) {
 		}
 	}()
 
+	done, err := turn(ctx)
+	if err != nil {
+		return Stack{}, err
+	}
+	defer done()
 	environment, err := variables(source.Variables)
 	if err != nil {
 		return Stack{}, err
@@ -157,16 +175,11 @@ func Load(ctx context.Context, source Source) (stack Stack, err error) {
 		Environment: environment,
 	}
 	growth, ports := newAllowance(), 0
-	closed := []func(*loader.Options){func(o *loader.Options) {
+	options := []func(*loader.Options){func(o *loader.Options) {
+		alone(o)
 		o.SetProjectName(source.Name, true)
 		o.Profiles = splitList(environment["COMPOSE_PROFILES"])
 		ports = 0
-		// Every option that lets a file bring another one.
-		o.SkipInclude = true
-		o.SkipExtends = true
-		o.SkipResolveEnvironment = true
-		o.SkipResolveLabels = true
-		o.ResolvePaths = false
 		o.Interpolate.LookupValue = growth.lookup(environment)
 		// The parser calls this for each line of ports, before it reads them.
 		count := func(line string) (any, error) {
@@ -180,7 +193,7 @@ func Load(ctx context.Context, source Source) (stack Stack, err error) {
 		}
 	}}
 
-	model, err := loader.LoadModelWithContext(ctx, details, closed...)
+	model, err := loader.LoadModelWithContext(ctx, details, options...)
 	// What the parser says after this is about values that are missing.
 	if growth.spent {
 		return Stack{}, tooLarge(false, fmt.Sprintf("the variables of the file add up to more than %d MB", maxGrowth>>20))
@@ -195,7 +208,7 @@ func Load(ctx context.Context, source Source) (stack Stack, err error) {
 	if problems := unsupported(model, supported, ""); len(problems) > 0 {
 		return Stack{}, &Error{Problems: problems}
 	}
-	project, err := loader.ModelToProject(model, loader.ToOptions(&details, closed), details)
+	project, err := loader.ModelToProject(model, loader.ToOptions(&details, options), details)
 	if err != nil {
 		return Stack{}, unreadable(ctx, err)
 	}

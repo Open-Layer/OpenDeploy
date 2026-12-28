@@ -228,6 +228,30 @@ services:
 	}
 }
 
+// The page that installs a template writes the answers in this way. The values
+// are the ones of web/src/catalog/install.test.ts.
+func TestVariablesAsTheInterfaceWritesThem(t *testing.T) {
+	for line, want := range map[string]string{
+		`plain-1.2/x:y`:      "plain-1.2/x:y",
+		`two words`:          "two words",
+		`it's`:               "it's",
+		`a\b`:                `a\b`,
+		`a#b`:                "a#b",
+		`'a$b$$c${D}'`:       "a$b$$c${D}",
+		`' a #b '`:           " a #b ",
+		`'"quoted"'`:         `"quoted"`,
+		`"'a' \"b\" $$c \\"`: `'a' "b" $c \`,
+		`"a\\$$b"`:           `a\$b`,
+		`"one\n'two'"`:       "one\n'two'",
+		"'\u0085a\u0085'":    "\u0085a\u0085",
+	} {
+		values, err := variables("BEFORE=1\nX=" + line + "\nAFTER=2\n")
+		if err != nil || values["X"] != want || values["BEFORE"] != "1" || values["AFTER"] != "2" {
+			t.Errorf("X=%s has %q, want %q (%v)", line, values["X"], want, err)
+		}
+	}
+}
+
 func TestProfiles(t *testing.T) {
 	file := `
 services:

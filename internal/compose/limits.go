@@ -2,6 +2,7 @@ package compose
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -32,7 +33,26 @@ const (
 	maxPorts = 1000
 	// maxSearch is the work of looking for variables. See searchCost.
 	maxSearch int64 = 2 << 30
+	// maxPaths is how much text the paths of all the values add up to, in
+	// bytes. The parser writes the complete path of each one, as
+	// "services.web.ports", several times.
+	maxPaths int64 = 16 << 20
+	// readersAtOnce is how many texts the parser reads at the same time. Each
+	// one inside the limits is not a problem, and many at once would be.
+	readersAtOnce = 2
 )
+
+var readers = make(chan struct{}, readersAtOnce)
+
+// turn waits until the parser can read one more text.
+func turn(ctx context.Context) (done func(), err error) {
+	select {
+	case readers <- struct{}{}:
+		return func() { <-readers }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
 
 func tooLarge(inVariables bool, detail string) error {
 	return &Error{InVariables: inVariables, Problems: []Problem{{Code: CodeTooLarge, Detail: detail}}}
@@ -41,10 +61,24 @@ func tooLarge(inVariables bool, detail string) error {
 // searchCost estimates the work of replacing the variables of a text. The
 // parser reads the rest of the text again for each variable, and once more
 // for each variable that is inside the default value of another one.
+//
+// A variable with a default is much more work: the parser looks for its end in
+// the whole line, from the last brace to the first one.
 func searchCost(text string) int64 {
 	variables, length := int64(strings.Count(text, "$")), int64(len(text))
 	if variables == 0 {
 		return length
+	}
+	const perByte = 128
+	var defaults int64
+	for line := range strings.SplitSeq(text, "\n") {
+		first, last := strings.Index(line, "${"), strings.LastIndexByte(line, '}')
+		if first >= 0 && last > first {
+			defaults += int64(withOperator(line)) * int64(last-first) * perByte
+		}
+	}
+	if defaults > maxSearch {
+		return maxSearch + 1
 	}
 	var depth, deepest int64
 	for i := range len(text) {
@@ -56,25 +90,57 @@ func searchCost(text string) int64 {
 			depth--
 		}
 	}
-	return min(length*variables, maxSearch+1) * (deepest + 1)
+	return max(defaults, min(length*variables, maxSearch+1)*(deepest+1))
 }
+
+// withOperator counts the variables that say more than their name, as
+// ${NAME:-default} or ${NAME?}.
+func withOperator(line string) int {
+	count := 0
+	for {
+		_, after, found := strings.Cut(line, "${")
+		if !found {
+			return count
+		}
+		line = after
+		if rest := strings.TrimLeft(line, letters); rest != "" && rest[0] != '}' {
+			count++
+		}
+	}
+}
+
+// letters are the ones that the name of a variable can have.
+const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
 
 // contents is what a file has, before the parser reads it.
 type contents struct {
 	// texts are the ones that can have variables.
 	texts []any
+	// documents are the parts of the file, which is almost always one.
+	documents []*yaml.Node
+	// hidden is the line of a text that is not written as it is, or zero.
+	hidden int
 }
 
 // size is how much a part of a file is, with what it repeats.
 type size struct {
 	values int
 	search int64
+	// paths are the ones of its values, that start in this part.
+	paths int64
 }
 
 func (s *size) add(other size) {
 	// They stop at the limit, so that no sum is too large for a number.
 	s.values = min(s.values+other.values, maxValues+1)
 	s.search = min(s.search+other.search, maxSearch+1)
+	s.paths = min(s.paths+other.paths, maxPaths+1)
+}
+
+// under returns the size of a part that is inside another one, with a name.
+func (s size) under(name string) size {
+	s.paths = min(s.paths+int64(len(name)+1)*int64(s.values), maxPaths+1)
+	return s
 }
 
 // survey reads a file without writing again what it repeats, and fails if the
@@ -94,7 +160,15 @@ func survey(file string) (contents, error) {
 			return contents{}, &Error{Detail: err.Error()}
 		}
 		documents++
+		out.documents = append(out.documents, &root)
 		total.add(out.measure(&root, map[*yaml.Node]size{}))
+		// The limits are about what the parser sees when it reads the text.
+		if out.hidden > 0 {
+			return contents{}, &Error{Detail: fmt.Sprintf("line %d: a value with the tag !!binary: write its text", out.hidden)}
+		}
+		if total.paths*int64(documents) > maxPaths {
+			return contents{}, tooLarge(false, "the file has names of fields that are too long, one inside another")
+		}
 		// The parser checks everything again after each document.
 		if total.values*documents > maxValues {
 			return contents{}, tooLarge(false, fmt.Sprintf("the file has more than %d values, counting the ones that it repeats", maxValues))
@@ -116,26 +190,51 @@ func (c *contents) measure(node *yaml.Node, known map[*yaml.Node]size) size {
 	if already, found := known[node]; found {
 		return already
 	}
-	// If the node repeats itself, it finds this. The parser refuses it.
-	known[node] = size{values: 1}
+	// If the node repeats itself, it finds this. It would never end.
+	known[node] = size{values: maxValues + 1}
 
 	total := size{values: 1}
 	if node.Kind == yaml.ScalarNode {
+		c.look(node)
 		total.search = searchCost(node.Value)
 		if strings.Contains(node.Value, "$") {
 			c.texts = append(c.texts, node.Value)
 		}
 	}
 	for i, child := range node.Content {
-		// The names of the fields cannot have variables.
-		if node.Kind == yaml.MappingNode && i%2 == 0 {
-			total.add(size{values: 1})
+		if node.Kind != yaml.MappingNode {
+			total.add(c.measure(child, known).under("[]"))
 			continue
 		}
-		total.add(c.measure(child, known))
+		if i%2 == 1 {
+			total.add(c.measure(child, known).under(nameOf(node.Content[i-1])))
+			continue
+		}
+		// The names of the fields cannot have variables.
+		if name := follow(child); name != nil && name.Kind == yaml.ScalarNode {
+			c.look(name)
+			total.add(size{values: 1})
+		} else {
+			total.add(c.measure(child, known))
+		}
 	}
 	known[node] = total
 	return total
+}
+
+// look finds the texts that the parser decodes before it uses them.
+func (c *contents) look(node *yaml.Node) {
+	if c.hidden == 0 && strings.HasSuffix(node.Tag, "binary") {
+		c.hidden = node.Line
+	}
+}
+
+// nameOf returns the name of a field, which can be a text that it repeats.
+func nameOf(node *yaml.Node) string {
+	if node = follow(node); node == nil || node.Kind != yaml.ScalarNode {
+		return ""
+	}
+	return node.Value
 }
 
 // countPorts returns how many ports a line has, as 11 for "8000-8010:80-90".
