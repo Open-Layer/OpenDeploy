@@ -42,6 +42,14 @@ func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context
 	if !found {
 		return nil, auth.NoServer()
 	}
+	if op.Method != http.MethodGet && op.Permission != string(rbac.ServersManage) {
+		// Nobody moves the server to another address in the middle of this.
+		done, err := server.Change()
+		if err != nil {
+			return nil, err
+		}
+		context.AfterFunc(r.Context(), done)
+	}
 	return context.WithValue(ctx, serverKey{}, server), nil
 }
 
@@ -119,6 +127,7 @@ type ServerUpdate struct {
 	Port        *int     `json:"port,omitempty" minimum:"1" maximum:"65535"`
 	Username    *string  `json:"username,omitempty" minLength:"1" maxLength:"64"`
 	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"Accepts that the server has this fingerprint now, as after installing it again."`
+	Force       bool     `json:"force,omitempty" doc:"Moves it also while something changes on the server. What does not end in a few seconds is left in the middle."`
 }
 
 // ServersKey is the public half of the key of the panel for the servers.
@@ -218,12 +227,15 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "servers.renewKey", Method: http.MethodPost, Path: "/servers/key", Tag: tagServers, Permission: manage,
-		Summary:     "Creates another key for the servers, in the place of the one of now.",
-		Description: "No server is connected until it has the new line. The one of before stays there, and it is good to delete it.",
-	}, func(ctx context.Context, _ *struct{}) (ServersKey, error) {
-		key, err := deps.Servers.RenewKey(ctx)
-		deps.audit(ctx, "servers.key_renewed", "failed", err != nil)
+		ID: "servers.renewKey", Method: http.MethodPost, Path: "/servers/key", Tag: tagServers, Permission: manage, Timeout: serverTime,
+		Summary: "Creates another key for the servers, in the place of the one of now.",
+		Description: "No server is connected until it has the new line. The one of before stays there, and it is good to delete it. " +
+			"While something changes on one of them, the answer has the code `server.busy`.",
+	}, func(ctx context.Context, in *struct {
+		Force bool `query:"force" doc:"Does it also while something changes on the servers. What does not end in a few seconds is left in the middle."`
+	}) (ServersKey, error) {
+		key, err := deps.Servers.RenewKey(ctx, in.Force)
+		deps.audit(ctx, "servers.key_renewed", "force", in.Force, "failed", err != nil)
 		return ServersKey{PublicKey: key.Line, CreatedAt: key.CreatedAt}, err
 	})
 
@@ -270,12 +282,13 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 		ID: "servers.update", Method: http.MethodPatch, Path: onServer, Tag: tagServers, Permission: manage, Timeout: serverTime,
 		Summary: "Changes a server.",
 		Description: "For another address, port or user, the panel tries it first. It has to be the same server: " +
-			"one with another fingerprint has the code `server.changed`, until the request says that it is the right one.",
+			"one with another fingerprint has the code `server.changed`, until the request says that it is the right one. " +
+			"While something changes on the server, the answer has the code `server.busy`.",
 	}, func(ctx context.Context, in *struct{ Body ServerUpdate }) (Server, error) {
 		server, err := deps.Servers.Update(ctx, on(ctx).ID, servers.Change{
-			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint,
+			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint, Force: in.Body.Force,
 		})
-		deps.audit(ctx, "server.update", "accepts_fingerprint", in.Body.Fingerprint, "failed", err != nil)
+		deps.audit(ctx, "server.update", "accepts_fingerprint", in.Body.Fingerprint, "force", in.Body.Force, "failed", err != nil)
 		if err != nil {
 			return Server{}, err
 		}
@@ -296,10 +309,13 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 		ID: "servers.delete", Method: http.MethodDelete, Path: onServer, Tag: tagServers, Permission: manage, Timeout: serverTime,
 		Summary: "Deletes a server from the panel.",
 		Description: "Nothing changes on the server: its containers stay, and so does the line of the key of the panel. " +
-			"The panel forgets the files of its stacks, the roles that people have there and the registries that are only for it.",
-	}, func(ctx context.Context, _ *struct{}) (spec.None, error) {
-		view, err := deps.Servers.Delete(ctx, on(ctx).ID)
-		deps.audit(ctx, "server.delete", "name", view.Name, "failed", err != nil)
+			"The panel forgets the files of its stacks, the roles that people have there and the registries that are only for it. " +
+			"While something changes on the server, the answer has the code `server.busy`.",
+	}, func(ctx context.Context, in *struct {
+		Force bool `query:"force" doc:"Deletes it also while something changes on it. What does not end in a few seconds is left in the middle."`
+	}) (spec.None, error) {
+		view, err := deps.Servers.Delete(ctx, on(ctx).ID, in.Force)
+		deps.audit(ctx, "server.delete", "name", view.Name, "force", in.Force, "failed", err != nil)
 		return spec.None{}, err
 	})
 }

@@ -8,6 +8,8 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/auth"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
+	"github.com/Open-Layer/OpenDeploy/internal/servers"
 )
 
 // A live view of the panel is a connection that stays open, and some hold a
@@ -24,7 +26,7 @@ const sessionCheck = 30 * time.Second
 
 var (
 	errSessionEnded = errors.New("api: the session of the stream ended")
-	errServerGone   = errors.New("api: the server of the stream was deleted")
+	errServerGone   = errors.New("api: the server of the stream was deleted, or the panel enters it in another way")
 )
 
 // streamLimits counts the streams that are open.
@@ -135,7 +137,11 @@ func (deps Dependencies) whileSessionLives(ctx context.Context, permission strin
 		return spec.Unauthorized("auth.required", "the session ended")
 	}
 	if errors.Is(context.Cause(ctx), errServerGone) {
-		return auth.NoServer()
+		if _, found := deps.Servers.Get(on(ctx).ID); !found {
+			return auth.NoServer()
+		}
+		// The panel enters it in another way now, or is about to.
+		return servers.Explain(remote.Lost, errServerGone)
 	}
 	return err
 }

@@ -273,6 +273,43 @@ func TestAServerIsNotTheOthers(t *testing.T) {
 
 // A live view of a server ends when the server is deleted, or when the user
 // loses its role there.
+// An administrator can close the way to a server at any time, also when
+// somebody keeps something changing on it.
+func TestInsistingOnAServer(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	server, path := p.another(admin)
+	gate := make(chan struct{})
+	defer close(gate)
+	p.away.Set(func(e *dockertest.Fake) { e.Pulled, e.StackGate = []string{"nginx:1"}, gate })
+	stack := map[string]any{"name": "shop", "file": "services: {web: {image: 'nginx:1'}}"}
+	if got := p.do("POST", path+"/stacks", stack, admin); got.Code != http.StatusAccepted {
+		t.Fatalf("deploy: %d %s", got.Code, got.Body)
+	}
+
+	user := "ana"
+	for what, got := range map[string]answer{
+		"another key":  p.do("POST", "/servers/key", nil, admin),
+		"another user": p.do("PATCH", path, ServerUpdate{Username: &user}, admin),
+		"deleting it":  p.do("DELETE", path, nil, admin),
+	} {
+		if got.Code != http.StatusConflict || got.code(t) != "server.busy" {
+			t.Errorf("%s: %d %s", what, got.Code, got.Body)
+		}
+	}
+	// The words of the panel about the server itself do not count as a change.
+	name := "Store"
+	if got := p.do("PATCH", path, ServerUpdate{Name: &name}, admin); got.Code != http.StatusOK {
+		t.Errorf("a new name: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("DELETE", path+"?force=true", nil, admin); got.Code != http.StatusNoContent {
+		t.Errorf("insisting: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("GET", path, nil, admin); got.Code != http.StatusNotFound {
+		t.Errorf("server %d is still there: %d", server.ID, got.Code)
+	}
+}
+
 func TestStreamsOfAServer(t *testing.T) {
 	p := newPanel(t, func(deps *Dependencies) { deps.sessionCheck = 20 * time.Millisecond })
 	admin := p.setup()

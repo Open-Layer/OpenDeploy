@@ -164,32 +164,28 @@ func TestPatience(t *testing.T) {
 	})
 }
 
-// TestLinkChanges gives a link another server while it is connected, and while
-// it waits for one that refuses it.
-func TestLinkChanges(t *testing.T) {
-	first, target, key := newServer(t)
+// Asking for another connection ends what was open, and trying again does not
+// change since when a server is lost.
+func TestLinkReconnects(t *testing.T) {
+	server, target, key := newServer(t)
 	link := newLink(t, target, key, "")
 	docker, err := link.DialDocker(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, other, otherKey := newServer(t)
-	link.Change(other, otherKey, "")
+	attempts := server.Attempts()
+	link.Reconnect()
 	if _, err := docker.Read(make([]byte, 1)); ProblemOf(err) != Lost {
-		t.Errorf("what was open on the first one ends with %v", err)
+		t.Errorf("what was open ends with %v", err)
 	}
 	until(t, link, Connected, "")
-	if second.Attempts() == 0 {
-		t.Error("the link did not go to the other server")
+	if server.Attempts() != attempts+1 {
+		t.Errorf("it connected %d times more", server.Attempts()-attempts)
 	}
 
-	attempts := first.Attempts()
-	link.Change(target, otherKey, "")
+	server.Accept()
+	link.Reconnect()
 	refused := until(t, link, Disconnected, Refused)
-	if first.Attempts() != attempts+1 {
-		t.Errorf("a server that refuses the key received %d attempts", first.Attempts()-attempts)
-	}
-	// Asking again does not change since when it is lost.
 	link.Retry()
 	if status, _ := link.Look(); status.State != Connecting {
 		t.Errorf("while it tries again, the link is %+v", status)
@@ -197,6 +193,21 @@ func TestLinkChanges(t *testing.T) {
 	if again := until(t, link, Disconnected, Refused); !again.Since.Equal(refused.Since) {
 		t.Errorf("it is lost since %s, and was since %s", again.Since, refused.Since)
 	}
-	link.Change(target, key, "")
+}
+
+// What started on a link that ended does not wait for it, not even with
+// patience.
+func TestLinkEnds(t *testing.T) {
+	_, target, key := newServer(t)
+	link := NewLink(LinkOptions{Target: target, Key: key})
+	ctx, cancel := context.WithCancel(t.Context())
+	var running sync.WaitGroup
+	running.Go(func() { link.Run(ctx) })
 	until(t, link, Connected, "")
+	cancel()
+	running.Wait()
+	start := time.Now()
+	if _, err := link.DialDocker(WithPatience(t.Context(), time.Minute)); ProblemOf(err) != Lost || time.Since(start) > 5*time.Second {
+		t.Errorf("after %s, the error is %v", time.Since(start), err)
+	}
 }

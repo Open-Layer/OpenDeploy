@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -167,7 +168,7 @@ func TestThePanelHasItsOwnServer(t *testing.T) {
 	}
 	_, err = f.Update(context.Background(), store.LocalServer, Change{Address: &address})
 	wantCode(t, err, "server.is_panel", "")
-	_, err = f.Delete(context.Background(), store.LocalServer)
+	_, err = f.Delete(context.Background(), store.LocalServer, false)
 	wantCode(t, err, "server.is_panel", "")
 	if view := list[0].Refresh(context.Background()); !connected(view) {
 		t.Errorf("refreshed %+v", view)
@@ -301,7 +302,7 @@ func TestAServerThatIsAnotherOne(t *testing.T) {
 	if err != nil || found.Fingerprint == before.Fingerprint {
 		t.Fatalf("the test says %+v, %v", found, err)
 	}
-	if _, err := f.Update(ctx, server.ID, Change{Fingerprint: found.Fingerprint}); err != nil {
+	if server, err = f.Update(ctx, server.ID, Change{Fingerprint: found.Fingerprint}); err != nil {
 		t.Fatal(err)
 	}
 	if view := until(t, server, "connected", connected); view.Fingerprint != found.Fingerprint || view.Name != name {
@@ -316,8 +317,14 @@ func TestAServerThatIsAnotherOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Update(ctx, server.ID, Change{Port: &other.Port, Fingerprint: found.Fingerprint}); err != nil {
+	old := server
+	if server, err = f.Update(ctx, server.ID, Change{Port: &other.Port, Fingerprint: found.Fingerprint}); err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-old.Gone():
+	default:
+		t.Error("who uses the server at the address of before does not know that it moved")
 	}
 	if view := until(t, server, "connected", connected); view.Port != other.Port {
 		t.Errorf("moved %+v", view)
@@ -345,10 +352,11 @@ func TestTheKey(t *testing.T) {
 	server, _ = f.Get(server.ID)
 	until(t, server, "connected", connected)
 
-	second, err := f.RenewKey(ctx)
+	second, err := f.RenewKey(ctx, false)
 	if err != nil || second.Line == first.Line {
 		t.Fatalf("the new key is %+v, %v", second, err)
 	}
+	server, _ = f.Get(server.ID)
 	until(t, server, "refusing the panel", func(v View) bool { return v.Status.Problem == remote.Refused })
 	machine.Accept(second.Line)
 	if view := server.Refresh(ctx); !connected(view) {
@@ -389,9 +397,9 @@ func TestDeletingAServer(t *testing.T) {
 	if err := server.Stacks.Deploy(ctx, request, docker.ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.Delete(ctx, server.ID)
+	_, err := f.Delete(ctx, server.ID, false)
 	wantCode(t, err, "server.busy", "")
-	_, err = f.RenewKey(ctx)
+	_, err = f.RenewKey(ctx, false)
 	wantCode(t, err, "server.busy", "")
 	close(gate)
 	if err := server.Stacks.Follow(ctx, "shop", func(stacks.Deployment) error { return nil }); err != nil {
@@ -404,7 +412,7 @@ func TestDeletingAServer(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 
-	if view, err := f.Delete(ctx, server.ID); err != nil || view.Name != "Shop" {
+	if view, err := f.Delete(ctx, server.ID, false); err != nil || view.Name != "Shop" {
 		t.Fatalf("deleted %+v, %v", view, err)
 	}
 	select {
@@ -420,10 +428,167 @@ func TestDeletingAServer(t *testing.T) {
 			t.Errorf("deleting it changed the server: %+v", call)
 		}
 	}
-	_, err = f.Delete(ctx, server.ID)
+	_, err = f.Delete(ctx, server.ID, false)
 	wantCode(t, err, "server.not_found", "")
 	_, err = f.Update(ctx, server.ID, Change{})
 	wantCode(t, err, "server.not_found", "")
+}
+
+// What changes on a server ends there, and never goes on in another one.
+func TestMovingAServerThatChanges(t *testing.T) {
+	ctx := context.Background()
+	f := start(t, t.TempDir())
+	_, draft := f.machine("ready")
+	server := f.add(draft)
+	until(t, server, "connected", connected)
+	_, other := f.machine("ready")
+	found, err := f.Check(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := Change{Port: &other.Port, Fingerprint: found.Fingerprint}
+
+	done, err := server.Change()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.Update(ctx, server.ID, move)
+	wantCode(t, err, "server.busy", "")
+	_, err = f.RenewKey(ctx, false)
+	wantCode(t, err, "server.busy", "")
+	_, err = f.Delete(ctx, server.ID, false)
+	wantCode(t, err, "server.busy", "")
+	tags := []string{"web"}
+	if _, err := f.Update(ctx, server.ID, Change{Tags: tags}); err != nil {
+		t.Errorf("its tags cannot change: %v", err)
+	}
+	// Those that failed do not leave it closed.
+	again, err := server.Change()
+	if err != nil {
+		t.Fatal(err)
+	}
+	again()
+	again()
+
+	// Somebody insists. What is changing has a moment to end, on the server
+	// where it started, and nothing else starts.
+	insisted := make(chan *Server, 1)
+	move.Force = true
+	go func() {
+		moved, err := f.Update(ctx, server.ID, move)
+		if err != nil {
+			t.Error(err)
+		}
+		insisted <- moved
+	}()
+	<-server.Gone()
+	_, err = server.Change()
+	wantCode(t, err, "server.moving", "")
+	socket, err := server.link.DialDocker(ctx)
+	if err != nil {
+		t.Errorf("what was changing cannot end: %v", err)
+	} else {
+		_ = socket.Close()
+	}
+	select {
+	case <-insisted:
+		t.Fatal("it did not wait")
+	case <-time.After(50 * time.Millisecond):
+	}
+	done()
+	moved := <-insisted
+	if view := until(t, moved, "connected", connected); view.Port != other.Port || !slices.Equal(view.Tags, tags) {
+		t.Errorf("moved %+v", view)
+	}
+	started := time.Now()
+	if _, err := server.link.DialDocker(remote.WithPatience(ctx, time.Minute)); remote.ProblemOf(err) != remote.Lost || time.Since(started) > 5*time.Second {
+		t.Errorf("what started on the other one goes on: %v", err)
+	}
+	if _, err := moved.Change(); err != nil {
+		t.Errorf("nothing can change on it: %v", err)
+	}
+}
+
+// A deployment that never ends does not keep an administrator from closing the
+// way to a server.
+func TestInsistingWithADeployment(t *testing.T) {
+	ctx := context.Background()
+	f := start(t, t.TempDir())
+	_, draft := f.machine("ready")
+	server := f.add(draft)
+	until(t, server, "connected", connected)
+	f.away.Set(func(e *dockertest.Fake) { e.Pulled, e.StackGate = []string{"nginx:1"}, make(chan struct{}) })
+	request := stacks.Request{Source: stacks.Source{Name: "shop", File: "services: {web: {image: 'nginx:1'}}"}, New: true}
+	if err := server.Stacks.Deploy(ctx, request, docker.ChangeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := f.Key(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key, err := f.RenewKey(ctx, true); err != nil || key.Line == first.Line {
+		t.Fatalf("the new key is %+v, %v", key, err)
+	}
+	server, _ = f.Get(server.ID)
+	if detail, err := f.Store.Stack(ctx, server.ID, "shop"); err != nil || detail.State != store.StackInterrupted {
+		t.Errorf("the stack is %+v, %v", detail, err)
+	}
+	if server.Stacks.Busy() {
+		t.Error("the deployment is still there")
+	}
+}
+
+// Two people change a server at the same time.
+func TestTwoChangesAtOnce(t *testing.T) {
+	ctx := context.Background()
+	f := start(t, t.TempDir())
+	_, draft := f.machine("ready")
+	server := f.add(draft)
+	until(t, server, "connected", connected)
+
+	for name, change := range map[string]Change{"the tags": {Tags: []string{"web"}}, "the user": {Username: new("ana")}} {
+		f.changing.Lock()
+		type result struct {
+			server *Server
+			err    error
+		}
+		changed := make(chan result, 1)
+		go func() {
+			server, err := f.Update(ctx, server.ID, change)
+			changed <- result{server, err}
+		}()
+		time.Sleep(300 * time.Millisecond)
+		// The other one ends first.
+		moved := server.record()
+		moved.Port++
+		moved, err := f.Store.UpdateServer(ctx, moved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server.mu.Lock()
+		server.stored = moved
+		server.mu.Unlock()
+		f.changing.Unlock()
+		r := <-changed
+		if change.Tags == nil {
+			wantCode(t, r.err, "server.busy", "")
+			continue
+		}
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+		if got := r.server.record(); got.Port != moved.Port || !slices.Equal(got.Tags, change.Tags) {
+			t.Errorf("after changing %s, the server is %+v", name, got)
+		}
+		// The second round needs the server where it is.
+		moved.Port, moved.Tags = draft.Port, change.Tags
+		if moved, err = f.Store.UpdateServer(ctx, moved); err != nil {
+			t.Fatal(err)
+		}
+		server.mu.Lock()
+		server.stored = moved
+		server.mu.Unlock()
+	}
 }
 
 func TestCounts(t *testing.T) {

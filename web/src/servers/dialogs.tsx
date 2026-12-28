@@ -12,6 +12,12 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatDateTime } from '../lib/format.ts'
 import { Line } from './Trouble.tsx'
 
+/** Lets an administrator go on while something changes on a server. */
+function useInsist(submit: string) {
+  const { t } = useI18n()
+  return { code: 'server.busy', body: t('servers.insist'), submit }
+}
+
 interface DialogProps {
   server: Server
   onClose: () => void
@@ -24,6 +30,7 @@ export function KeyDialog({ onClose, onDone }: Omit<DialogProps, 'server'>) {
   const toast = useToast()
   const key = useQuery(useCallback(() => call('serversKey'), []))
   const [renewing, setRenewing] = useState(false)
+  const insist = useInsist(t('servers.key.renewAnyway'))
 
   if (renewing) {
     return (
@@ -37,8 +44,9 @@ export function KeyDialog({ onClose, onDone }: Omit<DialogProps, 'server'>) {
         submit={t('servers.key.renew')}
         submitting={t('common.saving')}
         onClose={() => setRenewing(false)}
-        onConfirm={async () => {
-          await call('serversRenewKey')
+        insist={insist}
+        onConfirm={async (force) => {
+          await call('serversRenewKey', { query: { force } })
           toast.success(t('servers.key.renewed'))
           key.reload()
           onDone()
@@ -77,6 +85,7 @@ export function TrustDialog({ server, onClose, onDone }: DialogProps) {
   const toast = useToast()
   const { id, name, address, connection } = server
   const { username = '', port = 0, fingerprint = '' } = connection ?? {}
+  const insist = useInsist(t('servers.trust.submitAnyway'))
   // Without a fingerprint, the panel says the one that it finds.
   const found = useQuery(useCallback(() => call('serversCheck', { body: { address, username, port } }), [address, username, port]))
   if (!found.data) {
@@ -96,8 +105,9 @@ export function TrustDialog({ server, onClose, onDone }: DialogProps) {
       submit={t('servers.trust.submit')}
       submitting={t('servers.testing')}
       onClose={onClose}
-      onConfirm={async () => {
-        await call('serversUpdate', { path: { server: id }, body: { fingerprint: now } })
+      insist={insist}
+      onConfirm={async (force) => {
+        await call('serversUpdate', { path: { server: id }, body: { fingerprint: now, force } })
         toast.success(t('servers.trust.done', { name }))
         onDone()
       }}
@@ -124,8 +134,10 @@ export function TrustDialog({ server, onClose, onDone }: DialogProps) {
 export function DeleteServer({ server, onClose, onDone }: DialogProps) {
   const { t } = useI18n()
   const toast = useToast()
+  const insist = useInsist(t('servers.delete.submitAnyway'))
   return (
     <Confirm
+      insist={insist}
       body={
         <>
           <p>{t('servers.delete.body')}</p>
@@ -135,8 +147,8 @@ export function DeleteServer({ server, onClose, onDone }: DialogProps) {
       submit={t('servers.delete.submit')}
       submitting={t('common.deleting')}
       onClose={onClose}
-      onConfirm={async () => {
-        await call('serversDelete', { path: { server: server.id } })
+      onConfirm={async (force) => {
+        await call('serversDelete', { path: { server: server.id }, query: { force } })
         toast.success(t('servers.delete.done', { name: server.name }))
         onDone()
       }}

@@ -117,6 +117,9 @@ type Conn struct {
 
 	meterMu sync.Mutex
 	meter   *meter
+
+	// pending counts what the server has not answered. See expect.
+	pending atomic.Int32
 }
 
 // hostKeyAlgorithms are the ones that the panel accepts from a server that it
@@ -269,9 +272,14 @@ func (c *Conn) Alive(limit time.Duration) error {
 func (c *Conn) DialDocker(ctx context.Context) (net.Conn, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, connectTimeout, &Error{Problem: Lost, Err: errors.New("the server does not answer")})
 	defer cancel()
-	conn, err := c.client.DialContext(ctx, "unix", Socket)
+	// It is how OpenSSH joins two sockets.
+	socket, err := c.open(ctx, "direct-streamlocal@openssh.com", ssh.Marshal(struct {
+		Path      string
+		Reserved0 string
+		Reserved1 uint32
+	}{Path: Socket}))
 	if err == nil {
-		return &joined{Conn: conn, down: c.down}, nil
+		return &joined{Conn: socket, down: c.down}, nil
 	}
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
@@ -329,12 +337,6 @@ func (j *joined) CloseWrite() error {
 	}
 	return nil
 }
-
-// The library has no limits of time for each connection. The one of the
-// question in Link.watch is the one that ends the ones that wait.
-func (*joined) SetDeadline(time.Time) error      { return nil }
-func (*joined) SetReadDeadline(time.Time) error  { return nil }
-func (*joined) SetWriteDeadline(time.Time) error { return nil }
 
 // clean makes a text of a server safe to show: one line, without control
 // characters, and not longer than a limit.

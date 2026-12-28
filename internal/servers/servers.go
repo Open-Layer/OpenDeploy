@@ -92,12 +92,21 @@ type Server struct {
 	Host   *hostinfo.Sampler
 
 	log *slog.Logger
-	// link is nil for the server of the panel.
-	link *remote.Link
-	// ctx ends when the server is deleted, or the panel stops.
+	// link is nil for the server of the panel. unlink ends it.
+	link   *remote.Link
+	unlink context.CancelFunc
+	// ctx ends when the server is deleted, when the panel enters it in another
+	// way, or when the panel stops. The link ends later, so what is changing
+	// can leave the server as it was.
 	ctx  context.Context
 	stop context.CancelFunc
 	jobs sync.WaitGroup
+
+	// changes counts what is changing something there, besides the stacks.
+	// closed refuses more of them.
+	changesMu sync.Mutex
+	changes   int
+	closed    bool
 
 	mu     sync.Mutex
 	stored store.Server
@@ -151,6 +160,8 @@ type Change struct {
 	Tags     []string
 	// Fingerprint accepts that the server has another one.
 	Fingerprint string
+	// Force enters it in the new way also when something is changing there.
+	Force bool
 }
 
 // Found is what the test of a server says.
@@ -187,6 +198,7 @@ func New(ctx context.Context, options Options) (*Service, error) {
 	}
 	for _, server := range stored {
 		if _, err := s.start(server); err != nil {
+			s.Wait(0)
 			return nil, err
 		}
 	}
@@ -197,6 +209,8 @@ func New(ctx context.Context, options Options) (*Service, error) {
 func (s *Service) start(stored store.Server) (*Server, error) {
 	server := &Server{ID: stored.ID, stored: stored, log: s.Log.With("server", stored.ID)}
 	server.ctx, server.stop = context.WithCancel(s.ctx)
+	var linked context.Context
+	linked, server.unlink = context.WithCancel(context.WithoutCancel(s.ctx))
 	if stored.ID == store.LocalServer {
 		server.Engine, server.Host = s.Engine, s.Host
 	} else {
@@ -206,6 +220,7 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 		engine, err := s.Open(server.link.DialDocker)
 		if err != nil {
 			server.stop()
+			server.unlink()
 			return nil, err
 		}
 		server.Engine = docker.Shared(engine, server.log)
@@ -217,10 +232,11 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 	})
 	if err != nil {
 		server.stop()
+		server.unlink()
 		return nil, err
 	}
 	if server.link != nil {
-		server.jobs.Go(func() { server.link.Run(server.ctx) })
+		server.jobs.Go(func() { server.link.Run(linked) })
 		server.jobs.Go(func() { server.Host.Run(server.ctx) })
 		server.jobs.Go(server.watch)
 	}
@@ -230,14 +246,81 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 	return server, nil
 }
 
-// close ends what a server does. Its deployments leave things as they were.
+// close ends what a server does. What is changing there has some time to end,
+// or to leave things as they were.
 func (s *Server) close(limit time.Duration) {
+	started := time.Now()
+	s.changesMu.Lock()
+	s.closed = true
+	s.changesMu.Unlock()
 	s.stop()
 	s.Stacks.Wait(limit)
+	for s.changing() && time.Since(started) < limit {
+		time.Sleep(20 * time.Millisecond)
+	}
+	s.unlink()
 	if s.link != nil {
 		s.jobs.Wait()
+		// Without the link, what did not end fails at once.
+		s.Stacks.Wait(limit)
 		_ = s.Engine.Close()
 	}
+}
+
+// Change says that something is going to change on the server. Until it calls
+// done, the panel does not enter the server in another way, unless an
+// administrator insists.
+func (s *Server) Change() (done func(), err error) {
+	s.changesMu.Lock()
+	defer s.changesMu.Unlock()
+	if s.closed {
+		return nil, spec.Conflict("server.moving", "somebody is changing how the panel enters this server")
+	}
+	s.changes++
+	return sync.OnceFunc(func() {
+		s.changesMu.Lock()
+		defer s.changesMu.Unlock()
+		s.changes--
+	}), nil
+}
+
+func (s *Server) changing() bool {
+	s.changesMu.Lock()
+	defer s.changesMu.Unlock()
+	return s.changes > 0
+}
+
+// hold refuses more changes on the server, before the panel enters it in
+// another way. It says false when something is changing there now, and nobody
+// insists. free takes them again.
+func (s *Server) hold(force bool) bool {
+	s.changesMu.Lock()
+	defer s.changesMu.Unlock()
+	// Every change of a stack starts inside of one of those, so none can start
+	// after this.
+	if !force && (s.changes > 0 || s.Stacks.Busy()) {
+		return false
+	}
+	s.closed = true
+	return true
+}
+
+func (s *Server) free() {
+	s.changesMu.Lock()
+	defer s.changesMu.Unlock()
+	s.closed = false
+}
+
+// closeTime is how long what is changing on a server has to end when an
+// administrator insists, or deletes the server.
+const closeTime = 10 * time.Second
+
+// enter begins again with a server that is held: with another address, another
+// user or another key. What was open ends, and nothing of it goes on in the new
+// connection.
+func (s *Service) enter(server *Server, stored store.Server) (*Server, error) {
+	server.close(closeTime)
+	return s.start(stored)
 }
 
 // Wait waits until everything ends, after the context of the service did.
@@ -332,23 +415,39 @@ func (s *Service) Key(ctx context.Context) (Key, error) {
 }
 
 // RenewKey creates another key in the place of the one of now. The servers are
-// not connected until each one has the new line.
-func (s *Service) RenewKey(ctx context.Context) (Key, error) {
+// not connected until each one has the new line. force does it also when
+// something is changing on them, which has a moment to end.
+func (s *Service) RenewKey(ctx context.Context, force bool) (Key, error) {
 	s.changing.Lock()
 	defer s.changing.Unlock()
+	var held []*Server
+	free := func() {
+		for _, server := range held {
+			server.free()
+		}
+	}
 	for _, server := range s.all() {
-		if server.link != nil && server.Stacks.Busy() {
+		if server.link == nil {
+			continue
+		}
+		if !server.hold(force) {
+			free()
 			return Key{}, busy()
 		}
+		held = append(held, server)
 	}
 	if err := s.createKey(ctx); err != nil {
+		free()
 		return Key{}, err
 	}
-	for _, server := range s.all() {
-		if server.link != nil {
-			stored := server.record()
-			server.link.Change(targetOf(stored), s.currentKey(), stored.HostKey)
-		}
+	var entering sync.WaitGroup
+	errs := make([]error, len(held))
+	for i, server := range held {
+		entering.Go(func() { _, errs[i] = s.enter(server, server.record()) })
+	}
+	entering.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return Key{}, err
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -552,7 +651,7 @@ func invalid(fields ...spec.FieldError) error {
 }
 
 func busy() error {
-	return spec.Conflict("server.busy", "a stack of the server is changing")
+	return spec.Conflict("server.busy", "something is changing on the server")
 }
 
 func notFound() error { return spec.NotFound("server.not_found", "there is no such server") }
@@ -723,42 +822,20 @@ func (s *Service) Add(ctx context.Context, draft Draft) (*Server, error) {
 }
 
 // Update changes a server. For another address, another user or another
-// fingerprint, it has to be one that the panel can enter.
+// fingerprint, it has to be one that the panel can enter. It returns another
+// Server then, and the one of before is gone.
 func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server, error) {
 	server, found := s.Get(id)
 	if !found {
 		return nil, notFound()
 	}
 	current := server.record()
-	next := current
-	if change.Name != nil {
-		next.Name = *change.Name
-	}
-	if change.Tags != nil {
-		next.Tags = change.Tags
-	}
-	problems := checkNames(&next)
-	moves := change.Address != nil || change.Port != nil || change.Username != nil || change.Fingerprint != ""
-	if moves && server.link == nil {
-		return nil, spec.Conflict("server.is_panel", "the panel reaches its own server without a connection")
-	}
-	if moves {
-		if change.Address != nil {
-			next.Address = *change.Address
-		}
-		if change.Port != nil {
-			next.Port = *change.Port
-		}
-		if change.Username != nil {
-			next.Username = *change.Username
-		}
-		problems = append(problems, checkTarget(&next)...)
-	}
-	if len(problems) > 0 {
-		return nil, invalid(problems...)
+	next, err := change.on(current, server.link == nil)
+	if err != nil {
+		return nil, err
 	}
 	accepts := change.Fingerprint != "" && change.Fingerprint != remote.Fingerprint(current.HostKey)
-	moves = targetOf(next) != targetOf(current) || accepts
+	moves := targetOf(next) != targetOf(current) || accepts
 	if moves {
 		// It has to be the same server, unless somebody says that they know
 		// that it is not.
@@ -775,25 +852,77 @@ func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server,
 
 	s.changing.Lock()
 	defer s.changing.Unlock()
-	if moves && server.Stacks.Busy() {
+	// Somebody else can have changed it meanwhile.
+	if server, found = s.Get(id); !found {
+		return nil, notFound()
+	}
+	latest := server.record()
+	if targetOf(latest) != targetOf(current) || latest.HostKey != current.HostKey {
+		if moves {
+			return nil, busy()
+		}
+		// This change is not about where the server is.
+		next.Address, next.Port, next.Username, next.HostKey = latest.Address, latest.Port, latest.Username, latest.HostKey
+	}
+	if change.Name == nil {
+		next.Name = latest.Name
+	}
+	if change.Tags == nil {
+		next.Tags = latest.Tags
+	}
+	if moves && !server.hold(change.Force) {
 		return nil, busy()
 	}
 	stored, err := s.Store.UpdateServer(ctx, next)
 	if err != nil {
+		if moves {
+			server.free()
+		}
 		return nil, explainStore(err)
+	}
+	if moves {
+		return s.enter(server, stored)
 	}
 	server.mu.Lock()
 	server.stored = stored
 	server.mu.Unlock()
-	if moves {
-		server.link.Change(targetOf(stored), s.currentKey(), stored.HostKey)
+	return server, nil
+}
+
+// on returns a server with the change.
+func (change Change) on(server store.Server, local bool) (store.Server, error) {
+	if change.Name != nil {
+		server.Name = *change.Name
+	}
+	if change.Tags != nil {
+		server.Tags = change.Tags
+	}
+	problems := checkNames(&server)
+	if change.Address != nil || change.Port != nil || change.Username != nil || change.Fingerprint != "" {
+		if local {
+			return server, spec.Conflict("server.is_panel", "the panel reaches its own server without a connection")
+		}
+		if change.Address != nil {
+			server.Address = *change.Address
+		}
+		if change.Port != nil {
+			server.Port = *change.Port
+		}
+		if change.Username != nil {
+			server.Username = *change.Username
+		}
+		problems = append(problems, checkTarget(&server)...)
+	}
+	if len(problems) > 0 {
+		return server, invalid(problems...)
 	}
 	return server, nil
 }
 
 // Delete forgets a server. Nothing changes on it: its containers stay as they
-// are, and so does the line of the key of the panel.
-func (s *Service) Delete(ctx context.Context, id int64) (View, error) {
+// are, and so does the line of the key of the panel. force does it also when
+// something is changing there, which has a moment to end.
+func (s *Service) Delete(ctx context.Context, id int64, force bool) (View, error) {
 	s.changing.Lock()
 	defer s.changing.Unlock()
 	server, found := s.Get(id)
@@ -803,16 +932,17 @@ func (s *Service) Delete(ctx context.Context, id int64) (View, error) {
 	if server.link == nil {
 		return View{}, explainStore(store.ErrLocalServer)
 	}
-	if server.Stacks.Busy() {
+	if !server.hold(force) {
 		return View{}, busy()
 	}
 	view := server.View()
 	if err := s.Store.DeleteServer(ctx, id); err != nil {
+		server.free()
 		return View{}, explainStore(err)
 	}
 	s.mu.Lock()
 	delete(s.servers, id)
 	s.mu.Unlock()
-	server.close(10 * time.Second)
+	server.close(closeTime)
 	return view, nil
 }

@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { call } from '../api/client.ts'
+import { ApiError, call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { Server, ServerCheck, ServerTarget } from '../api/schema.ts'
 import { CheckIcon } from '../components/icons.tsx'
@@ -83,6 +83,8 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   const [busy, setBusy] = useState<'save' | 'test' | undefined>()
   const [check, setCheck] = useState<ServerCheck>()
   const [errors, setErrors] = useState<FormErrors>(noErrors)
+  // Something changes on the server, and the person can go on anyway.
+  const [insists, setInsists] = useState(false)
   const local = server?.local ?? false
 
   const target: ServerTarget = { address: address.trim(), username: username.trim(), port: /^\d+$/.test(port.trim()) ? Number(port) : 0 }
@@ -95,10 +97,12 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   const run = async (what: 'save' | 'test', action: () => Promise<void>) => {
     setBusy(what)
     setErrors(noErrors)
+    setInsists(false)
     try {
       await action()
     } catch (error) {
       setCheck(undefined)
+      setInsists(error instanceof ApiError && error.code === 'server.busy')
       setErrors(
         formErrors(error, fields, {
           problem: i18n.problem,
@@ -119,7 +123,7 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
     void run('save', async () => {
       const about = { name: name.trim(), tags: tagsOf(tags) }
       if (server) {
-        const saved = await call('serversUpdate', { path: { server: server.id }, body: local ? about : { ...about, ...target } })
+        const saved = await call('serversUpdate', { path: { server: server.id }, body: local ? about : { ...about, ...target, force: insists } })
         toast.success(t('servers.updated', { name: nameOf(saved) }))
       } else {
         // The server that is added is the one that was tried.
@@ -136,6 +140,7 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
     <form onSubmit={save} noValidate>
       <ModalBody>
         <FormError message={errors.form} detail={errors.detail} />
+        {insists && <p className="text-[13px] text-muted">{t('servers.insist')}</p>}
         <TextField
           label={t('servers.name')}
           name="name"
@@ -202,7 +207,7 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
         )}
         <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button type="submit" variant="primary" disabled={busy !== undefined}>
-          {t(busy === 'save' ? (local ? 'common.saving' : 'servers.testing') : server ? 'common.save' : 'servers.addSubmit')}
+          {t(busy === 'save' ? (local ? 'common.saving' : 'servers.testing') : insists ? 'servers.saveAnyway' : server ? 'common.save' : 'servers.addSubmit')}
         </Button>
       </ModalFooter>
     </form>

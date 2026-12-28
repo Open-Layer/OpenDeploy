@@ -255,7 +255,7 @@ func (s *Service) finish(d *deployment, name string, err error) {
 		s.Log.Info("a stack was deployed", "server", s.Server, "stack", name)
 	case s.ctx.Err() != nil:
 		state = store.StackInterrupted
-		s.Log.Warn("the deployment of a stack did not end, because the panel stops", "server", s.Server, "stack", name)
+		s.Log.Warn("the deployment of a stack did not end, because the panel stops, or somebody changed its server", "server", s.Server, "stack", name)
 	default:
 		state, problem = store.StackFailed, s.problem(err)
 		if lost := remote.ProblemOf(err); lost != "" && lost != remote.NoSocket && !problem.Restored {

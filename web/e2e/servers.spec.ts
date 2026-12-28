@@ -74,6 +74,25 @@ test('an administrator can create another key', async ({ page }) => {
   await expect((await openForm(page)).getByText(/^ssh-ed25519 /)).not.toHaveText(before)
 })
 
+test('an administrator can go on while something changes on a server', async ({ page }) => {
+  const sent: string[] = []
+  const busy = { status: 409, json: { code: 'server.busy', title: 'Conflict', status: 409, detail: '' } }
+  await page.route('**/api/v1/servers/key?*', (route) => {
+    sent.push(new URL(route.request().url()).search)
+    return sent.length === 1 ? route.fulfill(busy) : route.fulfill({ json: { publicKey: 'ssh-ed25519 AAAA opendeploy', createdAt: '2026-12-28T10:00:00Z' } })
+  })
+  await page.goto('/servers')
+  await page.getByRole('button', { name: 'SSH key' }).click()
+  const dialog = page.getByRole('dialog', { name: 'SSH key' })
+  await dialog.getByRole('button', { name: 'Create another key' }).click()
+  await dialog.getByRole('button', { name: 'Create another key' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('Something is changing on the server, as a stack or a container.')
+  await expect(dialog).toContainText('What does not end in a few seconds is left in the middle.')
+  await dialog.getByRole('button', { name: 'Create it anyway' }).click()
+  await expect(page.getByText('The panel has a new key. Add it to each server.')).toBeVisible()
+  expect(sent).toEqual(['?force=false', '?force=true'])
+})
+
 test.describe('with a second server', () => {
   test.skip(!dockerHost, 'needs a Docker: ODTEST_DOCKER_HOST, on a disposable machine')
   // Each test starts from what the one before left.

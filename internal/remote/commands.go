@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
-	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -128,10 +128,10 @@ func parseSystem(output string) System {
 var errRefusedCommand = errors.New("remote: the server does not run commands")
 
 // session opens what a command needs.
-func (c *Conn) session() (*ssh.Session, error) {
-	session, err := c.client.NewSession()
-	if err == nil {
-		return session, nil
+func (c *Conn) session(ctx context.Context) (*channel, error) {
+	session, err := c.open(ctx, "session", nil)
+	if err == nil || ctx.Err() != nil {
+		return session, err
 	}
 	var refused *ssh.OpenChannelError
 	if errors.As(err, &refused) {
@@ -140,50 +140,39 @@ func (c *Conn) session() (*ssh.Session, error) {
 	return nil, &Error{Problem: Lost, Err: err}
 }
 
+// answer is what a command says.
+type answer struct {
+	text string
+	err  error
+}
+
 // output runs one of the commands and returns what it writes, up to a limit.
 func (c *Conn) output(ctx context.Context, text string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
-	type result struct {
-		text string
-		err  error
+	session, err := c.session(ctx)
+	if err != nil {
+		return "", err
 	}
-	done := make(chan result, 1)
-	opened := make(chan *ssh.Session, 1)
+	defer func() { _ = session.Close() }()
+	done := make(chan answer, 1)
 	go func() {
-		session, err := c.session()
-		if err != nil {
-			done <- result{err: err}
-			return
-		}
-		opened <- session
-		defer func() { _ = session.Close() }()
-		written, err := session.StdoutPipe()
-		if err != nil {
-			done <- result{err: err}
-			return
-		}
 		if err := session.Start(command(text)); err != nil {
-			done <- result{err: errRefusedCommand}
+			done <- answer{err: err}
 			return
 		}
-		content, err := io.ReadAll(io.LimitReader(written, maxOutput))
+		content, err := io.ReadAll(io.LimitReader(session, maxOutput))
 		if err == nil && len(content) < maxOutput {
-			err = session.Wait()
+			if <-session.ended; session.code != 0 {
+				err = fmt.Errorf("remote: the command ended with the code %d", session.code)
+			}
 		}
-		done <- result{text: string(content), err: err}
+		done <- answer{text: string(content), err: err}
 	}()
 	select {
-	case r := <-done:
-		return r.text, r.err
+	case a := <-done:
+		return a.text, a.err
 	case <-ctx.Done():
-		// Closing it ends the one that waits. If it is not open yet, the
-		// connection does not answer, and Link.watch ends it.
-		select {
-		case session := <-opened:
-			_ = session.Close()
-		default:
-		}
 		return "", ctx.Err()
 	}
 }
@@ -191,83 +180,55 @@ func (c *Conn) output(ctx context.Context, text string) (string, error) {
 // meter is the command that measures the server. It stays there, so measuring
 // does not start programs each time to enter.
 type meter struct {
-	session *ssh.Session
-	in      io.WriteCloser
+	session *channel
+	started bool
 	out     *bufio.Reader
 }
-
-func (m *meter) close() { _ = m.session.Close() }
 
 // Measure asks the server how it is, and returns the text that the package
 // hostinfo reads.
 func (c *Conn) Measure(ctx context.Context) (string, error) {
 	c.meterMu.Lock()
 	defer c.meterMu.Unlock()
-	type result struct {
-		text  string
-		meter *meter
-		err   error
-	}
-	done := make(chan result, 1)
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
 	current := c.meter
 	c.meter = nil
+	if current == nil {
+		session, err := c.session(ctx)
+		if err != nil {
+			return "", err
+		}
+		current = &meter{session: session, out: bufio.NewReader(session)}
+	}
+	done := make(chan answer, 1)
 	go func() {
-		if current == nil {
-			var err error
-			if current, err = c.startMeter(); err != nil {
-				done <- result{err: err}
+		if !current.started {
+			if err := current.session.Start(command(measure)); err != nil {
+				done <- answer{err: err}
 				return
 			}
+			current.started = true
 		}
 		text, err := current.ask()
-		done <- result{text: text, meter: current, err: err}
+		done <- answer{text: text, err: err}
 	}()
-	timer := time.NewTimer(commandTimeout)
-	defer timer.Stop()
-	var ended error
+	var out answer
 	select {
-	case r := <-done:
-		if r.err == nil {
-			c.meter = r.meter
-		} else if r.meter != nil {
-			r.meter.close()
-		}
-		return r.text, r.err
+	case out = <-done:
 	case <-ctx.Done():
-		ended = ctx.Err()
-	case <-timer.C:
-		ended = context.DeadlineExceeded
+		out.err = ctx.Err()
 	}
-	// Nobody waits for it anymore. It ends when it answers, or with the
-	// connection.
-	go func() {
-		if r := <-done; r.meter != nil {
-			r.meter.close()
-		}
-	}()
-	return "", ended
-}
-
-func (c *Conn) startMeter() (*meter, error) {
-	session, err := c.session()
-	if err != nil {
-		return nil, err
+	if out.err != nil {
+		_ = current.session.Close()
+		return "", out.err
 	}
-	in, errIn := session.StdinPipe()
-	out, errOut := session.StdoutPipe()
-	if err := errors.Join(errIn, errOut); err != nil {
-		_ = session.Close()
-		return nil, err
-	}
-	if err := session.Start(command(measure)); err != nil {
-		_ = session.Close()
-		return nil, errRefusedCommand
-	}
-	return &meter{session: session, in: in, out: bufio.NewReader(out)}, nil
+	c.meter = current
+	return out.text, nil
 }
 
 func (m *meter) ask() (string, error) {
-	if _, err := io.WriteString(m.in, "\n"); err != nil {
+	if _, err := io.WriteString(m.session, "\n"); err != nil {
 		return "", err
 	}
 	var text strings.Builder

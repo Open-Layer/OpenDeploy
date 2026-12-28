@@ -309,6 +309,60 @@ func TestMeasure(t *testing.T) {
 	})
 }
 
+// A server that leaves things without an answer loses the connection, and the
+// panel does not keep what it sent.
+func TestAServerThatDoesNotAnswer(t *testing.T) {
+	server, target, key := newServer(t)
+	conn := open(t, target, key, "")
+	docker, err := conn.DialDocker(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Freeze()
+	_ = docker.Close()
+	for range maxPending - 1 {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+		if _, err := conn.DialDocker(ctx); err == nil {
+			t.Fatal("a server that does not answer opened something")
+		}
+		cancel()
+	}
+	select {
+	case <-conn.Down():
+		t.Fatalf("it lost the connection with %d things pending", conn.pending.Load())
+	default:
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
+	defer cancel()
+	_, _ = conn.DialDocker(ctx)
+	select {
+	case <-conn.Down():
+	case <-time.After(5 * time.Second):
+		t.Error("the connection is still there")
+	}
+}
+
+// What the server answers is not pending.
+func TestNothingStaysPending(t *testing.T) {
+	_, target, key := newServer(t)
+	conn := open(t, target, key, "")
+	for range 2 * maxPending {
+		docker, err := conn.DialDocker(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = docker.Close()
+		if _, err := conn.Detect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for limit := time.Now().Add(5 * time.Second); conn.pending.Load() > 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatalf("%d things are pending", conn.pending.Load())
+		}
+	}
+}
+
 // The commands are constants that only read. Every shell gives them to sh as
 // they are, because they have nothing that a shell changes inside of single
 // quotes.
@@ -349,7 +403,7 @@ func TestOnlyTwoCommands(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatal("the files of the package are not here")
 	}
-	starts := 0
+	starts, channels, kinds := 0, 0, 0
 	for _, file := range files {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
@@ -360,6 +414,8 @@ func TestOnlyTwoCommands(t *testing.T) {
 		}
 		text := string(content)
 		starts += strings.Count(text, ".Start(")
+		channels += strings.Count(text, ".OpenChannel(") + strings.Count(text, ".NewSession(")
+		kinds += strings.Count(text, "c.open(ctx, ")
 		if strings.Count(text, ".Start(") != strings.Count(text, ".Start(command(measure))")+strings.Count(text, ".Start(command(text))") {
 			t.Errorf("%s starts something else", file)
 		}
@@ -374,5 +430,8 @@ func TestOnlyTwoCommands(t *testing.T) {
 	}
 	if starts != 2 {
 		t.Errorf("there are %d places that start a command", starts)
+	}
+	if channels != 1 || kinds != 2 {
+		t.Errorf("there are %d places that open something inside of a connection, for %d kinds of things", channels, kinds)
 	}
 }

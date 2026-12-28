@@ -69,6 +69,8 @@ type Link struct {
 	drop context.CancelFunc
 	// changed closes each time that the status changes.
 	changed chan struct{}
+	// ended says that nothing keeps the connection anymore.
+	ended bool
 }
 
 // NewLink creates a link. It connects when Run starts.
@@ -121,15 +123,6 @@ func (l *Link) ask() {
 	}
 }
 
-// Change gives the link another server, or another key to enter it, and
-// connects again. What was open ends.
-func (l *Link) Change(target Target, key *Key, hostKey string) {
-	l.mu.Lock()
-	l.options.Target, l.options.Key, l.options.HostKey = target, key, hostKey
-	l.mu.Unlock()
-	l.Reconnect()
-}
-
 // Reconnect ends the connection and opens another one.
 func (l *Link) Reconnect() {
 	l.mu.Lock()
@@ -177,20 +170,32 @@ func (l *Link) set(conn *Conn, state State, problem Problem, err error) {
 	}
 }
 
-// begin returns what to connect to now, and a context that ends when that
-// changes.
-func (l *Link) begin(ctx context.Context) (context.Context, LinkOptions) {
+// begin returns a context that ends when somebody asks for another connection.
+func (l *Link) begin(ctx context.Context) context.Context {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	ctx, l.drop = context.WithCancel(ctx)
-	return ctx, l.options
+	return ctx
 }
 
-// Run keeps the connection until the context ends.
+// end says that the link does not connect anymore. Nobody waits for it, not
+// even who is patient.
+func (l *Link) end() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.conn, l.ended = nil, true
+	l.become(Status{State: Disconnected, Problem: Lost, Since: time.Now()})
+}
+
+// Run keeps the connection until the context ends. A link is for one server,
+// with one key: for another one, it has to be another link, so nothing that
+// started on a server goes on in another one.
 func (l *Link) Run(ctx context.Context) {
-	wait := l.options.Timing.FirstWait
+	defer l.end()
+	options := l.options
+	wait := options.Timing.FirstWait
 	for ctx.Err() == nil {
-		current, options := l.begin(ctx)
+		current := l.begin(ctx)
 		conn, err := Open(current, options.Target, options.Key, options.HostKey)
 		problem := ProblemOf(err)
 		if err == nil && current.Err() == nil {
@@ -206,7 +211,7 @@ func (l *Link) Run(ctx context.Context) {
 			_ = conn.Close()
 		}
 		if current.Err() != nil {
-			// The panel stops, or the link has another server now.
+			// The panel stops, or somebody asked for another connection.
 			wait = options.Timing.FirstWait
 			continue
 		}
@@ -277,8 +282,11 @@ func (l *Link) current(ctx context.Context) (*Conn, error) {
 	patience, _ := ctx.Value(patienceKey{}).(time.Duration)
 	for {
 		l.mu.Lock()
-		conn, status, changed := l.conn, l.status, l.changed
+		conn, status, changed, ended := l.conn, l.status, l.changed, l.ended
 		l.mu.Unlock()
+		if ended {
+			return nil, &Error{Problem: Lost, Err: errors.New("the panel does not use this connection anymore")}
+		}
 		if conn != nil {
 			select {
 			case <-conn.Down():

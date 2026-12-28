@@ -770,6 +770,8 @@ export interface ServerUpdate {
   address?: string;
   /** Accepts that the server has this fingerprint now, as after installing it again. */
   fingerprint?: string;
+  /** Moves it also while something changes on the server. What does not end in a few seconds is left in the middle. */
+  force?: boolean;
   /** Only the server of the panel can have an empty one. */
   name?: string;
   port?: number;
@@ -1568,7 +1570,10 @@ export interface Operations {
       /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
       server: number;
     };
-    query: Record<string, never>;
+    query: {
+      /** Deletes it also while something changes on it. What does not end in a few seconds is left in the middle. */
+      force?: boolean;
+    };
     body: undefined;
     result: void;
   };
@@ -1606,7 +1611,10 @@ export interface Operations {
   /** Creates another key for the servers, in the place of the one of now. */
   serversRenewKey: {
     path: Record<string, never>;
-    query: Record<string, never>;
+    query: {
+      /** Does it also while something changes on the servers. What does not end in a few seconds is left in the middle. */
+      force?: boolean;
+    };
     body: undefined;
     result: ServersKey;
   };

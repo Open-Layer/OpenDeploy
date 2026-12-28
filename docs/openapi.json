@@ -2739,6 +2739,10 @@
             "maxLength": 128,
             "type": "string"
           },
+          "force": {
+            "description": "Moves it also while something changes on the server. What does not end in a few seconds is left in the middle.",
+            "type": "boolean"
+          },
           "name": {
             "description": "Only the server of the panel can have an empty one.",
             "maxLength": 64,
@@ -4378,8 +4382,19 @@
         "x-permission": "servers.manage"
       },
       "post": {
-        "description": "No server is connected until it has the new line. The one of before stays there, and it is good to delete it.",
+        "description": "No server is connected until it has the new line. The one of before stays there, and it is good to delete it. While something changes on one of them, the answer has the code `server.busy`.",
         "operationId": "serversRenewKey",
+        "parameters": [
+          {
+            "description": "Does it also while something changes on the servers. What does not end in a few seconds is left in the middle.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4433,7 +4448,7 @@
     },
     "/servers/{server}": {
       "delete": {
-        "description": "Nothing changes on the server: its containers stay, and so does the line of the key of the panel. The panel forgets the files of its stacks, the roles that people have there and the registries that are only for it.",
+        "description": "Nothing changes on the server: its containers stay, and so does the line of the key of the panel. The panel forgets the files of its stacks, the roles that people have there and the registries that are only for it. While something changes on the server, the answer has the code `server.busy`.",
         "operationId": "serversDelete",
         "parameters": [
           {
@@ -4444,6 +4459,15 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Deletes it also while something changes on it. What does not end in a few seconds is left in the middle.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -4497,7 +4521,7 @@
         "x-permission": "resources.read"
       },
       "patch": {
-        "description": "For another address, port or user, the panel tries it first. It has to be the same server: one with another fingerprint has the code `server.changed`, until the request says that it is the right one.",
+        "description": "For another address, port or user, the panel tries it first. It has to be the same server: one with another fingerprint has the code `server.changed`, until the request says that it is the right one. While something changes on the server, the answer has the code `server.busy`.",
         "operationId": "serversUpdate",
         "parameters": [
           {

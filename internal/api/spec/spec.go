@@ -378,7 +378,10 @@ type exchange struct {
 // refuses everything that is not public.
 func (reg *Registry) guard(op *Operation) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
+		// The authorizer can count on the context to end with the operation.
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		r = r.WithContext(ctx)
 		switch {
 		case reg.Authorizer != nil:
 			authorized, err := reg.Authorizer(r, op)
