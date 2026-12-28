@@ -115,7 +115,7 @@ test('a mistake in the file is explained next to its line', async ({ page }) => 
   // What Compose has and the panel does not do. Each one has its line.
   await review.click()
   await expect(problems.getByRole('listitem')).toHaveCount(2)
-  await expect(problems.getByRole('listitem').filter({ hasText: 'services.web.build' })).toContainText('Line 4 · The panel does not support this field.')
+  await expect(problems.getByRole('listitem').filter({ hasText: 'services.web.build' })).toContainText('Line 4 · The panel only builds an image from the repository of a stack.')
   expect(await lineOfCursor(file)).toBe(4)
   await problems.getByRole('button', { name: 'Line 7' }).click()
   await expect(file).toBeFocused()
