@@ -45,9 +45,12 @@ function Fields({ run, volumes, stacks, onClose, onDone }: FormProps & { volumes
   const [apart, setApart] = useState(false)
   const [suffix, setSuffix] = useState('-restored')
   const [stack, setStack] = useState(missing.length === 1 && run.kind === 'stack' ? (missing[0] ?? '') : '')
+  const [trusted, setTrusted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
 
+  // Whoever writes in the place could have changed the file of the stack.
+  const asks = run.origin === 'search' && stack !== '' && access
   const replaced = apart ? [] : chosen.filter((name) => volumes.includes(name))
 
   const restore = async (event: FormEvent) => {
@@ -55,6 +58,7 @@ function Fields({ run, volumes, stacks, onClose, onDone }: FormProps & { volumes
     const body: BackupRestore = {
       volumes: chosen.map((volume) => ({ volume, ...(apart && { as: volume + suffix.trim() }) })),
       ...(stack !== '' && { stack }),
+      ...(asks && trusted && { allowHostAccess: true }),
     }
     setBusy(true)
     setErrors(noErrors)
@@ -118,6 +122,7 @@ function Fields({ run, volumes, stacks, onClose, onDone }: FormProps & { volumes
             help={t('backups.restore.stackHelp')}
           />
         )}
+        {asks && <CheckField label={t('backups.restore.trust')} help={t('backups.restore.trustHelp')} checked={trusted} onChange={(event) => setTrusted(event.target.checked)} />}
         {run.fromGit.some((name) => !stacks.includes(name)) && <p className="text-[13px] text-muted">{t('backups.restore.fromGit', { names: run.fromGit.filter((name) => !stacks.includes(name)).join(', ') })}</p>}
         {replaced.length > 0 && (
           <p className="flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5 text-[13px] text-warn">

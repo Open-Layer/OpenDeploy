@@ -203,6 +203,8 @@ export interface BackupProgress {
 }
 
 export interface BackupRestore {
+  /** Lets the stack of a copy that somebody found in a place have access to the server. Whoever writes in that place could have changed its file. */
+  allowHostAccess?: boolean;
   /** The stack to create again, with the file of the copy. It cannot exist. */
   stack?: string;
   /** The panel stops the containers that use them, and starts them again. */
@@ -215,7 +217,7 @@ export interface BackupRun {
   backup: number;
   backupName: string;
   createdAt: string;
-  /** What rsync or the storage said. Only for who has the permission backups.manage. */
+  /** What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access. */
   detail: string;
   endedAt: string | null;
   /** Where the place has it: the folder of the backup, and the one of the copy. */
@@ -254,6 +256,11 @@ export interface BackupRun {
   username: string;
   /** What the copy has. */
   volumes: BackupVolume[];
+}
+
+export interface BackupState {
+  /** Whether the Docker of the server is not the one of the last copies, as when somebody brings the panel back in a new server. No copy runs until somebody says that the server has its data. */
+  moved: boolean;
 }
 
 export interface BackupTarget {
@@ -1818,6 +1825,16 @@ export interface Operations {
     body: BackupRestore;
     result: BackupRun;
   };
+  /** Says that a server that is not the one of the last copies has its data, so the copies run again. */
+  backupsConfirmServer: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
   /** Adds a backup. */
   backupsCreate: {
     path: {
@@ -1883,6 +1900,16 @@ export interface Operations {
     query: Record<string, never>;
     body: undefined;
     result: BackupsFound;
+  };
+  /** Says whether the copies of the server can run. */
+  backupsState: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: BackupState;
   };
   /** Changes a backup. Its copies stay. */
   backupsUpdate: {
@@ -3070,12 +3097,14 @@ export const operations = {
   backupRunsGet: { id: "backupRuns.get", method: "GET", path: "/servers/{server}/backup-runs/{id}", permission: "resources.read", kind: "json" },
   backupRunsList: { id: "backupRuns.list", method: "GET", path: "/servers/{server}/backup-runs", permission: "resources.read", kind: "json" },
   backupRunsRestore: { id: "backupRuns.restore", method: "POST", path: "/servers/{server}/backup-runs/{id}/restore", permission: "backups.manage", kind: "json" },
+  backupsConfirmServer: { id: "backups.confirmServer", method: "POST", path: "/servers/{server}/backup-state/confirm", permission: "host.access", kind: "json" },
   backupsCreate: { id: "backups.create", method: "POST", path: "/servers/{server}/backups", permission: "backups.manage", kind: "json" },
   backupsDelete: { id: "backups.delete", method: "DELETE", path: "/servers/{server}/backups/{id}", permission: "backups.manage", kind: "json" },
   backupsList: { id: "backups.list", method: "GET", path: "/servers/{server}/backups", permission: "resources.read", kind: "json" },
   backupsPlaces: { id: "backups.places", method: "GET", path: "/servers/{server}/backup-places", permission: "backups.manage", kind: "json" },
   backupsRun: { id: "backups.run", method: "POST", path: "/servers/{server}/backups/{id}/run", permission: "backups.manage", kind: "json" },
   backupsSearch: { id: "backups.search", method: "POST", path: "/servers/{server}/backup-places/{id}/search", permission: "destinations.manage", kind: "json" },
+  backupsState: { id: "backups.state", method: "GET", path: "/servers/{server}/backup-state", permission: "resources.read", kind: "json" },
   backupsUpdate: { id: "backups.update", method: "PUT", path: "/servers/{server}/backups/{id}", permission: "backups.manage", kind: "json" },
   certificatesCreate: { id: "certificates.create", method: "POST", path: "/servers/{server}/certificates", permission: "domains.manage", kind: "json" },
   certificatesDelete: { id: "certificates.delete", method: "DELETE", path: "/servers/{server}/certificates/{id}", permission: "domains.manage", kind: "json" },

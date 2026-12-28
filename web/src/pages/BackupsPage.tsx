@@ -27,7 +27,7 @@ import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 
 type Dialog =
-  | { kind: 'plan' | 'place' }
+  | { kind: 'plan' | 'place' | 'moved' }
   | { kind: 'edit-plan' | 'delete-plan'; plan: Backup }
   | { kind: 'edit-place' | 'delete-place' | 'search'; place: BackupPlace }
   | { kind: 'show' | 'restore' | 'delete-run'; run: BackupRun }
@@ -198,9 +198,16 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
   const [refreshMs, setRefreshMs] = useState(refreshOf(undefined))
   const { data, error, reload } = useQuery(
     useCallback(async () => {
-      const [plans, runs, names, all] = await Promise.all([call('backupsList'), call('backupRunsList'), manages ? call('backupsPlaces') : [], places ? callPanel('backupPlacesList') : []])
+      const [plans, runs, names, all, moved] = await Promise.all([
+        call('backupsList'),
+        call('backupRunsList'),
+        manages ? call('backupsPlaces') : [],
+        places ? callPanel('backupPlacesList') : [],
+        // Without Docker nobody knows it, and the rest of the page works the same.
+        call('backupsState').then((state) => state.moved, () => false),
+      ])
       setRefreshMs(refreshOf(runs))
-      return { plans, runs, names, all: all.filter((place) => place.server === 0 || place.server === server) }
+      return { plans, runs, names, moved, all: all.filter((place) => place.server === 0 || place.server === server) }
     }, [call, manages, places, server]),
     { refreshMs },
   )
@@ -223,7 +230,7 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
     )
   }
 
-  const { plans, runs, names, all } = data
+  const { plans, runs, names, all, moved } = data
   const act = async (action: () => Promise<unknown>, done: string) => {
     try {
       await action()
@@ -291,6 +298,8 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
         return t('backups.add')
       case 'place':
         return t('backups.places.add')
+      case 'moved':
+        return t('backups.moved.title')
       case 'edit-plan':
         return t('backups.editTitle', { name: it.plan.name })
       case 'delete-plan':
@@ -319,6 +328,16 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
           <AlertIcon className="size-4 shrink-0" />
           {t('servers.stale')}
         </p>
+      )}
+      {moved && plans.length > 0 && (
+        <div role="status" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">
+          <AlertIcon className="size-4 shrink-0" />
+          <p className="min-w-0 flex-1 basis-64">
+            {t('backups.moved.body')}
+            {!access && ` ${t('backups.moved.ask')}`}
+          </p>
+          {access && <Button onClick={() => setDialog({ kind: 'moved' })}>{t('backups.moved.action')}</Button>}
+        </div>
       )}
       <Tabs
         label={t('backups.tabs.label')}
@@ -387,6 +406,19 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
         {dialog?.kind === 'edit-place' && <PlaceForm place={dialog.place} onClose={close} onDone={reload} />}
         {fresh && <RunDetail run={fresh} onClose={close} onRestore={restores(fresh) ? () => setDialog({ kind: 'restore', run: fresh }) : undefined} />}
         {dialog?.kind === 'restore' && <RestoreForm run={dialog.run} onClose={close} onDone={() => (go(historyPath), reload())} />}
+        {dialog?.kind === 'moved' && (
+          <Confirm
+            body={t('backups.moved.confirm')}
+            submit={t('backups.moved.submit')}
+            submitting={t('common.saving')}
+            onClose={close}
+            onConfirm={async () => {
+              await call('backupsConfirmServer')
+              toast.success(t('backups.moved.done'))
+              reload()
+            }}
+          />
+        )}
         {dialog?.kind === 'delete-plan' && (
           <Confirm
             body={t('backups.delete.body')}
@@ -415,7 +447,7 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
         )}
         {dialog?.kind === 'delete-run' && (
           <Confirm
-            body={isThere(dialog.run) ? t('backups.deleteRun.body', { place: dialog.run.placeName }) : t('backups.deleteRun.forgetBody')}
+            body={isThere(dialog.run) ? t('backups.deleteRun.body', { place: dialog.run.placeName }) : t(dialog.run.incomplete ? 'backups.deleteRun.incompleteBody' : 'backups.deleteRun.forgetBody')}
             submit={t(isThere(dialog.run) ? 'backups.deleteRun.submit' : 'backups.deleteRun.forget')}
             submitting={t('common.deleting')}
             onClose={close}

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { docker, forgetCopier, image, needImage, removeContainers, removeStacks, runContainer, runIn, testName } from './docker.ts'
 import { asAdmin, createUser, dockerHost, expect, logIn, newVisitor, test } from './support.ts'
 
@@ -162,6 +162,33 @@ test('a copy that fails says why, and a viewer only looks', async ({ page, brows
   await expect(cardOf(other, 'Notes').getByText('Failed')).toBeVisible()
   await expect(other.getByRole('button', { name: 'New plan' })).toHaveCount(0)
   await expect(other.getByRole('button', { name: 'Actions for Notes' })).toHaveCount(0)
+  await context.close()
+})
+
+test('the copies of another server wait for an administrator', async ({ page, browser }) => {
+  // The Docker of the tests is always the same one, so only the answer changes.
+  let moved = true
+  const answer = (route: Route) => (moved ? route.fulfill({ json: { moved } }) : route.continue())
+  await page.route('**/api/v1/servers/1/backup-state', answer)
+  await page.goto('/backups')
+  const notice = page.getByRole('status').filter({ hasText: 'This server is not the one of the last copies' })
+  await expect(notice).toBeVisible()
+  await notice.getByRole('button', { name: 'The data is here' }).click()
+  const dialog = dialogOf(page)
+  await expect(dialog.getByText('If a volume is empty, restore it first.')).toBeVisible()
+  moved = false
+  await dialog.getByRole('button', { name: 'Go on with the copies' }).click()
+  await expect(page.getByText('The copies run again.')).toBeVisible()
+  await expect(notice).toHaveCount(0)
+
+  const operator = await asAdmin(browser, (request) => createUser(request, 'operator.moved', 'operator'))
+  const context = await newVisitor(browser)
+  const other = await context.newPage()
+  await logIn(other, operator)
+  await other.route('**/api/v1/servers/1/backup-state', (route) => route.fulfill({ json: { moved: true } }))
+  await other.goto('/backups')
+  await expect(other.getByText('An administrator has to check it.')).toBeVisible()
+  await expect(other.getByRole('button', { name: 'The data is here' })).toHaveCount(0)
   await context.close()
 })
 
