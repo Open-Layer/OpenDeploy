@@ -21,6 +21,7 @@ func (c *Client) ContainerStats(ctx context.Context, id string, send func(Contai
 		return ErrNotRunning
 	}
 
+	ctx, again := perMessage(ctx)
 	result, err := c.api.ContainerStats(ctx, inspected.Container.ID, client.ContainerStatsOptions{Stream: true})
 	if err != nil {
 		return translate(err)
@@ -40,6 +41,7 @@ func (c *Client) ContainerStats(ctx context.Context, id string, send func(Contai
 			}
 			return translate(err)
 		}
+		again()
 		if sample.Read.IsZero() {
 			// Docker goes on with empty samples after the container stops.
 			return nil

@@ -60,11 +60,8 @@ func New(host, userAgent, self string) (*Client, error) {
 // NewRemote returns the Engine of the Docker of another server. dial opens a
 // connection to its socket.
 func NewRemote(dial func(ctx context.Context) (net.Conn, error), userAgent, self string) (*Client, error) {
-	api, err := client.New(
-		client.WithHost("unix://"+remote.Socket),
-		client.WithDialContext(func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) }),
-		client.WithUserAgent(userAgent),
-	)
+	dialer, hook := limited(dial)
+	api, err := client.New(client.WithHost("unix://"+remote.Socket), dialer, hook, client.WithUserAgent(userAgent))
 	if err != nil {
 		return nil, fmt.Errorf("docker: %w", err)
 	}
@@ -251,6 +248,7 @@ func (c *Client) Events(ctx context.Context, since time.Time) (<-chan Event, <-c
 		// Docker sends the events from a moment on, that moment included.
 		options.Since = since.Add(time.Nanosecond).UTC().Format(time.RFC3339Nano)
 	}
+	ctx, again := perMessage(ctx)
 	result := c.api.Events(ctx, options)
 	out := make(chan Event)
 	failed := make(chan error, 1)
@@ -266,6 +264,7 @@ func (c *Client) Events(ctx context.Context, since time.Time) (<-chan Event, <-c
 				}
 				return
 			case message := <-result.Messages:
+				again()
 				select {
 				case out <- eventOf(message):
 				case <-ctx.Done():

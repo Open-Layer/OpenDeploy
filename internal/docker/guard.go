@@ -34,7 +34,12 @@ func (g guarded) ContainerInspect(ctx context.Context, name string, options clie
 	if err := checkName(name); err != nil {
 		return client.ContainerInspectResult{}, err
 	}
-	return g.Client.ContainerInspect(ctx, name, options)
+	result, err := g.Client.ContainerInspect(ctx, name, options)
+	if found := result.Container; err == nil && (found.ID == "" || found.Config == nil || found.HostConfig == nil || found.State == nil || found.NetworkSettings == nil) {
+		// Docker always answers the four. The rest of the package counts on it.
+		return client.ContainerInspectResult{}, fmt.Errorf("the description of the container %q is not complete", name)
+	}
+	return result, err
 }
 
 func (g guarded) ImageInspect(ctx context.Context, name string, options ...client.ImageInspectOption) (client.ImageInspectResult, error) {

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/client"
 )
 
@@ -42,7 +41,7 @@ func (c *Client) readLogs(ctx context.Context, id string, options client.Contain
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	body, err := c.api.ContainerLogs(ctx, result.Container.ID, options)
+	body, err := c.api.ContainerLogs(withoutLimit(ctx), result.Container.ID, options)
 	if err != nil {
 		return translate(err)
 	}
@@ -59,7 +58,7 @@ func (c *Client) readLogs(ctx context.Context, id string, options client.Contain
 			// A container with a terminal has one stream, without marks.
 			_, err = io.Copy(stdout, body)
 		} else {
-			_, err = stdcopy.StdCopy(stdout, stderr, body)
+			err = separate(stdout, stderr, body)
 		}
 		stdout.flush()
 		stderr.flush()

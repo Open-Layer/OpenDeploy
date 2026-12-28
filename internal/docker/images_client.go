@@ -247,7 +247,15 @@ func (c *Client) PullImage(ctx context.Context, reference string, credentials *C
 		}
 		return err
 	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	ctx, again := perMessage(ctx)
+	silent := time.AfterFunc(pullSilence, func() { cancel(errSilentPull) })
+	defer silent.Stop()
 	response, err := c.api.ImagePull(ctx, reference, client.ImagePullOptions{RegistryAuth: auth})
+	if errors.Is(context.Cause(ctx), errSilentPull) {
+		return errSilentPull
+	}
 	if err != nil {
 		return refused(registryError(err))
 	}
@@ -259,12 +267,17 @@ func (c *Client) PullImage(ctx context.Context, reference string, credentials *C
 	}
 	reported := map[string]last{}
 	for message, err := range response.JSONMessages(ctx) {
+		if errors.Is(context.Cause(ctx), errSilentPull) {
+			return errSilentPull
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			return translate(err)
 		}
+		silent.Reset(pullSilence)
+		again()
 		if message.Error != nil {
 			return refused(fmt.Errorf("%w: %s", registryKind(message.Error.Message), message.Error.Message))
 		}
@@ -285,8 +298,17 @@ func (c *Client) PullImage(ctx context.Context, reference string, credentials *C
 			return err
 		}
 	}
+	if errors.Is(context.Cause(ctx), errSilentPull) {
+		return errSilentPull
+	}
 	return ctx.Err()
 }
+
+// pullSilence is how long a download can say nothing. It is not how long it can
+// take: Docker says how each layer goes many times each second.
+var pullSilence = 10 * time.Minute
+
+var errSilentPull = fmt.Errorf("%w: the registry does not answer", ErrFailed)
 
 // stepOf reads the text that Docker writes about a layer. It is empty for a
 // text that is not about one.
