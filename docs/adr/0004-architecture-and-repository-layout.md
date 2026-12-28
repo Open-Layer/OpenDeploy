@@ -4,6 +4,7 @@
 - Date: 2026-12-26
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose to embed the interface in the binary.
 - Changed by [ADR 0009](0009-docker-compose.md) on 2026-12-27: the packages `compose` and `stacks` are new.
+- Changed by [ADR 0025](0025-repository-layout.md) on 2026-12-28: the folders of the applications are in `apps/`.
 
 ## Context
 

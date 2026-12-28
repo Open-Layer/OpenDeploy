@@ -66,7 +66,7 @@ Two containers cannot use the same port of a server at the same time. In **Netwo
 
 ## What a file can have
 
-The panel never ignores a field. What it does not support is an error with the name of the field. The complete list of what it supports is in [`internal/compose/supported.go`](../internal/compose/supported.go).
+The panel never ignores a field. What it does not support is an error with the name of the field. The complete list of what it supports is in [`supported.go`](../apps/server/internal/compose/supported.go).
 
 | It does not work | What to do |
 |---|---|

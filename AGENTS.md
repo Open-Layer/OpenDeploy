@@ -93,7 +93,7 @@ completes a feature.
   SDK. On the other servers it runs two fixed commands
   that only read, and nothing that a person writes is
   part of them.
-- internal/remote is the only package that uses SSH. Do
+- apps/server/internal/remote is the only package that uses SSH. Do
   not add a command to it without an ADR. See
   docs/adr/0011-several-servers.md.
 - The private SSH key of the panel is never returned by
@@ -122,7 +122,7 @@ completes a feature.
   SessionOnly. What an operation does goes to the audit
   log, and never with a secret. See
   docs/adr/0016-second-factor-tokens-and-audit.md.
-- internal/outside opens every connection to an address that
+- apps/server/internal/outside opens every connection to an address that
   a person writes, except the ones of a server or a
   destination. Do not use another client for them. A
   secret of a way to notify only goes to its own place.
@@ -132,19 +132,19 @@ completes a feature.
   only for sandboxes sees nothing else. See
   docs/adr/0022-sandboxes.md.
 - A tool for agents is an operation of the API, with its
-  permission and its audit log. internal/mcp does nothing
+  permission and its audit log. apps/server/internal/mcp does nothing
   by itself, and what accepts access to the server or
   deletes volumes is not a tool. See
   docs/adr/0023-agents.md.
 - The panel never extracts nor runs the code that somebody
-  uploads. internal/source reads it and writes it again,
+  uploads. apps/server/internal/source reads it and writes it again,
   and the engine builds it. See
   docs/adr/0024-code-without-git.md.
 - The panel never updates an image by itself. See
   docs/adr/0021-image-updates.md.
 - Docker and Podman have the same rules and the same tests.
   What Podman does in another way is adapted in
-  internal/docker, and the rest of the code does not know
+  apps/server/internal/docker, and the rest of the code does not know
   it. After changing that package, run its tests on the
   two. See docs/adr/0017-podman.md.
 - Every operation of the API declares its permission.
@@ -152,12 +152,12 @@ completes a feature.
   docs/adr/0006-security-model.md.
 - Never log passwords, tokens, cookies or the values of
   environment variables, or the text of a stack.
-- internal/compose is the only package that uses the
+- apps/server/internal/compose is the only package that uses the
   parser of Compose files, and it only gives it text. A
   field that is not in its list is an error, and never
   ignored. See docs/adr/0009-docker-compose.md.
 - The templates of the catalog are in
-  internal/catalog/templates. They have no access to
+  apps/server/internal/catalog/templates. They have no access to
   the server, their images have a version, and their
   texts are in the two languages. After changing one,
   install it with `make templates`. See
@@ -166,11 +166,11 @@ completes a feature.
   code produces it, and a test compares them. See
   docs/adr/0005-rest-api-contract.md.
 - A client of v1.0.0 works with every version 1.x. Nobody
-  edits internal/api/testdata/v1.0.0.json: an operation
+  edits apps/server/internal/api/testdata/v1.0.0.json: an operation
   that has to change in another way needs a new path. See
   docs/adr/0018-first-stable-version.md.
 - Every text of the interface exists in English and in
-  Spanish. The texts are in web/src/locales, and a test
+  Spanish. The texts are in apps/web/src/locales, and a test
   compares the two languages.
 - The interface never shows an error of the API as it
   comes. It translates the code of the error.
@@ -188,20 +188,22 @@ The interface uses React, TypeScript, Tailwind CSS and
 Vite. OpenDeploy is distributed as a Docker image that
 mounts the Docker socket of the host.
 
-The Go module is at the root. The binary is in
-cmd/opendeploy, the backend in internal and the
-interface in web. See
-docs/adr/0004-architecture-and-repository-layout.md
-for the layout, and
+Each application is in apps: the binary, with the
+backend, in apps/server, the interface in apps/web, and
+the website of the project in apps/website. What installs
+the panel is in deploy. See
+docs/adr/0025-repository-layout.md for the layout,
+docs/adr/0004-architecture-and-repository-layout.md for
+the packages of the backend, and
 docs/adr/0007-distribution-as-a-container.md for the
 image.
 
 Before opening a pull request, run `make check` and
 `make e2e`. They need Go 1.27, a C compiler and Node.js
 24 or later, and the second one needs the browser of
-Playwright: `npx playwright install chromium` in web.
+Playwright: `npx playwright install chromium` in apps/web.
 After changing the operations of the API in
-internal/api, run `make generate`. After adding
+apps/server/internal/api, run `make generate`. After adding
 third-party software to the image, run `make notices`.
 
 `make integration` runs the tests that need a real

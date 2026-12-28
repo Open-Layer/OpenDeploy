@@ -10,6 +10,7 @@ services:
     image: opendeploy:${OPENDEPLOY_VERSION:-local}
     build:
       context: ..
+      dockerfile: deploy/Dockerfile
       args:
         VERSION: ${OPENDEPLOY_VERSION:-dev}
     restart: unless-stopped

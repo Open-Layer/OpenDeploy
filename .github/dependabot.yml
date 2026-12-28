@@ -8,21 +8,21 @@ updates:
       prefix: chore
       include: scope
   - package-ecosystem: gomod
-    directory: /
+    directory: /apps/server
     schedule:
       interval: weekly
     commit-message:
       prefix: chore
       include: scope
   - package-ecosystem: npm
-    directory: /web
+    directory: /apps/web
     schedule:
       interval: weekly
     commit-message:
       prefix: chore
       include: scope
   - package-ecosystem: docker
-    directory: /
+    directory: /deploy
     schedule:
       interval: weekly
     commit-message:
