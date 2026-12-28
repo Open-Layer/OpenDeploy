@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -22,16 +23,11 @@ import (
 
 const testLabels = "labels: {io.opendeploy.test: '1'}"
 
+func TestMain(m *testing.M) { os.Exit(dockertest.Run(m)) }
+
 func realEngine(t *testing.T) (*docker.Client, context.Context, string) {
 	t.Helper()
-	host := os.Getenv("ODTEST_DOCKER_HOST")
-	if host == "" {
-		host = "unix:///var/run/docker.sock"
-	}
-	engine, err := docker.New(host, "opendeploy/integration-test", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine := dockertest.Real(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	var random [4]byte
 	_, _ = rand.Read(random[:])

@@ -1,15 +1,15 @@
 # The commands of the project. Run "make" to list them.
 #
-# "make integration", "make templates" and "make e2e" read two variables, for a
-# disposable machine or a CI runner:
+# "make integration", "make integration-ssh", "make templates" and "make e2e" read
+# two variables, for a disposable machine or a CI runner:
 #
-#   ODTEST_DOCKER_HOST   the Docker that the tests use. Without it, the first
-#                        two use the local socket, and the last one skips
-#                        the tests that need Docker.
+#   ODTEST_DOCKER_HOST   the Docker that the tests use. Without it, the last one
+#                        skips the tests that need Docker, and the others use
+#                        the local socket.
 #   ODTEST_ALLOW_PRUNE   "1" runs also the tests of prune, which delete every
 #                        unused resource of that Docker.
 #
-# web/playwright.config.ts has two more, for the end-to-end tests.
+# web/playwright.config.ts has three more, for the end-to-end tests.
 
 VERSION ?= dev
 IMAGE ?= opendeploy:local
@@ -62,7 +62,11 @@ check: web/node_modules ## Run everything that CI runs without Docker
 
 .PHONY: integration
 integration: ## Run the tests that need a real Docker, on a disposable machine
-	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/
+	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/remote/
+
+.PHONY: integration-ssh
+integration-ssh: ## Run the same tests as if that Docker were the one of another server, through SSH
+	ODTEST_THROUGH_SSH=1 $(MAKE) integration
 
 .PHONY: templates
 templates: ## Install every template of the catalog on a disposable machine (3 GB of downloads)

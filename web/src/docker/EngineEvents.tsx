@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { EngineEvent } from '../api/schema.ts'
 import { useStream, type Stream } from '../api/useStream.ts'
+import { useServer, useServers } from '../servers/ServersProvider.tsx'
+import { troubleOf } from '../servers/Trouble.tsx'
 
 export interface EventRow extends EngineEvent {
   /** The order of arrival, to tell apart two events that are the same. */
@@ -43,6 +45,15 @@ export function EngineEventsProvider({ server, children }: { server: number; chi
       }
     },
   })
+
+  // The end of the events is the first sign of a server that is not there.
+  const { reload } = useServers()
+  const { state, error } = stream
+  useEffect(() => {
+    if (state === 'waiting' && error) {
+      reload()
+    }
+  }, [state, error, reload])
 
   const feed = useMemo<Feed>(
     () => ({
@@ -87,9 +98,18 @@ export function isCommand(event: EngineEvent): boolean {
 /** How long to wait for more events before loading again. One action makes several. */
 const quiet = 250
 
-/** Loads something again when Docker says that a kind of resource changed. */
+/** Loads something again when Docker says that a kind of resource changed, and when its server is back. */
 export function useRefreshOn(types: string, reload: () => void): void {
   const feed = useFeed()
+  const { server } = useServer()
+  const usable = server.state === 'connected' && troubleOf(server) === undefined
+  const before = useRef(usable)
+  useEffect(() => {
+    if (usable && !before.current) {
+      reload()
+    }
+    before.current = usable
+  }, [usable, reload])
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const wanted = types.split(' ')

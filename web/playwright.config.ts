@@ -15,6 +15,9 @@ import { adminState, dataDir, dockerHost, noDockerHost, origin, port } from './e
 //                        need one instead of the ones for a panel without it.
 //   ODTEST_ALLOW_PRUNE   "1" runs also the test of the cleanup, which deletes
 //                        every unused network of that Docker.
+//   ODTEST_SERVER_PORT   the port of 127.0.0.1 where the tests put their second
+//                        server, 19822 without it. With the Docker of another
+//                        machine, it needs a tunnel to the same port there.
 //   ODTEST_PORT          the port of the panel of the run. The default is 19800.
 //   ODTEST_BINARY        the binary of the panel. The default is the one that
 //                        "make build" leaves in bin.

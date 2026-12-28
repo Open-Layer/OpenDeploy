@@ -18,6 +18,7 @@ import (
 
 	"github.com/Open-Layer/OpenDeploy/internal/compose"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
@@ -35,14 +36,7 @@ func TestIntegrationTemplates(t *testing.T) {
 	if os.Getenv("ODTEST_TEMPLATES") != "1" {
 		t.Skip("it downloads about 3 GB: set ODTEST_TEMPLATES=1")
 	}
-	host := os.Getenv("ODTEST_DOCKER_HOST")
-	if host == "" {
-		host = "unix:///var/run/docker.sock"
-	}
-	engine, err := docker.New(host, "opendeploy/integration-test", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine := dockertest.Real(t)
 	t.Cleanup(func() { _ = engine.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	t.Cleanup(cancel)

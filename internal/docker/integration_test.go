@@ -15,6 +15,8 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
+
+	"github.com/Open-Layer/OpenDeploy/internal/remote/remotetest/openssh"
 )
 
 // These tests use a real Docker Engine. They only run when they are asked
@@ -25,10 +27,18 @@ import (
 //	                     socket.
 //	ODTEST_ALLOW_PRUNE   "1" to run the tests of prune, which delete every
 //	                     unused resource of that Docker.
+//	ODTEST_THROUGH_SSH   "1" to reach that Docker as the one of another server,
+//	                     through a server of SSH that the tests start in it.
 //
 // The names do not start with OPENDEPLOY_, because the panel refuses to start
 // with a variable of that name that it does not know. The end-to-end tests of
-// web/e2e use the same two.
+// web/e2e use the first two.
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	openssh.Stop()
+	os.Exit(code)
+}
 
 // testLabel marks what these tests create. Except for the prune, they only
 // change or delete resources with it.
@@ -43,6 +53,13 @@ func engine(t *testing.T) (*Client, context.Context) {
 		host = "unix:///var/run/docker.sock"
 	}
 	c, err := New(host, "opendeploy/integration-test", "")
+	if openssh.Asked() {
+		link, failed := openssh.Link(host)
+		if failed != nil {
+			t.Fatal(failed)
+		}
+		c, err = NewRemote(link.DialDocker, "opendeploy/integration-test", "")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

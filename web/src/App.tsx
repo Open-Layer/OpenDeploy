@@ -27,6 +27,7 @@ import { UsersPage } from './pages/UsersPage.tsx'
 import { VolumesPage } from './pages/VolumesPage.tsx'
 import { navigate, Routes, usePathname, type Route } from './router/router.tsx'
 import { addressOf, placeOf, sectionOf, serversPath } from './servers/address.ts'
+import { ServerTrouble } from './servers/DockerUnavailable.tsx'
 import { ServerProvider, ServersProvider, useServer, useServers } from './servers/ServersProvider.tsx'
 import { useSession } from './session/SessionProvider.tsx'
 import { newStackPath } from './stacks/controls.tsx'
@@ -83,14 +84,16 @@ function ServerPages({ path }: { path: string }) {
   const { can, several, name } = useServer()
   return (
     <>
-      {/* On a wide screen the menu says it. */}
-      {several && (
+      {/* On a wide screen the menu says it, and the dashboard has it as its title. */}
+      {several && path !== '/' && (
         <p className="mb-3 flex items-center gap-1.5 text-[13px] text-muted lg:hidden">
           <ServerIcon className="size-4 shrink-0" />
           <span className="min-w-0 truncate">{name}</span>
         </p>
       )}
-      <Routes path={path} routes={[...routesOf(serverSections, serverPages, can), ...innerRoutes]} fallback={<NotFoundPage />} />
+      <ServerTrouble>
+        <Routes path={path} routes={[...routesOf(serverSections, serverPages, can), ...innerRoutes]} fallback={<NotFoundPage />} />
+      </ServerTrouble>
     </>
   )
 }

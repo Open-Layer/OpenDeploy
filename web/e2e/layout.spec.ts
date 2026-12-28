@@ -2,7 +2,7 @@ import { expect, test } from './support.ts'
 
 // The layout, on a computer and on a phone. This file runs once for each.
 
-const pages = ['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/users', '/settings', '/api-docs', '/no-such-page']
+const pages = ['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/servers', '/users', '/settings', '/api-docs', '/no-such-page']
 
 test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {
   await page.goto('/')
@@ -142,6 +142,62 @@ test('an application with long texts stays inside the screen', async ({ page }) 
     }
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
+})
+
+test('several servers with long names stay inside the screen', async ({ page, isMobile }) => {
+  const name = `shop-${'of-the-team-'.repeat(4)}x`
+  const since = '2026-12-28T10:00:00Z'
+  const permissions = ['resources.read', 'resources.write', 'containers.run', 'secrets.read', 'system.prune']
+  const far = {
+    id: 2, name, address: `${'a-long-name.'.repeat(8)}example.com`, local: false, tags: ['x'.repeat(32), 'production', 'web'], state: 'disconnected', problem: 'refused', since,
+    docker: 'unknown', system: 'Alpine Linux v3.23', permissions, connection: { username: 'root', port: 22, fingerprint: `SHA256:${'x'.repeat(43)}` },
+  }
+  const here = { ...far, id: 1, name: '', address: '', local: true, tags: [], state: 'connected', problem: '', docker: 'ready', connection: null }
+  const none = { at: since, cpu: null, memory: null, load: null, uptimeSeconds: 0, storage: null }
+  await page.route('**/api/v1/servers', (route) => route.fulfill({ json: [here, far] }))
+  await page.route('**/api/v1/servers/overview', (route) =>
+    route.fulfill({
+      json: [
+        { server: here, host: { ...none, storage: { total: 1e12, used: 9e11, free: 1e11 } }, counts: { containers: 1200, running: 1100, problems: 100 } },
+        { server: far, host: none, counts: null },
+      ],
+    }),
+  )
+  await page.route('**/api/v1/servers/2/**', (route) => route.fulfill({ status: 503, json: { code: 'server.not_connected', title: 'Service Unavailable', status: 503, detail: '' } }))
+  const main = page.getByRole('main')
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  for (const [path, shown] of [
+    ['/servers', main.getByRole('group', { name })],
+    ['/servers/2', main.getByRole('heading', { name, level: 1 })],
+    ['/servers/2/containers', main.getByRole('heading', { name: 'The server does not accept the key of the panel' })],
+    ['/servers/2/stacks/_new', main.getByRole('alert')],
+  ] as const) {
+    await page.goto(path)
+    await expect(shown).toBeVisible()
+    expect(await wide(), `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
+  if (isMobile) {
+    // The menu is closed, so the page says which server it is about.
+    await expect(main.getByText(name, { exact: true })).toBeVisible()
+  }
+
+  await page.goto('/servers')
+  for (const [button, item, dialog] of [
+    ['Add a server', '', 'Add a server'],
+    ['SSH key', '', 'SSH key'],
+    [`Actions for ${name}`, 'Edit', `Edit ${name}`],
+    [`Actions for ${name}`, 'Delete', `Delete ${name}?`],
+  ] as const) {
+    await main.getByRole('button', { name: button }).click()
+    if (item) {
+      await page.getByRole('menuitem', { name: item }).click()
+    }
+    const box = await page.getByRole('dialog', { name: dialog }).boundingBox()
+    expect(box!.x, dialog).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width, dialog).toBeLessThanOrEqual(page.viewportSize()!.width)
+    expect(await wide(), `${dialog} scrolls sideways`).toBeLessThanOrEqual(0)
+    await page.keyboard.press('Escape')
   }
 })
 

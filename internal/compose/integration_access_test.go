@@ -8,13 +8,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 )
 
 // What an operator writes to reach the server, in every way that a Compose
@@ -77,14 +77,7 @@ var escapes = map[string]string{
 }
 
 func TestIntegrationAFileCannotReachTheServer(t *testing.T) {
-	host := os.Getenv("ODTEST_DOCKER_HOST")
-	if host == "" {
-		host = "unix:///var/run/docker.sock"
-	}
-	engine, err := docker.New(host, "opendeploy/integration-test", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine := dockertest.Real(t)
 	defer func() { _ = engine.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()

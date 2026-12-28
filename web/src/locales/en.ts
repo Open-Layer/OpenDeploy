@@ -959,6 +959,7 @@ export const en = {
     connectingTo: 'The panel is connecting to {name}.',
     tryAgain: 'Try again',
     trying: 'Trying',
+    stale: 'What this page shows is from before.',
     look: 'Look again',
     command: 'Run this on the server:',
     option: 'Set these options in /etc/ssh/sshd_config on the server, and restart SSH:',

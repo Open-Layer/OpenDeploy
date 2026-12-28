@@ -957,6 +957,7 @@ export const es: Messages = {
     connectingTo: 'El panel se está conectando a {name}.',
     tryAgain: 'Reintentar',
     trying: 'Intentando',
+    stale: 'Lo que muestra esta página es de antes.',
     look: 'Buscar de nuevo',
     command: 'Ejecuta esto en el servidor:',
     option: 'Pon estas opciones en /etc/ssh/sshd_config del servidor y reinicia SSH:',

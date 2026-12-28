@@ -13,19 +13,15 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 )
+
+func TestMain(m *testing.M) { os.Exit(dockertest.Run(m)) }
 
 // The whole way: from the text of a file to containers that work. See
 // internal/docker/integration_test.go for when these tests run.
 func TestIntegrationFileToContainers(t *testing.T) {
-	host := os.Getenv("ODTEST_DOCKER_HOST")
-	if host == "" {
-		host = "unix:///var/run/docker.sock"
-	}
-	engine, err := docker.New(host, "opendeploy/integration-test", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	engine := dockertest.Real(t)
 	defer func() { _ = engine.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()

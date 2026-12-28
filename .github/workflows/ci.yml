@@ -52,6 +52,11 @@ jobs:
         env:
           ODTEST_DOCKER_HOST: unix:///var/run/docker.sock
           ODTEST_ALLOW_PRUNE: "1"
+      # The same Docker, as the one of another server.
+      - run: make integration-ssh
+        env:
+          ODTEST_DOCKER_HOST: unix:///var/run/docker.sock
+          ODTEST_ALLOW_PRUNE: "1"
   # The interface.
   web:
     runs-on: ubuntu-latest
