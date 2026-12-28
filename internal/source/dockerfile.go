@@ -1,6 +1,7 @@
 package source
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,8 +28,17 @@ var (
 	variable  = regexp.MustCompile(`\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?([-+])([^{}]*))?\}|([A-Za-z_][A-Za-z0-9_]*))`)
 )
 
+const (
+	// maxValue is the longest value of a variable that the panel follows. A few
+	// lines can make one that fills the memory, and the name of an image is
+	// much shorter.
+	maxValue = 1024
+	// maxImages is how many images and stages a Dockerfile can have.
+	maxImages = 300
+)
+
 // ReadDockerfile reads a Dockerfile. args are the values that the build gives.
-func ReadDockerfile(text string, args map[string]string) Dockerfile {
+func ReadDockerfile(text string, args map[string]string) (Dockerfile, error) {
 	var out Dockerfile
 	escape := `\`
 	lines := strings.Split(strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n"), "\n")
@@ -48,19 +58,25 @@ func ReadDockerfile(text string, args map[string]string) Dockerfile {
 
 	values, stages := map[string]string{}, 0
 	replace := func(text string) string {
-		return variable.ReplaceAllStringFunc(text, func(match string) string {
+		size := 0
+		replaced := variable.ReplaceAllStringFunc(text, func(match string) string {
 			found := variable.FindStringSubmatch(match)
 			value, set := values[found[1]+found[4]]
 			switch {
-			case found[2] == "-" && value == "":
-				return found[3]
-			case found[2] == "+" && set:
-				return found[3]
+			case found[2] == "-" && value == "", found[2] == "+" && set:
+				value = found[3]
 			case found[2] == "+":
+				value = ""
+			}
+			if size += len(value); size > maxValue {
 				return ""
 			}
 			return value
 		})
+		if size > maxValue || len(replaced) > maxValue {
+			return ""
+		}
+		return replaced
 	}
 	addImage := func(name string) {
 		if name == "" || strings.EqualFold(name, "scratch") || slices.Contains(out.Stages, strings.ToLower(name)) || slices.Contains(out.Images, name) {
@@ -73,6 +89,9 @@ func ReadDockerfile(text string, args map[string]string) Dockerfile {
 	}
 
 	for i := 0; i < len(lines); i++ {
+		if len(out.Images) > maxImages || stages > maxImages {
+			return Dockerfile{}, fmt.Errorf("%w: the Dockerfile has too many images", ErrTooLarge)
+		}
 		line := strings.TrimSpace(lines[i])
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -159,5 +178,5 @@ func ReadDockerfile(text string, args map[string]string) Dockerfile {
 	}
 	// The ones without a name have a number, which nobody has to see.
 	out.Stages = slices.DeleteFunc(out.Stages, func(name string) bool { _, err := strconv.Atoi(name); return err == nil })
-	return out
+	return out, nil
 }

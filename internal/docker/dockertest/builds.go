@@ -24,7 +24,7 @@ func (f *Fake) BuildImage(ctx context.Context, spec docker.BuildSpec, _ docker.C
 	f.mu.Unlock()
 
 	var code bytes.Buffer
-	if err := spec.Code(&code, 1000, 1000); err != nil {
+	if err := spec.Code(ctx, &code, 1000, 1000); err != nil {
 		return "", err
 	}
 	write(fmt.Sprintf("building %s\n", spec.Name))

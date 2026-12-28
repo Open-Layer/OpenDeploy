@@ -155,7 +155,20 @@ func TestAStackOfARepository(t *testing.T) {
 	// The webhook: only its secret opens it, and only a push to the branch
 	// does something.
 	var hook StackWebhook
-	set := p.do("PUT", here+"/stacks/shop/webhook", StackWebhookChange{Enabled: true, Address: "https://panel.example.com"}, operator)
+	change := StackWebhookChange{Enabled: true, Address: "https://panel.example.com"}
+	for want, body := range map[string]StackWebhookChange{"webhook.other_address": change, "webhook.no_address": {Enabled: true}} {
+		if got := p.do("PUT", here+"/stacks/shop/webhook", body, operator); got.code(t) != want {
+			t.Errorf("an operator before an administrator chose the address: %d %s", got.Code, got.Body)
+		}
+	}
+	if chosen := p.do("PUT", here+"/stacks/shop/webhook", change, admin); chosen.Code != http.StatusOK {
+		t.Fatalf("an administrator: %d %s", chosen.Code, chosen.Body)
+	}
+	var off StackWebhook
+	if p.do("PUT", here+"/stacks/shop/webhook", StackWebhookChange{}, operator).decode(t, &off); off.Enabled || off.Panel != change.Address {
+		t.Errorf("turned off: %+v", off)
+	}
+	set := p.do("PUT", here+"/stacks/shop/webhook", StackWebhookChange{Enabled: true}, operator)
 	if set.decode(t, &hook); set.Code != http.StatusOK || !hook.Enabled || !hook.Created || hook.Secret == "" {
 		t.Fatalf("the webhook: %d %s", set.Code, set.Body)
 	}
@@ -250,7 +263,18 @@ func TestARepositoryDoesNotGiveAccessToTheServer(t *testing.T) {
 			t.Errorf("%s: %d %s", path, got.Code, got.Body)
 		}
 	}
-	if got := p.do("POST", here+"/stacks", NewStack{StackDraft: draft}, admin); got.Code != http.StatusAccepted {
+	// The administrator did not write that file, so the panel asks.
+	asked := p.do("POST", here+"/stacks", NewStack{StackDraft: draft}, admin)
+	if asked.Code != http.StatusConflict || asked.code(t) != "stack.needs_approval" || !strings.Contains(asked.Body.String(), `{"field":"services.web","code":"privileged"}`) {
+		t.Fatalf("an administrator who does not know it: %d %s", asked.Code, asked.Body)
+	}
+	var check StackCheck
+	p.do("POST", here+"/stacks/check", StackQuestion{StackDraft: draft}, admin).decode(t, &check)
+	accepted := NewStack{StackDraft: draft, StackAcceptance: StackAcceptance{AcceptAccess: true}, Commit: check.Commit.Hash}
+	if got := p.do("POST", here+"/stacks", accepted, operator); got.code(t) != "container.host_access" {
+		t.Errorf("an operator who accepts it: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/stacks", accepted, admin); got.Code != http.StatusAccepted {
 		t.Fatalf("an administrator: %d %s", got.Code, got.Body)
 	}
 	if shop := p.settled("shop", admin); shop.State != "deployed" {

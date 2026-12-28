@@ -2,7 +2,7 @@ package stacks
 
 import (
 	"context"
-	"crypto/rand"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -98,6 +98,10 @@ type work struct {
 	release    store.Release
 	// images are the ones that a rollback uses again.
 	images []store.BuiltImage
+	// written says that whoever asks wrote the text now, and head that the
+	// commit is the last one of the branch.
+	written bool
+	head    bool
 	// refused is why it cannot be deployed, when nobody waits for the answer.
 	refused error
 }
@@ -161,6 +165,7 @@ func (s *Service) resolve(ctx context.Context, request Request) (*work, error) {
 	if err != nil {
 		return nil, err
 	}
+	w.written = w.repository.File == "" && !request.Latest
 	ref := w.repository.Branch
 	switch {
 	case request.Commit != "":
@@ -178,6 +183,7 @@ func (s *Service) resolve(ctx context.Context, request Request) (*work, error) {
 			ref = now.Hash
 		}
 	}
+	w.head = ref == w.repository.Branch
 	commit, err := s.Repositories.Git.Commit(ctx, host, from.Path, ref)
 	if err != nil {
 		return nil, repositories.Explain(err)
@@ -316,10 +322,11 @@ func (s *Service) build(d *deployment, w *work, id int64) (release func(), err e
 	for _, r := range releases {
 		known = append(known, r.Images...)
 	}
-	// have looks for an image that is still the one that the panel built.
+	// have looks for an image that is still the one that the panel built. With
+	// access to the server, it has to be one that nobody else had a part in.
 	have := func(images []store.BuiltImage, right func(store.BuiltImage) bool) (store.BuiltImage, bool, error) {
 		for _, image := range images {
-			if !right(image) {
+			if !right(image) || len(w.plan.Access) > 0 && !image.Fresh {
 				continue
 			}
 			reserve(image.Name)
@@ -436,7 +443,7 @@ func (s *Service) download(ctx context.Context, w *work) (code *source.Code, rem
 		remove()
 		return nil, nil, repositories.Explain(err)
 	}
-	if code, err = source.Open(file.Name()); err != nil {
+	if code, err = source.Open(ctx, file.Name()); err != nil {
 		remove()
 		return nil, nil, explainBuild(w.stack.Builds[0].Service, err)
 	}
@@ -454,23 +461,27 @@ func CleanCode(folder string) error {
 
 // buildOne makes the image of a service.
 func (s *Service) buildOne(ctx context.Context, d *deployment, w *work, code *source.Code, build compose.Build, known []store.BuiltImage, reserve func(string)) (store.BuiltImage, error) {
-	image := store.BuiltImage{Service: build.Service, Name: imageName(w.request.Name, build.Service, w.release.Number), Inputs: w.inputs(build)}
+	fresh := len(w.plan.Access) > 0
+	image := store.BuiltImage{Service: build.Service, Name: imageName(w.request.Name, build.Service, w.release.Number), Inputs: w.inputs(build), Fresh: fresh}
 	reserve(image.Name)
 	part := source.Part{Folder: build.Context, Dockerfile: build.Dockerfile}
 	order := docker.BuildSpec{
 		Name: image.Name, Stack: w.request.Name, Service: build.Service, Target: build.Target, Args: build.Args,
-		Builder: w.repository.Builder, Fresh: len(w.plan.Access) > 0,
+		Builder: w.repository.Builder, Cache: s.cacheOf(w.request.Name), Fresh: fresh,
 		Credentials: func(ctx context.Context, image string) (*docker.Credentials, error) {
 			return s.Registries.For(ctx, s.Server, image)
 		},
 	}
-	text, found, err := code.Text(build.Dockerfile)
+	text, found, err := code.Text(ctx, build.Dockerfile)
 	switch {
 	case err != nil:
 		return image, err
 	case found:
 		order.Dockerfile = part.DockerfileIn()
-		read := source.ReadDockerfile(text, build.Args)
+		read, err := source.ReadDockerfile(text, build.Args)
+		if err != nil {
+			return image, err
+		}
 		order.Bases = read.Images
 		if read.Syntax != "" {
 			order.Bases = append(order.Bases, read.Syntax)
@@ -479,13 +490,18 @@ func (s *Service) buildOne(ctx context.Context, d *deployment, w *work, code *so
 		return image, buildProblem(build.Service, "build.no_dockerfile", "the repository does not have the Dockerfile that the file names")
 	default:
 		part.Dockerfile = ""
-		if before := slices.IndexFunc(known, func(i store.BuiltImage) bool { return i.Service == build.Service }); before >= 0 {
-			order.Previous = known[before].Name
+		if before := slices.IndexFunc(known, func(i store.BuiltImage) bool { return i.Service == build.Service }); before >= 0 && !fresh {
+			// Somebody can have given its name to another image. Nobody can
+			// from now on, while the build uses it.
+			defer s.Engine.ReserveImages([]string{known[before].Name})()
+			if now, err := s.Engine.Image(ctx, known[before].Name); err == nil && now.ID == known[before].ID {
+				order.Previous = known[before].Name
+			}
 		}
 	}
-	order.Code = func(out io.Writer, uid, gid int) error {
+	order.Code = func(ctx context.Context, out io.Writer, uid, gid int) error {
 		part.UID, part.GID = uid, gid
-		return code.Write(out, part)
+		return code.Write(ctx, out, part)
 	}
 	how := "Buildpacks"
 	if found {
@@ -494,6 +510,14 @@ func (s *Service) buildOne(ctx context.Context, d *deployment, w *work, code *so
 	d.write(fmt.Sprintf("Building %s with %s\n", build.Service, how))
 	image.ID, err = s.Engine.BuildImage(ctx, order, w.options, d.write)
 	return image, err
+}
+
+// cacheOf is the name of what the builds of a stack keep in the server for the
+// next ones. Nobody can guess it, so a Dockerfile of another stack cannot use it.
+func (s *Service) cacheOf(name string) string {
+	sum := hmac.New(sha256.New, s.Key)
+	_, _ = fmt.Fprintf(sum, "the cache of the builds of a stack\x00%d\x00%s", s.Server, name)
+	return hex.EncodeToString(sum.Sum(nil))
 }
 
 // tidy deletes the releases and the images that a stack does not need anymore.
@@ -597,8 +621,8 @@ func (s *Service) Update(ctx context.Context, request Request, options docker.Ch
 	return s.Deploy(ctx, request, options)
 }
 
-// Return deploys again what a release deployed.
-func (s *Service) Return(ctx context.Context, name string, number int64, by string, options docker.ChangeOptions) error {
+// Return deploys again what a release deployed. accept is the one of a Request.
+func (s *Service) Return(ctx context.Context, name string, number int64, by string, accept bool, options docker.ChangeOptions) error {
 	old, err := s.release(ctx, name, number)
 	if err != nil {
 		return err
@@ -606,7 +630,7 @@ func (s *Service) Return(ctx context.Context, name string, number int64, by stri
 	if old.File == "" || old.Hash == "" {
 		return spec.Conflict("stack.empty_release", "this release failed before it had something to deploy")
 	}
-	request := Request{Source: Source{Name: name, File: old.File, Variables: old.Variables}, By: by}
+	request := Request{Source: Source{Name: name, File: old.File, Variables: old.Variables}, By: by, Accept: accept}
 	free, err := s.reserve(name)
 	if err != nil {
 		return err
@@ -653,267 +677,6 @@ func (s *Service) Stop(ctx context.Context, name string) error {
 }
 
 var errStopped = errors.New("somebody stopped the deployment")
-
-// noticeWaits is how long the panel waits before it looks again for a commit
-// that somebody pushed. A server can say that before its own API knows it, and
-// it can be down for a moment.
-var noticeWaits = []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, 45 * time.Second}
-
-// Pushed deploys a stack because somebody pushed the commit hash to its branch.
-// It returns at once. During another change of the stack, it waits for it.
-func (s *Service) Pushed(name, hash string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed || s.ctx.Err() != nil {
-		return
-	}
-	if s.busy[name] {
-		s.pushed[name] = hash
-		return
-	}
-	s.busy[name] = true
-	s.jobs.Go(func() { s.automatic(name, hash) })
-}
-
-// automatic deploys a stack that is reserved for it.
-//
-// Whoever can push is not always an administrator of the server. So this never
-// gives access to it, whoever deployed the stack before.
-func (s *Service) automatic(name, hash string) {
-	free := s.freeing(name)
-	fail := func(what string, err error) {
-		s.Log.Warn("an automatic deployment did not start", "server", s.Server, "stack", name, "why", what, "error", err)
-		free()
-	}
-	var (
-		w   *work
-		err error
-	)
-	for attempt := 0; ; attempt++ {
-		id, repository, failed := s.repositoryOf(s.ctx, name)
-		if failed != nil {
-			fail("the database", failed)
-			return
-		}
-		if repository == nil || repository.Hook == "" {
-			// Somebody turned it off meanwhile.
-			free()
-			return
-		}
-		texts, failed := s.Store.StackTexts(s.ctx, s.Server, name)
-		if failed != nil {
-			fail("the database", failed)
-			return
-		}
-		releases, failed := s.Store.Releases(s.ctx, id)
-		if failed != nil {
-			fail("the database", failed)
-			return
-		}
-		request := Request{Source: Source{Name: name, File: texts.Last.File, Variables: texts.Last.Variables}, Latest: true, pushed: true}
-		w, err = s.resolve(s.ctx, request)
-		more := attempt < len(noticeWaits)
-		switch {
-		case err == nil && w.release.Hash != hash && more:
-			// Not yet the commit of the notice, or already a newer one.
-			if len(releases) == 0 || w.release.Hash != releases[0].Hash {
-				more = false
-			}
-		case err == nil:
-			more = false
-		default:
-			var visible *spec.Error
-			more = more && errors.As(err, &visible) && slices.Contains([]string{"git.unreachable", "git.limited", "git.strange", "git.not_found"}, visible.Code)
-		}
-		if !more {
-			if err == nil && known(releases, w.release.Hash) {
-				free()
-				return
-			}
-			if err != nil {
-				w = &work{request: request, repository: repository, before: repository, refused: err, release: store.Release{Origin: store.OriginPush, Branch: repository.Branch}}
-			}
-			break
-		}
-		select {
-		case <-s.ctx.Done():
-			free()
-			return
-		case <-time.After(noticeWaits[attempt]):
-		}
-	}
-	w.options = docker.ChangeOptions{}
-	err = s.begin(s.ctx, w, free)
-	if err != nil && w.refused == nil {
-		// Nobody waits for the answer: the history says it.
-		w.refused = err
-		err = s.begin(s.ctx, w, free)
-	}
-	if err != nil {
-		fail("it could not be stored", err)
-	}
-}
-
-// known says whether the last code that came from the branch is a commit, and
-// it works. Then a notice about it says nothing new, also after going back to
-// another release.
-func known(releases []store.Release, hash string) bool {
-	for _, r := range releases {
-		if r.Origin != store.OriginRollback {
-			return r.Hash == hash && r.State == store.StackDeployed
-		}
-	}
-	return false
-}
-
-// Webhook is what a Git server needs to say to the panel that somebody pushed.
-type Webhook struct {
-	Enabled bool
-	// Created says that the panel created it in the server of the repository.
-	// Otherwise a person has to do it, with the address and the secret.
-	Created bool
-	URL     string
-	Secret  string
-	// Problem is why the panel could not create it, as one of the codes of the
-	// API.
-	Problem string
-}
-
-func random() string {
-	content := make([]byte, 32)
-	_, _ = rand.Read(content)
-	return hex.EncodeToString(content)
-}
-
-// HookPath is the operation of the API that receives the notices.
-const HookPath = "/api/v1/hooks/git/"
-
-func (s *Service) withRepository(ctx context.Context, name string) (int64, store.StackRepository, error) {
-	id, repository, err := s.repositoryOf(ctx, name)
-	switch {
-	case err != nil:
-		return 0, store.StackRepository{}, err
-	case id == 0:
-		return 0, store.StackRepository{}, s.unmanaged(ctx, name)
-	case repository == nil:
-		return 0, store.StackRepository{}, spec.Conflict("stack.no_repository", "the stack does not have a repository")
-	}
-	return id, *repository, nil
-}
-
-// Webhook returns the webhook of a stack.
-func (s *Service) Webhook(ctx context.Context, name string) (Webhook, error) {
-	_, repository, err := s.withRepository(ctx, name)
-	if err != nil || repository.Hook == "" {
-		return Webhook{}, err
-	}
-	secret, err := s.Repositories.HookSecret(repository)
-	if err != nil {
-		return Webhook{}, err
-	}
-	return Webhook{Enabled: true, Created: repository.HookID != "", URL: repository.HookURL, Secret: secret}, nil
-}
-
-// SetWebhook turns the automatic deployment of a stack on or off. origin is the
-// address of the panel for the server of the repository, as
-// "https://panel.example.com". It creates the webhook there, if the token of
-// the account can do it.
-func (s *Service) SetWebhook(ctx context.Context, name string, on bool, origin string, anyCertificate bool) (Webhook, error) {
-	s.hooks.Lock()
-	defer s.hooks.Unlock()
-	id, repository, err := s.withRepository(ctx, name)
-	if err != nil {
-		return Webhook{}, err
-	}
-	address, valid := repositories.CleanAddress(origin)
-	if on && !valid {
-		return Webhook{}, invalidField("address", "invalid_format", "it is the address of the panel, as https://panel.example.com")
-	}
-	s.deleteHook(ctx, name, repository)
-	if !on {
-		return Webhook{}, s.Store.SetStackHook(ctx, id, store.StackRepository{})
-	}
-	key, secret := random(), random()
-	repository.Hook, repository.HookURL, repository.HookID, repository.HookAny = key, address+HookPath+key, "", anyCertificate
-	if repository.HookSecret, err = s.Repositories.SealHook(key, secret); err != nil {
-		return Webhook{}, err
-	}
-	// The panel knows it before the server uses it.
-	if err := s.Store.SetStackHook(ctx, id, repository); err != nil {
-		return Webhook{}, err
-	}
-	out := Webhook{Enabled: true, URL: repository.HookURL, Secret: secret}
-	out.Created, out.Problem, err = s.createHook(ctx, id, repository, secret)
-	return out, err
-}
-
-// createHook creates a webhook in the server of the repository. A server that
-// refuses it is not an error: a person can do it there.
-func (s *Service) createHook(ctx context.Context, id int64, repository store.StackRepository, secret string) (created bool, problem string, err error) {
-	from := repositories.SourceOf(repository)
-	host, err := s.Repositories.Host(ctx, from)
-	if err == nil && host.Token == "" {
-		return false, "git.no_token", nil
-	}
-	if err == nil {
-		repository.HookID, err = s.Repositories.Git.CreateHook(ctx, host, from.Path, git.Hook{URL: repository.HookURL, Secret: secret, Branch: repository.Branch, AnyCertificate: repository.HookAny})
-		err = repositories.Explain(err)
-	}
-	if err != nil {
-		var visible *spec.Error
-		if !errors.As(err, &visible) {
-			return false, "", err
-		}
-		return false, visible.Code, nil
-	}
-	return true, "", s.Store.SetStackHook(context.WithoutCancel(ctx), id, repository)
-}
-
-// deleteHook deletes a webhook from the server of its repository, if the panel
-// created it. Its address stops working in any case.
-func (s *Service) deleteHook(ctx context.Context, name string, repository store.StackRepository) {
-	if repository.HookID == "" {
-		return
-	}
-	from := repositories.SourceOf(repository)
-	host, err := s.Repositories.Host(ctx, from)
-	if err == nil {
-		err = s.Repositories.Git.DeleteHook(ctx, host, from.Path, repository.HookID)
-	}
-	if err != nil && !errors.Is(err, git.ErrNotFound) {
-		s.Log.Warn("could not delete a webhook from the server of its repository", "stack", name, "repository", repository.Repository, "error", err)
-	}
-}
-
-// moveHook puts the webhook of a stack in its new repository, with the same
-// address and secret.
-func (s *Service) moveHook(ctx context.Context, name string, before store.StackRepository) {
-	s.hooks.Lock()
-	defer s.hooks.Unlock()
-	id, now, err := s.withRepository(ctx, name)
-	if err != nil || before.Hook == "" || before.Hook != now.Hook ||
-		before.Account == now.Account && before.Address == now.Address && before.Repository == now.Repository && before.Branch == now.Branch {
-		return
-	}
-	created := before.HookID != ""
-	s.deleteHook(ctx, name, before)
-	now.HookID = ""
-	if err := s.Store.SetStackHook(ctx, id, now); err != nil {
-		s.Log.Warn("could not store the webhook of a stack", "stack", name, "error", err)
-		return
-	}
-	if !created {
-		// A person created the one of before, and has to do the same again.
-		return
-	}
-	secret, err := s.Repositories.HookSecret(now)
-	if err == nil {
-		_, _, err = s.createHook(ctx, id, now, secret)
-	}
-	if err != nil {
-		s.Log.Warn("could not move the webhook of a stack", "stack", name, "error", err)
-	}
-}
 
 // forget deletes what a stack with a repository has outside of its own
 // resources: its webhook, its images and what its builds keep.

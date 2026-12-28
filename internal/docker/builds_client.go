@@ -88,24 +88,37 @@ func (c *Client) buildWithDockerfile(ctx context.Context, spec BuildSpec, option
 	for name, value := range spec.Args {
 		args[name] = &value
 	}
+	cache := spec.Cache
+	if spec.Fresh {
+		// NoCache only is about the steps, and not about what they mount.
+		cache = randomSuffix() + randomSuffix() + randomSuffix()
+	}
+	if cache != "" {
+		args["BUILDKIT_CACHE_MOUNT_NS"] = &cache
+	}
 	reader, writer := io.Pipe()
 	written := make(chan error, 1)
+	reading, stop := context.WithCancel(ctx)
 	go func() {
-		err := spec.Code(writer, 0, 0)
+		err := spec.Code(reading, writer, 0, 0)
 		_ = writer.CloseWithError(err)
 		written <- err
 	}()
 	// The build ends before this does, and with it whoever reads the code.
-	defer func() { _ = reader.Close() }()
+	defer func() {
+		stop()
+		_ = reader.Close()
+	}()
 
 	ctx, again := perMessage(ctx)
 	result, err := c.api.ImageBuild(ctx, reader, client.ImageBuildOptions{
 		Version: build.BuilderBuildKit, Tags: []string{spec.Name}, Dockerfile: spec.Dockerfile, Target: spec.Target, BuildArgs: args,
-		Remove: true, PullParent: spec.Fresh && !private,
+		Remove: true, PullParent: spec.Fresh && !private, NoCache: spec.Fresh,
 	})
 	if err != nil {
+		stop()
 		_ = reader.Close()
-		if problem := <-written; problem != nil && !errors.Is(problem, io.ErrClosedPipe) {
+		if problem := <-written; problem != nil && !errors.Is(problem, io.ErrClosedPipe) && !errors.Is(problem, context.Canceled) {
 			return problem
 		}
 		return translate(err)

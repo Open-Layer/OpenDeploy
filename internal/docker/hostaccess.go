@@ -333,7 +333,7 @@ func (c *Client) ownAccess(ctx context.Context, host *container.HostConfig) (rea
 	if err != nil {
 		return nil, nil, err
 	}
-	add(HostPanel, slices.ContainsFunc(volumes, func(name string) bool { return slices.Contains(own, name) }))
+	add(HostPanel, slices.ContainsFunc(volumes, func(name string) bool { return slices.Contains(own, name) || ofThePanel(name) }))
 
 	for _, space := range namespaces {
 		reason, err := c.namespaceOf(ctx, host, space)
@@ -542,6 +542,20 @@ func onHost(driver string, options map[string]string) bool {
 		return !strings.HasPrefix(device, "//")
 	}
 	return true
+}
+
+// The names of the volumes of the builds: the ones that end with a build, and
+// the ones where a stack keeps something for the next one.
+const (
+	buildVolumes = "opendeploy-build-"
+	cacheVolumes = "opendeploy-cache-"
+)
+
+// ofThePanel says whether the panel keeps something of its own in a volume with
+// this name, also while no container uses it. What a build leaves there is part
+// of the next image.
+func ofThePanel(name string) bool {
+	return strings.HasPrefix(name, buildVolumes) || strings.HasPrefix(name, cacheVolumes)
 }
 
 // panelVolumes returns the volumes of the container of the panel. It asks the

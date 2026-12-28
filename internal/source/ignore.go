@@ -1,7 +1,9 @@
 package source
 
 import (
+	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -14,16 +16,17 @@ type ignoreRule struct {
 
 type ignoreRules []ignoreRule
 
-// maxRules is how many lines count. Each file of the repository is compared
-// with all of them.
-const maxRules = 1000
+// maxPieces is how many parts all the lines can have together. Each file of the
+// repository is compared with all of them.
+const maxPieces = 4000
 
 // readIgnore reads a .dockerignore, as the documentation of Docker describes
 // it: the last line that matches a path decides.
-func readIgnore(text string) ignoreRules {
+func readIgnore(text string) (ignoreRules, error) {
 	var out ignoreRules
+	pieces := 0
 	for line := range strings.Lines(strings.TrimPrefix(text, "\ufeff")) {
-		if strings.HasPrefix(line, "#") || len(out) == maxRules {
+		if strings.HasPrefix(line, "#") {
 			continue
 		}
 		line = strings.TrimSpace(line)
@@ -40,9 +43,13 @@ func readIgnore(text string) ignoreRules {
 			continue
 		}
 		rule.parts = strings.Split(line, "/")
+		if pieces += len(rule.parts); pieces > maxPieces {
+			// Without some lines, the image could have what they leave out.
+			return nil, fmt.Errorf("%w: the .dockerignore has too many lines", ErrTooLarge)
+		}
 		out = append(out, rule)
 	}
-	return out
+	return out, nil
 }
 
 // leaveOut says whether a path does not go to the build.
@@ -60,23 +67,14 @@ func (rules ignoreRules) leaveOut(name string) bool {
 }
 
 // matches says whether a rule is about a path, or about a folder where it is.
+//
+// It compares them part by part. "**" is any number of parts.
 func (rule ignoreRule) matches(parts []string) bool {
-	for length := 1; length <= len(parts); length++ {
-		if matchParts(rule.parts, parts[:length]) {
-			return true
-		}
-	}
-	return false
-}
-
-// matchParts compares a pattern with a path, part by part. "**" is any number
-// of parts.
-func matchParts(pattern, parts []string) bool {
 	// possible[i] says whether the pattern until now matches the first i
 	// parts. This way the work grows with their sizes, and never more.
 	possible := make([]bool, len(parts)+1)
 	possible[0] = true
-	for _, piece := range pattern {
+	for _, piece := range rule.parts {
 		if piece == "**" {
 			for i := 1; i <= len(parts); i++ {
 				possible[i] = possible[i] || possible[i-1]
@@ -88,7 +86,7 @@ func matchParts(pattern, parts []string) bool {
 		}
 		possible[0] = false
 	}
-	return possible[len(parts)]
+	return slices.Contains(possible[1:], true)
 }
 
 func matchPart(pattern, part string) bool {

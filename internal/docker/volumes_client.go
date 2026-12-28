@@ -117,6 +117,9 @@ func (c *Client) createVolume(ctx context.Context, spec VolumeSpec, options Chan
 	if onHost(spec.Driver, spec.Options) && !options.AllowHostAccess {
 		return &HostAccessError{Reasons: []string{HostVolume}}
 	}
+	if ofThePanel(spec.Name) && !options.AllowHostAccess {
+		return &HostAccessError{Reasons: []string{HostPanel}}
+	}
 	if _, err := c.api.VolumeInspect(ctx, spec.Name, client.VolumeInspectOptions{}); err == nil {
 		return fmt.Errorf("%w: a volume with the name %s exists", ErrNameTaken, spec.Name)
 	}

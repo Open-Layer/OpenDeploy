@@ -2039,6 +2039,15 @@
       "NewStack": {
         "additionalProperties": false,
         "properties": {
+          "acceptAccess": {
+            "description": "Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit.",
+            "type": "boolean"
+          },
+          "commit": {
+            "description": "The whole hash of the commit to deploy. Without it, the last one of the branch.",
+            "pattern": "^([0-9a-f]{40}([0-9a-f]{24})?)?$",
+            "type": "string"
+          },
           "file": {
             "description": "A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out.",
             "maxLength": 262144,
@@ -3201,6 +3210,16 @@
         ],
         "type": "object"
       },
+      "StackAcceptance": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptAccess": {
+            "description": "Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "StackAccess": {
         "additionalProperties": false,
         "properties": {
@@ -3319,6 +3338,10 @@
       "StackDeploy": {
         "additionalProperties": false,
         "properties": {
+          "acceptAccess": {
+            "description": "Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit.",
+            "type": "boolean"
+          },
           "commit": {
             "description": "The whole hash of a commit. Without it, the last one of the branch.",
             "pattern": "^([0-9a-f]{40}([0-9a-f]{24})?)?$",
@@ -3520,37 +3543,6 @@
         ],
         "type": "object"
       },
-      "StackDraft": {
-        "additionalProperties": false,
-        "properties": {
-          "file": {
-            "description": "A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out.",
-            "maxLength": 262144,
-            "type": "string"
-          },
-          "name": {
-            "examples": [
-              "shop"
-            ],
-            "maxLength": 63,
-            "pattern": "^[a-z0-9][a-z0-9_-]*$",
-            "type": "string"
-          },
-          "repository": {
-            "$ref": "#/components/schemas/StackRepositoryChoice",
-            "description": "Where the code is, for the services with build. Without it, a stack that has a repository keeps it."
-          },
-          "variables": {
-            "description": "As in a .env file. They take the place of ${NAME} in the file.",
-            "maxLength": 262144,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
       "StackLog": {
         "additionalProperties": false,
         "properties": {
@@ -3589,6 +3581,46 @@
           "detail",
           "field",
           "restored"
+        ],
+        "type": "object"
+      },
+      "StackQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "description": "The whole hash of the commit to check. Without it, the one that the same text would deploy.",
+            "pattern": "^([0-9a-f]{40}([0-9a-f]{24})?)?$",
+            "type": "string"
+          },
+          "file": {
+            "description": "A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out.",
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "latest": {
+            "description": "Asks about the last commit of the branch with the file and the variables that the stack has, as stacks.deploy. The ones of the request do not count.",
+            "type": "boolean"
+          },
+          "name": {
+            "examples": [
+              "shop"
+            ],
+            "maxLength": 63,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "type": "string"
+          },
+          "repository": {
+            "$ref": "#/components/schemas/StackRepositoryChoice",
+            "description": "Where the code is, for the services with build. Without it, a stack that has a repository keeps it."
+          },
+          "variables": {
+            "description": "As in a .env file. They take the place of ${NAME} in the file.",
+            "maxLength": 262144,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -3964,6 +3996,15 @@
       "StackUpdate": {
         "additionalProperties": false,
         "properties": {
+          "acceptAccess": {
+            "description": "Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit.",
+            "type": "boolean"
+          },
+          "commit": {
+            "description": "The whole hash of the commit to deploy. Without it, the one that works now, or the last one of another repository or branch.",
+            "pattern": "^([0-9a-f]{40}([0-9a-f]{24})?)?$",
+            "type": "string"
+          },
           "file": {
             "description": "Only a stack whose file is in its repository can leave it out.",
             "maxLength": 262144,
@@ -4023,6 +4064,10 @@
           "enabled": {
             "type": "boolean"
           },
+          "panel": {
+            "description": "The address of the panel that an administrator chose for the webhooks. Empty when nobody did.",
+            "type": "string"
+          },
           "problem": {
             "description": "Why the panel could not create it, as a code of the errors. Only the answer to turning it on has it.",
             "type": "string"
@@ -4035,6 +4080,7 @@
           "address",
           "created",
           "enabled",
+          "panel",
           "problem",
           "secret"
         ],
@@ -4044,7 +4090,7 @@
         "additionalProperties": false,
         "properties": {
           "address": {
-            "description": "The address of the panel for the server of the repository.",
+            "description": "The address of the panel for the server of the repository. Without it, the one that an administrator chose the last time. Another one needs the permission settings.manage.",
             "examples": [
               "https://panel.example.com"
             ],
@@ -7002,7 +7048,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StackDraft"
+                "$ref": "#/components/schemas/StackQuestion"
               }
             }
           },
@@ -7220,7 +7266,7 @@
     },
     "/servers/{server}/stacks/{name}/deploy": {
       "post": {
-        "description": "It keeps the file and the variables that the stack has. An image that was already built from the same commit is used again. A stack without a repository has the code `stack.no_repository`.",
+        "description": "It keeps the file and the variables that the stack has. An image that was already built from the same commit is used again. A stack without a repository has the code `stack.no_repository`. When the file of that commit gives the stack access to the server, and it is not the one that works now, the answer has the code `stack.needs_approval`, and its fields say why: `stacks.check` says the commit, to accept it.",
         "operationId": "stacksDeploy",
         "parameters": [
           {
@@ -7437,7 +7483,7 @@
     },
     "/servers/{server}/stacks/{name}/releases/{number}/rollback": {
       "post": {
-        "description": "It is another release, with the file, the variables, the commit and the images of that one. An image that is not there anymore is built again. The data of the volumes does not go back.",
+        "description": "It is another release, with the file, the variables, the commit and the images of that one. An image that is not there anymore is built again. The data of the volumes does not go back. When the file of that release gives the stack access to the server, and it is not the one that works now, the answer has the code `stack.needs_approval`, and its fields say why.",
         "operationId": "stacksRollback",
         "parameters": [
           {
@@ -7470,6 +7516,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackAcceptance"
+              }
+            }
+          },
+          "required": false
+        },
         "responses": {
           "202": {
             "content": {
@@ -7705,7 +7761,7 @@
         "x-permission": "secrets.read"
       },
       "put": {
-        "description": "The panel creates the webhook in the server of the repository, if the token of the account can do it. Otherwise the answer says why, and has the address and the secret to write there. An automatic deployment never gives access to the server, also when somebody deployed the stack with it.",
+        "description": "The panel creates the webhook in the server of the repository, if the token of the account can do it. Otherwise the answer says why, and has the address and the secret to write there. An automatic deployment never gives access to the server, also when somebody deployed the stack with it. Without an address of the panel, the answer has the code `webhook.no_address`.",
         "operationId": "stacksSetWebhook",
         "parameters": [
           {

@@ -167,12 +167,14 @@ type StackRepository struct {
 	// HookAny says that the server of the repository accepts the certificate
 	// that the panel makes for itself.
 	HookAny bool
+	// Seen is the last commit of the branch that the panel tried to deploy.
+	Seen string
 }
 
-const repositoryColumns = `IFNULL(account_id, 0), kind, address, repository, branch, folder, file, builder, IFNULL(hook, ''), hook_url, hook_secret, hook_id, hook_any`
+const repositoryColumns = `IFNULL(account_id, 0), kind, address, repository, branch, folder, file, builder, IFNULL(hook, ''), hook_url, hook_secret, hook_id, hook_any, seen`
 
 func (r *StackRepository) fields() []any {
-	return []any{&r.Account, &r.Kind, &r.Address, &r.Repository, &r.Branch, &r.Folder, &r.File, &r.Builder, &r.Hook, &r.HookURL, &r.HookSecret, &r.HookID, &r.HookAny}
+	return []any{&r.Account, &r.Kind, &r.Address, &r.Repository, &r.Branch, &r.Folder, &r.File, &r.Builder, &r.Hook, &r.HookURL, &r.HookSecret, &r.HookID, &r.HookAny, &r.Seen}
 }
 
 // StackRepository returns where the code of a stack is, or ErrNotFound for a
@@ -216,19 +218,28 @@ func (s *Store) StackRepositories(ctx context.Context, server int64) (map[int64]
 }
 
 // SetStackRepository stores where the code of a stack is, without its webhook,
-// which stays as it is.
+// which stays as it is. The panel has not seen any commit of it.
 func (s *Store) SetStackRepository(ctx context.Context, stack int64, r StackRepository) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO stack_repositories (stack_id, account_id, kind, address, repository, branch, folder, file, builder)
 		VALUES (?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (stack_id) DO UPDATE SET account_id = excluded.account_id, kind = excluded.kind, address = excluded.address,
-			repository = excluded.repository, branch = excluded.branch, folder = excluded.folder, file = excluded.file, builder = excluded.builder`,
+			repository = excluded.repository, branch = excluded.branch, folder = excluded.folder, file = excluded.file, builder = excluded.builder, seen = ''`,
 		stack, r.Account, r.Kind, r.Address, r.Repository, r.Branch, r.Folder, r.File, r.Builder)
 	if isForeign(err) {
 		return ErrNoGitAccount
 	}
 	if err != nil {
 		return fmt.Errorf("store: store the repository of a stack: %w", err)
+	}
+	return nil
+}
+
+// SetStackSeen stores the last commit of the branch of a stack that the panel
+// tried to deploy.
+func (s *Store) SetStackSeen(ctx context.Context, stack int64, hash string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE stack_repositories SET seen = ? WHERE stack_id = ?`, hash, stack); err != nil {
+		return fmt.Errorf("store: store the last commit of a branch: %w", err)
 	}
 	return nil
 }
@@ -280,6 +291,9 @@ type BuiltImage struct {
 	// Inputs says what it was built from, to know whether another build would
 	// give the same.
 	Inputs string `json:"inputs"`
+	// Fresh says that nothing of the server had a part in its build. Only such
+	// an image can have access to the server.
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 // Release is a deployment of a stack with a repository.

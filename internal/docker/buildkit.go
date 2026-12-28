@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -158,6 +159,13 @@ func (w *buildWriter) name(step, more string) {
 	w.said[step], w.last = true, step
 }
 
+// What the panel remembers of a build. The Docker of another server says it, and
+// a build has some dozens of steps.
+const (
+	maxSteps    = 5000
+	maxStepName = 2000
+)
+
 // trace writes a message of BuildKit.
 func (w *buildWriter) trace(aux json.RawMessage) error {
 	var encoded string
@@ -173,8 +181,11 @@ func (w *buildWriter) trace(aux json.RawMessage) error {
 		return err
 	}
 	for _, step := range steps {
+		if len(step.digest) > 200 || len(w.names)+len(w.said) > maxSteps {
+			return fmt.Errorf("%w: it has too many steps", errBuildMessage)
+		}
 		if step.name != "" {
-			w.names[step.digest] = step.name
+			w.names[step.digest] = strings.ToValidUTF8(step.name[:min(len(step.name), maxStepName)], "")
 		}
 		if step.problem != "" && !strings.Contains(step.problem, "context canceled") {
 			if !w.said[step.digest] || w.last != step.digest {
@@ -194,6 +205,9 @@ func (w *buildWriter) trace(aux json.RawMessage) error {
 		w.name(step.digest, more)
 	}
 	for _, log := range logs {
+		if len(log.step) > 200 {
+			return errBuildMessage
+		}
 		w.text(log.step, string(log.text))
 	}
 	return nil

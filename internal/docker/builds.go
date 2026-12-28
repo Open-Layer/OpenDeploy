@@ -36,8 +36,8 @@ type BuildSpec struct {
 	Stack   string
 	Service string
 	// Code writes the code as an archive without compression, with an owner
-	// for its files. It can be called more than once.
-	Code func(out io.Writer, uid, gid int) error
+	// for its files, until the context ends. It can be called more than once.
+	Code func(ctx context.Context, out io.Writer, uid, gid int) error
 	// Dockerfile is its path in the code. Without one, Buildpacks build it.
 	Dockerfile string
 	// Target is a stage of the Dockerfile, or empty for the last one.
@@ -52,10 +52,14 @@ type BuildSpec struct {
 	// Previous is the image of the last build, or empty. Buildpacks use its
 	// layers again.
 	Previous string
-	// Fresh downloads again the images that the build starts from, and does
-	// not let anybody change them meanwhile. It is for a stack with access to
-	// the server: anybody who can tag an image can put another one in the
-	// place of the base of this one.
+	// Cache is a name that nobody can guess, for what a Dockerfile keeps with
+	// "--mount=type=cache". Without it, every build of the server shares it.
+	Cache string
+	// Fresh trusts nothing that is already in the server. It downloads again
+	// the images that the build starts from, does not let anybody change them
+	// meanwhile, and uses nothing that another build left. It is for a stack
+	// with access to the server: anybody who can tag an image, or build one,
+	// could put something in this one.
 	Fresh bool
 	// Credentials returns the ones of the registry of an image, or nil.
 	Credentials func(ctx context.Context, image string) (*Credentials, error)

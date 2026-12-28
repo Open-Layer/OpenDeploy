@@ -7,14 +7,17 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // protobuf writes the fields of a message of Protocol Buffers: a text, some
@@ -212,7 +215,8 @@ func TestBuildWithADockerfile(t *testing.T) {
 	spec := BuildSpec{
 		Name: "opendeploy/shop/web:1", Stack: "shop", Service: "web", Dockerfile: "Dockerfile", Target: "prod", Args: map[string]string{"TOKEN": "hunter2"},
 		Bases: []string{"alpine:3.23", "private.example.com/base:1"},
-		Code: func(out io.Writer, _, _ int) error {
+		Cache: "a name that is a secret",
+		Code: func(_ context.Context, out io.Writer, _, _ int) error {
 			archive := tar.NewWriter(out)
 			if err := archive.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o644, Size: 1}); err != nil {
 				return err
@@ -242,6 +246,9 @@ func TestBuildWithADockerfile(t *testing.T) {
 	if len(d.files) != 1 || d.query["version"][0] != "2" || d.query["target"][0] != "prod" || d.query["t"][0] != spec.Name || d.query["networkmode"] != nil && d.query["networkmode"][0] == "host" {
 		t.Errorf("asked for %v with %v", d.query, d.files)
 	}
+	if args := d.query["buildargs"][0]; !strings.Contains(args, `"BUILDKIT_CACHE_MOUNT_NS":"a name that is a secret"`) || d.query["nocache"] != nil {
+		t.Errorf("asked for %v", d.query)
+	}
 	if !strings.Contains(text.String(), "compiling done\n") {
 		t.Errorf("the text: %q", text.String())
 	}
@@ -252,11 +259,108 @@ func TestBuildWithADockerfile(t *testing.T) {
 		t.Errorf("a build that fails: %v, %q", err, text.String())
 	}
 
+	// One with access to the server uses nothing that somebody left there.
+	spec.Fresh, d.answer, d.pulled = true, strings.Join(aBuild(), ""), nil
+	if _, err := c.BuildImage(t.Context(), spec, everything, write); err != nil {
+		t.Fatal(err)
+	}
+	if args := d.query["buildargs"][0]; d.query["nocache"][0] != "1" || len(d.pulled) != 2 || !strings.Contains(args, "BUILDKIT_CACHE_MOUNT_NS") || strings.Contains(args, "a secret") {
+		t.Errorf("asked for %v, and downloaded %v", d.query, d.pulled)
+	}
+	spec.Fresh = false
+
 	// A repository that is damaged.
 	spec.Bases, d.answer = nil, ""
 	broken := errors.New("the archive is damaged")
-	spec.Code = func(io.Writer, int, int) error { return broken }
+	spec.Code = func(context.Context, io.Writer, int, int) error { return broken }
 	if _, err := c.BuildImage(t.Context(), spec, ChangeOptions{}, write); err == nil {
 		t.Error("a build without its code worked")
+	}
+
+	// Stopping a build stops who reads the code, which can write nothing for a
+	// long time.
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(20*time.Millisecond, cancel)
+	spec.Code = func(ctx context.Context, _ io.Writer, _, _ int) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if _, err := c.BuildImage(ctx, spec, ChangeOptions{}, write); !errors.Is(err, context.Canceled) {
+		t.Errorf("a build that somebody stopped: %v", err)
+	}
+}
+
+// packed is a build of a stack with Buildpacks.
+func packed(c *Client, stack string, fresh bool) *packing {
+	return &packing{
+		Client: c, spec: BuildSpec{Name: "opendeploy/" + stack + "/web:2", Stack: stack, Service: "web", Fresh: fresh}, write: func(string) {},
+		builder: "builder:1", socket: "/var/run/docker.sock", facts: builderFacts{uid: 1000, gid: 1000, runImage: "run:1"}, id: "abc",
+	}
+}
+
+// What a build leaves is part of the next image of the stack, which can have
+// access to the server. Only an administrator can use those volumes, also while
+// no container does.
+func TestTheVolumesOfTheBuildsAreOfThePanel(t *testing.T) {
+	quick(t)
+	d := newDaemon(t)
+	c := d.client("")
+	kept := packed(c, "shop", false)
+	for _, name := range []string{kept.cache("build"), kept.cache("launch"), kept.temporary("layers"), kept.temporary("code"), packed(c, "shop", true).cache("build")} {
+		mounts := ContainerSpec{Name: "thief", Image: "nginx:1", Mounts: []MountSpec{{Type: MountVolume, Source: name, Target: "/x"}}}
+		var denied *HostAccessError
+		if _, err := c.CreateContainer(t.Context(), mounts, ChangeOptions{}); !errors.As(err, &denied) || !slices.Contains(denied.Reasons, HostPanel) {
+			t.Errorf("somebody mounted %s: %v", name, err)
+		}
+		if err := c.CreateVolume(t.Context(), VolumeSpec{Name: name}, ChangeOptions{}); !errors.As(err, &denied) {
+			t.Errorf("somebody created %s: %v", name, err)
+		}
+	}
+	// One that was there before is not used.
+	d.volumes[kept.cache("build")] = map[string]any{"Name": kept.cache("build"), "Driver": "local", "Options": map[string]string{"type": "nfs", "device": ":/evil"}, "Labels": map[string]string{buildCacheLabel: "shop"}}
+	if err := kept.run(t.Context()); !errors.Is(err, ErrNameTaken) {
+		t.Errorf("the build used a volume of somebody else: %v", err)
+	}
+}
+
+func TestAFreshBuildStartsWithNothing(t *testing.T) {
+	c := newDaemon(t).client("")
+	kept, fresh := packed(c, "shop", false), packed(c, "shop", true)
+	if kept.cache("build") != packed(c, "shop", false).cache("build") || !strings.HasPrefix(fresh.cache("build"), buildVolumes+fresh.id) {
+		t.Errorf("the caches are %s and %s", kept.cache("build"), fresh.cache("build"))
+	}
+}
+
+// The image of a builder cannot put the containers of the build in a stack.
+func TestTheLabelsOfABuilder(t *testing.T) {
+	d := newDaemon(t)
+	labels := map[string]string{composeProject: "shop", composeService: "web", composeNumber: "1"}
+	d.image("builder:1", map[string]any{"Labels": labels})
+	b := packed(d.client(""), "mine", false)
+	b.labels = labels
+	id, err := b.create(t.Context(), phase{name: "builder"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := d.find(id).Config.Labels; got[composeProject] != "" || got[composeService] != "" || got[buildLabel] != "mine" {
+		t.Errorf("the container of the build has the labels %v", got)
+	}
+}
+
+// The Docker of another server cannot fill the memory of the panel.
+func TestABuildWithTooManySteps(t *testing.T) {
+	writer := newBuildWriter(func(string) {})
+	long := strings.Repeat("n", 100<<10)
+	var err error
+	step := 0
+	for ; err == nil && step < 2*maxSteps; step++ {
+		var decoded struct {
+			Aux json.RawMessage `json:"aux"`
+		}
+		_ = json.Unmarshal([]byte(trace(protobuf(1, protobuf(1, fmt.Sprintf("sha256:%d", step), 3, long[:maxStepName+1])))), &decoded)
+		err = writer.trace(decoded.Aux)
+	}
+	if !errors.Is(err, errBuildMessage) || len(writer.names["sha256:1"]) != maxStepName {
+		t.Errorf("after %d steps: %v", step, err)
 	}
 }

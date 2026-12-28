@@ -239,6 +239,11 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 			Labels       map[string]string
 		}
 		_ = json.NewDecoder(r.Body).Decode(&request)
+		// Docker answers with the one that has the name.
+		if existing := d.volumes[request.Name]; existing != nil {
+			d.answer(w, http.StatusCreated, existing)
+			return
+		}
 		if d.step(w, "create volume "+request.Name) {
 			d.volumes[request.Name] = map[string]any{"Name": request.Name, "Driver": cmp.Or(request.Driver, "local"), "Options": request.DriverOpts, "Labels": request.Labels}
 			d.answer(w, http.StatusCreated, d.volumes[request.Name])

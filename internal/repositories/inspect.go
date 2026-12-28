@@ -126,7 +126,9 @@ func (s *Service) Inspect(ctx context.Context, account int64, text, branch, fold
 		if err != nil && !errors.Is(err, git.ErrTooLarge) {
 			return Look{}, Explain(err)
 		}
-		for _, port := range source.ReadDockerfile(string(content), nil).Ports {
+		// One that is too large has no ports to propose. The build says it.
+		read, _ := source.ReadDockerfile(string(content), nil)
+		for _, port := range read.Ports {
 			if number, protocol, _ := strings.Cut(port, "/"); protocol == "tcp" {
 				if n, err := strconv.Atoi(number); err == nil {
 					out.Ports = append(out.Ports, n)

@@ -51,6 +51,17 @@ func inside(folder, name string) (string, bool) {
 	return out, out != ".." && !strings.HasPrefix(out, "../")
 }
 
+// builderArg says whether an argument is for the builder of Docker, and not for
+// the Dockerfile. What a step does through a proxy stays in the cache of the
+// server as if there were none, and another stack would use it.
+func builderArg(name string) bool {
+	switch strings.ToLower(name) {
+	case "http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "all_proxy":
+		return true
+	}
+	return strings.HasPrefix(strings.ToUpper(name), "BUILDKIT_")
+}
+
 func (s *serviceConverter) build(in *types.BuildConfig) {
 	out := Build{Service: s.out.Name, Target: strings.TrimSpace(in.Target)}
 	// Whatever name the file gives to the image, the panel gives it another
@@ -72,6 +83,10 @@ func (s *serviceConverter) build(in *types.BuildConfig) {
 		return
 	}
 	for _, name := range slices.Sorted(maps.Keys(in.Args)) {
+		if builderArg(name) {
+			s.fail("build.args."+name, CodeUnsupportedValue, "it changes how the builder of Docker works, and with it the builds of the other stacks")
+			continue
+		}
 		// One without a value takes the one of the variables of the stack. If
 		// they do not have it, the Dockerfile has its own.
 		if value := in.Args[name]; value != nil {

@@ -54,10 +54,16 @@ type Service struct {
 
 	mu     sync.Mutex
 	closed bool
-	// busy has the stacks that something is changing, and pushed the last
-	// commit that somebody pushed to one of them meanwhile.
-	busy   map[string]bool
-	pushed map[string]string
+	// busy has the stacks that something is changing. freed closes, and is
+	// another one, when that ends for any of them.
+	busy  map[string]bool
+	freed chan struct{}
+	// noticing has the stacks with notices of pushes to deal with, and pushed
+	// the commit of the last one of each.
+	noticing map[string]bool
+	pushed   map[string]string
+	// waits is noticeWaits, except in the tests.
+	waits []time.Duration
 	// last has the last deployment of each stack since the panel started.
 	last map[string]*deployment
 	jobs sync.WaitGroup
@@ -82,7 +88,8 @@ func New(ctx context.Context, options Options) (*Service, error) {
 		options.Log.Warn("the panel stopped while it deployed some stacks: deploy them again", "server", options.Server, "stacks", count)
 	}
 	return &Service{
-		Options: options, ctx: ctx, busy: map[string]bool{}, pushed: map[string]string{}, last: map[string]*deployment{}, building: make(chan struct{}, 1),
+		Options: options, ctx: ctx, busy: map[string]bool{}, freed: make(chan struct{}), noticing: map[string]bool{}, pushed: map[string]string{}, waits: noticeWaits,
+		last: map[string]*deployment{}, building: make(chan struct{}, 1),
 	}, nil
 }
 
@@ -180,8 +187,10 @@ func notFound() error {
 	return spec.NotFound("stack.not_found", "there is no such stack")
 }
 
+const codeBusy = "stack.busy"
+
 func busy() error {
-	return spec.Conflict("stack.busy", "another change of this stack is running")
+	return spec.Conflict(codeBusy, "another change of this stack is running")
 }
 
 // reserve makes sure that only one thing changes a stack at a time.
@@ -198,28 +207,42 @@ func (s *Service) reserve(name string) (release func(), err error) {
 	return s.freeing(name), nil
 }
 
-// freeing returns what ends the change of a stack. If somebody pushed to its
-// branch meanwhile, an automatic deployment starts, and the stack is not free
-// yet.
+// freeing returns what ends the change of a stack.
 func (s *Service) freeing(name string) func() {
 	return sync.OnceFunc(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		hash, again := s.pushed[name]
-		delete(s.pushed, name)
-		if again && !s.closed && s.ctx.Err() == nil {
-			s.jobs.Go(func() { s.automatic(name, hash) })
-			return
-		}
 		delete(s.busy, name)
+		close(s.freed)
+		s.freed = make(chan struct{})
 	})
 }
 
-// Busy says whether something is changing a stack.
+// await is reserve for who can wait until nothing else changes the stack.
+func (s *Service) await(ctx context.Context, name string) (release func(), err error) {
+	for {
+		// The channel is of before asking, so nothing ends unseen.
+		s.mu.Lock()
+		freed := s.freed
+		s.mu.Unlock()
+		release, err := s.reserve(name)
+		var visible *spec.Error
+		if err == nil || !errors.As(err, &visible) || visible.Code != codeBusy {
+			return release, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-freed:
+		}
+	}
+}
+
+// Busy says whether something is changing a stack, or is about to.
 func (s *Service) Busy() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.busy) > 0
+	return len(s.busy) > 0 || len(s.noticing) > 0
 }
 
 // Manages says whether the panel has a stack.
@@ -442,6 +465,13 @@ func Unusable(err error) error {
 
 // Check says what deploying a request would do, and changes nothing.
 func (s *Service) Check(ctx context.Context, request Request, options docker.ChangeOptions) (Check, error) {
+	if request.Latest {
+		texts, err := s.Texts(ctx, request.Name)
+		if err != nil {
+			return Check{}, err
+		}
+		request.File, request.Variables = texts.Last.File, texts.Last.Variables
+	}
 	w, err := s.resolve(ctx, request)
 	if err != nil {
 		return Check{}, err
@@ -488,6 +518,10 @@ type Request struct {
 	// the commit that works now, and Latest the last one of the branch.
 	Commit string
 	Latest bool
+	// Accept says that whoever asks knows that the stack will have access to
+	// the server, for a text that they did not write themselves. It only counts
+	// with the commit that they saw.
+	Accept bool
 	// pushed says that nobody asked for it: somebody pushed to the branch.
 	pushed bool
 }
@@ -551,16 +585,29 @@ func (s *Service) begin(ctx context.Context, w *work, free func()) error {
 			return s.Explain(err)
 		}
 		w.plan = plan
+		if err := s.approve(ctx, w); err != nil {
+			return err
+		}
 	}
 
 	var (
 		stored store.Stack
 		err    error
 	)
+	last := w.request.Source
+	if w.refused != nil && !w.request.New {
+		// The text of a push that the panel refuses is only in its release.
+		// Otherwise it would be the next one that somebody deploys.
+		texts, err := s.Store.StackTexts(ctx, s.Server, name)
+		if err != nil {
+			return err
+		}
+		last.File, last.Variables = texts.Last.File, texts.Last.Variables
+	}
 	if w.request.New {
 		stored, err = s.Store.CreateStack(ctx, s.Server, name, w.request.File, w.request.Variables)
 	} else {
-		stored, err = s.Store.UpdateStack(ctx, s.Server, name, w.request.File, w.request.Variables)
+		stored, err = s.Store.UpdateStack(ctx, s.Server, name, last.File, last.Variables)
 	}
 	switch {
 	case errors.Is(err, store.ErrStackName):
@@ -599,6 +646,37 @@ func (s *Service) begin(ctx context.Context, w *work, free func()) error {
 	return nil
 }
 
+// approve fails when a stack would have access to the server because of a text
+// that whoever asks may not have seen: the one of a repository, or the one of
+// another release. They have to say that they know, for one commit.
+func (s *Service) approve(ctx context.Context, w *work) error {
+	if w.repository == nil || len(w.plan.Access) == 0 || w.written {
+		return nil
+	}
+	if !w.request.New {
+		texts, err := s.Store.StackTexts(ctx, s.Server, w.request.Name)
+		if err != nil {
+			return err
+		}
+		if now := texts.Deployed; now != nil && now.File == w.request.File && now.Variables == w.request.Variables {
+			return nil
+		}
+	}
+	if w.request.Accept && (w.request.Commit != "" || w.repository.File == "" || w.release.Origin == store.OriginRollback) {
+		return nil
+	}
+	problem := &spec.Error{
+		Status: http.StatusConflict, Code: "stack.needs_approval",
+		Detail: "the stack would have access to the server, and its file is not the one that works now: look at it, and accept it for this commit",
+	}
+	for _, access := range w.plan.Access {
+		for _, reason := range access.Reasons {
+			problem.Fields = append(problem.Fields, spec.FieldError{Field: access.Kind + "s." + access.Name, Code: reason})
+		}
+	}
+	return problem
+}
+
 func (s *Service) beginRelease(ctx context.Context, w *work, id int64) error {
 	if w.moved {
 		err := s.Store.SetStackRepository(ctx, id, *w.repository)
@@ -606,6 +684,11 @@ func (s *Service) beginRelease(ctx context.Context, w *work, id int64) error {
 			return spec.NotFound("git.no_account", "there is no such account of Git")
 		}
 		if err != nil {
+			return err
+		}
+	}
+	if w.head && w.release.Hash != "" {
+		if err := s.Store.SetStackSeen(ctx, id, w.release.Hash); err != nil {
 			return err
 		}
 	}

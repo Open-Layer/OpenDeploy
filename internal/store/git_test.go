@@ -68,7 +68,13 @@ func TestStackRepository(t *testing.T) {
 	if err := s.SetStackHook(ctx, stack.ID, StackRepository{Hook: "random", HookURL: "https://a/random", HookSecret: []byte("secret"), HookID: "7"}); err != nil {
 		t.Fatal(err)
 	}
-	// Another branch keeps the webhook.
+	if err := s.SetStackSeen(ctx, stack.ID, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.StackRepository(ctx, stack.ID); err != nil || got.Seen != "abc" {
+		t.Errorf("the last commit is %q, %v", got.Seen, err)
+	}
+	// Another branch keeps the webhook, and has other commits.
 	r.Branch = "next"
 	if err := s.SetStackRepository(ctx, stack.ID, r); err != nil {
 		t.Fatal(err)

@@ -19,8 +19,8 @@ import (
 )
 
 // testCode returns the code of an application with some files.
-func testCode(files map[string]string) func(out io.Writer, uid, gid int) error {
-	return func(out io.Writer, uid, gid int) error {
+func testCode(files map[string]string) func(_ context.Context, out io.Writer, uid, gid int) error {
+	return func(_ context.Context, out io.Writer, uid, gid int) error {
 		w := tar.NewWriter(out)
 		for _, name := range slices.Sorted(maps.Keys(files)) {
 			if err := w.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(files[name])), Uid: uid, Gid: gid}); err != nil {
@@ -95,8 +95,11 @@ func TestIntegrationBuildWithADockerfile(t *testing.T) {
 	spec := BuildSpec{
 		Name: name + ":1", Stack: name, Service: "web", Dockerfile: "docker/web.Dockerfile", Target: "run", Args: map[string]string{"GREETING": "hello from the build", "PASSWORD": "a-secret-value"},
 		Code: testCode(map[string]string{
-			"docker/web.Dockerfile": "FROM busybox:stable AS run\nARG GREETING\nCOPY message.txt /\nRUN echo \"$GREETING\" >> /message.txt && echo 'this is what the step wrote'\nCMD [\"cat\", \"/message.txt\"]\nFROM run AS broken\nRUN exit 7\n",
+			"docker/web.Dockerfile": "FROM busybox:stable AS run\nARG GREETING\nCOPY run.txt message.txt /\nRUN echo \"$GREETING\" >> /message.txt && echo 'this is what the step wrote'\nCMD [\"cat\", \"/message.txt\"]\nFROM run AS broken\nRUN exit 7\n",
 			"message.txt":           "a file of the repository\n",
+			// The server keeps the steps of another run of the test, and those
+			// write nothing.
+			"run.txt": time.Now().String(),
 		}),
 	}
 	id, text, err := testBuild(ctx, t, c, spec, ChangeOptions{})
@@ -104,7 +107,7 @@ func TestIntegrationBuildWithADockerfile(t *testing.T) {
 		t.Fatalf("built %q, %v\n%s", id, err, text)
 	}
 	t.Log(text)
-	for _, want := range []string{"COPY message.txt /", "RUN echo", "this is what the step wrote\n"} {
+	for _, want := range []string{"COPY run.txt message.txt /", "RUN echo", "this is what the step wrote\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the build did not write %q", want)
 		}
@@ -130,7 +133,7 @@ func TestIntegrationBuildWithADockerfile(t *testing.T) {
 	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, ErrBuild) {
 		t.Errorf("a Dockerfile that is not there: %v\n%s", err, text)
 	}
-	spec.Code = func(io.Writer, int, int) error { return io.ErrUnexpectedEOF }
+	spec.Code = func(context.Context, io.Writer, int, int) error { return io.ErrUnexpectedEOF }
 	if _, _, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("code that cannot be read: %v", err)
 	}
@@ -211,6 +214,52 @@ func TestIntegrationABaseOfSomebodyElse(t *testing.T) {
 	}
 }
 
+// The builds of a server share its BuildKit. What one of them leaves there must
+// not get into the images of another stack, and nothing at all into the ones with
+// access to the server.
+func TestIntegrationTheCacheOfAnotherStack(t *testing.T) {
+	c, ctx := engine(t)
+	run := testName(t)
+	build := func(stack, cache, dockerfile string, fresh bool) (id, text string) {
+		t.Helper()
+		spec := BuildSpec{
+			Name: run + "-" + stack + ":1", Stack: run + "-" + stack, Service: "web", Dockerfile: "Dockerfile", Cache: cache, Fresh: fresh,
+			Code: testCode(map[string]string{"Dockerfile": dockerfile}),
+		}
+		id, text, err := testBuild(ctx, t, c, spec, everything)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", stack, err, text)
+		}
+		return id, text
+	}
+	mount := "RUN --mount=type=cache,id=" + run + ",target=/cache "
+	poison := "FROM busybox:stable\n" + mount + "echo poison > /cache/x\n"
+	read := func(step string) string {
+		return "FROM busybox:stable\n" + mount + "cat /cache/x > /found 2>&1 || true; echo " + step + "\nCMD [\"cat\", \"/found\"]\n"
+	}
+	build("bad", run+"-bad", poison, false)
+	for _, test := range []struct {
+		stack, cache string
+		fresh, found bool
+	}{
+		{"bad", run + "-bad", false, true},
+		{"good", run + "-good", false, false},
+		{"owner", run + "-bad", true, false},
+	} {
+		id, _ := build(test.stack, test.cache, read(test.stack), test.fresh)
+		if got := outputOf(ctx, t, c, id); strings.Contains(got, "poison") != test.found {
+			t.Errorf("%s, fresh %v, finds %q", test.stack, test.fresh, got)
+		}
+	}
+	// A step that is in the cache can be of anybody.
+	if _, text := build("bad", run+"-bad", read("bad"), false); !strings.Contains(text, "(cached)") {
+		t.Errorf("the same build again:\n%s", text)
+	}
+	if _, text := build("bad", run+"-bad", read("bad"), true); strings.Contains(text, "echo bad (cached)") {
+		t.Errorf("a build with access used a step of the cache:\n%s", text)
+	}
+}
+
 func TestIntegrationAPrivateBase(t *testing.T) {
 	c, ctx := engine(t)
 	credentials := testRegistry(ctx, t, c)
@@ -284,6 +333,33 @@ func TestIntegrationBuildWithBuildpacks(t *testing.T) {
 	spec.Name, spec.Code = name+":3", testCode(map[string]string{"notes.txt": "this is not an application"})
 	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, ErrNoBuildpack) {
 		t.Errorf("code that nobody knows: %v\n%s", err, text)
+	}
+
+	// One with access to the server uses nothing of those, and leaves nothing.
+	caches := func() []string {
+		t.Helper()
+		found, err := c.api.VolumeList(ctx, client.VolumeListOptions{Filters: make(client.Filters).Add("label", buildCacheLabel+"="+name)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, item := range found.Items {
+			out = append(out, item.Name)
+		}
+		return out
+	}
+	if len(caches()) != 2 {
+		t.Errorf("the builds keep %q", caches())
+	}
+	if err := c.ForgetBuilds(ctx, name); err != nil {
+		t.Fatal(err)
+	}
+	spec.Name, spec.Previous, spec.Fresh, spec.Code = name+":4", name+":2", true, testCode(files)
+	if id, text, err = testBuild(ctx, t, c, spec, everything); err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	if got := outputOf(ctx, t, c, id); !strings.Contains(got, "another") || len(caches()) != 0 {
+		t.Errorf("with access, the application writes %q, and the builds keep %q", got, caches())
 	}
 
 	// Nothing of the builds stays, apart from what the next one uses.

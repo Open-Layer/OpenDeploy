@@ -125,6 +125,8 @@ func (c *Client) buildWithBuildpacks(ctx context.Context, spec BuildSpec, option
 	if spec.Fresh {
 		defer c.ReserveImages([]string{builder})()
 		options.AllowHostAccess = true
+		// Anybody who builds in the server could have made it.
+		spec.Previous = ""
 	}
 	if err := c.have(ctx, spec, builder, options, write); err != nil {
 		return err
@@ -154,7 +156,10 @@ func (c *Client) buildWithBuildpacks(ctx context.Context, spec BuildSpec, option
 		return err
 	}
 
-	b := &packing{Client: c, spec: spec, write: write, builder: image.ID, socket: socket, facts: facts, id: randomSuffix() + randomSuffix()}
+	b := &packing{
+		Client: c, spec: spec, write: write, builder: image.ID, labels: image.Config.Labels, socket: socket, facts: facts,
+		id: randomSuffix() + randomSuffix(),
+	}
 	defer b.clean(ctx)
 	return b.run(ctx)
 }
@@ -165,19 +170,25 @@ type packing struct {
 	spec    BuildSpec
 	write   func(string)
 	builder string
-	socket  string
-	facts   builderFacts
-	id      string
+	// labels are the ones of the builder.
+	labels map[string]string
+	socket string
+	facts  builderFacts
+	id     string
 
 	containers []string
 	volumes    []string
 }
 
-func (b *packing) temporary(part string) string { return "opendeploy-build-" + b.id + "-" + part }
+func (b *packing) temporary(part string) string { return buildVolumes + b.id + "-" + part }
 
 // cache is the name of the volume where the builds of a service keep something.
+// A fresh build starts with nothing, and leaves nothing.
 func (b *packing) cache(part string) string {
-	return "opendeploy-cache-" + b.spec.Stack + "-" + part + "-" + shortHash(b.spec.Stack+"\x00"+b.spec.Service)
+	if b.spec.Fresh {
+		return b.temporary("cache-" + part)
+	}
+	return cacheVolumes + b.spec.Stack + "-" + part + "-" + shortHash(b.spec.Stack+"\x00"+b.spec.Service)
 }
 
 // phase is one of the programs.
@@ -190,16 +201,25 @@ type phase struct {
 }
 
 func (b *packing) run(ctx context.Context) error {
-	for _, part := range []string{"layers", "code"} {
-		name := b.temporary(part)
-		if _, err := b.api.VolumeCreate(ctx, client.VolumeCreateOptions{Name: name, Labels: map[string]string{buildLabel: b.spec.Stack}}); err != nil {
+	volumes := map[string]string{b.temporary("layers"): buildLabel, b.temporary("code"): buildLabel}
+	for _, part := range []string{"build", "launch"} {
+		volumes[b.cache(part)] = buildCacheLabel
+		if b.spec.Fresh {
+			volumes[b.cache(part)] = buildLabel
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(volumes)) {
+		label := volumes[name]
+		created, err := b.api.VolumeCreate(ctx, client.VolumeCreateOptions{Name: name, Labels: map[string]string{label: b.spec.Stack}})
+		if err != nil {
 			return translate(err)
 		}
-		b.volumes = append(b.volumes, name)
-	}
-	for _, part := range []string{"build", "launch"} {
-		if _, err := b.api.VolumeCreate(ctx, client.VolumeCreateOptions{Name: b.cache(part), Labels: map[string]string{buildCacheLabel: b.spec.Stack}}); err != nil {
-			return translate(err)
+		// Docker answers with the one that has the name, whoever created it.
+		if found := created.Volume; found.Labels[label] != b.spec.Stack || len(found.Options) > 0 {
+			return fmt.Errorf("%w: the volume %s is not of the panel", ErrNameTaken, name)
+		}
+		if label == buildLabel {
+			b.volumes = append(b.volumes, name)
 		}
 	}
 
@@ -273,6 +293,8 @@ func (b *packing) create(ctx context.Context, p phase) (string, error) {
 			mount.Mount{Type: mount.TypeBind, Source: b.socket, Target: remote.Socket},
 		)
 	}
+	// The image can have labels that put its containers in a stack.
+	config.Labels = withoutStackOf(b.labels, config.Labels, nil)
 	created, err := b.api.ContainerCreate(ctx, client.ContainerCreateOptions{Name: b.temporary(p.name), Config: config, HostConfig: host})
 	if err != nil {
 		return "", translate(err)
@@ -307,14 +329,19 @@ func (b *packing) variables(ctx context.Context, id string) error {
 func (b *packing) code(ctx context.Context, id string) error {
 	reader, writer := io.Pipe()
 	written := make(chan error, 1)
+	reading, stop := context.WithCancel(ctx)
+	defer stop()
 	go func() {
-		err := b.spec.Code(writer, b.facts.uid, b.facts.gid)
+		err := b.spec.Code(reading, writer, b.facts.uid, b.facts.gid)
 		_ = writer.CloseWithError(err)
 		written <- err
 	}()
 	_, err := b.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: codeFolder, Content: reader, CopyUIDGID: true})
+	if err != nil {
+		stop()
+	}
 	_ = reader.Close()
-	if problem := <-written; problem != nil && !errors.Is(problem, io.ErrClosedPipe) {
+	if problem := <-written; problem != nil && !errors.Is(problem, io.ErrClosedPipe) && !errors.Is(problem, context.Canceled) {
 		return problem
 	}
 	return translate(err)

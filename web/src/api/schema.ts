@@ -559,6 +559,10 @@ export interface NewSession {
 }
 
 export interface NewStack {
+  /** Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit. */
+  acceptAccess?: boolean;
+  /** The whole hash of the commit to deploy. Without it, the last one of the branch. */
+  commit?: string;
   /** A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out. */
   file?: string;
   /** Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted. */
@@ -898,6 +902,11 @@ export interface StackAbout {
   website: string;
 }
 
+export interface StackAcceptance {
+  /** Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit. */
+  acceptAccess?: boolean;
+}
+
 export interface StackAccess {
   /** As "services.web" or "volumes.data". */
   field: string;
@@ -932,6 +941,8 @@ export interface StackCheckService {
 }
 
 export interface StackDeploy {
+  /** Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit. */
+  acceptAccess?: boolean;
   /** The whole hash of a commit. Without it, the last one of the branch. */
   commit?: string;
   /** Downloads the images again, and builds again the ones of the repository. */
@@ -984,16 +995,6 @@ export interface StackDetail {
   volumes: string[];
 }
 
-export interface StackDraft {
-  /** A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out. */
-  file?: string;
-  name: string;
-  /** Where the code is, for the services with build. Without it, a stack that has a repository keeps it. */
-  repository?: StackRepositoryChoice;
-  /** As in a .env file. They take the place of ${NAME} in the file. */
-  variables?: string;
-}
-
 export interface StackLog {
   /** What comes after the events of before. */
   text: string;
@@ -1008,6 +1009,20 @@ export interface StackProblem {
   field: string;
   /** Whether the previous container of the service is back. */
   restored: boolean;
+}
+
+export interface StackQuestion {
+  /** The whole hash of the commit to check. Without it, the one that the same text would deploy. */
+  commit?: string;
+  /** A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out. */
+  file?: string;
+  /** Asks about the last commit of the branch with the file and the variables that the stack has, as stacks.deploy. The ones of the request do not count. */
+  latest?: boolean;
+  name: string;
+  /** Where the code is, for the services with build. Without it, a stack that has a repository keeps it. */
+  repository?: StackRepositoryChoice;
+  /** As in a .env file. They take the place of ${NAME} in the file. */
+  variables?: string;
 }
 
 export interface StackRelease {
@@ -1112,6 +1127,10 @@ export interface StackText {
 }
 
 export interface StackUpdate {
+  /** Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit. */
+  acceptAccess?: boolean;
+  /** The whole hash of the commit to deploy. Without it, the one that works now, or the last one of another repository or branch. */
+  commit?: string;
   /** Only a stack whose file is in its repository can leave it out. */
   file?: string;
   /** Downloads the images again, also the ones that the server has, to use newer ones with the same name. */
@@ -1135,13 +1154,15 @@ export interface StackWebhook {
   /** Whether the panel created it in the server of the repository. Otherwise somebody has to do it there, with the address and the secret. */
   created: boolean;
   enabled: boolean;
+  /** The address of the panel that an administrator chose for the webhooks. Empty when nobody did. */
+  panel: string;
   /** Why the panel could not create it, as a code of the errors. Only the answer to turning it on has it. */
   problem: string;
   secret: string;
 }
 
 export interface StackWebhookChange {
-  /** The address of the panel for the server of the repository. */
+  /** The address of the panel for the server of the repository. Without it, the one that an administrator chose the last time. Another one needs the permission settings.manage. */
   address?: string;
   /** Asks that server to accept any certificate of the panel, as the one that the panel makes for itself. A notice has a signature, and no secret except in GitLab. */
   anyCertificate?: boolean;
@@ -1924,7 +1945,7 @@ export interface Operations {
       server: number;
     };
     query: Record<string, never>;
-    body: StackDraft;
+    body: StackQuestion;
     result: StackCheck;
   };
   /** Stores a new stack and starts to deploy it. */
@@ -2047,7 +2068,7 @@ export interface Operations {
       server: number;
     };
     query: Record<string, never>;
-    body: undefined;
+    body: StackAcceptance | undefined;
     result: StackDetail;
   };
   /** Turns on or off that a push deploys a stack. */

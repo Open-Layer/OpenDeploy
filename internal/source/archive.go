@@ -10,6 +10,7 @@ package source
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,13 +27,18 @@ const (
 	maxFiles = 200_000
 	// maxText is the size of a file that the panel reads, as a Dockerfile.
 	maxText = 256 << 10
+	// maxPath and maxDepth are for one path, as in Linux, and maxPaths is how
+	// much all of them add up to: the panel keeps them in its memory.
+	maxPath  = 4096
+	maxDepth = 255
+	maxPaths = 64 << 20
 )
 
 var (
 	// ErrDamaged says that the archive cannot be read.
 	ErrDamaged = errors.New("source: the archive of the repository is damaged")
 	// ErrTooLarge says that the code is more than the panel accepts.
-	ErrTooLarge = errors.New("source: the repository is too large")
+	ErrTooLarge = errors.New("source: the repository, or a file that the panel reads, is too large")
 	// ErrNoFolder says that the repository does not have a folder.
 	ErrNoFolder = errors.New("source: the repository does not have the folder")
 )
@@ -48,12 +54,14 @@ type Code struct {
 
 // Open reads what an archive has. The file is a .tar.gz with one folder that
 // has everything, as the Git servers write it.
-func Open(file string) (*Code, error) {
+func Open(ctx context.Context, file string) (*Code, error) {
 	c := &Code{file: file, folders: map[string]bool{".": true}, files: map[string]int64{}}
 	var total int64
-	count := 0
-	err := c.walk(func(name string, header *tar.Header, _ io.Reader) error {
-		if count++; count > maxFiles {
+	count, paths := 0, 0
+	err := c.walk(ctx, func(name string, header *tar.Header, _ io.Reader) error {
+		count++
+		paths += len(name)
+		if count > maxFiles || paths > maxPaths || len(c.folders) > maxFiles {
 			return ErrTooLarge
 		}
 		if total += header.Size; total > maxCode {
@@ -76,15 +84,31 @@ func Open(file string) (*Code, error) {
 	return c, nil
 }
 
+// untilDone reads until a context ends.
+type untilDone struct {
+	ctx context.Context
+	in  io.Reader
+}
+
+func (r untilDone) Read(into []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.in.Read(into)
+}
+
 // walk reads the archive. each receives the path of an entry in the repository,
-// and it can read its content.
-func (c *Code) walk(each func(name string, header *tar.Header, content io.Reader) error) error {
+// and it can read its content. It ends when the context does.
+func (c *Code) walk(ctx context.Context, each func(name string, header *tar.Header, content io.Reader) error) error {
 	file, err := os.Open(c.file)
 	if err != nil {
 		return fmt.Errorf("source: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	compressed, err := gzip.NewReader(file)
+	compressed, err := gzip.NewReader(untilDone{ctx, file})
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrDamaged, err)
 	}
@@ -94,6 +118,10 @@ func (c *Code) walk(each func(name string, header *tar.Header, content io.Reader
 	reader := tar.NewReader(limited)
 	for {
 		header, err := reader.Next()
+		// What is already out of the disk can still have many entries.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if errors.Is(err, io.EOF) {
 			if limited.N <= 0 {
 				return ErrTooLarge
@@ -114,6 +142,9 @@ func (c *Code) walk(each func(name string, header *tar.Header, content io.Reader
 		}
 		if strings.ContainsRune(header.Name, 0) || strings.ContainsRune(header.Linkname, 0) || path.IsAbs(header.Name) {
 			return fmt.Errorf("%w: it has a path that is not valid", ErrDamaged)
+		}
+		if len(header.Name) > maxPath || len(header.Linkname) > maxPath || strings.Count(header.Name, "/") > maxDepth {
+			return fmt.Errorf("%w: it has a path that is too long", ErrTooLarge)
 		}
 		// The first folder has the name of the repository and its commit.
 		_, name, _ := strings.Cut(strings.TrimPrefix(header.Name, "./"), "/")
@@ -144,7 +175,7 @@ func (c *Code) HasFile(name string) bool {
 var errFound = errors.New("found")
 
 // Text returns a file, or false if the repository does not have it.
-func (c *Code) Text(name string) (string, bool, error) {
+func (c *Code) Text(ctx context.Context, name string) (string, bool, error) {
 	name = path.Clean(name)
 	size, found := c.files[name]
 	if !found {
@@ -154,11 +185,13 @@ func (c *Code) Text(name string) (string, bool, error) {
 		return "", false, fmt.Errorf("%w: %s has more than %d KB", ErrTooLarge, name, maxText>>10)
 	}
 	var text []byte
-	err := c.walk(func(at string, header *tar.Header, content io.Reader) (err error) {
+	err := c.walk(ctx, func(at string, header *tar.Header, content io.Reader) (err error) {
 		if at != name || header.Typeflag != tar.TypeReg {
 			return nil
 		}
-		if text, err = io.ReadAll(io.LimitReader(content, maxText)); err != nil {
+		if text, err = io.ReadAll(io.LimitReader(content, maxText)); ctx.Err() != nil {
+			return ctx.Err()
+		} else if err != nil {
 			return fmt.Errorf("%w: %v", ErrDamaged, err)
 		}
 		return errFound
@@ -207,7 +240,7 @@ func within(folder, name string) (string, bool) {
 
 // Write writes a part of the code as an archive without compression. It leaves
 // out what the .dockerignore of the folder says.
-func (c *Code) Write(out io.Writer, part Part) error {
+func (c *Code) Write(ctx context.Context, out io.Writer, part Part) error {
 	folder := path.Clean(part.Folder)
 	if !c.folders[folder] {
 		return fmt.Errorf("%w %q", ErrNoFolder, folder)
@@ -217,12 +250,14 @@ func (c *Code) Write(out io.Writer, part Part) error {
 		dockerfile = path.Clean(part.Dockerfile)
 		// The one next to the Dockerfile wins, as in Docker.
 		for _, name := range []string{dockerfile + ".dockerignore", path.Join(folder, ".dockerignore")} {
-			text, found, err := c.Text(name)
+			text, found, err := c.Text(ctx, name)
 			if err != nil {
 				return err
 			}
 			if found {
-				rules = readIgnore(text)
+				if rules, err = readIgnore(text); err != nil {
+					return err
+				}
 				break
 			}
 		}
@@ -248,7 +283,7 @@ func (c *Code) Write(out io.Writer, part Part) error {
 		written[name] = true
 		return nil
 	}
-	err := c.walk(func(name string, header *tar.Header, content io.Reader) error {
+	err := c.walk(ctx, func(name string, header *tar.Header, content io.Reader) error {
 		inside, found := within(folder, name)
 		if name == dockerfile && !found {
 			return add(outsideDockerfile, header, content)

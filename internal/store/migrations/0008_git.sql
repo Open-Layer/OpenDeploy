@@ -39,6 +39,9 @@ CREATE TABLE stack_repositories (
     hook_id     TEXT NOT NULL DEFAULT '',
     -- Whether that server accepts the certificate that the panel makes.
     hook_any    INTEGER NOT NULL DEFAULT 0,
+    -- The last commit of the branch that the panel tried to deploy, so an old
+    -- notice changes nothing.
+    seen        TEXT NOT NULL DEFAULT '',
     CHECK ((hook IS NULL) = (hook_secret IS NULL))
 ) STRICT;
 

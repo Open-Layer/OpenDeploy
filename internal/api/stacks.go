@@ -74,6 +74,12 @@ type StackLog struct {
 type StackDeploy struct {
 	Commit string `json:"commit,omitempty" pattern:"^([0-9a-f]{40}([0-9a-f]{24})?)?$" doc:"The whole hash of a commit. Without it, the last one of the branch."`
 	Pull   bool   `json:"pull,omitempty" doc:"Downloads the images again, and builds again the ones of the repository."`
+	StackAcceptance
+}
+
+// StackAcceptance is that somebody knows what a file does.
+type StackAcceptance struct {
+	AcceptAccess bool `json:"acceptAccess,omitempty" doc:"Accepts that the stack has access to the server because of a file that whoever asks did not send: the one of a repository, or the one of another release. Otherwise the answer has the code stack.needs_approval, unless it is the file that works now. For the file of a repository, the request also has to say its commit."`
 }
 
 // StackWebhook is how the server of the repository says that somebody pushed.
@@ -83,12 +89,13 @@ type StackWebhook struct {
 	Address string `json:"address"`
 	Secret  string `json:"secret"`
 	Problem string `json:"problem" doc:"Why the panel could not create it, as a code of the errors. Only the answer to turning it on has it."`
+	Panel   string `json:"panel" doc:"The address of the panel that an administrator chose for the webhooks. Empty when nobody did."`
 }
 
 // StackWebhookChange turns the automatic deployment on or off.
 type StackWebhookChange struct {
 	Enabled        bool   `json:"enabled" doc:"Turning on one that is on gives it another address and another secret."`
-	Address        string `json:"address,omitempty" maxLength:"255" example:"https://panel.example.com" doc:"The address of the panel for the server of the repository."`
+	Address        string `json:"address,omitempty" maxLength:"255" example:"https://panel.example.com" doc:"The address of the panel for the server of the repository. Without it, the one that an administrator chose the last time. Another one needs the permission settings.manage."`
 	AnyCertificate bool   `json:"anyCertificate,omitempty" doc:"Asks that server to accept any certificate of the panel, as the one that the panel makes for itself. A notice has a signature, and no secret except in GitLab."`
 }
 
@@ -166,15 +173,26 @@ type StackDraft struct {
 	Repository *StackRepositoryChoice `json:"repository,omitempty" doc:"Where the code is, for the services with build. Without it, a stack that has a repository keeps it."`
 }
 
+// StackQuestion is what to check.
+type StackQuestion struct {
+	StackDraft
+	Commit string `json:"commit,omitempty" pattern:"^([0-9a-f]{40}([0-9a-f]{24})?)?$" doc:"The whole hash of the commit to check. Without it, the one that the same text would deploy."`
+	Latest bool   `json:"latest,omitempty" doc:"Asks about the last commit of the branch with the file and the variables that the stack has, as stacks.deploy. The ones of the request do not count."`
+}
+
 // NewStack is what a new stack needs.
 type NewStack struct {
 	StackDraft
-	Import bool `json:"import,omitempty" doc:"Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted."`
-	Pull   bool `json:"pull,omitempty" doc:"Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image."`
+	StackAcceptance
+	Commit string `json:"commit,omitempty" pattern:"^([0-9a-f]{40}([0-9a-f]{24})?)?$" doc:"The whole hash of the commit to deploy. Without it, the last one of the branch."`
+	Import bool   `json:"import,omitempty" doc:"Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted."`
+	Pull   bool   `json:"pull,omitempty" doc:"Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image."`
 }
 
 // StackUpdate is another text for a stack.
 type StackUpdate struct {
+	StackAcceptance
+	Commit     string                 `json:"commit,omitempty" pattern:"^([0-9a-f]{40}([0-9a-f]{24})?)?$" doc:"The whole hash of the commit to deploy. Without it, the one that works now, or the last one of another repository or branch."`
 	File       string                 `json:"file,omitempty" maxLength:"262144" doc:"Only a stack whose file is in its repository can leave it out."`
 	Variables  string                 `json:"variables,omitempty" maxLength:"262144" doc:"All of them: the ones that are left out are gone."`
 	Repository *StackRepositoryChoice `json:"repository,omitempty" doc:"Another repository, branch or folder. The last commit of the branch is deployed then. Without it, another text is deployed with the commit that works now."`
@@ -255,7 +273,7 @@ func releaseOf(r store.Release, secrets bool) StackRelease {
 }
 
 func webhookOf(w stacks.Webhook) StackWebhook {
-	return StackWebhook{Enabled: w.Enabled, Created: w.Created, Address: w.URL, Secret: w.Secret, Problem: w.Problem}
+	return StackWebhook{Enabled: w.Enabled, Created: w.Created, Address: w.URL, Secret: w.Secret, Problem: w.Problem, Panel: w.Panel}
 }
 
 func stackSummaryOf(s stacks.Summary) StackSummary {
@@ -336,11 +354,11 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Summary: "Says what deploying a file would do, and changes nothing.",
 		Description: "It answers with the same errors as a deployment, for what can be known before. " +
 			"A file that the panel cannot use has the code `stack.invalid_file`, and the errors name each field, as `services.web.build`.",
-	}, func(ctx context.Context, in *struct{ Body StackDraft }) (StackCheck, error) {
+	}, func(ctx context.Context, in *struct{ Body StackQuestion }) (StackCheck, error) {
 		check, err := on(ctx).Stacks.Check(ctx, stacks.Request{
 			Source: stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables}, Repository: in.Body.Repository.chosen(),
-		},
-			docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+			Commit: in.Body.Commit, Latest: in.Body.Latest,
+		}, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		if err != nil {
 			return StackCheck{}, err
 		}
@@ -391,7 +409,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, in *struct{ Body NewStack }) (StackDetail, error) {
 		return deploy(ctx, "stack.create", stacks.Request{
 			Source: stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables}, New: true, Import: in.Body.Import, Pull: in.Body.Pull,
-			Repository: in.Body.Repository.chosen(),
+			Repository: in.Body.Repository.chosen(), Commit: in.Body.Commit, Accept: in.Body.AcceptAccess,
 		}, false)
 	})
 
@@ -419,6 +437,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	}) (StackDetail, error) {
 		return deploy(ctx, "stack.update", stacks.Request{
 			Source: stacks.Source{Name: in.Name, File: in.Body.File, Variables: in.Body.Variables}, Pull: in.Body.Pull, Repository: in.Body.Repository.chosen(),
+			Commit: in.Body.Commit, Accept: in.Body.AcceptAccess,
 		}, in.Body.Recreate)
 	})
 
@@ -455,13 +474,15 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Timeout: time.Minute,
 		Summary: "Deploys the last commit of the repository of a stack, or another one.",
 		Description: "It keeps the file and the variables that the stack has. An image that was already built from the same commit is used again. " +
-			"A stack without a repository has the code `stack.no_repository`.",
+			"A stack without a repository has the code `stack.no_repository`. " +
+			"When the file of that commit gives the stack access to the server, and it is not the one that works now, the answer has the code `stack.needs_approval`, " +
+			"and its fields say why: `stacks.check` says the commit, to accept it.",
 	}, func(ctx context.Context, in *struct {
 		Name string `path:"name" doc:"The name of the stack."`
 		Body StackDeploy
 	}) (StackDetail, error) {
 		return begun(ctx, "stack.deploy", in.Name, func(by string, options docker.ChangeOptions) error {
-			return on(ctx).Stacks.Update(ctx, stacks.Request{Source: stacks.Source{Name: in.Name}, By: by, Commit: in.Body.Commit, Pull: in.Body.Pull}, options)
+			return on(ctx).Stacks.Update(ctx, stacks.Request{Source: stacks.Source{Name: in.Name}, By: by, Commit: in.Body.Commit, Pull: in.Body.Pull, Accept: in.Body.AcceptAccess}, options)
 		})
 	})
 
@@ -513,10 +534,15 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Timeout: time.Minute,
 		Summary: "Goes back to a release.",
 		Description: "It is another release, with the file, the variables, the commit and the images of that one. " +
-			"An image that is not there anymore is built again. The data of the volumes does not go back.",
-	}, func(ctx context.Context, in *releaseInput) (StackDetail, error) {
+			"An image that is not there anymore is built again. The data of the volumes does not go back. " +
+			"When the file of that release gives the stack access to the server, and it is not the one that works now, the answer has the code `stack.needs_approval`, and its fields say why.",
+	}, func(ctx context.Context, in *struct {
+		Name   string `path:"name" doc:"The name of the stack."`
+		Number int64  `path:"number" doc:"The number of the release."`
+		Body   *StackAcceptance
+	}) (StackDetail, error) {
 		return begun(ctx, "stack.rollback", in.Name, func(by string, options docker.ChangeOptions) error {
-			return on(ctx).Stacks.Return(ctx, in.Name, in.Number, by, options)
+			return on(ctx).Stacks.Return(ctx, in.Name, in.Number, by, in.Body != nil && in.Body.AcceptAccess, options)
 		}, "release", in.Number)
 	})
 
@@ -533,7 +559,8 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Summary: "Turns on or off that a push deploys a stack.",
 		Description: "The panel creates the webhook in the server of the repository, if the token of the account can do it. " +
 			"Otherwise the answer says why, and has the address and the secret to write there. " +
-			"An automatic deployment never gives access to the server, also when somebody deployed the stack with it.",
+			"An automatic deployment never gives access to the server, also when somebody deployed the stack with it. " +
+			"Without an address of the panel, the answer has the code `webhook.no_address`.",
 	}, func(ctx context.Context, in *struct {
 		Name string `path:"name" doc:"The name of the stack."`
 		Body StackWebhookChange
@@ -541,7 +568,9 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		if !can(ctx, rbac.SecretsRead) {
 			return StackWebhook{}, spec.Forbidden("auth.forbidden", "the webhook of a stack needs the permission secrets.read")
 		}
-		changed, err := on(ctx).Stacks.SetWebhook(ctx, in.Name, in.Body.Enabled, in.Body.Address, in.Body.AnyCertificate)
+		changed, err := on(ctx).Stacks.SetWebhook(ctx, in.Name, stacks.WebhookChange{
+			On: in.Body.Enabled, Address: in.Body.Address, AnyCertificate: in.Body.AnyCertificate, Chooses: can(ctx, rbac.SettingsManage),
+		})
 		deps.audit(ctx, "stack.webhook", "stack", in.Name, "enabled", in.Body.Enabled, "failed", err != nil)
 		return webhookOf(changed), err
 	})

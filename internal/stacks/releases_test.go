@@ -188,7 +188,7 @@ func TestARepositoryIsBuiltAndDeployed(t *testing.T) {
 	}
 
 	// Going back uses the first image again, with the variables of then.
-	if err := w.s.Return(t.Context(), "shop", 1, "ana", docker.ChangeOptions{}); err != nil {
+	if err := w.s.Return(t.Context(), "shop", 1, "ana", false, docker.ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	back := w.ended()
@@ -205,7 +205,7 @@ func TestARepositoryIsBuiltAndDeployed(t *testing.T) {
 			}
 		}
 	})
-	if err := w.s.Return(t.Context(), "shop", 3, "ana", docker.ChangeOptions{}); err != nil {
+	if err := w.s.Return(t.Context(), "shop", 3, "ana", false, docker.ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if again := w.ended(); again.State != store.StackDeployed || again.Hash != third.Hash || again.Images[0].Name != "opendeploy/shop/web:5" {
@@ -341,7 +341,7 @@ func TestWhatARequestAsksOfARepository(t *testing.T) {
 	if err := w.s.Update(t.Context(), Request{Source: Source{Name: "nothing"}}, docker.ChangeOptions{}); codeOf(err) != "stack.not_found" {
 		t.Errorf("a stack that is not there: %v", err)
 	}
-	if err := w.s.Return(t.Context(), "shop", 9, "", docker.ChangeOptions{}); codeOf(err) != "stack.no_release" {
+	if err := w.s.Return(t.Context(), "shop", 9, "", false, docker.ChangeOptions{}); codeOf(err) != "stack.no_release" {
 		t.Errorf("a release that is not there: %v", err)
 	}
 	w.engine.Set(func(f *dockertest.Fake) { f.Pulled = append(f.Pulled, "nginx:1") })
@@ -351,7 +351,7 @@ func TestWhatARequestAsksOfARepository(t *testing.T) {
 	w.idle()
 	for name, err := range map[string]error{
 		"deploy": w.s.Update(t.Context(), Request{Source: Source{Name: "plain"}}, docker.ChangeOptions{}),
-		"back":   w.s.Return(t.Context(), "plain", 1, "", docker.ChangeOptions{}),
+		"back":   w.s.Return(t.Context(), "plain", 1, "", false, docker.ChangeOptions{}),
 	} {
 		if code := codeOf(err); code != "stack.no_repository" && code != "stack.no_release" {
 			t.Errorf("%s of a stack without a repository: %v", name, err)
@@ -396,10 +396,8 @@ func (w *workshop) push(hash string) {
 }
 
 func TestAPushDeploysTheStack(t *testing.T) {
-	before := noticeWaits
-	noticeWaits = []time.Duration{time.Millisecond, time.Millisecond}
-	t.Cleanup(func() { noticeWaits = before })
 	w := newWorkshop(t)
+	w.s.waits = []time.Duration{time.Millisecond, time.Millisecond}
 	w.create()
 
 	// Nothing happens until somebody turns it on.
@@ -407,7 +405,7 @@ func TestAPushDeploysTheStack(t *testing.T) {
 	if w.push(second); len(w.releases()) != 1 {
 		t.Fatalf("a push without a webhook: %+v", w.releases())
 	}
-	hook, err := w.s.SetWebhook(t.Context(), "shop", true, "https://panel.example.com/", false)
+	hook, err := w.s.SetWebhook(t.Context(), "shop", WebhookChange{On: true, Address: "https://panel.example.com/", Chooses: true})
 	if err != nil || !hook.Enabled || !hook.Created || hook.Problem != "" || !strings.HasPrefix(hook.URL, "https://panel.example.com/api/v1/hooks/git/") || len(hook.Secret) != 64 {
 		t.Fatalf("the webhook: %+v, %v", hook, err)
 	}
@@ -429,7 +427,7 @@ func TestAPushDeploysTheStack(t *testing.T) {
 		t.Errorf("an old notice: %+v", w.releases())
 	}
 	// Neither do they after going back.
-	if err := w.s.Return(t.Context(), "shop", 1, "ana", docker.ChangeOptions{}); err != nil {
+	if err := w.s.Return(t.Context(), "shop", 1, "ana", false, docker.ChangeOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	w.ended()
@@ -466,7 +464,7 @@ func TestAPushDeploysTheStack(t *testing.T) {
 	}
 	w.server.Answer(0)
 
-	if off, err := w.s.SetWebhook(t.Context(), "shop", false, "", false); err != nil || off.Enabled || len(w.server.Hooks()) != 0 {
+	if off, err := w.s.SetWebhook(t.Context(), "shop", WebhookChange{}); err != nil || off.Enabled || len(w.server.Hooks()) != 0 {
 		t.Errorf("turning it off: %+v, %v, %+v", off, err, w.server.Hooks())
 	}
 	if strings.Contains(w.logs.String(), hook.Secret) {
@@ -476,10 +474,8 @@ func TestAPushDeploysTheStack(t *testing.T) {
 
 // Whoever pushes to a repository is not an administrator of the server.
 func TestAPushNeverHasAccessToTheServer(t *testing.T) {
-	before := noticeWaits
-	noticeWaits = nil
-	t.Cleanup(func() { noticeWaits = before })
 	w := newWorkshop(t)
+	w.s.waits = nil
 	const file = "services: {web: {build: ., privileged: true}}"
 	request := Request{Source: Source{Name: "shop", File: file}, New: true, Repository: w.repository()}
 	if err := w.s.Deploy(t.Context(), request, docker.ChangeOptions{}); codeOf(err) == "" || err == nil {
@@ -491,7 +487,7 @@ func TestAPushNeverHasAccessToTheServer(t *testing.T) {
 	if first := w.ended(); first.State != store.StackDeployed {
 		t.Fatalf("an administrator: %+v", first)
 	}
-	if _, err := w.s.SetWebhook(t.Context(), "shop", true, "https://panel.example.com", false); err != nil {
+	if _, err := w.s.SetWebhook(t.Context(), "shop", WebhookChange{On: true, Address: "https://panel.example.com", Chooses: true}); err != nil {
 		t.Fatal(err)
 	}
 	next := w.server.Commit("team/shop", "main", "Second", map[string]string{"Dockerfile": appCode})
@@ -506,14 +502,14 @@ func TestAWebhookThatThePanelCannotCreate(t *testing.T) {
 	w := newWorkshop(t)
 	w.create()
 	w.server.RefuseHooks()
-	hook, err := w.s.SetWebhook(t.Context(), "shop", true, "https://panel.example.com", false)
+	hook, err := w.s.SetWebhook(t.Context(), "shop", WebhookChange{On: true, Address: "https://panel.example.com", Chooses: true})
 	if err != nil || !hook.Enabled || hook.Created || hook.Problem == "" || hook.Secret == "" {
 		t.Errorf("the webhook: %+v, %v", hook, err)
 	}
-	if _, err := w.s.SetWebhook(t.Context(), "shop", true, "javascript:alert(1)", false); codeOf(err) != "request.invalid" {
+	if _, err := w.s.SetWebhook(t.Context(), "shop", WebhookChange{On: true, Address: "javascript:alert(1)", Chooses: true}); codeOf(err) != "request.invalid" {
 		t.Errorf("an address that is not one: %v", err)
 	}
-	if _, err := w.s.SetWebhook(t.Context(), "nothing", true, "https://a", false); codeOf(err) != "stack.not_found" {
+	if _, err := w.s.SetWebhook(t.Context(), "nothing", WebhookChange{On: true, Address: "https://a", Chooses: true}); codeOf(err) != "stack.not_found" {
 		t.Errorf("a stack that is not there: %v", err)
 	}
 }
@@ -522,7 +518,7 @@ func TestAStackChangesItsRepository(t *testing.T) {
 	w := newWorkshop(t)
 	w.create()
 	w.server.Commit("team/other", "trunk", "Other", map[string]string{"Dockerfile": appCode})
-	hook, err := w.s.SetWebhook(t.Context(), "shop", true, "https://panel.example.com", false)
+	hook, err := w.s.SetWebhook(t.Context(), "shop", WebhookChange{On: true, Address: "https://panel.example.com", Chooses: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +567,7 @@ func TestOldReleasesAndImagesGo(t *testing.T) {
 	}
 
 	// Deleting the stack deletes all that it built.
-	if _, err := w.s.SetWebhook(t.Context(), "shop", true, "https://panel.example.com", false); err != nil {
+	if _, err := w.s.SetWebhook(t.Context(), "shop", WebhookChange{On: true, Address: "https://panel.example.com", Chooses: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.s.Remove(t.Context(), "shop", false, docker.ChangeOptions{}); err != nil {

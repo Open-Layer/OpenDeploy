@@ -4,12 +4,15 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +31,7 @@ func write(t *testing.T, content []byte) string {
 
 func open(t *testing.T, files map[string]string) *Code {
 	t.Helper()
-	code, err := Open(write(t, gittest.Archive("shop-abc", files)))
+	code, err := Open(t.Context(), write(t, gittest.Archive("shop-abc", files)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +42,7 @@ func open(t *testing.T, files map[string]string) *Code {
 func read(t *testing.T, code *Code, part Part) map[string]string {
 	t.Helper()
 	var archive bytes.Buffer
-	if err := code.Write(&archive, part); err != nil {
+	if err := code.Write(t.Context(), &archive, part); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]string{}
@@ -74,16 +77,16 @@ func TestCode(t *testing.T) {
 	if !code.HasFile("web/deep/a.sh") || code.HasFile("web") || code.HasFile("../Dockerfile") {
 		t.Errorf("the files are %v", code.files)
 	}
-	if text, found, err := code.Text("./web/index.html"); text != "hello" || !found || err != nil {
+	if text, found, err := code.Text(t.Context(), "./web/index.html"); text != "hello" || !found || err != nil {
 		t.Errorf("a file is %q, %v, %v", text, found, err)
 	}
-	if _, found, err := code.Text("nothing"); found || err != nil {
+	if _, found, err := code.Text(t.Context(), "nothing"); found || err != nil {
 		t.Errorf("a file that is not there: %v, %v", found, err)
 	}
 	if got := read(t, code, Part{Folder: "web", UID: 7, GID: 8}); !maps.Equal(got, map[string]string{"index.html": "hello", "deep/a.sh": "echo"}) {
 		t.Errorf("a folder has %v", got)
 	}
-	if err := code.Write(io.Discard, Part{Folder: "nothing"}); !errors.Is(err, ErrNoFolder) {
+	if err := code.Write(t.Context(), io.Discard, Part{Folder: "nothing"}); !errors.Is(err, ErrNoFolder) {
 		t.Errorf("a folder that is not there: %v", err)
 	}
 }
@@ -131,7 +134,10 @@ func TestIgnorePatterns(t *testing.T) {
 		".":            {"a": false},
 		"a\n!a/b\na/b": {"a/b": true, "a/c": true},
 	} {
-		rules := readIgnore(pattern)
+		rules, err := readIgnore(pattern)
+		if err != nil {
+			t.Error(err)
+		}
 		for name, want := range paths {
 			if rules.leaveOut(name) != want {
 				t.Errorf("%q leaves %s out: %v", pattern, name, !want)
@@ -139,7 +145,16 @@ func TestIgnorePatterns(t *testing.T) {
 		}
 	}
 	// A pattern of somebody else cannot take forever.
-	readIgnore(strings.Repeat("**/", 5000) + "x").leaveOut(strings.Repeat("a/", 1000) + "b")
+	rules, err := readIgnore(strings.Repeat("**/", maxPieces-1) + "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules.leaveOut(strings.Repeat("a/", 1000) + "b")
+	// And one that has too many is not used in part: the image could have what
+	// the rest leaves out.
+	if _, err := readIgnore(strings.Repeat("**/a\n", maxPieces)); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("too many lines: %v", err)
+	}
 }
 
 func archive(t *testing.T, headers ...tar.Header) string {
@@ -164,11 +179,11 @@ func TestArchivesThatAreNotOfGit(t *testing.T) {
 		"above":         archive(t, tar.Header{Typeflag: tar.TypeReg, Name: "x/../../etc/passwd"}),
 		"absolute":      archive(t, tar.Header{Typeflag: tar.TypeReg, Name: "/etc/passwd"}),
 	} {
-		if _, err := Open(file); !errors.Is(err, ErrDamaged) {
+		if _, err := Open(t.Context(), file); !errors.Is(err, ErrDamaged) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	code, err := Open(archive(t,
+	code, err := Open(t.Context(), archive(t,
 		tar.Header{Typeflag: tar.TypeSymlink, Name: "x/link", Linkname: "/etc/passwd"},
 		tar.Header{Typeflag: tar.TypeLink, Name: "x/hard", Linkname: "x/link"},
 		tar.Header{Typeflag: tar.TypeChar, Name: "x/device"},
@@ -176,11 +191,11 @@ func TestArchivesThatAreNotOfGit(t *testing.T) {
 	if err != nil || len(code.files) != 0 || code.HasFile("link") {
 		t.Errorf("%+v, %v", code, err)
 	}
-	if _, found, err := code.Text("link"); found || err != nil {
+	if _, found, err := code.Text(t.Context(), "link"); found || err != nil {
 		t.Errorf("the panel followed a link: %v", err)
 	}
 	var out bytes.Buffer
-	if err := code.Write(&out, Part{Folder: "."}); err != nil || bytes.Contains(out.Bytes(), []byte("hard")) || bytes.Contains(out.Bytes(), []byte("device")) || !bytes.Contains(out.Bytes(), []byte("/etc/passwd")) {
+	if err := code.Write(t.Context(), &out, Part{Folder: "."}); err != nil || bytes.Contains(out.Bytes(), []byte("hard")) || bytes.Contains(out.Bytes(), []byte("device")) || !bytes.Contains(out.Bytes(), []byte("/etc/passwd")) {
 		t.Errorf("the build receives %d bytes, %v", out.Len(), err)
 	}
 }
@@ -207,25 +222,90 @@ COPY --from=busybox:stable /bin/busybox /b
 ENV PORT=8080
 EXPOSE $PORT 8443/TCP 53/udp nothing
 `
-	got := ReadDockerfile(text, map[string]string{"VERSION": "26"})
+	got, err := ReadDockerfile(text, map[string]string{"VERSION": "26"})
 	want := Dockerfile{
 		Syntax: "docker/dockerfile:1", Images: []string{"node:26-alpine", "ghcr.io/other/tools:1", "nginx:1.29", "busybox:stable"},
 		Ports: []string{"8080/tcp", "8443/tcp", "53/udp"}, Stages: []string{"build", "test"},
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("read %+v\nwant %+v", got, want)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("read %+v, %v\nwant %+v", got, err, want)
 	}
-	if got := ReadDockerfile("FROM scratch\r\nEXPOSE 80\r\n", nil); len(got.Images) != 0 || !slices.Equal(got.Ports, []string{"80/tcp"}) {
+	if got, _ := ReadDockerfile("FROM scratch\r\nEXPOSE 80\r\n", nil); len(got.Images) != 0 || !slices.Equal(got.Ports, []string{"80/tcp"}) {
 		t.Errorf("read %+v", got)
 	}
-	ReadDockerfile("", nil)
+	if _, err := ReadDockerfile("", nil); err != nil {
+		t.Error(err)
+	}
+}
+
+// A few lines of a Dockerfile cannot fill the memory of the panel.
+func TestDockerfileThatGrows(t *testing.T) {
+	text := "FROM a\nENV A0=xxxxxxxxxx\n"
+	for i := 1; i <= 30; i++ {
+		text += fmt.Sprintf("ENV A%d=%s\n", i, strings.Repeat(fmt.Sprintf("${A%d}", i-1), 10))
+	}
+	text += "EXPOSE ${A30:-80}\n"
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got, err := ReadDockerfile(text, nil)
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; err != nil || !slices.Equal(got.Ports, []string{"80/tcp"}) || used > 32<<20 {
+		t.Errorf("read %+v, %v, with %d bytes", got, err, used)
+	}
+	if _, err := ReadDockerfile(strings.Repeat("FROM a AS b\n", 1000), nil); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("a thousand stages: %v", err)
+	}
+}
+
+// Archives that a server makes to fill the memory of the panel, or to keep it
+// busy.
+func TestArchivesThatAreTooLarge(t *testing.T) {
+	file := func(name string) tar.Header {
+		return tar.Header{Typeflag: tar.TypeReg, Name: "x/" + name, Format: tar.FormatPAX}
+	}
+	var folders []tar.Header
+	for i := range 1000 {
+		folders = append(folders, file(fmt.Sprintf("%d/%sf", i, strings.Repeat("a/", 250))))
+	}
+	for name, headers := range map[string][]tar.Header{
+		"a long path":       {file(strings.Repeat("a", maxPath))},
+		"a deep path":       {file(strings.Repeat("a/", maxDepth+1) + "f")},
+		"a long link":       {{Typeflag: tar.TypeSymlink, Name: "x/link", Linkname: strings.Repeat("a", maxPath+1), Format: tar.FormatPAX}},
+		"too many folders":  folders,
+		"one that is large": {{Typeflag: tar.TypeReg, Name: "x/f", Size: 0}, file("a"), file(strings.Repeat("b", maxPath+1))},
+	} {
+		if _, err := Open(t.Context(), archive(t, headers...)); !errors.Is(err, ErrTooLarge) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Reading the code ends when somebody stops the build.
+func TestCodeStops(t *testing.T) {
+	name := write(t, gittest.Archive("shop-abc", map[string]string{"a": "1", "b": "2"}))
+	code, err := Open(t.Context(), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := Open(ctx, name); !errors.Is(err, context.Canceled) {
+		t.Errorf("open: %v", err)
+	}
+	if _, _, err := code.Text(ctx, "a"); !errors.Is(err, context.Canceled) {
+		t.Errorf("text: %v", err)
+	}
+	if err := code.Write(ctx, io.Discard, Part{Folder: "."}); !errors.Is(err, context.Canceled) {
+		t.Errorf("write: %v", err)
+	}
 }
 
 func FuzzDockerfile(f *testing.F) {
 	f.Add("FROM a\nRUN <<A\n", "x\n!y")
 	f.Add("ARG A=${A:-${B}}\nFROM $A\\\n", "[")
 	f.Fuzz(func(_ *testing.T, dockerfile, ignore string) {
-		ReadDockerfile(dockerfile, nil)
-		readIgnore(ignore).leaveOut("a/b/c")
+		_, _ = ReadDockerfile(dockerfile, nil)
+		rules, _ := readIgnore(ignore)
+		rules.leaveOut("a/b/c")
 	})
 }
