@@ -53,6 +53,12 @@ Last update: 2026-12-28.
 - [x] Second factor, access tokens and audit log, as parts of v0.8.0 — [ADR 0016](adr/0016-second-factor-tokens-and-audit.md). How each one works waits for a review
 - [x] Podman, with root and without it, and its pods — [ADR 0017](adr/0017-podman.md). How it works waits for a review
 - [x] What the first stable version is — [ADR 0018](adr/0018-first-stable-version.md). What exactly is stable waits for a review
+- [x] An email address as the user — [ADR 0019](adr/0019-email-as-the-user.md). How it works waits for a review
+- [x] Projects that group stacks and containers — [ADR 0020](adr/0020-projects.md). How they work waits for a review
+- [x] Saying which images are old, and updating them — [ADR 0021](adr/0021-image-updates.md). How it works waits for a review
+- [x] Sandboxes, also for agents of artificial intelligence — [ADR 0022](adr/0022-sandboxes.md). How they work waits for a review
+- [x] A way for those agents to use the panel — [ADR 0023](adr/0023-agents.md). How it works waits for a review
+- [x] Code without a repository — [ADR 0024](adr/0024-code-without-git.md). How it works waits for a review
 
 **Pending.** Each one needs an ADR before its version starts.
 
@@ -256,9 +262,23 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Administration of pods
 - [x] The panel itself on Podman, with its unit of systemd, its backup and its restoration
 - [x] Guide of Podman, in [docs/podman.md](podman.md)
-- [ ] The image of the panel built with Podman (it was verified with an image that Docker built)
+- [x] The image of the panel built with Podman, with root and without it
 
 ## v1.0.0 — First stable version
+
+**Additions that the maintainer asked for on 2026-12-28**
+
+- [x] The user is an email address, and the notifications by email go to the users
+- [x] Ports in use of each server, and the containers that want the same one
+- [x] Projects, which group stacks and containers
+- [x] Images that are old: the panel finds them, and updates the container or the stack
+- [x] Sandboxes with limits, which end by themselves
+- [x] Agents of artificial intelligence use the panel, with the Model Context Protocol
+- [x] Code without a repository: a `.zip` or a `.tar.gz`, or the files that an agent writes
+- [x] Guides: [updates](updates.md), [sandboxes](sandboxes.md) and [agents](agents.md)
+- [ ] A real program with an agent, as Claude Code (the protocol was verified over HTTP, with the configuration that the page shows)
+
+**The first stable version**
 
 - [x] Performance optimization: the interface downloads first the page that somebody opens, and the database was measured with a lot of data
 - [x] Stabilization of the API, with a test that fails when a change breaks its clients

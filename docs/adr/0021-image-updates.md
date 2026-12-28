@@ -40,4 +40,4 @@ A. The panel says what is old, and only a person updates.
 
 ## Supersedes / Superseded by
 
-Link related ADRs when applicable.
+It adds an alert to [0015](0015-monitoring-and-notifications.md).

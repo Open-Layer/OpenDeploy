@@ -50,4 +50,4 @@ A, and with a runtime that adds a second wall when the server has one.
 
 ## Supersedes / Superseded by
 
-Link related ADRs when applicable.
+It adds a scope to the tokens of [0016](0016-second-factor-tokens-and-audit.md). The agents of [0023](0023-agents.md) use it.

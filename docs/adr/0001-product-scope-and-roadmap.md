@@ -57,6 +57,14 @@ v0.1.0 does not include anything that the table assigns to a later version.
 - GitHub Actions for CI/CD, and Conventional Commits.
 - As few third-party dependencies as possible ([ADR 0003](0003-technology-stack-and-dependencies.md)).
 
+**Additions of v1.0.0.** On 2026-12-28, before v1.0.0, the maintainer asked for these. They go into it because no version was published, and some of them change the API:
+
+- The user is an email address ([0019](0019-email-as-the-user.md)).
+- Projects, which group stacks and containers ([0020](0020-projects.md)).
+- The panel says which images are old, and updates them ([0021](0021-image-updates.md)).
+- Sandboxes, and a way for agents of artificial intelligence to use the panel ([0022](0022-sandboxes.md), [0023](0023-agents.md)). With them, deploying code that is not in a repository ([0024](0024-code-without-git.md)).
+- The ports in use of each server, in the networks.
+
 ## Consequences
 
 - v0.1.0 does not deploy applications from Git and has no reverse proxy, domains or certificates. They arrive in v0.5.0 and v0.6.0.

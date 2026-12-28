@@ -37,6 +37,7 @@ They work from the start. **Alerts** shows the problems of now, and the ones of 
 | Certificate that is about to end | A page with a health check has a certificate with less than 14 days left |
 | Backup that fails | The last copy to a destination failed |
 | Deployment that fails | The last version of a stack from Git did not start |
+| Images with a newer one | [Some images are old](updates.md). It is off until an administrator turns it on |
 
 - An administrator changes these numbers in **Notifications**, **Alerts**, and turns off the ones that nobody needs. They are the same for every server.
 - A container that a person stops is not a problem, and one that ends well is not either. The panel also ignores what stops while it deploys or copies something in that server.

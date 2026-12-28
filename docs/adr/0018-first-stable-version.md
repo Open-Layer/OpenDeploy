@@ -6,7 +6,7 @@
 
 ## Context
 
-v1.0.0 adds no feature. It says what people and programs can trust from then on:
+v1.0.0 was going to add no feature, and [0001](0001-product-scope-and-roadmap.md) lists the ones that the maintainer asked for before it. It says what people and programs can trust from then on:
 
 - Until v0.9.0 every version could change the API ([ADR 0005](0005-rest-api-contract.md)). Its names were written during nine versions. The moment when something was created was `created` in an answer and `createdAt` in another one, and `docker` was the name of what can be Podman too.
 - The interface was one file with all the pages and the two languages, which every browser downloaded to show the login.
@@ -54,6 +54,8 @@ It is not a promise: the pages of the interface, the texts, the names of the con
 - The moments end in `At`, as `createdAt`, `startedAt` and `finishedAt`. A moment of a series, an event or a line of a log is `at`.
 - `engineState` is how the engine of a server is, and `resources` are the counts of the dashboard. Both were `docker`.
 - The errors of the engine start with `engine.`, and not with `docker.`.
+- A user is an `email`, and `username` is only the user of a registry, of a server or of a destination. Who did something is `user`.
+- `project` is a group of the panel. What Docker Compose calls project is `stack`.
 - The API answers `image.unsure` when a container with access to the server would start from an image that somebody else could have left there.
 
 **The interface**

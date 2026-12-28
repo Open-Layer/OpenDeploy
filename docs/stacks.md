@@ -54,6 +54,16 @@ If a container of the stack has access to the server, only an administrator can 
 
 If a container that is not of the stack uses one of its networks, nothing is deleted, and the panel says which one.
 
+## Group them in projects
+
+A project is a group with a name, for the stacks and the containers of the same application, client or team. In **Projects**, create one and add what belongs to it. It says how everything in it is, and the lists of stacks and containers can show only one project.
+
+A project changes nothing in Docker: its containers do not restart, and deleting it deletes nothing of what it has. Each one is of one server, and a stack or a container is in one project at most.
+
+## Find a free port
+
+Two containers cannot use the same port of a server at the same time. In **Networks**, **Ports in use** has the ones that the containers publish, also the ones of a container that is stopped, and marks the ones that two of them want. The programs of the server that are not containers are not there.
+
 ## What a file can have
 
 The panel never ignores a field. What it does not support is an error with the name of the field. The complete list of what it supports is in [`internal/compose/supported.go`](../internal/compose/supported.go).

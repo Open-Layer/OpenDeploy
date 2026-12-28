@@ -11,12 +11,15 @@ Lightweight, self-hosted panel to manage Docker and Podman, on its way to a comp
 - **Catalog:** [applications that you install in one step](docs/catalog.md), as WordPress, Gitea or PostgreSQL, and your own templates.
 - **Stacks:** applications of several containers from a [Docker Compose file](docs/stacks.md), with an editor. An update that does not start goes back.
 - **Deployments from Git:** [choose a repository](docs/git.md) of GitHub, GitLab or Gitea, or upload a `.zip` with the code, and the panel builds it and runs it. A push can deploy it again, and any previous deployment can come back.
+- **Agents of artificial intelligence:** programs as Claude Code or Codex [deploy what they write](docs/agents.md) with the panel, and try it in [sandboxes](docs/sandboxes.md) that do not reach your applications.
+- **Updates:** the panel says [which images are old](docs/updates.md), and updates them when you say so.
+- **Projects:** groups of stacks and containers, by application, client or team.
 - **Domains:** [give a name to an application](docs/domains.md), with a certificate that renews itself.
 - **Backups:** [copies of the data](docs/backups.md) in another server, a NAS, another disk or S3, with a schedule, and their restoration.
 - **Monitoring:** [the history of each server and container, alerts, and health checks](docs/monitoring.md) of your applications, with messages by email, Telegram or a webhook.
 - **Several servers:** [add them with SSH](docs/servers.md), without installing anything on them, and see how all of them are in one page.
 - **Podman:** [servers with Podman in the place of Docker](docs/podman.md), with root or without it, and their pods.
-- **Images, volumes and networks:** manage them, and public and private registries.
+- **Images, volumes and networks:** manage them, see which ports are in use, and public and private registries.
 - **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
 - **Access:** native authentication, users, and three roles: administrator, operator and viewer. The last two are for each server. With a [second factor, access tokens and an audit log](docs/access.md).
 - **Interface:** English and Spanish, light and dark themes, on a computer or a phone.
@@ -55,11 +58,14 @@ make build
 - [Application catalog](docs/catalog.md)
 - [Several servers](docs/servers.md)
 - [Deployments from Git](docs/git.md)
+- [Outdated images](docs/updates.md)
 - [Domains and certificates](docs/domains.md)
 - [Backups](docs/backups.md)
 - [Monitoring and notifications](docs/monitoring.md)
-- [Second factor, access tokens and audit log](docs/access.md)
+- [Users, second factor, access tokens and audit log](docs/access.md)
 - [Podman](docs/podman.md)
+- [Sandboxes](docs/sandboxes.md)
+- [Agents of artificial intelligence](docs/agents.md)
 - [Security audit](docs/security-audit.md)
 - [Releases](docs/releases.md)
 - [Agent instructions](AGENTS.md)

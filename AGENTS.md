@@ -60,9 +60,13 @@ docs/adr/0016-second-factor-tokens-and-audit.md.
 v0.9.0 adds Podman, with root and without it, and its pods.
 See docs/adr/0017-podman.md.
 
-v1.0.0 adds no feature. The API is stable from it. See
+v1.0.0 makes the API stable. See
 docs/adr/0018-first-stable-version.md and
-docs/security-audit.md.
+docs/security-audit.md. It also adds what the maintainer
+asked for before it: the email as the user, projects,
+outdated images, sandboxes, agents of artificial
+intelligence, and code without Git. See docs/adr/0019 to
+0024.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -123,6 +127,21 @@ completes a feature.
   destination. Do not use another client for them. A
   secret of a way to notify only goes to its own place.
   See docs/adr/0015-monitoring-and-notifications.md.
+- A sandbox has a fixed form: no volume, no path of the
+  server, and no network of an application. A token that is
+  only for sandboxes sees nothing else. See
+  docs/adr/0022-sandboxes.md.
+- A tool for agents is an operation of the API, with its
+  permission and its audit log. internal/mcp does nothing
+  by itself, and what accepts access to the server or
+  deletes volumes is not a tool. See
+  docs/adr/0023-agents.md.
+- The panel never extracts nor runs the code that somebody
+  uploads. internal/source reads it and writes it again,
+  and the engine builds it. See
+  docs/adr/0024-code-without-git.md.
+- The panel never updates an image by itself. See
+  docs/adr/0021-image-updates.md.
 - Docker and Podman have the same rules and the same tests.
   What Podman does in another way is adapted in
   internal/docker, and the rest of the code does not know

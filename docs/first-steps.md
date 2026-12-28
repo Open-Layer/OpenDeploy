@@ -9,7 +9,8 @@ From an empty server to an application with its own domain and a copy of its dat
 5. **Keep a copy.** In **Backups**, add [a place](backups.md) that is not that server, and a plan for every day. Try a restoration before you need one.
 6. **Know when something fails.** The [alerts](monitoring.md) already work. Add a way to notify, as an email, so they reach you.
 7. **Protect the access.** Turn on [the second factor](access.md#second-factor) of the administrators, and give everybody else the role of operator or viewer. Whoever is an administrator has the power of root on the server.
-8. **Add the other servers.** [The panel enters them with SSH](servers.md), and nothing is installed on them.
+8. **Keep it up to date.** The panel says [which images are old](updates.md), and updates them when you say so.
+9. **Add the other servers.** [The panel enters them with SSH](servers.md), and nothing is installed on them.
 
 ## What each word means
 
@@ -18,6 +19,8 @@ From an empty server to an application with its own domain and a copy of its dat
 | Container | An application that runs, apart from the rest of the server |
 | Image | What a container starts from. It comes from a registry, or the panel builds it |
 | Volume | A folder that Docker keeps for a container. It stays when the container is replaced |
+| Project | A group of stacks and containers. It changes nothing in them |
+| Sandbox | A container to try code, which ends by itself |
 | Stack | Several containers that work together, which one file describes |
 | Template | A stack with questions, for the catalog |
 | Server | The machine where the containers run. The one of the panel is the first one |
