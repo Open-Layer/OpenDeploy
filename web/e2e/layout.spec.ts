@@ -2,7 +2,7 @@ import { expect, test } from './support.ts'
 
 // The layout, on a computer and on a phone. This file runs once for each.
 
-const pages = ['/', '/stacks', '/stacks/_new', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/users', '/settings', '/api-docs', '/no-such-page']
+const pages = ['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/containers', '/images', '/volumes', '/networks', '/registries', '/system', '/users', '/settings', '/api-docs', '/no-such-page']
 
 test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {
   await page.goto('/')
@@ -84,7 +84,7 @@ test('a long name does not make the page wider', async ({ page }) => {
 test('a stack with long names and long lines stays inside the screen', async ({ page }) => {
   const name = `a-${'long-'.repeat(12)}x`
   const at = '2026-12-27T10:00:00Z'
-  const summary = { name, managed: true, self: false, state: 'failed', containers: 1, running: 1, unhealthy: 1, updatedAt: at, deployedAt: at }
+  const summary = { name, managed: true, self: false, state: 'failed', containers: 1, running: 1, unhealthy: 1, updatedAt: at, deployedAt: at, about: null }
   const service = `the-service-${'of-the-team-'.repeat(5)}`
   const member = {
     id: 'a1', name: `${name}-${service}-1`, image: `registry.example.com/team/${'a-long-name-'.repeat(12)}`, imageId: 'sha256:1', state: 'running', status: 'Up 2 hours',
@@ -110,6 +110,39 @@ test('a stack with long names and long lines stays inside the screen', async ({ 
   }
   // The buttons stay at hand, whatever the length of the file.
   await expect(page.getByRole('main').getByRole('button', { name: 'Deploy', exact: true })).toBeInViewport()
+})
+
+test('an application with long texts stays inside the screen', async ({ page }) => {
+  const long = `A-${'long-word-'.repeat(6)}x`
+  const text = { en: long.repeat(4), es: long.repeat(4) }
+  const summary = { id: '7', name: long, description: text, category: 'tools', website: 'https://example.com', custom: true, updatedAt: '2026-12-27T10:00:00Z' }
+  const question = { label: { en: long, es: long }, help: text, default: 'x'.repeat(200), required: true, generate: 0, choices: [], opens: '' }
+  const questions = [
+    { ...question, name: 'TEXT', type: 'text' },
+    { ...question, name: 'SECRET', type: 'password' },
+    { ...question, name: 'YES', type: 'boolean', default: 'true' },
+    { ...question, name: 'ONE', type: 'choice', choices: ['x'.repeat(200)] },
+    { ...question, name: 'WHO', type: 'address', default: '0.0.0.0' },
+  ]
+  const file = `services:\n  web:\n    image: ${'a-long-name-'.repeat(20)}\n`
+  await page.route('**/api/v1/templates', (route) => route.fulfill({ json: [summary] }))
+  await page.route('**/api/v1/templates/7', (route) => route.fulfill({ json: { ...summary, file, questions, after: text } }))
+  await page.route('**/api/v1/stacks', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/v1/containers', (route) => route.fulfill({ json: [] }))
+  const main = page.getByRole('main')
+  for (const [path, shown] of [
+    ['/catalog', main.getByRole('group', { name: long })],
+    ['/catalog/7', main.getByRole('button', { name: 'Install', exact: true })],
+    ['/catalog/7/edit', main.getByRole('button', { name: 'Save' })],
+  ] as const) {
+    await page.goto(path)
+    await expect(shown).toBeVisible()
+    if (path === '/catalog/7') {
+      await page.getByText('See the file').click()
+    }
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+  }
 })
 
 test('a dialog fits the screen', async ({ page }) => {
