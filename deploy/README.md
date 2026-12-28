@@ -15,7 +15,7 @@ OpenDeploy is distributed as a Docker image that mounts the Docker socket of the
 - A Linux server with Docker Engine and its Compose and Buildx plugins.
 - The source code of OpenDeploy on that server.
 - 256 MB of free memory. The panel uses about 10 MB when nobody uses it. It needs more for a moment to check a password, and it reached 220 MB in the tests.
-- 2 GB of free disk to build the image. The image has 20 MB, and `docker builder prune` gives back the rest.
+- 2 GB of free disk to build the image. The image has 24 MB, and `docker builder prune` gives back the rest.
 - A browser from 2024 or later on the computer of who uses the panel.
 
 Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10, Buildx 0.39 and Compose 5.8.
@@ -27,7 +27,7 @@ Run the commands from the root of the source code.
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.1.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.2.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -100,9 +100,9 @@ Check that the file has at least `./opendeploy.db` and `./secret.key`:
 tar -tf opendeploy-backup.tar
 ```
 
-Whoever has this file can take control of the panel. Protect it like the password of root, and keep a copy outside the server. `deploy/.env` is not in it.
+Whoever has this file can take control of the panel, and read the passwords in the files and the variables of the stacks. Protect it like the password of root, and keep a copy outside the server. `deploy/.env` is not in it.
 
-The backup only has the data of the panel. The images, the volumes and the rest of Docker are not in it.
+The backup only has the data of the panel. The files of the stacks are in it, and the images, the volumes and the rest of Docker are not.
 
 ## Restore
 
@@ -132,7 +132,7 @@ This replaces the data of the panel with the ones of a backup. On another server
    docker compose -f deploy/compose.yaml start
    ```
 
-The users, their passwords and the registries are the ones of the backup, and what changed after it is lost.
+The users, their passwords, the registries and the files of the stacks are the ones of the backup, and what changed after it is lost. The containers do not change: a stack that somebody deployed after the backup keeps running, and the panel shows it with the file from before, or as a project from outside if it was new.
 
 ## Go back to the previous version
 
@@ -240,16 +240,16 @@ The volume `opendeploy_data` holds everything that the panel stores, in `/data`.
 
 | File | Content |
 |---|---|
-| `opendeploy.db` | The users with the hashes of their passwords, the sessions, and the registries with their encrypted credentials. |
-| `secret.key` | The key that encrypts those credentials. Without it, they have to be written again. |
+| `opendeploy.db` | The users with the hashes of their passwords, the sessions, the registries with their encrypted credentials, and the stacks with their files and variables as plain text. |
+| `secret.key` | The key that encrypts those credentials. Without it, they have to be written again, and the next deployment of each stack creates its containers again. |
 | `tls/` | The certificate that the panel created, and its key. |
 | `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
 
 ## Logs
 
-The panel writes one JSON line for each event to the log of its container. Logins, failed logins, changes of users and refused requests are lines with the message `security event`.
+The panel writes one JSON line for each event to the log of its container. Logins, failed logins, changes of users and of stacks, and refused requests are lines with the message `security event`.
 
-The lines never have passwords, session tokens, cookies or the query of a request.
+The lines never have passwords, session tokens, cookies, the query of a request, or the file and the variables of a stack.
 
 ```bash
 docker compose -f deploy/compose.yaml logs -f
@@ -302,6 +302,7 @@ docker compose -f deploy/compose.yaml logs --tail 20
 
 - The panel cannot stop, change or upgrade its own container. Do that from the server.
 - A cleanup of unused images, from the panel or with `docker image prune -a`, deletes the image of the previous version. Going back then needs to build it again.
+- When the panel stops, the deployment of a stack that is running stops too, and the stack says that it was interrupted. Deploy it again.
 - The panel manages the Docker of its own server, and nothing else. Other servers arrive in v0.4.0.
 
 Use documented, reproducible procedures. Do not commit real secrets, access production without authorization, or execute destructive operations without explicit approval.

@@ -5,6 +5,7 @@
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose the three fixed roles and their permissions.
 - Added on 2026-12-27, and approved by the maintainer directly on the same day, without a decision issue: the key of the session, one password check at a time, the indirect ways to the access to the host, the credentials that belong to an address, the absence of `Strict-Transport-Security`, and what a review of the security changed: what is unknown counts as access to the host, the ranges of addresses of the networks, what a viewer does not see, and the limits by network.
 - Changed on 2026-12-27 by the maintainer directly, without a decision issue: the first administrator is created without a setup token.
+- Added on 2026-12-27 with the stacks of [ADR 0009](0009-docker-compose.md), and waiting for the review of the maintainer: the processes and the memory shared with a container that has access to the host, the labels of a stack, and the start error that a viewer does not see. The deletion of a container with access to the host is an open question, at the end of the consequences.
 
 ## Context
 
@@ -86,14 +87,17 @@ There are three fixed roles. The server enforces them on every request. The inte
   - A volume that is, or could be, a path or a device of the host. The local driver gives its options to `mount`, and with `bind` the kernel ignores the type of the file system. So only the options that are known to be safe are free: a size, memory, and a folder of another server. The options of any other driver count as access.
   - The volumes and the namespaces of the container of the panel.
   - The namespaces of another container that uses the ones of the host, or of one that the panel cannot identify, because it does not exist or only its name is known. Docker receives the identifier of the other container, because a name can pass to another one.
-  - A volume of another container that has access to the host, because its files can decide what that container does.
+  - The processes or the memory of another container that has access to the host. Who sees the processes of a container opens its files through them, and with them the paths of the host that it mounts.
+  - A volume of another container that has access to the host, or that shares the processes or the memory of one, because its files can decide what that container does.
+  - The labels that say which stack a container, a network or a volume belongs to. With them, somebody could put a volume of their own in the place of the one of a stack that has access to the host. Only the panel and an administrator write them, and the ones that come inside an image do not count.
   - A new network that reaches the one of the host (macvlan and ipvlan).
   - A range of addresses that somebody chooses for a new network. The host sends to that network what it had for those addresses, as the questions to its DNS server. Without a range, Docker chooses one that the host does not use.
 - Only an administrator changes the networks of a container with access to the host, or gives an image the name that such a container uses, with a tag or with a download. The container would run that image the next time that something creates it again, as an upgrade of the panel does.
 - What the panel does not know counts as access to the host. An unknown option, driver or container is never a reason to allow something.
 - The panel looks at the final configuration of the container, and not only at the request. So an operator cannot edit a container that already has access to the host, and cannot open a terminal in it.
 - The complete description that Docker gives of a container has the values of its environment variables, so it needs the same permission as them.
-- People also write passwords in other places. Without that permission, a user does not see the commands and the entry points, the values of the labels, or the options of the volumes and the networks that are not known to have none.
+- People also write passwords in other places. Without that permission, a user does not see the commands and the entry points, the values of the labels, or the options of the volumes and the networks that are not known to have none. The reason why Docker could not start a container repeats its command, so it is hidden too.
+- The file and the variables of a stack are plain text ([ADR 0009](0009-docker-compose.md)), and seeing or deploying them needs that permission.
 - The log of the panel says who logs in and from where, so it needs the permission over the users. The logs of the other containers do not: a program that writes a password in its log shows it to every user of the panel.
 - The names that a request gives reach the API of Docker in the path of a request. The panel refuses the ones that would leave their place in it, as `../containers/web` in the place of an image.
 - A request without a permission declared for it is rejected. A test goes through every operation of the API and fails if one has no permission.
@@ -135,4 +139,5 @@ There are three fixed roles. The server enforces them on every request. The inte
 - Who can read the data directory of the panel can take control of it. It is as sensitive as the Docker socket.
 - The panel only sees the address of who connects to it. Behind a proxy or a tunnel every login comes from the same address, so the failures of one person can make the others wait. The panel does not trust the headers in which a proxy says another address, because anybody can write them.
 - A program that calls the API has to send the two halves of a session. API keys, which are simpler for programs, arrive in v0.8.0.
-- If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again.
+- If the key in the data directory is lost, the stored credentials of the registries cannot be read and must be entered again. The next deployment of each stack creates its containers again, because their fingerprints come from that key.
+- **Open question.** An operator can delete a container that has access to the host, as the table says, or a stack that has one. Once it is gone, nothing protects its volumes and the name of its image. The operator can change them, and when an administrator creates that container again, it runs with what the operator left and with access to the host. Until the maintainer decides whether deleting such a container needs an administrator, whoever creates one again has to check its volumes and its image first.

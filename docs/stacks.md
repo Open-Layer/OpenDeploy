@@ -1,0 +1,68 @@
+# Stacks
+
+A stack is an application of several containers that a Compose file describes, as a page with its database. The panel reads the file, downloads the images, and creates the networks, the volumes and the containers in order. The decision and its reasons are in [ADR 0009](adr/0009-docker-compose.md).
+
+## What each role can do
+
+| Action | Administrator | Operator | Viewer |
+|---|---|---|---|
+| See the stacks and how they are | Yes | Yes | Yes |
+| See the file and the variables | Yes | Yes | No |
+| Create, edit, deploy, start, stop and delete | Yes | Yes | No |
+| Deploy a file with access to the server | Yes | No | No |
+
+A file has access to the server when it mounts a complete path of the server, uses `privileged`, the network or the processes of the server, devices, more capabilities, or anything else that the [security model](adr/0006-security-model.md) lists.
+
+## Write a stack
+
+1. In **Stacks**, choose **New stack**, and write a name. It cannot change later.
+2. Write the Compose file, paste it or open it from your computer.
+3. Write the variables, if the file uses them, with the format of a `.env` file. The file uses them as `${NAME}`, with the forms of Docker Compose, as `${NAME:-default}`. To give all of them to a service, write `env_file: .env` in it.
+4. **Review** says what the deployment does, and changes nothing. If something in the file is wrong, the panel says in which field.
+5. **Deploy**.
+
+The file and its variables are plain text in the database of the panel. Protect its [backups](../deploy/README.md#back-up) as you protect the passwords that you write there.
+
+## Update a stack
+
+Edit the file or the variables and deploy again. Only the services that changed get new containers.
+
+- When a new container does not start, or ends with an error in its first seconds, the previous one comes back, and the panel says why.
+- A service that is not in the file anymore is deleted. The panel asks first. Its volumes stay.
+- **Look for newer images** downloads again the images that the server has, for the tags that move, as `latest`.
+- **Versions** has the last text that somebody wrote, the one in use and the one before. Load one of them and deploy it to go back. The data in the volumes do not go back with it.
+- A network or a volume cannot change its options. The panel says which one, and stops before changing anything. Give it another name in the file, or delete it first: a volume loses its data then.
+
+## Import a project of Docker Compose
+
+The projects that `docker compose` created on the server are in the list as **Outside of the panel**. You can start and stop them. To edit one, choose **Import** and paste its file and its variables.
+
+The stack takes the containers, the networks and the volumes with their data. Its containers are created again once, so the application stops for a moment. Paths such as `./data` have to be complete first, as `/srv/shop/data`, and then an administrator has to deploy the file.
+
+After that, change the stack only from the panel. `docker compose up` on the server can create its containers again, because the command does not know what the panel did.
+
+## Delete a stack
+
+Its containers and its networks are deleted, with its file and its variables. Its volumes stay with their data, unless you mark **Delete also its volumes**. Nobody can bring them back.
+
+If a container that is not of the stack uses one of its networks, nothing is deleted, and the panel says which one.
+
+## What a file can have
+
+The panel never ignores a field. What it does not support is an error with the name of the field. The complete list of what it supports is in [`internal/compose/supported.go`](../internal/compose/supported.go).
+
+| It does not work | What to do |
+|---|---|
+| `build` | Use an image that exists. Builds arrive in v0.5.0. |
+| `include`, `extends`, `label_file`, and an `env_file` that is not `.env` | Write everything in one file. The anchors of YAML repeat a part of it. |
+| `configs` and `secrets` with `file` | Use `content` or `environment` in a config, and `environment` in a secret. |
+| Relative paths, as `./data` | Use a named volume, or a complete path. |
+| `deploy.mode: global`, and what is only for a cluster | Use `deploy.replicas` or `scale`. |
+| `provider`, `models` and `develop` | Nothing takes their place. |
+| `sysctls` of the whole server | Change them on the server. |
+| Drivers of `logging` other than `json-file`, `local` and `none` | Use one of them. |
+| Labels that start with `com.docker.compose.` | They are for the panel. |
+
+`secrets` arrive in the container as files in `/run/secrets`. Docker cannot put a file in a container with `read_only: true`, so the two do not work together.
+
+A stack can have 100 services, 200 containers, 1,000 ports and 1,000 variables, and its file 256 KB.

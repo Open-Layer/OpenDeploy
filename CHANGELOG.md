@@ -37,4 +37,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Integration tests against a real Docker Engine.
 - Guide to upgrade the panel, back up its data, restore it and go back to the previous version, in `deploy/README.md`.
 - Release workflow that builds the images for `amd64` and `arm64` and publishes nothing, with its guide in `docs/releases.md`.
+- Stacks: applications of several containers that a Compose file describes. The panel creates, updates, starts, stops and deletes them, and shows how each deployment goes. Deleting one keeps its volumes, unless the person asks to delete them too.
+- An editor for the Compose file and its variables, which marks the fields that are wrong, and a review that says what a deployment does before it changes anything.
+- When a new container of a stack does not start, the previous one comes back. The panel keeps the version that was deployed before.
+- The projects that `docker compose` created are in the list of stacks. The panel starts and stops them, and imports them with their data.
+- Guide of the stacks, in `docs/stacks.md`: what each role can do, and which fields of a Compose file work.
+- Sharing the processes or the memory of a container with access to the server, and writing the labels of a stack by hand, are only for administrators.
+- A viewer does not see why Docker could not start a container, because the reason can have its command.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

@@ -12,7 +12,7 @@ In a pull request:
 
 1. Choose the number with [Semantic Versioning](https://semver.org/).
 2. In `CHANGELOG.md`, move what is in `Unreleased` to the new version, with its date: `## [0.1.0] - 2026-12-31`. The release workflow reads the number from there.
-3. Write the same number in `version`, in `web/package.json`, and run `npm install --package-lock-only` in `web`.
+3. Write the same number in `version`, in `web/package.json`, and run `npm install --package-lock-only` in `web`. Write it too in `ContractVersion`, in `internal/api/api.go`, and run `make generate`.
 4. Run `make notices`. If `THIRD_PARTY_NOTICES.txt` changes, check that the [license policy](adr/0002-license-and-reference-policy.md) accepts what is new.
 5. Run `make check`, `make audit` and `make e2e`. On a disposable machine, run also `make integration` and `make e2e` with Docker.
 6. Check that `docs/ROADMAP.md` says what the version includes.
@@ -49,7 +49,7 @@ CI cannot prove what happens on every server, so each version is installed on a 
 
 3. Follow [deploy/README.md](../deploy/README.md) with the source code of the version and its number in `OPENDEPLOY_VERSION`. Use `--no-build` in place of `--build`, so the panel is the image that you loaded.
 4. Upgrade a panel of the previous version, and go back to it.
-5. Use the panel: create a container, read its logs, open its terminal, and delete it.
+5. Use the panel: create a container, read its logs, open its terminal, and delete it. Deploy a stack, update it, and delete it.
 
 ## Publish
 

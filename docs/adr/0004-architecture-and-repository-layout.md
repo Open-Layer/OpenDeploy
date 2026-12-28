@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer approved this decision directly on 2026-12-26, without a decision issue. The maintainer chose to embed the interface in the binary.
+- Changed by [ADR 0009](0009-docker-compose.md) on 2026-12-27: the packages `compose` and `stacks` are new.
 
 ## Context
 
@@ -47,12 +48,15 @@ The backend is split in packages by responsibility, in `internal/`:
 |---|---|
 | `api` | Declares the operations and produces the routes, the contract and the TypeScript types ([ADR 0005](0005-rest-api-contract.md)) |
 | `auth` | Passwords, sessions and the first administrator |
+| `compose` | Reads Compose files. The only package that uses their parser |
 | `config` | Configuration |
 | `docker` | The only package that talks to Docker |
 | `hostinfo` | Processor, memory and storage of the server |
 | `rbac` | Roles and permissions |
-| `secrets` | Encryption of the stored credentials |
+| `registries` | The registries of images and their credentials |
+| `secrets` | The key of the panel, and the encryption of the stored credentials |
 | `server` | HTTPS, the protective middleware, the streams and the embedded interface |
+| `stacks` | Keeps the stacks and deploys them |
 | `store` | The database and its migrations |
 
 - The rest of the code reaches Docker through an interface that `docker` implements. The tests replace it, and more servers (v0.4.0) or Podman (v0.9.0) can implement it later. A check fails if another package talks to Docker.

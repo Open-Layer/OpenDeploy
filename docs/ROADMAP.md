@@ -11,7 +11,7 @@ Last update: 2026-12-27.
 | Version | Main goal | Status |
 |---|---|---|
 | v0.1.0 | Complete Docker administration (MVP) | In progress |
-| v0.2.0 | Docker Compose | Not started |
+| v0.2.0 | Docker Compose | Implemented, without a release |
 | v0.3.0 | Application catalog | Not started |
 | v0.4.0 | Multi-server administration | Not started |
 | v0.5.0 | Deployments from Git | Not started |
@@ -47,6 +47,7 @@ Last update: 2026-12-27.
 
 **Pending.** Each one needs an ADR before its version starts.
 
+- [ ] Whether deleting a container with access to the server needs an administrator ([ADR 0006](adr/0006-security-model.md), at the end)
 - [ ] Registry where the image is published (first release)
 - [ ] Format and source of the templates (v0.3.0)
 - [ ] Remote agent and its protocol (v0.4.0)
@@ -73,7 +74,7 @@ Each box says whether everything that is built so far meets the requirement.
 
 - [x] Native authentication, without external providers
 - [x] Role-based access control (RBAC)
-- [x] Security from the first version (an independent review found 13 problems, and all are fixed)
+- [x] Security from the first version (independent reviews of v0.1.0 and v0.2.0; what they found is fixed, except the pending decision above)
 - [x] Versioned database migrations
 - [x] API documented with OpenAPI
 - [x] Unit tests
@@ -157,11 +158,14 @@ Each box says whether everything that is built so far meets the requirement.
 
 ## v0.2.0 — Docker Compose
 
-- [ ] Create and deploy stacks
-- [ ] YAML editor
-- [ ] Import Docker Compose files
-- [ ] Environment variables and `.env` files
-- [ ] Update and delete stacks
+- [x] Create and deploy stacks
+- [x] YAML editor
+- [x] Import Docker Compose files
+- [x] Environment variables and `.env` files
+- [x] Update and delete stacks
+- [x] Start, stop and restart stacks, and the projects that `docker compose` created
+- [x] The previous container comes back when a new one does not start
+- [x] Guide of the stacks, in [docs/stacks.md](stacks.md)
 
 ## v0.3.0 — Application catalog
 
