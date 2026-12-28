@@ -61,6 +61,11 @@ type Fake struct {
 	BuildErr  error
 	// Built has the code that each build received.
 	Built [][]byte
+	// ProxyWanted is how somebody asked the proxy to be, or nil without one.
+	// ProxyErr makes the next ones fail, and ProxyFiles is what its volume has.
+	ProxyWanted *docker.ProxySpec
+	ProxyErr    error
+	ProxyFiles  map[string][]byte
 	// Terminals are the terminals that somebody opened.
 	Terminals []*Terminal
 

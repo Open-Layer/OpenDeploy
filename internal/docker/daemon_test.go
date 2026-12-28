@@ -287,7 +287,13 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		d.answer(w, http.StatusOK, list)
+	case parts[0] == "networks" && r.Method == http.MethodGet && d.networks[parts[1]] != nil:
+		d.answer(w, http.StatusOK, network.Inspect{Network: *d.networks[parts[1]], Containers: d.inside(parts[1])})
 	case parts[0] == "networks" && r.Method == http.MethodDelete && d.networks[parts[1]] != nil:
+		if len(d.inside(parts[1])) > 0 {
+			d.refuse(w, http.StatusForbidden, "network "+parts[1]+" has active endpoints")
+			return
+		}
 		if d.step(w, "delete network "+parts[1]) {
 			delete(d.networks, parts[1])
 			w.WriteHeader(http.StatusNoContent)
@@ -300,7 +306,12 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 			d.answer(w, http.StatusOK, nil)
 		}
 	case parts[0] == "networks" && parts[len(parts)-1] == "disconnect":
+		var request struct{ Container string }
+		_ = json.NewDecoder(r.Body).Decode(&request)
 		if d.step(w, "disconnect "+parts[1]) {
+			if c := d.find(request.Container); c != nil {
+				delete(c.NetworkSettings.Networks, parts[1])
+			}
 			d.answer(w, http.StatusOK, nil)
 		}
 	case parts[0] == "containers":
@@ -322,6 +333,17 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.refuse(w, http.StatusNotImplemented, "not in this test")
 	}
+}
+
+// inside lists the containers that run in a network.
+func (d *daemon) inside(name string) map[string]network.EndpointResource {
+	out := map[string]network.EndpointResource{}
+	for id, c := range d.containers {
+		if _, found := c.NetworkSettings.Networks[name]; found && c.State.Running {
+			out[id] = network.EndpointResource{Name: strings.TrimPrefix(c.Name, "/")}
+		}
+	}
+	return out
 }
 
 // hasLabels says whether something has the labels that a list asks for.

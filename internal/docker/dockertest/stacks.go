@@ -87,9 +87,13 @@ func (f *Fake) DeployStack(ctx context.Context, spec docker.StackSpec, options d
 	defer f.mu.Unlock()
 	f.stored = slices.DeleteFunc(f.stored, func(c *docker.Container) bool { return c.Project == spec.Name })
 	for _, service := range spec.Services {
+		var networks []docker.ContainerNetwork
+		for _, connection := range service.Networks {
+			networks = append(networks, docker.ContainerNetwork{Name: connection.Network})
+		}
 		for number := range service.Replicas {
 			f.add(docker.Container{
-				Name: fmt.Sprintf("%s-%s-%d", spec.Name, service.Name, number+1), Spec: service.Container,
+				Name: fmt.Sprintf("%s-%s-%d", spec.Name, service.Name, number+1), Spec: service.Container, Networks: networks,
 				Project: spec.Name, Service: service.Name, Created: time.Now().UTC(), StartedAt: time.Now().UTC(),
 			})
 		}

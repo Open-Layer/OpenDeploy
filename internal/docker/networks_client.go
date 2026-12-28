@@ -197,7 +197,7 @@ func ipamOf(subnet Subnet) (network.IPAMConfig, error) {
 
 // RemoveNetwork deletes a network.
 func (c *Client) RemoveNetwork(ctx context.Context, id string) error {
-	_, err := c.api.NetworkRemove(ctx, id, client.NetworkRemoveOptions{})
+	err := c.removeNetwork(ctx, id)
 	if errdefs.IsPermissionDenied(err) {
 		// Docker answers this for its own networks, and for the ones that
 		// containers use.

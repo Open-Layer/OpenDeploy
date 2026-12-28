@@ -200,6 +200,18 @@ func (s *sharedEngine) RemoveStack(ctx context.Context, project string, volumes 
 	return err
 }
 
+func (s *sharedEngine) SetProxy(ctx context.Context, spec ProxySpec) error {
+	err := s.Engine.SetProxy(ctx, spec)
+	s.changed(err)
+	return err
+}
+
+func (s *sharedEngine) RemoveProxy(ctx context.Context) error {
+	err := s.Engine.RemoveProxy(ctx)
+	s.changed(err)
+	return err
+}
+
 func (s *sharedEngine) VolumeSizes(ctx context.Context) (map[string]int64, error) {
 	sizes, err := s.sizes.get(ctx, s.Engine.VolumeSizes)
 	s.observe(err)

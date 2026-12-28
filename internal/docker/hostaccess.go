@@ -449,7 +449,9 @@ func (c *Client) namespaceOf(ctx context.Context, host *container.HostConfig, sp
 		if err != nil {
 			return "", err
 		}
-		if c.isSelf(result.Container.ID) {
+		// What the proxy sends to the applications has no HTTPS, and whoever
+		// shares its network sees it.
+		if c.isSelf(result.Container.ID) || isProxy(result.Container) {
 			return HostPanel, nil
 		}
 		if result.Container.HostConfig == nil {
@@ -553,9 +555,9 @@ const (
 
 // ofThePanel says whether the panel keeps something of its own in a volume with
 // this name, also while no container uses it. What a build leaves there is part
-// of the next image.
+// of the next image, and the proxy keeps its private keys there.
 func ofThePanel(name string) bool {
-	return strings.HasPrefix(name, buildVolumes) || strings.HasPrefix(name, cacheVolumes)
+	return name == ProxyName || strings.HasPrefix(name, buildVolumes) || strings.HasPrefix(name, cacheVolumes)
 }
 
 // panelVolumes returns the volumes of the container of the panel. It asks the

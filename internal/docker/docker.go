@@ -43,6 +43,7 @@ type Engine interface {
 	Registries
 	Stacks
 	Builds
+	Proxy
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error

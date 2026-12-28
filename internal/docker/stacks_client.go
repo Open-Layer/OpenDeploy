@@ -589,7 +589,7 @@ func (d *deployment) removeLeftovers(ctx context.Context) error {
 		if found.Labels[composeProject] == d.spec.Name && !slices.ContainsFunc(d.spec.Networks, func(n StackNetwork) bool { return n.Name == name }) {
 			// Docker refuses to delete one that somebody else uses, and then
 			// it stays.
-			_, _ = d.c.api.NetworkRemove(ctx, found.ID, client.NetworkRemoveOptions{})
+			_ = d.c.removeNetwork(ctx, found.ID)
 		}
 	}
 	return nil
@@ -1185,7 +1185,7 @@ func (c *Client) RemoveStack(ctx context.Context, project string, volumes bool, 
 
 // onlyOf fails if a container that is not of a project uses its networks or
 // its volumes. Docker would refuse to delete them, after the containers are
-// gone.
+// gone. The proxy of the panel is there for the project, and leaves with it.
 func (c *Client) onlyOf(ctx context.Context, project string, networks []network.Summary, volumes []volume.Volume) error {
 	list, err := c.api.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
@@ -1194,8 +1194,9 @@ func (c *Client) onlyOf(ctx context.Context, project string, networks []network.
 	usedBy := func(names func(container.Summary) []string, name string) []string {
 		var out []string
 		for _, item := range list.Items {
-			if item.Labels[composeProject] != project && slices.Contains(names(item), name) {
-				out = append(out, c.summaryOf(item).Name)
+			who := c.summaryOf(item).Name
+			if item.Labels[composeProject] != project && slices.Contains(names(item), name) && (who != ProxyName || item.Labels[proxyLabel] == "") {
+				out = append(out, who)
 			}
 		}
 		slices.Sort(out)
