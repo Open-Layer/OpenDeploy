@@ -126,6 +126,6 @@ volumes: {data: {}}
     await asPodmanUser(second, 'systemctl --user stop opendeploy && podman volume rm opendeploy_data && podman volume create opendeploy_data && podman volume import opendeploy_data opendeploy-backup.tar && systemctl --user start opendeploy')
     await waitForPanel(second)
     expect(await isNew()).toBe(false)
-    expect(await asPodmanUser(second, 'podman exec opendeploy /opendeploy admin reset-password ana >/dev/null && echo changed')).toContain('changed')
+    expect(await asPodmanUser(second, 'podman exec opendeploy /opendeploy admin reset-password ana@example.com >/dev/null && echo changed')).toContain('changed')
   })
 })
