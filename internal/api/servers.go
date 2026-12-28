@@ -47,7 +47,6 @@ func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context
 
 // ServerConnection is how the panel enters a server.
 type ServerConnection struct {
-	Address     string `json:"address"`
 	Port        int    `json:"port"`
 	Username    string `json:"username" doc:"The user of SSH."`
 	Fingerprint string `json:"fingerprint" example:"SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" doc:"The one of the key of the server, as ssh-keygen shows it."`
@@ -55,11 +54,14 @@ type ServerConnection struct {
 
 // Server is a server that the panel manages.
 type Server struct {
-	ID    int64    `json:"id"`
-	Name  string   `json:"name" doc:"Empty for the server of the panel until somebody names it."`
-	Local bool     `json:"local" doc:"Whether it is the server of the panel, which is always there."`
-	Tags  []string `json:"tags"`
-	State string   `json:"state" enum:"connecting,connected,disconnected"`
+	ID    int64  `json:"id"`
+	Name  string `json:"name" doc:"Empty for the server of the panel until somebody names it."`
+	Local bool   `json:"local" doc:"Whether it is the server of the panel, which is always there."`
+	// Who opens an application needs it, so it is not only for who manages
+	// the servers.
+	Address string   `json:"address" doc:"A name or an IP address. Empty for the server of the panel."`
+	Tags    []string `json:"tags"`
+	State   string   `json:"state" enum:"connecting,connected,disconnected"`
 	// The values are the ones of remote.Problem that a connection can have.
 	Problem     string            `json:"problem" enum:",unreachable,not_ssh,refused,changed,lost" doc:"Why it is not connected. With \"refused\" and \"changed\" the panel does not try again until somebody asks for it."`
 	Since       time.Time         `json:"since" doc:"When it connected, or when it stopped being connected."`
@@ -129,7 +131,7 @@ func serverOf(server *servers.Server, principal *auth.Principal) Server {
 	view := server.View()
 	principal = principal.On(server.ID)
 	out := Server{
-		ID: server.ID, Name: view.Name, Local: view.Local, Tags: list(view.Tags),
+		ID: server.ID, Name: view.Name, Local: view.Local, Address: view.Address, Tags: list(view.Tags),
 		State: string(view.Status.State), Problem: string(view.Status.Problem), Since: view.Status.Since.UTC(),
 		Docker: string(view.System.Docker), System: view.System.System, Permissions: []string{},
 	}
@@ -137,7 +139,7 @@ func serverOf(server *servers.Server, principal *auth.Principal) Server {
 		out.Permissions = append(out.Permissions, string(permission))
 	}
 	if !view.Local && principal.Can(rbac.ServersManage) {
-		out.Connection = &ServerConnection{Address: view.Address, Port: view.Port, Username: view.Username, Fingerprint: view.Fingerprint}
+		out.Connection = &ServerConnection{Port: view.Port, Username: view.Username, Fingerprint: view.Fingerprint}
 	}
 	return out
 }

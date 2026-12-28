@@ -154,6 +154,21 @@ func TestOpenWithoutSSH(t *testing.T) {
 			t.Errorf("the error is %v", err)
 		}
 	})
+	t.Run("another kind of server that says little", func(t *testing.T) {
+		target := listen(t, func(conn net.Conn) {
+			_, _ = io.WriteString(conn, "220 mail.example.com\r\n")
+			_ = conn.Close()
+		})
+		if _, err := Open(t.Context(), target, key, ""); ProblemOf(err) != NotSSH {
+			t.Errorf("the error is %v", err)
+		}
+	})
+	t.Run("somebody that hangs up", func(t *testing.T) {
+		target := listen(t, func(conn net.Conn) { _ = conn.Close() })
+		if _, err := Open(t.Context(), target, key, ""); ProblemOf(err) != Unreachable {
+			t.Errorf("the error is %v", err)
+		}
+	})
 	t.Run("somebody that says nothing", func(t *testing.T) {
 		target := listen(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
 		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)

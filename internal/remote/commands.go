@@ -53,7 +53,8 @@ const (
 	// DockerMissing says that it is not installed.
 	DockerMissing Docker = "missing"
 	// DockerBlocked says that it is ready, and that the configuration of SSH
-	// does not let the panel reach its socket.
+	// does not let the panel reach its socket. OpenSSH needs two options for
+	// that: AllowStreamLocalForwarding, and AllowTcpForwarding too.
 	DockerBlocked Docker = "blocked"
 	// DockerUnknown says that the server did not say it.
 	DockerUnknown Docker = "unknown"

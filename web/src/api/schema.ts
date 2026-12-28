@@ -697,6 +697,8 @@ export interface RoleInfo {
 }
 
 export interface Server {
+  /** A name or an IP address. Empty for the server of the panel. */
+  address: string;
   /** Null for the server of the panel, and for who cannot manage the servers. */
   connection: ServerConnection | null;
   /** What the panel found the last time that it looked. "denied": the user cannot use Docker. "stopped": it is installed, and does not run. "missing": it is not installed. "blocked": SSH does not let the panel reach its socket. */
@@ -727,7 +729,6 @@ export interface ServerCheck {
 }
 
 export interface ServerConnection {
-  address: string;
   /** The one of the key of the server, as ssh-keygen shows it. */
   fingerprint: string;
   port: number;

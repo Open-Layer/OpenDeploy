@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -164,7 +165,8 @@ func Open(ctx context.Context, target Target, key *Key, hostKey string) (*Conn, 
 	}
 	// The library does not follow the context while it greets the server.
 	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
-	conn, channels, requests, err := ssh.NewClientConn(raw, target.Address(), config)
+	greeting := &heard{Conn: raw}
+	conn, channels, requests, err := ssh.NewClientConn(greeting, target.Address(), config)
 	if !stop() && err == nil {
 		_ = conn.Close()
 		err = ctx.Err()
@@ -174,7 +176,7 @@ func Open(ctx context.Context, target Target, key *Key, hostKey string) (*Conn, 
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return nil, ctx.Err()
 		}
-		return nil, &Error{Problem: greetingProblem(err, known, seen, ctx.Err() != nil), Err: err}
+		return nil, &Error{Problem: greetingProblem(err, known, seen, ctx.Err() != nil || !greeting.something.Load()), Err: err}
 	}
 
 	c := &Conn{
@@ -189,8 +191,24 @@ func Open(ctx context.Context, target Target, key *Key, hostKey string) (*Conn, 
 	return c, nil
 }
 
+// heard is a connection that knows whether the server said something.
+type heard struct {
+	net.Conn
+	something atomic.Bool
+}
+
+func (h *heard) Read(p []byte) (int, error) {
+	n, err := h.Conn.Read(p)
+	if n > 0 {
+		h.something.Store(true)
+	}
+	return n, err
+}
+
 // greetingProblem says why a server that answered did not let the panel in.
-func greetingProblem(err error, known, seen ssh.PublicKey, late bool) Problem {
+// silent is one that stopped answering, or that closed the connection without
+// a word, as a tunnel or a firewall does when there is nobody behind.
+func greetingProblem(err error, known, seen ssh.PublicKey, silent bool) Problem {
 	var negotiation *ssh.AlgorithmNegotiationError
 	switch {
 	case known != nil && seen != nil && !slices.Equal(known.Marshal(), seen.Marshal()):
@@ -200,7 +218,7 @@ func greetingProblem(err error, known, seen ssh.PublicKey, late bool) Problem {
 		return Changed
 	case strings.Contains(err.Error(), "unable to authenticate"):
 		return Refused
-	case late || seen != nil:
+	case silent || seen != nil:
 		// It stopped answering, or closed the connection before it asked for
 		// the key: a busy server of SSH does that.
 		return Unreachable

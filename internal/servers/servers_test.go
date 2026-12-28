@@ -231,7 +231,7 @@ func TestWhatIsNotAServer(t *testing.T) {
 		"name.required":           func(d *Draft) { d.Name = "  " },
 		"name.invalid_format":     func(d *Draft) { d.Name = "a\nb" },
 		"address.invalid_format":  func(d *Draft) { d.Address = "root@example.com" },
-		"port.out_of_range":       func(d *Draft) { d.Port = 70000 },
+		"port.too_large":          func(d *Draft) { d.Port = 70000 },
 		"username.invalid_format": func(d *Draft) { d.Username = "-oProxyCommand=x" },
 		"tags.invalid_format":     func(d *Draft) { d.Tags = []string{strings.Repeat("x", 33)} },
 		"tags.too_many":           func(d *Draft) { d.Tags = strings.Split("a,b,c,d,e,f,g,h,i,j,k", ",") },

@@ -630,7 +630,11 @@ func checkTarget(server *store.Server) []spec.FieldError {
 		problems = append(problems, spec.FieldError{Field: "address", Code: "invalid_format", Detail: "it is a name or an IP address, without a protocol or a port"})
 	}
 	if server.Port < 1 || server.Port > 65535 {
-		problems = append(problems, spec.FieldError{Field: "port", Code: "out_of_range", Detail: "it is a number from 1 to 65535"})
+		code := "too_large"
+		if server.Port < 1 {
+			code = "too_small"
+		}
+		problems = append(problems, spec.FieldError{Field: "port", Code: code, Detail: "it is a number from 1 to 65535"})
 	}
 	server.Username = strings.TrimSpace(server.Username)
 	if !remote.ValidUser(server.Username) {

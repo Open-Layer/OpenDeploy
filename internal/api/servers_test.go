@@ -78,7 +78,7 @@ func TestServers(t *testing.T) {
 	var server Server
 	added := p.do("POST", "/servers", draft, admin)
 	added.decode(t, &server)
-	want := ServerConnection{Address: "127.0.0.1", Port: machine.Port(), Username: "root", Fingerprint: check.Fingerprint}
+	want := ServerConnection{Port: machine.Port(), Username: "root", Fingerprint: check.Fingerprint}
 	if added.Code != http.StatusCreated || server.State != "connected" || server.Docker != "ready" || server.Connection == nil || *server.Connection != want || server.Local {
 		t.Fatalf("add: %d %s", added.Code, added.Body)
 	}
