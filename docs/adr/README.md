@@ -55,3 +55,4 @@ Link related ADRs when applicable.
 | [0007](0007-distribution-as-a-container.md) | Distribution as a Docker container | Accepted |
 | [0008](0008-testing-strategy-and-ci.md) | Testing strategy and CI/CD | Accepted |
 | [0009](0009-docker-compose.md) | Docker Compose | Accepted |
+| [0010](0010-application-catalog.md) | Application catalog | Accepted |
