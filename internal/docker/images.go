@@ -20,6 +20,11 @@ type Images interface {
 	// loses. It fails with ErrNameReserved when a container with access to
 	// the server uses that name, and the options do not allow that access.
 	TagImage(ctx context.Context, id, reference string, options ChangeOptions) error
+	// ReserveImages keeps the names of some images until release is called:
+	// meanwhile, nobody without access to the server can give them to another
+	// image. It is for the time between the download of an image and the
+	// container that uses it, which protects the name from then on.
+	ReserveImages(references []string) (release func())
 	// RemoveImage takes a name away from an image. With its identifier, or
 	// with its last name, it deletes the image. force deletes one that has
 	// several names, or that stopped containers use.

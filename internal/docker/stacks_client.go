@@ -93,6 +93,11 @@ type deployment struct {
 	leftovers []container.InspectResponse
 	networks  map[string]network.Network
 	volumes   map[string]volume.Volume
+	// around are the other containers, to know who has access to the server.
+	around *neighbours
+	// access is what has it in the stack, when somebody asks for it.
+	access  []StackAccess
+	explain bool
 
 	mu sync.Mutex
 	// first is the first container of each service that is done.
@@ -105,7 +110,9 @@ type deployment struct {
 // deployment fail. It changes nothing.
 func (c *Client) survey(ctx context.Context, spec StackSpec, options ChangeOptions, report func(StackProgress)) (*deployment, error) {
 	d := &deployment{
-		c: c, spec: spec, options: options, report: report,
+		c: c, spec: spec, options: options, report: report, around: &neighbours{c: c},
+		// A deployment does not need to know why something is allowed.
+		explain:  report == nil,
 		services: map[string]StackService{}, goals: map[string]string{}, images: map[string]imageDefaults{},
 		old: map[string]map[int]container.InspectResponse{}, networks: map[string]network.Network{}, volumes: map[string]volume.Volume{},
 		first: map[string]string{}, ends: map[string]string{},
@@ -252,8 +259,8 @@ func (d *deployment) readResources(ctx context.Context) error {
 			}
 			continue
 		}
-		if reasons := networkAccess(wanted.NetworkSpec, wanted.Options); len(reasons) > 0 && !d.options.AllowHostAccess {
-			return fail(&HostAccessError{Reasons: reasons})
+		if err := d.grant(ResourceNetwork, wanted.Key, networkAccess(wanted.NetworkSpec, wanted.Options)); err != nil {
+			return fail(err)
 		}
 		switch {
 		case !exists:
@@ -291,8 +298,10 @@ func (d *deployment) readResources(ctx context.Context) error {
 			}
 			continue
 		}
-		if onHost(wanted.Driver, wanted.VolumeSpec.Options) && !d.options.AllowHostAccess {
-			return fail(&HostAccessError{Reasons: []string{HostVolume}})
+		if onHost(wanted.Driver, wanted.VolumeSpec.Options) {
+			if err := d.grant(ResourceVolume, wanted.Key, []string{HostVolume}); err != nil {
+				return fail(err)
+			}
 		}
 		switch {
 		case !exists:
@@ -320,6 +329,19 @@ func (d *deployment) readImages(ctx context.Context) error {
 		default:
 			d.images[reference] = image
 		}
+	}
+	return nil
+}
+
+// grant fails when a part of the stack has access to the server and the
+// options do not allow it. When they do, it writes it down.
+func (d *deployment) grant(kind, name string, reasons []string) error {
+	switch {
+	case len(reasons) == 0:
+	case !d.options.AllowHostAccess:
+		return &HostAccessError{Reasons: reasons}
+	case !slices.ContainsFunc(d.access, func(a StackAccess) bool { return a.Kind == kind && a.Name == name }):
+		d.access = append(d.access, StackAccess{Kind: kind, Name: name, Reasons: reasons})
 	}
 	return nil
 }
@@ -353,8 +375,14 @@ func (d *deployment) checkService(ctx context.Context, service StackService) err
 		if err := d.c.pin(ctx, plan.host); err != nil {
 			return err
 		}
-		if err := d.c.allowed(ctx, "", plan.host, d.options); err != nil {
-			return err
+		if d.explain || !d.options.AllowHostAccess {
+			reasons, err := d.around.accessOf(ctx, "", plan.host)
+			if err != nil {
+				return err
+			}
+			if err := d.grant(KindService, service.Name, reasons); err != nil {
+				return err
+			}
 		}
 		// Whoever cannot give a container access to the server cannot replace
 		// one that has it.
@@ -393,7 +421,7 @@ func (c *Client) CheckStack(ctx context.Context, spec StackSpec, options ChangeO
 	if err != nil {
 		return StackPlan{}, err
 	}
-	return StackPlan{Removed: d.removed(), Missing: d.missing}, nil
+	return StackPlan{Removed: d.removed(), Missing: d.missing, Access: d.access}, nil
 }
 
 // removed lists the services that the project has and the stack does not.

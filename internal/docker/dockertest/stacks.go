@@ -36,8 +36,11 @@ func (f *Fake) checkStack(spec docker.StackSpec, options docker.ChangeOptions) (
 			access.Mounts = append(access.Mounts, m.MountSpec)
 		}
 		access.Networks = []string{service.NetworkMode}
-		if reasons := hostAccess(access); len(reasons) > 0 && !options.AllowHostAccess {
-			return plan, &docker.ServiceError{Service: service.Name, Reason: &docker.HostAccessError{Reasons: reasons}}
+		if reasons := hostAccess(access); len(reasons) > 0 {
+			if !options.AllowHostAccess {
+				return plan, &docker.ServiceError{Service: service.Name, Reason: &docker.HostAccessError{Reasons: reasons}}
+			}
+			plan.Access = append(plan.Access, docker.StackAccess{Kind: docker.KindService, Name: service.Name, Reasons: reasons})
 		}
 		if image := service.Container.Image; !slices.Contains(f.Pulled, image) && !slices.Contains(plan.Missing, image) {
 			plan.Missing = append(plan.Missing, image)

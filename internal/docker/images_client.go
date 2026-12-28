@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
@@ -131,11 +132,34 @@ func (c *Client) TagImage(ctx context.Context, id, reference string, options Cha
 	return translate(err)
 }
 
+// ReserveImages keeps the names of some images for whoever is about to use
+// them.
+func (c *Client) ReserveImages(references []string) (release func()) {
+	add := func(count int) {
+		c.changingMu.Lock()
+		defer c.changingMu.Unlock()
+		for _, reference := range references {
+			name := canonicalName(reference)
+			if c.reserved[name] += count; c.reserved[name] <= 0 {
+				delete(c.reserved, name)
+			}
+		}
+	}
+	add(1)
+	return sync.OnceFunc(func() { add(-1) })
+}
+
 // mayTake fails when a change would give to an image a name that it must not
 // have.
 func (c *Client) mayTake(ctx context.Context, reference string, options ChangeOptions) error {
 	if options.AllowHostAccess {
 		return nil
+	}
+	c.changingMu.Lock()
+	taken := c.reserved[canonicalName(reference)] > 0
+	c.changingMu.Unlock()
+	if taken {
+		return ErrNameReserved
 	}
 	reserved, err := c.reservedName(ctx, reference)
 	if err != nil {

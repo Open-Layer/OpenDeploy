@@ -63,6 +63,18 @@ func (f *Fake) TagImage(_ context.Context, id, reference string, options docker.
 	return nil
 }
 
+// ReserveImages only writes down that somebody asked for it, and that it ended.
+func (f *Fake) ReserveImages(references []string) (release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("ReserveImages", "", references)
+	return func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.record("ReleaseImages", "", references)
+	}
+}
+
 // RemoveImage takes a name away, or the image.
 func (f *Fake) RemoveImage(_ context.Context, id string, force bool) (docker.ImageRemoval, error) {
 	f.mu.Lock()

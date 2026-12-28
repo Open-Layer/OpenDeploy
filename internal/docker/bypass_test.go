@@ -316,6 +316,38 @@ func TestADownloadDoesNotTakeAReservedName(t *testing.T) {
 	}
 }
 
+// Between the download of an image and its container, no container protects
+// the name yet.
+func TestTheImagesOfADeploymentAreReserved(t *testing.T) {
+	ctx := context.Background()
+	d := newDaemon(t)
+	d.image("registry.local/other:1", map[string]any{})
+	c := d.client("")
+	tag := func(options ChangeOptions) error {
+		return c.TagImage(ctx, "registry.local/other:1", "REGISTRY.local/agent", options)
+	}
+	first := c.ReserveImages([]string{"registry.local/agent:latest", "nginx"})
+	second := c.ReserveImages([]string{"registry.local/agent"})
+	if err := tag(ChangeOptions{}); !errors.Is(err, ErrNameReserved) {
+		t.Errorf("while two deployments use it: %v", err)
+	}
+	if err := tag(everything); err != nil {
+		t.Errorf("an administrator cannot: %v", err)
+	}
+	first()
+	first()
+	if err := tag(ChangeOptions{}); !errors.Is(err, ErrNameReserved) {
+		t.Errorf("while one deployment uses it: %v", err)
+	}
+	second()
+	if err := tag(ChangeOptions{}); err != nil {
+		t.Errorf("when nobody uses it: %v", err)
+	}
+	if len(c.reserved) != 0 {
+		t.Errorf("it still reserves %v", c.reserved)
+	}
+}
+
 // A container with access to the server protects its volumes and the name of
 // its image while it exists. Whoever could delete it could change them, and
 // wait for an administrator to create it again.

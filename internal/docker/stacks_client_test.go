@@ -592,9 +592,18 @@ func TestAStackWithAccessToTheServer(t *testing.T) {
 				t.Errorf("%s: %v, want a refusal because of %s", name, err, tc.reason)
 			}
 		}
+		// Whoever can do it knows what the text asks for.
+		plan, err := c.CheckStack(context.Background(), spec, everything)
+		if err != nil || !slices.ContainsFunc(plan.Access, func(a StackAccess) bool { return a.Name != "" && slices.Contains(a.Reasons, tc.reason) }) {
+			t.Errorf("%s: the plan of an administrator says %+v, %v", name, plan.Access, err)
+		}
 		if len(d.steps) != 0 {
 			t.Errorf("%s: something changed: %q", name, d.steps)
 		}
+	}
+	safe := newDaemon(t)
+	if plan, err := safe.client("").CheckStack(context.Background(), shop(), everything); err != nil || len(plan.Access) != 0 {
+		t.Errorf("a stack without access: %+v, %v", plan.Access, err)
 	}
 
 	// It cannot replace a container that has that access either.

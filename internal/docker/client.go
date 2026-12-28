@@ -28,6 +28,8 @@ type Client struct {
 	// changing has the containers that a request is replacing.
 	changingMu sync.Mutex
 	changing   map[string]bool
+	// reserved counts who needs that the name of an image stays as it is.
+	reserved map[string]int
 }
 
 var _ Engine = (*Client)(nil)
@@ -46,7 +48,7 @@ func New(host, userAgent, self string) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("docker: %w", err)
 	}
-	return &Client{api: guarded{api}, self: self, changing: map[string]bool{}}, nil
+	return &Client{api: guarded{api}, self: self, changing: map[string]bool{}, reserved: map[string]int{}}, nil
 }
 
 // Close releases the connections to the daemon.

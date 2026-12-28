@@ -129,6 +129,22 @@ type StackPlan struct {
 	Removed []string
 	// Missing are the images that the engine does not have.
 	Missing []string
+	// Access is what gives the stack access to the server. The options allow
+	// it: without them, the check fails with a HostAccessError.
+	Access []StackAccess
+}
+
+// KindService is what a StackAccess calls a service.
+const KindService = "service"
+
+// StackAccess is a part of a stack that has access to the server.
+type StackAccess struct {
+	// Kind is KindService, ResourceNetwork or ResourceVolume.
+	Kind string
+	// Name is the one that it has in the file.
+	Name string
+	// Reasons are as the ones of a HostAccessError.
+	Reasons []string
 }
 
 // StackSpec is what a stack needs from the engine, with the names that its
