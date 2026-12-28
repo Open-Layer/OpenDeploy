@@ -60,7 +60,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Deployments from Git: the panel takes a repository of GitHub, GitLab or Gitea, builds its image and runs it as a stack. It uses the Dockerfile or the Compose file of the repository. Without them, it builds with Buildpacks. The form looks inside of the repository and fills itself.
 - Accounts of Git, with an access token that is stored encrypted. A public repository of GitHub, GitLab or Codeberg needs none.
 - The history of the deployments of a repository: the commit of each one, who started it, what its build wrote while it runs and afterwards, and a button to go back to it.
-- Automatic deployment: the panel creates the webhook in the provider, or says what to write there, and a push to the branch deploys it. It never gives access to the server.
+- Automatic deployment: the panel creates the webhook in the provider, or says what to write there, and a push to the branch deploys it. It never gives access to the server, and never makes a stack use the networks or the volumes of other applications.
+- The panel asks an administrator before it deploys a file of a repository that gives access to the server, and builds that image without anything that the server already had.
 - A deployment that is building can be stopped.
 - Guide of the deployments from Git, in `docs/git.md`.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.

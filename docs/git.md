@@ -77,7 +77,7 @@ volumes:
 | `context` | A folder of the repository, from the one of the file |
 | `dockerfile` | The path of the Dockerfile, from the context |
 | `target` | The stage where the build stops |
-| `args` | The values of `ARG`. **They stay in the history of the image**, so do not write a password in them |
+| `args` | The values of `ARG`. **They stay in the history of the image**, so do not write a password in them. The ones that change the builder, as `HTTP_PROXY`, do not work |
 
 A service with `build` can also have `image`, and the panel uses its own name in its place. It builds no code that comes from another address.
 
@@ -90,6 +90,7 @@ Git submodules and the files of Git LFS do not arrive, because the providers do 
 - Another file or other variables, in **File**, are deployed with the code that is already deployed.
 - **Deployments** has the last 20, with their commit and what each build wrote. **Go back** deploys one of them again, with its code, its file and its variables. The images of the last five that worked stay on the server, so going back to them takes seconds. The others are built again from their commit.
 - When a build fails, what was running goes on.
+- When the Compose file of the repository gives the stack access to the server, and it is not the one that works now, the panel says which access before it deploys it, and an administrator has to accept it. Accept it only if you trust whoever writes in the repository. That image is built without what the server already has, so it takes longer.
 
 A build runs on the server of the stack, and uses its processor and its memory. There is one at a time on each server, and one that takes more than an hour ends.
 
@@ -97,11 +98,16 @@ A build runs on the server of the stack, and uses its processor and its memory. 
 
 In **Deployments**, turn it on. The provider tells the panel each time that somebody pushes to the branch, and the panel deploys the last commit.
 
-- The provider has to reach the address of the panel. One that is only open on the server itself, as `localhost`, does not work for GitHub or GitLab.
+- The provider has to reach the address of the panel. One that is only open on the server itself, as `localhost`, does not work for GitHub or GitLab. An administrator writes it the first time, and it is the one of every stack from then on: an operator can turn on the automatic deployment of a stack, and cannot choose another address.
 - If the panel uses the certificate that it made for itself, mark **Accept the certificate that the panel made for itself**. In Gitea, this has no effect: its administrator chooses it in the configuration of the server.
 - When the token cannot create the webhook, the panel shows its address and its secret, to write them in the provider. The type of content is `application/json`, and the only event is the push.
 
-Whoever can push to that branch chooses what runs in the containers of the stack, and can read its variables from there. An automatic deployment never gives access to the server: a stack with that access is deployed by hand, by an administrator.
+Whoever can push to that branch chooses what runs in the containers of the stack, and can read its variables from there. They can also use the images that the server has, and the ones of the private registries of the panel. So turn it on only for a branch where you trust everybody who can push.
+
+There are two things that a push cannot do, and a person deploys them from the panel:
+
+- Give the stack access to the server. An administrator does it.
+- Make the stack use an external network, an external volume, or a container of another application, when the file that works now does not.
 
 ## What the panel says
 
@@ -112,4 +118,6 @@ Whoever can push to that branch chooses what runs in the containers of the stack
 | **There is no such repository or branch, or the account cannot see it** | The providers give the same answer for both. Look at the name, and at the repositories that the token has. |
 | **What answers there is not what the panel expected** | The address or the program of the server is another one. |
 | **The image could not be built** | The log of the deployment has what the build wrote. |
+| **The file gives the stack access to the server, and it is not the one that works now** | Deploy it from the page of the stack: the panel says which access, and you accept it. |
+| **A push cannot make the stack use networks, volumes or containers of other applications** | Deploy that commit from the page of the stack, if you want it. |
 | **Nothing knows how to build this code** | Buildpacks found nothing that they know. Add a Dockerfile, or choose the folder where the application is. |

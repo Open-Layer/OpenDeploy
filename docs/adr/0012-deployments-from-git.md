@@ -55,7 +55,7 @@ An access token, option A, option 1, BuildKit, and the phases of Buildpacks in t
 - The token is encrypted, bound to its provider and its address. The API never returns it.
 - Whoever can deploy on a server can choose any repository that the accounts reach. It is the same rule as the one of the private registries. An account with few repositories is the way to limit it.
 - A public repository of `github.com`, `gitlab.com` or `codeberg.org` needs no account. Another address needs one, also without a token: otherwise an operator could make the panel ask to any address of its network.
-- The panel follows a redirection of a provider only over HTTPS, and never sends the token to another host.
+- The panel follows a redirection of a provider only over HTTPS, and never sends the token to another host. What creates or deletes something, as a webhook with its secret, never goes to another host.
 
 **The application**
 
@@ -71,10 +71,18 @@ An access token, option A, option 1, BuildKit, and the phases of Buildpacks in t
 - The panel downloads the archive to its own volume, with a limit of size, and sends to Docker only the folder that the service needs, without what `.dockerignore` says. It deletes the archive afterwards.
 - With a Dockerfile, Docker builds it with its default permissions: without the network of the host and without privileged steps.
 - BuildKit does not receive the credentials of the private registries through the API. So the panel downloads the private images that a Dockerfile starts from, and BuildKit finds them on the server.
-- The builds of a server share the cache of its Docker. A stack with access to the host does not trust what is already there: it downloads again the images that its Dockerfile starts from, and nobody else can take their names meanwhile.
+- The builds of a server share the cache of its Docker, so a build can use a step that another one left there. What a Dockerfile keeps with `--mount=type=cache` is apart for each stack. The arguments that change the builder itself, as `HTTP_PROXY`, are an error in `args`: a step that went through a proxy looks the same in the cache as any other.
+- **A stack with access to the host trusts nothing that is already on the server.** Its image is built without that cache. It downloads again the images that its Dockerfile starts from, and nobody else can take their names meanwhile. An image that was built for a stack without that access is not used again: it is built once more.
+- The volumes of the builds, whose names start with `opendeploy-build-` and `opendeploy-cache-`, count as the ones of the panel. Mounting one needs the permission for access to the host.
 - Without a Dockerfile, the builder is `heroku/builder:24`. It has Node.js, Python, PHP, Ruby, Go, Java, Scala and .NET, for `amd64` and `arm64`. The API accepts another builder, and the interface does not ask for it. The phases that need the socket of Docker run with the image of the project of Buildpacks, and never with the one of the builder. That image is fixed by its digest.
+- What comes from the repository has limits, because the panel reads it in its own memory: the size of the archive, how many files it has and how long their paths are, the lines of `.dockerignore`, and what the variables of a Dockerfile can grow to.
 - One build runs at a time on each server. The others wait. A build that takes more than one hour ends.
 - What a build writes is shown while it runs, and is stored with the deployment, up to 512 KB. It can have a password that somebody printed, so it needs the permission to see the values of the environment variables.
+
+**The access to the host**
+
+- Whoever writes in the repository can write a Compose file that asks for the host. So an administrator who deploys the last commit, goes back to a deployment or chooses another branch has to know it. When the file gives access to the host, and it is not the one that works now, the panel says which access and for which commit, and deploys it only after a yes. The yes is for that commit, because the branch can move meanwhile.
+- A file that the person writes in the panel is another matter: they see it there. The review of the stack says the access before the deployment.
 
 **The history**
 
@@ -87,11 +95,14 @@ An access token, option A, option 1, BuildKit, and the phases of Buildpacks in t
 
 - Each stack with a repository can have a webhook: an address with a long random part, and a secret. The panel creates it in the provider if the token can do it. Otherwise it shows both, to paste them there.
 - GitHub and Gitea sign what they send with the secret, and the panel checks it. GitLab sends the secret itself.
-- What a webhook says is only a notice. The panel looks for the last commit of the branch by itself, and does nothing if it is the deployed one. So sending an old notice again changes nothing.
-- A push during a deployment starts another one afterwards, with the last commit.
+- What a webhook says is only a notice. The panel looks for the last commit of the branch by itself, and does nothing if it already deployed it, also when somebody went back to another one since then. So sending an old notice again changes nothing. There is one exception: when the last deployment is of that commit and it failed, the notice tries it again.
+- The panel asks for the branch, and never for a name that can also be the one of a tag.
+- A push during a deployment starts another one afterwards, with the last commit. Several pushes count as one. A notice does not hold the stack while the panel waits for the commit.
+- The provider sends the notices to the address of the panel, which only an administrator can choose. It is the same one for every stack, and an operator uses it. Otherwise an operator could make a provider of the network send something to any address that it reaches.
 - A push that the panel cannot deploy, as the one of a stack with access to the host, stays in the history with its reason.
 - A person can ask the provider to accept the certificate that the panel makes for itself. What goes there is a notice, with a signature and without secrets. GitLab is the exception: there the secret itself travels, and somebody in the middle could use it to say that there is a push.
-- **An automatic deployment never has access to the host**, not even in a stack that an administrator deployed with it. Whoever can push to the repository is not an administrator of the server. Those stacks are deployed by hand.
+- **An automatic deployment never has access to the host**, not even in a stack that an administrator deployed with it. Whoever can push to the repository is not an administrator of the server. Those stacks are deployed by hand. The text of a push that the panel refuses is only in the history: the next person who deploys the stack does not get it without knowing.
+- **An automatic deployment does not start to use what other applications have**: an external network, an external volume, or the namespaces of a container that is not of the stack. It can go on with the ones of the file that works now, because a person deployed it.
 - The provider has to reach the panel. Until v0.6.0 gives it a domain and a certificate, the person decides how.
 
 **Permissions**
@@ -117,6 +128,7 @@ An access token, option A, option 1, BuildKit, and the phases of Buildpacks in t
 - The panel connects to servers outside for the first time: only to the providers of the accounts, and to the three public ones.
 - A build uses the processor, the memory and the disk of the server that runs the applications. Docker does not let the panel limit the memory of BuildKit.
 - The first build with Buildpacks downloads about 1 GB.
-- Whoever can push to a repository with an automatic deployment chooses what runs in its containers, and sees the variables of the stack from there.
+- Whoever can push to a repository with an automatic deployment chooses what runs in its containers, and sees the variables of the stack from there. They can also use any image that the server already has, and any image of the private registries of the panel, as an operator can.
+- A stack with access to the host takes longer to build, because nothing of before is used.
 - A container of the panel that has the socket of Docker exists during some seconds of each build with Buildpacks. It runs a program of the project of Buildpacks, which reads what the build wrote.
 - The images of the deployments use disk. The panel only deletes the ones that it built.
