@@ -196,6 +196,7 @@ func TestExplainRsync(t *testing.T) {
 		{5, "@ERROR: Unknown module 'x'", problemNoModule},
 		{10, "rsync: [sender] failed to connect to nas (10.0.0.1): Connection refused (111)", problemUnreachable},
 		{255, "ssh: Could not resolve hostname nas: Name does not resolve", problemUnreachable},
+		{255, "Timeout, server nas not responding.\r\nrsync: connection unexpectedly closed (167 bytes received so far) [sender]", problemUnreachable},
 		{127, "bash: line 1: rsync: command not found", problemNoRsync},
 		{11, `rsync: [receiver] write failed on "/x": No space left on device (28)`, problemFull},
 		{11, `rsync: [Receiver] mkdir "/x/y" failed: Permission denied (13)`, problemReadOnly},
@@ -214,6 +215,11 @@ func TestExplainRsync(t *testing.T) {
 		if got != "" && !slices.Contains(Problems, got) {
 			t.Errorf("%q is not in the list", got)
 		}
+	}
+	// What ssh says of the key of the place is not the problem.
+	noise := "Warning: Permanently added 'place' (ED25519) to the list of known hosts.\r\nConnection to nas closed by remote host.\r\nrsync error: unexplained error (code 255) at io.c(232)"
+	if known := problemOf(explainRsync(255, noise, false)); known == nil || known.Detail != "Connection to nas closed by remote host." {
+		t.Errorf("a connection that ends: %v", known)
 	}
 	// A volume in use loses files while rsync reads it. A copy does not.
 	vanished := "rsync warning: some files vanished before they could be transferred"

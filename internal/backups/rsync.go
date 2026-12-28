@@ -174,7 +174,7 @@ KbdInteractiveAuthentication no
 ConnectTimeout 20
 ServerAliveInterval 15
 ServerAliveCountMax 4
-LogLevel ERROR
+LogLevel INFO
 `, r.place.Address, r.place.Port, r.place.Username, sshAgent, sshHosts, check)
 	for _, step := range []struct {
 		input   string
@@ -270,7 +270,7 @@ func explainRsync(code int, said string, moves bool) error {
 		kind = problemDenied
 	case is("unknown module"):
 		kind = problemNoModule
-	case is("could not resolve", "name does not resolve", "connection refused", "timed out", "no route to host", "network is unreachable", "host is unreachable", "getaddrinfo") || code == 10 || code == 30 || code == 35:
+	case is("could not resolve", "name does not resolve", "connection refused", "timed out", "not responding", "no route to host", "network is unreachable", "host is unreachable", "getaddrinfo") || code == 10 || code == 30 || code == 35:
 		kind = problemUnreachable
 	case is("rsync: not found", "rsync: command not found", "rsync: no such file"):
 		kind = problemNoRsync
@@ -283,10 +283,11 @@ func explainRsync(code int, said string, moves bool) error {
 	case code == 23, code == 24:
 		kind = problemPartial
 	}
-	// The first lines say what happened, and the last one only the code.
+	// The first lines say what happened, and the last one only the code. ssh also
+	// says that it keeps the key of the place, which is what the panel gave it.
 	var lines []string
 	for line := range strings.Lines(said) {
-		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "rsync error:") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "rsync error:") && !strings.HasPrefix(line, "Warning: Permanently added") {
 			lines = append(lines, line)
 		}
 	}
