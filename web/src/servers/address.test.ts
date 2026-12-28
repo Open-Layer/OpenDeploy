@@ -31,10 +31,10 @@ test('sectionOf tells the pages of a server from the ones of the panel', () => {
 })
 
 test('isLocalAddress knows the registries that each server has apart', () => {
-  for (const address of ['localhost', 'localhost:5000', 'http://LOCALHOST:5000/', 'team.localhost', '127.0.0.1:5000', '[::1]:5000', '0.0.0.0:5000']) {
+  for (const address of ['localhost', 'localhost:5000', 'http://LOCALHOST:5000/', 'team.localhost', '127.0.0.1:5000', '[::1]:5000', '0.0.0.0:5000', '[::]:5000', '[::ffff:127.0.0.1]:5000', 'ip6-localhost:5000', 'localhost.localdomain', 'localhost6.localdomain6:5000', '127.1:5000', '0:5000', '2130706433', '0177.0.0.1', '0x7f.1:5000']) {
     assert.ok(isLocalAddress(address), address)
   }
-  for (const address of ['ghcr.io', 'localhost.example.com', 'registry:5000', '10.0.0.5:5000', '']) {
+  for (const address of ['ghcr.io', 'localhost.example.com', 'registry:5000', '10.0.0.5:5000', '8.8.8.8', '10.0.0.10', 'r2.example.com', '[2001:db8::5]:5000', '']) {
     assert.ok(!isLocalAddress(address), address)
   }
 })

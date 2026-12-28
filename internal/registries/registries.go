@@ -91,12 +91,24 @@ func ofOneServer(address string) bool {
 	if at := strings.LastIndexByte(address, ':'); at >= 0 && !strings.HasSuffix(address, "]") {
 		host = address[:at]
 	}
-	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+	if localName.MatchString(host) {
 		return true
 	}
 	ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
-	return err == nil && (ip.Unmap().IsLoopback() || ip.IsUnspecified())
+	if err != nil {
+		// Systems read a number in many ways: "127.1" and "0" are the server
+		// itself too.
+		return localNumber.MatchString(host)
+	}
+	return ip.Unmap().IsLoopback() || ip.IsUnspecified()
 }
+
+var (
+	// localName has the names that systems give to themselves in /etc/hosts.
+	localName = regexp.MustCompile(`^(localhost[46]?(\.localdomain[46]?)?|ip6-(localhost|loopback)|.+\.localhost)$`)
+	// localNumber is an address that is not written as the ones of people.
+	localNumber = regexp.MustCompile(`^(.+\.)?(0x[0-9a-f]*|[0-9]+)$`)
+)
 
 // purpose binds a password to the place that it is for. The panel then cannot
 // send it to another one, not even by mistake. An address that is another

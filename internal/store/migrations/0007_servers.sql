@@ -84,7 +84,10 @@ DROP TABLE stacks;
 ALTER TABLE new_stacks RENAME TO stacks;
 
 -- A registry is for every server, when it has none, or for one. The address
--- "localhost" is another registry on each server, so it is always of one.
+-- "localhost" is another registry on each server, so it is always of one. The
+-- package registries has the same rule. Here, every address of IPv6 that starts
+-- with zero is one of them, and every number that does not have four parts from 1
+-- on: no other server has such an address.
 CREATE TABLE new_registries (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -99,9 +102,15 @@ CREATE TABLE new_registries (
 
 INSERT INTO new_registries (id, name, address, server_id, username, secret, created_at, updated_at)
 SELECT id, name, address,
-    CASE WHEN address = 'localhost' OR address LIKE 'localhost:%' OR address LIKE '127.%' OR address LIKE '[::1]%' THEN 1 END,
+    CASE
+        WHEN address LIKE '[:%' OR address LIKE '[0%' THEN 1
+        WHEN host IN ('localhost', 'localhost4', 'localhost6', 'ip6-localhost', 'ip6-loopback') OR host LIKE '%.localhost' THEN 1
+        WHEN host GLOB 'localhost.localdomain*' OR host GLOB 'localhost[46].localdomain*' THEN 1
+        WHEN host NOT GLOB '*[^0-9.]*' AND (host NOT GLOB '*.*.*.*' OR host GLOB '127.*' OR host GLOB '0*' OR host GLOB '*.0[0-9]*') THEN 1
+        WHEN host GLOB '*0x*' AND host NOT GLOB '*[^0-9a-fx.]*' THEN 1
+    END,
     username, secret, created_at, updated_at
-FROM registries;
+FROM (SELECT *, CASE instr(address, ':') WHEN 0 THEN address ELSE substr(address, 1, instr(address, ':') - 1) END AS host FROM registries);
 
 DROP TABLE registries;
 ALTER TABLE new_registries RENAME TO registries;

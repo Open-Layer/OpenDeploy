@@ -41,7 +41,12 @@ export function isLocalAddress(address: string): boolean {
     .replace(/^https?:\/\//, '')
     .replace(/\/.*$/, '')
     .replace(/:\d+$/, '')
-  return host === 'localhost' || host.endsWith('.localhost') || /^127\.\d+\.\d+\.\d+$/.test(host) || host === '0.0.0.0' || host === '[::1]' || host === '[::]'
+  if (/^(localhost[46]?(\.localdomain[46]?)?|ip6-(localhost|loopback)|.+\.localhost)$/.test(host) || /^\[(0|::)/.test(host)) {
+    return true
+  }
+  // Systems read a number in many ways: "127.1" and "0" are the server itself too.
+  const parts = host.split('.')
+  return parts.every((part) => /^(0x[\da-f]*|\d+)$/.test(part)) && (parts.length !== 4 || parts[0] === '127' || parts.some((part) => /^0./.test(part)) || parts[0] === '0')
 }
 
 /** Reads the tags that a person wrote with commas. */

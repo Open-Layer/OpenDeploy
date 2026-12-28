@@ -181,6 +181,11 @@ func TestUpgradeToSeveralServers(t *testing.T) {
 		INSERT INTO sessions (token_hash, user_id, created_at, last_used_at, expires_at, key_hash) VALUES (x'01', 2, '`+at+`', '`+at+`', '`+at+`', x'02');
 		INSERT INTO registries (id, name, address, username, secret, created_at, updated_at) VALUES
 			(3, 'GitHub', 'ghcr.io', 'ana', x'0102', '`+at+`', '`+at+`'), (4, 'Mine', 'localhost:5000', '', NULL, '`+at+`', '`+at+`');
+		INSERT INTO registries (name, address, created_at, updated_at) SELECT value, value, '`+at+`', '`+at+`'
+			FROM json_each('["localhost", "my.localhost", "my.localhost:80", "127.0.0.1:5000", "0.0.0.0", "0.0.0.0:5000", "[::1]", "[::1]:5000", "[::]:5000", "[0:0:0:0:0:0:0:1]", "[::ffff:7f00:1]:5000",
+				"ip6-localhost:5000", "ip6-loopback", "localhost.localdomain:5000", "localhost6.localdomain6", "localhost4:5000", "127.1:5000", "127.0.1", "0:5000", "2130706433:5000", "0177.0.0.1:5000", "10.0.010.1:5000", "0x7f.1:5000", "0x7f000001",
+				"8.8.8.8", "10.0.0.10:5000", "registry:5000", "r2.example.com",
+				"10.0.0.9:5000", "0.example.com", "mylocalhost:5000", "localhost.example.com", "[fd00::1]:5000"]');
 		INSERT INTO stacks (id, name, file, variables, state, problem, started_at, finished_at, deployed_file, deployed_variables, deployed_at,
 			previous_file, previous_variables, previous_at, created_at, updated_at) VALUES
 			(7, 'shop', 'f3', 'v3', 'failed', '{"code":"x"}', '`+at+`', '`+at+`', 'f2', 'v2', '`+at+`', 'f1', 'v1', '`+at+`', '`+at+`', '`+at+`');`)
@@ -217,6 +222,16 @@ func TestUpgradeToSeveralServers(t *testing.T) {
 	}
 	if mine, err := s.Registry(ctx, 4); err != nil || mine.Server != LocalServer {
 		t.Errorf("the registry at localhost is %+v, %v", mine, err)
+	}
+	everywhere := map[string]bool{"8.8.8.8": true, "10.0.0.10:5000": true, "registry:5000": true, "r2.example.com": true, "ghcr.io": true, "10.0.0.9:5000": true, "0.example.com": true, "mylocalhost:5000": true, "localhost.example.com": true, "[fd00::1]:5000": true}
+	all, err := s.Registries(ctx)
+	if err != nil || len(all) != 35 {
+		t.Errorf("%d registries, %v", len(all), err)
+	}
+	for _, r := range all {
+		if (r.Server == 0) != everywhere[r.Address] {
+			t.Errorf("the registry %s is of the server %d", r.Address, r.Server)
+		}
 	}
 	var broken int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_foreign_key_check`).Scan(&broken); err != nil || broken != 0 {

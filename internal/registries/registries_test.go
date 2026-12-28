@@ -175,13 +175,14 @@ func TestTheRegistryOfOneServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, address := range []string{"localhost", "localhost:5000", "127.0.0.1:5000", "127.8.8.8", "[::1]:5000", "[::1]", "0.0.0.0:5000", "[::ffff:7f00:1]:5000", "my.localhost:80"} {
+	for _, address := range []string{"localhost", "localhost:5000", "127.0.0.1:5000", "127.8.8.8", "[::1]:5000", "[::1]", "0.0.0.0:5000", "[::ffff:7f00:1]:5000", "my.localhost:80",
+		"ip6-localhost:5000", "ip6-loopback:5000", "localhost.localdomain:5000", "localhost4:5000", "localhost6.localdomain6:5000", "127.1:5000", "127.0.1:5000", "0:5000", "0.0:5000", "2130706433:5000", "0177.0.0.1:5000", "0x7f.1:5000", "0x7f000001:5000"} {
 		_, err := f.Create(ctx, New{Name: address, Address: address, Username: "ana", Password: secret})
 		if code, field := problem(t, err); code != "request.invalid" || field != "server.required" {
 			t.Errorf("%s of every server: %s %s", address, code, field)
 		}
 	}
-	for _, address := range []string{"ghcr.io", "10.0.0.9:5000", "[fd00::1]:5000", "localhost.example.com", "mylocalhost:5000"} {
+	for _, address := range []string{"ghcr.io", "10.0.0.9:5000", "[fd00::1]:5000", "localhost.example.com", "mylocalhost:5000", "registry:5000", "r2.example.com", "ip6-localhost.example.com", "8.8.8.8:5000", "x0x7f:5000"} {
 		if ofOneServer(address) {
 			t.Errorf("%s is the same registry for every server", address)
 		}
