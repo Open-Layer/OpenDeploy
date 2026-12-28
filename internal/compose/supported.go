@@ -12,7 +12,18 @@ import (
 // What is not here is an error, and never something that the panel ignores.
 // So a field that a new version of the parser learns, as one that reads a
 // file, is refused until somebody adds it. See docs/adr/0009-docker-compose.md.
-var supported = fieldTree(`
+var supported = fieldTree(supportedFields)
+
+// supportedWithBuilds are the ones of a stack with a repository. An option that
+// is not here, as a secret or the network of the host, is an error.
+var supportedWithBuilds = fieldTree(supportedFields + `
+services.*.build.context
+services.*.build.dockerfile
+services.*.build.target
+services.*.build.args
+`)
+
+const supportedFields = `
 name
 services.*.cap_add
 services.*.cap_drop
@@ -138,7 +149,7 @@ configs.*.environment
 configs.*.name
 secrets.*.environment
 secrets.*.name
-`)
+`
 
 // branch has the fields that can go below another one. One without any
 // accepts everything.

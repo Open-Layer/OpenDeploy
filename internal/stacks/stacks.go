@@ -21,7 +21,9 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/compose"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
 
@@ -32,6 +34,10 @@ type Options struct {
 	Server     int64
 	Engine     docker.Engine
 	Registries *registries.Service
+	// Repositories finds the code of the stacks that have a repository.
+	Repositories *repositories.Service
+	// Builds is a folder for the code, while the panel builds it.
+	Builds string
 	// Key is a secret of the panel, for the labels that say which
 	// configuration a container has.
 	Key []byte
@@ -48,13 +54,22 @@ type Service struct {
 
 	mu     sync.Mutex
 	closed bool
-	// busy has the stacks that something is changing.
-	busy map[string]bool
+	// busy has the stacks that something is changing, and pushed the last
+	// commit that somebody pushed to one of them meanwhile.
+	busy   map[string]bool
+	pushed map[string]string
 	// last has the last deployment of each stack since the panel started.
 	last map[string]*deployment
 	jobs sync.WaitGroup
 	// abouts has what the text of each stack says about it.
 	abouts compose.Memo[*compose.Installed]
+
+	// building is full while an image is built. Whoever fills it can use
+	// cleaned, which says that nothing of the builds of before is left.
+	building chan struct{}
+	cleaned  bool
+	// hooks makes the changes of the webhooks one at a time.
+	hooks sync.Mutex
 }
 
 // New creates the service. The deployments end when ctx does: call Wait then.
@@ -66,7 +81,9 @@ func New(ctx context.Context, options Options) (*Service, error) {
 	if count > 0 {
 		options.Log.Warn("the panel stopped while it deployed some stacks: deploy them again", "server", options.Server, "stacks", count)
 	}
-	return &Service{Options: options, ctx: ctx, busy: map[string]bool{}, last: map[string]*deployment{}}, nil
+	return &Service{
+		Options: options, ctx: ctx, busy: map[string]bool{}, pushed: map[string]string{}, last: map[string]*deployment{}, building: make(chan struct{}, 1),
+	}, nil
 }
 
 // Wait waits until the deployments end, after the context of the service did.
@@ -104,6 +121,8 @@ type Summary struct {
 	State      string
 	DeployedAt time.Time
 	UpdatedAt  time.Time
+	// Repository is where its code is, or nil.
+	Repository *store.StackRepository
 }
 
 // Detail describes a stack.
@@ -118,6 +137,9 @@ type Detail struct {
 	// About is what its file says about itself, or nil when it says nothing,
 	// as for a stack that does not come from the catalog.
 	About *compose.Installed
+	// Release is what works now, or nil for a stack without a repository, or
+	// when nothing worked yet.
+	Release *store.Release
 }
 
 // Source is what a person writes for a stack.
@@ -140,12 +162,17 @@ type Check struct {
 	Disabled []string
 	// Access is what gives the stack access to the server.
 	Access []docker.StackAccess
+	// Commit is the one that it would deploy. Its hash is empty for a stack
+	// without a repository.
+	Commit git.Commit
 }
 
 // CheckedService is a service of a text.
 type CheckedService struct {
-	Name     string
+	Name string
+	// Image is empty for the ones that the panel builds.
 	Image    string
+	Built    bool
 	Replicas int
 }
 
@@ -168,11 +195,24 @@ func (s *Service) reserve(name string) (release func(), err error) {
 		return nil, busy()
 	}
 	s.busy[name] = true
-	return func() {
+	return s.freeing(name), nil
+}
+
+// freeing returns what ends the change of a stack. If somebody pushed to its
+// branch meanwhile, an automatic deployment starts, and the stack is not free
+// yet.
+func (s *Service) freeing(name string) func() {
+	return sync.OnceFunc(func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		hash, again := s.pushed[name]
+		delete(s.pushed, name)
+		if again && !s.closed && s.ctx.Err() == nil {
+			s.jobs.Go(func() { s.automatic(name, hash) })
+			return
+		}
 		delete(s.busy, name)
-	}, nil
+	})
 }
 
 // Busy says whether something is changing a stack.
@@ -231,9 +271,16 @@ func (s *Service) List(ctx context.Context) ([]Summary, error) {
 			projects[c.Project] = append(projects[c.Project], c)
 		}
 	}
+	code, err := s.Store.StackRepositories(ctx, s.Server)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Summary, 0, len(stored)+len(projects))
 	for _, stack := range stored {
 		summary := summaryOf(stack)
+		if repository, found := code[stack.ID]; found {
+			summary.Repository = &repository
+		}
 		summarize(&summary, projects[stack.Name])
 		delete(projects, stack.Name)
 		out = append(out, summary)
@@ -283,6 +330,18 @@ func (s *Service) Get(ctx context.Context, name string) (Detail, error) {
 		out.State, out.Deployment = deployment.State, &deployment
 		if out.About, err = s.about(ctx, name); err != nil {
 			return Detail{}, err
+		}
+		if _, out.Repository, err = s.repositoryOf(ctx, name); err != nil {
+			return Detail{}, err
+		}
+		if out.Repository != nil {
+			releases, err := s.Store.Releases(ctx, stored.ID)
+			if err != nil {
+				return Detail{}, err
+			}
+			if now, found := deployedRelease(releases); found {
+				out.Release = &now
+			}
 		}
 	}
 	summarize(&out.Summary, containers)
@@ -381,29 +440,29 @@ func Unusable(err error) error {
 	return out
 }
 
-// read turns a text into what the engine needs.
-func (s *Service) read(ctx context.Context, source Source) (compose.Stack, error) {
-	stack, err := compose.Load(ctx, compose.Source{Name: source.Name, File: source.File, Variables: source.Variables})
-	if err != nil {
-		return compose.Stack{}, Unusable(err)
-	}
-	stack.Spec.Key = s.Key
-	return stack, nil
-}
-
-// Check says what deploying a text would do, and changes nothing.
-func (s *Service) Check(ctx context.Context, source Source, options docker.ChangeOptions) (Check, error) {
-	stack, err := s.read(ctx, source)
+// Check says what deploying a request would do, and changes nothing.
+func (s *Service) Check(ctx context.Context, request Request, options docker.ChangeOptions) (Check, error) {
+	w, err := s.resolve(ctx, request)
 	if err != nil {
 		return Check{}, err
 	}
-	plan, err := s.Engine.CheckStack(ctx, stack.Spec, options)
+	plan, err := s.Engine.CheckStack(ctx, w.stack.Spec, options)
 	if err != nil {
 		return Check{}, s.Explain(err)
 	}
-	out := Check{Removed: plan.Removed, Missing: plan.Missing, Access: plan.Access, Unset: stack.Unset, Disabled: stack.Disabled}
-	for _, service := range stack.Spec.Services {
-		out.Services = append(out.Services, CheckedService{Name: service.Name, Image: service.Container.Image, Replicas: service.Replicas})
+	out := Check{Removed: plan.Removed, Access: plan.Access, Unset: w.stack.Unset, Disabled: w.stack.Disabled}
+	out.Commit = git.Commit{Hash: w.release.Hash, Message: w.release.Message, Author: w.release.Author, At: w.release.CommitAt}
+	for _, service := range w.stack.Spec.Services {
+		checked := CheckedService{Name: service.Name, Image: service.Container.Image, Replicas: service.Replicas}
+		if checked.Built = w.builds(service.Name); checked.Built {
+			checked.Image = ""
+		}
+		out.Services = append(out.Services, checked)
+	}
+	for _, image := range plan.Missing {
+		if slices.ContainsFunc(out.Services, func(c CheckedService) bool { return c.Image == image }) {
+			out.Missing = append(out.Missing, image)
+		}
 	}
 	return out, nil
 }
@@ -416,25 +475,46 @@ type Request struct {
 	// Import accepts that a new stack takes the containers that a project of
 	// Docker Compose with its name has.
 	Import bool
-	// Pull downloads also the images that the engine already has.
+	// Pull downloads also the images that the engine already has, and builds
+	// again the ones of the repository.
 	Pull bool
+
+	// By is who asks for it.
+	By string
+	// Repository is where the code is, for a new stack or to change it. Without
+	// it, a stack keeps the one that it has.
+	Repository *Repository
+	// Commit is the hash of the one to deploy. Without it, another text deploys
+	// the commit that works now, and Latest the last one of the branch.
+	Commit string
+	Latest bool
+	// pushed says that nobody asked for it: somebody pushed to the branch.
+	pushed bool
+}
+
+func (r Request) origin() string {
+	if r.pushed {
+		return store.OriginPush
+	}
+	return store.OriginPerson
 }
 
 // Deploy stores the text of a stack and starts to deploy it. It returns when
 // the deployment starts: Follow says how it goes. A text that cannot be
 // deployed is not stored.
 func (s *Service) Deploy(ctx context.Context, request Request, options docker.ChangeOptions) error {
-	release, err := s.reserve(request.Name)
+	free, err := s.reserve(request.Name)
 	if err != nil {
 		return err
 	}
-	started := false
-	defer func() {
-		if !started {
-			release()
-		}
-	}()
+	if err := s.deploy(ctx, request, options, free); err != nil {
+		free()
+		return err
+	}
+	return nil
+}
 
+func (s *Service) deploy(ctx context.Context, request Request, options docker.ChangeOptions, free func()) error {
 	exists, err := s.Manages(ctx, request.Name)
 	switch {
 	case err != nil:
@@ -453,20 +533,34 @@ func (s *Service) Deploy(ctx context.Context, request Request, options docker.Ch
 			return spec.Conflict("stack.exists_outside", "a project of Docker Compose has this name, and the stack would take its containers")
 		}
 	}
-	stack, err := s.read(ctx, request.Source)
+	w, err := s.resolve(ctx, request)
 	if err != nil {
 		return err
 	}
-	plan, err := s.Engine.CheckStack(ctx, stack.Spec, options)
-	if err != nil {
-		return s.Explain(err)
+	w.options = options
+	return s.begin(ctx, w, free)
+}
+
+// begin stores what is going to be deployed, and starts. From then on, free is
+// of the deployment.
+func (s *Service) begin(ctx context.Context, w *work, free func()) error {
+	name := w.request.Name
+	if w.refused == nil {
+		plan, err := s.Engine.CheckStack(ctx, w.stack.Spec, w.options)
+		if err != nil {
+			return s.Explain(err)
+		}
+		w.plan = plan
 	}
 
-	var stored store.Stack
-	if request.New {
-		stored, err = s.Store.CreateStack(ctx, s.Server, request.Name, request.File, request.Variables)
+	var (
+		stored store.Stack
+		err    error
+	)
+	if w.request.New {
+		stored, err = s.Store.CreateStack(ctx, s.Server, name, w.request.File, w.request.Variables)
 	} else {
-		stored, err = s.Store.UpdateStack(ctx, s.Server, request.Name, request.File, request.Variables)
+		stored, err = s.Store.UpdateStack(ctx, s.Server, name, w.request.File, w.request.Variables)
 	}
 	switch {
 	case errors.Is(err, store.ErrStackName):
@@ -476,17 +570,67 @@ func (s *Service) Deploy(ctx context.Context, request Request, options docker.Ch
 	case err != nil:
 		return err
 	}
+	if w.repository != nil {
+		if err := s.beginRelease(ctx, w, stored.ID); err != nil {
+			// The stack says that it is being deployed, and it is not.
+			ctx := context.WithoutCancel(ctx)
+			if w.request.New {
+				err = errors.Join(err, s.Store.DeleteStack(ctx, s.Server, name))
+			} else {
+				_, failed := s.Store.FinishStack(ctx, s.Server, name, store.StackInterrupted, "")
+				err = errors.Join(err, failed)
+			}
+			return err
+		}
+	}
 
-	d := newDeployment(stored, stack.Spec)
+	d := newDeployment(s.ctx, stored, w.stack.Spec, w.release.Number)
 	s.mu.Lock()
-	s.last[request.Name] = d
+	s.last[name] = d
 	s.mu.Unlock()
-	started = true
 	s.jobs.Go(func() {
-		defer release()
-		s.finish(d, request.Name, s.run(d, stack.Spec, plan, request.Pull, options))
+		defer free()
+		defer d.stop(nil)
+		s.finish(d, w, stored.ID, s.work(d, w, stored.ID))
+		if w.moved && w.before != nil {
+			s.moveHook(s.ctx, name, *w.before)
+		}
 	})
 	return nil
+}
+
+func (s *Service) beginRelease(ctx context.Context, w *work, id int64) error {
+	if w.moved {
+		err := s.Store.SetStackRepository(ctx, id, *w.repository)
+		if errors.Is(err, store.ErrNoGitAccount) {
+			return spec.NotFound("git.no_account", "there is no such account of Git")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	w.release.File, w.release.Variables = w.request.File, w.request.Variables
+	created, err := s.Store.CreateRelease(ctx, id, w.release)
+	if err != nil {
+		return err
+	}
+	w.release.Number = created.Number
+	return nil
+}
+
+// work does a deployment.
+func (s *Service) work(d *deployment, w *work, id int64) error {
+	if w.refused != nil {
+		return w.refused
+	}
+	if w.repository != nil {
+		release, err := s.build(d, w, id)
+		defer release()
+		if err != nil {
+			return err
+		}
+	}
+	return s.run(d, w.stack.Spec, w.plan, w.request.Pull, w.options)
 }
 
 // Control starts, stops or restarts the containers of a stack, also of one
@@ -511,10 +655,17 @@ func (s *Service) Remove(ctx context.Context, name string, volumes bool, options
 	if err := s.Require(ctx, name); err != nil {
 		return err
 	}
+	id, repository, err := s.repositoryOf(ctx, name)
+	if err != nil {
+		return err
+	}
 	if err := s.Engine.RemoveStack(ctx, name, volumes, options); err != nil {
 		return s.Explain(err)
 	}
 	// It is gone: the panel must not keep it because somebody closed the page.
+	if repository != nil {
+		s.forget(context.WithoutCancel(ctx), name, id, *repository)
+	}
 	if err := s.Store.DeleteStack(context.WithoutCancel(ctx), s.Server, name); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}

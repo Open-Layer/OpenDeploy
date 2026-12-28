@@ -24,6 +24,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/remote"
+	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
@@ -55,7 +56,11 @@ type Options struct {
 	Store      *store.Store
 	Box        *secrets.Box
 	Registries *registries.Service
-	Log        *slog.Logger
+	// Repositories and Builds are for the stacks that come from Git: where
+	// their code is, and a folder to keep it while it is built.
+	Repositories *repositories.Service
+	Builds       string
+	Log          *slog.Logger
 	// Engine and Host are the ones of the server of the panel.
 	Engine docker.Engine
 	Host   *hostinfo.Sampler
@@ -228,7 +233,8 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 	}
 	var err error
 	server.Stacks, err = stacks.New(server.ctx, stacks.Options{
-		Store: s.Store, Server: stored.ID, Engine: server.Engine, Registries: s.Registries, Key: s.StackKey, Log: s.Log, Explain: s.Explain,
+		Store: s.Store, Server: stored.ID, Engine: server.Engine, Registries: s.Registries,
+		Repositories: s.Repositories, Builds: s.Builds, Key: s.StackKey, Log: s.Log, Explain: s.Explain,
 	})
 	if err != nil {
 		server.stop()

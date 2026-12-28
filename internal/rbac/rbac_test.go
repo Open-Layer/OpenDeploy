@@ -22,6 +22,7 @@ var table = []struct {
 	{SystemPrune, true, false, false},
 	{ServersManage, true, false, false},
 	{RegistriesManage, true, false, false},
+	{GitManage, true, false, false},
 	{TemplatesManage, true, false, false},
 	{UsersManage, true, false, false},
 	{SettingsManage, true, false, false},

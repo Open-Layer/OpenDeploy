@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/internal/auth"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
@@ -14,15 +15,81 @@ import (
 
 // StackSummary is a stack in a list.
 type StackSummary struct {
-	Name       string     `json:"name"`
-	Managed    bool       `json:"managed" doc:"Whether the panel has its file. The others are projects that Docker Compose created outside of the panel: they can be started and stopped, and edited after importing their file."`
-	Self       bool       `json:"self" doc:"Whether the panel itself is in it. The panel does not change that one."`
-	Containers int        `json:"containers"`
-	Running    int        `json:"running" doc:"How many of them run. A service that does its work and ends does not count."`
-	Unhealthy  int        `json:"unhealthy" doc:"How many of the ones that run say that they do not work."`
-	State      string     `json:"state" doc:"The last deployment: \"deploying\", \"deployed\", \"failed\" or \"interrupted\", when the panel stopped before it ended. Empty for a project that the panel does not have."`
-	DeployedAt *time.Time `json:"deployedAt" doc:"The last deployment that worked. Null when none did."`
-	UpdatedAt  *time.Time `json:"updatedAt" doc:"When somebody changed it. Null for a project that the panel does not have."`
+	Name       string           `json:"name"`
+	Managed    bool             `json:"managed" doc:"Whether the panel has its file. The others are projects that Docker Compose created outside of the panel: they can be started and stopped, and edited after importing their file."`
+	Self       bool             `json:"self" doc:"Whether the panel itself is in it. The panel does not change that one."`
+	Containers int              `json:"containers"`
+	Running    int              `json:"running" doc:"How many of them run. A service that does its work and ends does not count."`
+	Unhealthy  int              `json:"unhealthy" doc:"How many of the ones that run say that they do not work."`
+	State      string           `json:"state" doc:"The last deployment: \"deploying\", \"deployed\", \"failed\" or \"interrupted\", when the panel stopped before it ended. Empty for a project that the panel does not have."`
+	DeployedAt *time.Time       `json:"deployedAt" doc:"The last deployment that worked. Null when none did."`
+	UpdatedAt  *time.Time       `json:"updatedAt" doc:"When somebody changed it. Null for a project that the panel does not have."`
+	Repository *StackRepository `json:"repository" doc:"Where its code is. Null for a stack without a repository."`
+}
+
+// StackRepository is the repository of a stack.
+type StackRepository struct {
+	Account   int64  `json:"account" doc:"The account of Git that enters it. Zero for a public repository, and when somebody deleted the account."`
+	Kind      string `json:"kind" enum:"github,gitlab,gitea"`
+	Address   string `json:"address" doc:"The one of its server."`
+	Path      string `json:"path" example:"Open-Layer/OpenDeploy"`
+	Branch    string `json:"branch"`
+	Folder    string `json:"folder" doc:"Where the application is. Empty for the main folder."`
+	File      string `json:"file" doc:"The Compose file, from that folder, that each deployment reads again. Empty when the panel has the file."`
+	Builder   string `json:"builder" doc:"The image of Buildpacks that builds without a Dockerfile. Empty for the one of the panel."`
+	Automatic bool   `json:"automatic" doc:"Whether a push to the branch deploys it."`
+}
+
+// StackRepositoryChoice is the repository that somebody chooses for a stack.
+type StackRepositoryChoice struct {
+	Account int64  `json:"account,omitempty" minimum:"0" doc:"An account of Git. Zero, or nothing, is a public repository."`
+	Path    string `json:"path" minLength:"1" maxLength:"512" example:"Open-Layer/OpenDeploy" doc:"The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy."`
+	Branch  string `json:"branch" minLength:"1" maxLength:"250"`
+	Folder  string `json:"folder,omitempty" maxLength:"255" doc:"Where the application is, when it is not in the main folder."`
+	File    string `json:"file,omitempty" maxLength:"255" example:"compose.yaml" doc:"A Compose file of the repository, from that folder. Each deployment reads it again. Without it, the panel has the file."`
+	Builder string `json:"builder,omitempty" maxLength:"255" doc:"Another image of Buildpacks, for what has no Dockerfile."`
+}
+
+// StackRelease is a deployment of a stack with a repository.
+type StackRelease struct {
+	Number     int64         `json:"number"`
+	State      string        `json:"state" enum:"deploying,deployed,failed,interrupted"`
+	Problem    *StackProblem `json:"problem" doc:"Why it failed. Null when it did not."`
+	Origin     string        `json:"origin" enum:"person,push,rollback" doc:"What started it: a person, a push to the branch, or a person who goes back to another release."`
+	Username   string        `json:"username" doc:"Who started it. Empty for a push."`
+	GoesBack   int64         `json:"goesBack" doc:"The number of the release that it goes back to, or zero."`
+	Branch     string        `json:"branch"`
+	Commit     Commit        `json:"commit" doc:"Its hash is empty when the panel could not read the repository."`
+	Images     []string      `json:"images" doc:"The images that the panel built for it. The old ones are deleted, and going back to this release builds them again."`
+	StartedAt  time.Time     `json:"startedAt"`
+	FinishedAt *time.Time    `json:"finishedAt" doc:"Null while it runs."`
+}
+
+// StackLog is a part of what the builds of a release write.
+type StackLog struct {
+	Text string `json:"text" doc:"What comes after the events of before."`
+}
+
+// StackDeploy is which commit to deploy.
+type StackDeploy struct {
+	Commit string `json:"commit,omitempty" pattern:"^([0-9a-f]{40}([0-9a-f]{24})?)?$" doc:"The whole hash of a commit. Without it, the last one of the branch."`
+	Pull   bool   `json:"pull,omitempty" doc:"Downloads the images again, and builds again the ones of the repository."`
+}
+
+// StackWebhook is how the server of the repository says that somebody pushed.
+type StackWebhook struct {
+	Enabled bool   `json:"enabled"`
+	Created bool   `json:"created" doc:"Whether the panel created it in the server of the repository. Otherwise somebody has to do it there, with the address and the secret."`
+	Address string `json:"address"`
+	Secret  string `json:"secret"`
+	Problem string `json:"problem" doc:"Why the panel could not create it, as a code of the errors. Only the answer to turning it on has it."`
+}
+
+// StackWebhookChange turns the automatic deployment on or off.
+type StackWebhookChange struct {
+	Enabled        bool   `json:"enabled" doc:"Turning on one that is on gives it another address and another secret."`
+	Address        string `json:"address,omitempty" maxLength:"255" example:"https://panel.example.com" doc:"The address of the panel for the server of the repository."`
+	AnyCertificate bool   `json:"anyCertificate,omitempty" doc:"Asks that server to accept any certificate of the panel, as the one that the panel makes for itself. A notice has a signature, and no secret except in GitLab."`
 }
 
 // StackDetail describes a stack.
@@ -31,6 +98,7 @@ type StackDetail struct {
 	Members    []ContainerSummary `json:"members" doc:"Its containers."`
 	Networks   []string           `json:"networks" doc:"The networks that it created."`
 	Volumes    []string           `json:"volumes" doc:"The volumes that it created. They stay when the stack is deleted, unless the request says otherwise."`
+	Release    *StackRelease      `json:"release" doc:"The release that works now. Null for a stack without a repository, and when none worked."`
 	Deployment *StackDeployment   `json:"deployment" doc:"The last deployment. Null for a project that the panel does not have."`
 	About      *StackAbout        `json:"about" doc:"What its file says about the application. Null when it says nothing, as for a stack that does not come from the catalog."`
 }
@@ -56,12 +124,13 @@ type StackDeployment struct {
 	FinishedAt *time.Time    `json:"finishedAt" doc:"Null while it runs."`
 	Services   []StackStep   `json:"services" doc:"Empty when the panel started again since then."`
 	Problem    *StackProblem `json:"problem" doc:"Why it failed. Null when it did not."`
+	Release    int64         `json:"release" doc:"The number of its release. Zero for a stack without a repository, and when the panel started again since then."`
 }
 
 // StackStep is where a service is in a deployment.
 type StackStep struct {
 	Service string `json:"service"`
-	Step    string `json:"step" enum:"waiting,pulling,creating,replacing,starting,checking,removing,unchanged,created,replaced,removed,failed"`
+	Step    string `json:"step" enum:"waiting,pulling,building,creating,replacing,starting,checking,removing,unchanged,created,replaced,removed,failed"`
 	Current int64  `json:"current" doc:"The bytes of its image that are here, while it is downloaded."`
 	Total   int64  `json:"total" doc:"The bytes of its image. It grows until Docker knows all of them."`
 }
@@ -91,8 +160,10 @@ type StackSource struct {
 // StackDraft is a text to check.
 type StackDraft struct {
 	Name      string `json:"name" pattern:"^[a-z0-9][a-z0-9_-]*$" maxLength:"63" example:"shop"`
-	File      string `json:"file" minLength:"1" maxLength:"262144" doc:"A Compose file. The panel says which fields it does not support."`
+	File      string `json:"file,omitempty" maxLength:"262144" doc:"A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out."`
 	Variables string `json:"variables,omitempty" maxLength:"262144" doc:"As in a .env file. They take the place of ${NAME} in the file."`
+	// Repository is a pointer, so a stack that has one keeps it.
+	Repository *StackRepositoryChoice `json:"repository,omitempty" doc:"Where the code is, for the services with build. Without it, a stack that has a repository keeps it."`
 }
 
 // NewStack is what a new stack needs.
@@ -104,16 +175,18 @@ type NewStack struct {
 
 // StackUpdate is another text for a stack.
 type StackUpdate struct {
-	File      string `json:"file" minLength:"1" maxLength:"262144"`
-	Variables string `json:"variables,omitempty" maxLength:"262144" doc:"All of them: the ones that are left out are gone."`
-	Pull      bool   `json:"pull,omitempty" doc:"Downloads the images again, also the ones that the server has, to use newer ones with the same name."`
-	Recreate  bool   `json:"recreate,omitempty" doc:"Makes new containers also for the services that did not change."`
+	File       string                 `json:"file,omitempty" maxLength:"262144" doc:"Only a stack whose file is in its repository can leave it out."`
+	Variables  string                 `json:"variables,omitempty" maxLength:"262144" doc:"All of them: the ones that are left out are gone."`
+	Repository *StackRepositoryChoice `json:"repository,omitempty" doc:"Another repository, branch or folder. The last commit of the branch is deployed then. Without it, another text is deployed with the commit that works now."`
+	Pull       bool                   `json:"pull,omitempty" doc:"Downloads the images again, also the ones that the server has, to use newer ones with the same name."`
+	Recreate   bool                   `json:"recreate,omitempty" doc:"Makes new containers also for the services that did not change."`
 }
 
 // StackCheckService is a service of a text.
 type StackCheckService struct {
 	Name     string `json:"name"`
-	Image    string `json:"image"`
+	Image    string `json:"image" doc:"Empty for one that the panel builds."`
+	Built    bool   `json:"built" doc:"Whether the panel builds its image from the repository."`
 	Replicas int    `json:"replicas" doc:"How many containers it has."`
 }
 
@@ -125,6 +198,7 @@ type StackCheck struct {
 	Unset    []string            `json:"unset" doc:"The variables that the file uses and that have no value. They are empty."`
 	Disabled []string            `json:"disabled" doc:"The services of a profile that is not in COMPOSE_PROFILES. They are not deployed."`
 	Access   []StackAccess       `json:"access" doc:"What gives the stack access to the server. Whoever does not have the permission host.access gets an error in place of this."`
+	Commit   *Commit             `json:"commit" doc:"The one that would be deployed. Null for a stack without a repository."`
 }
 
 // StackAccess is a part of a file that has access to the server.
@@ -137,23 +211,65 @@ type stackInput struct {
 	Name string `path:"name" doc:"The name of the stack."`
 }
 
+type releaseInput struct {
+	Name   string `path:"name" doc:"The name of the stack."`
+	Number int64  `path:"number" doc:"The number of the release."`
+}
+
+func stackRepositoryOf(r *store.StackRepository) *StackRepository {
+	if r == nil {
+		return nil
+	}
+	return &StackRepository{
+		Account: r.Account, Kind: r.Kind, Address: r.Address, Path: r.Repository, Branch: r.Branch, Folder: r.Folder, File: r.File, Builder: r.Builder, Automatic: r.Hook != "",
+	}
+}
+
+func (c *StackRepositoryChoice) chosen() *stacks.Repository {
+	if c == nil {
+		return nil
+	}
+	return &stacks.Repository{Account: c.Account, Path: c.Path, Branch: c.Branch, Folder: c.Folder, File: c.File, Builder: c.Builder}
+}
+
+func problemOf(problem *stacks.Problem, secrets bool) *StackProblem {
+	if problem == nil {
+		return nil
+	}
+	out := &StackProblem{Code: problem.Code, Field: problem.Field, Restored: problem.Restored}
+	if secrets {
+		out.Detail = problem.Detail
+	}
+	return out
+}
+
+func releaseOf(r store.Release, secrets bool) StackRelease {
+	out := StackRelease{
+		Number: r.Number, State: r.State, Problem: problemOf(stacks.ProblemOf(r.Problem), secrets), Origin: r.Origin, Username: r.Username, GoesBack: r.GoesBack, Branch: r.Branch,
+		Commit: Commit{Hash: r.Hash, Message: r.Message, Author: r.Author, At: moment(r.CommitAt)}, Images: []string{}, StartedAt: r.StartedAt, FinishedAt: moment(r.FinishedAt),
+	}
+	for _, image := range r.Images {
+		out.Images = append(out.Images, image.Name)
+	}
+	return out
+}
+
+func webhookOf(w stacks.Webhook) StackWebhook {
+	return StackWebhook{Enabled: w.Enabled, Created: w.Created, Address: w.URL, Secret: w.Secret, Problem: w.Problem}
+}
+
 func stackSummaryOf(s stacks.Summary) StackSummary {
 	return StackSummary{
 		Name: s.Name, Managed: s.Managed, Self: s.Self, Containers: s.Containers, Running: s.Running, Unhealthy: s.Unhealthy,
 		State: s.State, DeployedAt: moment(s.DeployedAt), UpdatedAt: moment(s.UpdatedAt),
+		Repository: stackRepositoryOf(s.Repository),
 	}
 }
 
 func deploymentOf(d stacks.Deployment, secrets bool) StackDeployment {
-	out := StackDeployment{State: d.State, StartedAt: d.StartedAt, FinishedAt: moment(d.FinishedAt), Services: make([]StackStep, 0, len(d.Services))}
+	out := StackDeployment{State: d.State, StartedAt: d.StartedAt, FinishedAt: moment(d.FinishedAt), Services: make([]StackStep, 0, len(d.Services)), Problem: problemOf(d.Problem, secrets), Release: d.Release}
 	for _, p := range d.Services {
 		out.Services = append(out.Services, StackStep{Service: p.Service, Step: p.Step, Current: p.Current, Total: p.Total})
-	}
-	if d.Problem != nil {
-		out.Problem = &StackProblem{Code: d.Problem.Code, Field: d.Problem.Field, Restored: d.Problem.Restored}
-		if secrets {
-			out.Problem.Detail = d.Problem.Detail
-		}
 	}
 	return out
 }
@@ -174,6 +290,10 @@ func stackOf(s stacks.Detail, secrets bool) StackDetail {
 		for _, page := range s.About.Pages {
 			out.About.Pages = append(out.About.Pages, StackWebPage{Scheme: page.Scheme, Port: page.Port})
 		}
+	}
+	if s.Release != nil {
+		release := releaseOf(*s.Release, secrets)
+		out.Release = &release
 	}
 	if s.Deployment != nil {
 		deployment := deploymentOf(*s.Deployment, secrets)
@@ -217,35 +337,48 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Description: "It answers with the same errors as a deployment, for what can be known before. " +
 			"A file that the panel cannot use has the code `stack.invalid_file`, and the errors name each field, as `services.web.build`.",
 	}, func(ctx context.Context, in *struct{ Body StackDraft }) (StackCheck, error) {
-		check, err := on(ctx).Stacks.Check(ctx, stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables},
+		check, err := on(ctx).Stacks.Check(ctx, stacks.Request{
+			Source: stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables}, Repository: in.Body.Repository.chosen(),
+		},
 			docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
 		if err != nil {
 			return StackCheck{}, err
 		}
 		out := StackCheck{Services: []StackCheckService{}, Access: []StackAccess{}, Removed: list(check.Removed), Missing: list(check.Missing), Unset: list(check.Unset), Disabled: list(check.Disabled)}
 		for _, s := range check.Services {
-			out.Services = append(out.Services, StackCheckService{Name: s.Name, Image: s.Image, Replicas: s.Replicas})
+			out.Services = append(out.Services, StackCheckService{Name: s.Name, Image: s.Image, Built: s.Built, Replicas: s.Replicas})
 		}
 		for _, a := range check.Access {
 			out.Access = append(out.Access, StackAccess{Field: a.Kind + "s." + a.Name, Reasons: a.Reasons})
 		}
+		if check.Commit.Hash != "" {
+			commit := commitOf(check.Commit)
+			out.Commit = &commit
+		}
 		return out, nil
 	})
 
-	// deploy starts a deployment and writes who asked for it.
-	deploy := func(ctx context.Context, event string, request stacks.Request, recreate bool) (StackDetail, error) {
+	// begun writes who started a deployment, and returns the stack.
+	begun := func(ctx context.Context, event, name string, start func(by string, options docker.ChangeOptions) error, attrs ...any) (StackDetail, error) {
 		// Whoever cannot see the values would write over what they do not
 		// know.
 		if !can(ctx, rbac.SecretsRead) {
 			return StackDetail{}, spec.Forbidden("auth.forbidden", "deploying a stack needs the permission secrets.read")
 		}
-		err := on(ctx).Stacks.Deploy(ctx, request, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess), Recreate: recreate})
-		deps.audit(ctx, event, "stack", request.Name, "import", request.Import, "failed", err != nil)
+		err := start(auth.PrincipalFrom(ctx).Username, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
+		deps.audit(ctx, event, append([]any{"stack", name, "failed", err != nil}, attrs...)...)
 		if err != nil {
 			return StackDetail{}, err
 		}
-		s, err := on(ctx).Stacks.Get(ctx, request.Name)
+		s, err := on(ctx).Stacks.Get(ctx, name)
 		return stackOf(s, true), err
+	}
+	// deploy starts to deploy a text.
+	deploy := func(ctx context.Context, event string, request stacks.Request, recreate bool) (StackDetail, error) {
+		return begun(ctx, event, request.Name, func(by string, options docker.ChangeOptions) error {
+			request.By, options.Recreate = by, recreate
+			return on(ctx).Stacks.Deploy(ctx, request, options)
+		}, "import", request.Import)
 	}
 
 	spec.Handle(reg, spec.Operation{
@@ -258,6 +391,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, in *struct{ Body NewStack }) (StackDetail, error) {
 		return deploy(ctx, "stack.create", stacks.Request{
 			Source: stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables}, New: true, Import: in.Body.Import, Pull: in.Body.Pull,
+			Repository: in.Body.Repository.chosen(),
 		}, false)
 	})
 
@@ -284,7 +418,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		Body StackUpdate
 	}) (StackDetail, error) {
 		return deploy(ctx, "stack.update", stacks.Request{
-			Source: stacks.Source{Name: in.Name, File: in.Body.File, Variables: in.Body.Variables}, Pull: in.Body.Pull,
+			Source: stacks.Source{Name: in.Name, File: in.Body.File, Variables: in.Body.Variables}, Pull: in.Body.Pull, Repository: in.Body.Repository.chosen(),
 		}, in.Body.Recreate)
 	})
 
@@ -314,6 +448,102 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		return func(ctx context.Context, send func(StackDeployment) error) error {
 			return on(ctx).Stacks.Follow(ctx, in.Name, func(d stacks.Deployment) error { return send(deploymentOf(d, secrets)) })
 		}, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "stacks.deploy", Method: http.MethodPost, Path: onServer + "/stacks/{name}/deploy", Tag: tagStacks, Permission: write, Status: http.StatusAccepted,
+		Timeout: time.Minute,
+		Summary: "Deploys the last commit of the repository of a stack, or another one.",
+		Description: "It keeps the file and the variables that the stack has. An image that was already built from the same commit is used again. " +
+			"A stack without a repository has the code `stack.no_repository`.",
+	}, func(ctx context.Context, in *struct {
+		Name string `path:"name" doc:"The name of the stack."`
+		Body StackDeploy
+	}) (StackDetail, error) {
+		return begun(ctx, "stack.deploy", in.Name, func(by string, options docker.ChangeOptions) error {
+			return on(ctx).Stacks.Update(ctx, stacks.Request{Source: stacks.Source{Name: in.Name}, By: by, Commit: in.Body.Commit, Pull: in.Body.Pull}, options)
+		})
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "stacks.cancel", Method: http.MethodPost, Path: onServer + "/stacks/{name}/cancel", Tag: tagStacks, Permission: write,
+		Summary:     "Stops the deployment that is running.",
+		Description: "What it was changing goes back to how it was. The answer comes before that: `stacks.progress` says when it ends.",
+	}, func(ctx context.Context, in *stackInput) (spec.None, error) {
+		err := on(ctx).Stacks.Stop(ctx, in.Name)
+		if err == nil {
+			deps.audit(ctx, "stack.cancel", "stack", in.Name)
+		}
+		return spec.None{}, err
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "stacks.releases", Method: http.MethodGet, Path: onServer + "/stacks/{name}/releases", Tag: tagStacks, Permission: read,
+		Summary:     "Lists the last deployments of a stack with a repository.",
+		Description: "The last one comes first. The panel keeps twenty, and the one that works.",
+	}, func(ctx context.Context, in *stackInput) ([]StackRelease, error) {
+		found, err := on(ctx).Stacks.Releases(ctx, in.Name)
+		if err != nil {
+			return nil, err
+		}
+		secrets, out := can(ctx, rbac.SecretsRead), make([]StackRelease, 0, len(found))
+		for _, r := range found {
+			out = append(out, releaseOf(r, secrets))
+		}
+		return out, nil
+	})
+
+	stream(reg, deps, spec.Operation{
+		ID: "stacks.log", Method: http.MethodGet, Path: onServer + "/stacks/{name}/releases/{number}/log", Tag: tagStacks, Permission: string(rbac.SecretsRead),
+		Summary: "Follows what the builds of a release write.",
+		Description: "The first event has what they wrote until now, and the next ones what comes after. The stream ends when the release does. " +
+			"The panel keeps the last 512 KB. A build can write a password, so it needs the permission to see the values of the environment variables.",
+	}, func(ctx context.Context, in *releaseInput) (func(context.Context, func(StackLog) error) error, error) {
+		// Fail with a normal answer when the release does not exist.
+		if err := on(ctx).Stacks.RequireRelease(ctx, in.Name, in.Number); err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context, send func(StackLog) error) error {
+			return on(ctx).Stacks.FollowLog(ctx, in.Name, in.Number, func(text string) error { return send(StackLog{Text: text}) })
+		}, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "stacks.rollback", Method: http.MethodPost, Path: onServer + "/stacks/{name}/releases/{number}/rollback", Tag: tagStacks, Permission: write, Status: http.StatusAccepted,
+		Timeout: time.Minute,
+		Summary: "Goes back to a release.",
+		Description: "It is another release, with the file, the variables, the commit and the images of that one. " +
+			"An image that is not there anymore is built again. The data of the volumes does not go back.",
+	}, func(ctx context.Context, in *releaseInput) (StackDetail, error) {
+		return begun(ctx, "stack.rollback", in.Name, func(by string, options docker.ChangeOptions) error {
+			return on(ctx).Stacks.Return(ctx, in.Name, in.Number, by, options)
+		}, "release", in.Number)
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "stacks.webhook", Method: http.MethodGet, Path: onServer + "/stacks/{name}/webhook", Tag: tagStacks, Permission: string(rbac.SecretsRead),
+		Summary: "Returns the webhook that deploys a stack after a push.",
+	}, func(ctx context.Context, in *stackInput) (StackWebhook, error) {
+		found, err := on(ctx).Stacks.Webhook(ctx, in.Name)
+		return webhookOf(found), err
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "stacks.setWebhook", Method: http.MethodPut, Path: onServer + "/stacks/{name}/webhook", Tag: tagStacks, Permission: write, Timeout: gitTime,
+		Summary: "Turns on or off that a push deploys a stack.",
+		Description: "The panel creates the webhook in the server of the repository, if the token of the account can do it. " +
+			"Otherwise the answer says why, and has the address and the secret to write there. " +
+			"An automatic deployment never gives access to the server, also when somebody deployed the stack with it.",
+	}, func(ctx context.Context, in *struct {
+		Name string `path:"name" doc:"The name of the stack."`
+		Body StackWebhookChange
+	}) (StackWebhook, error) {
+		if !can(ctx, rbac.SecretsRead) {
+			return StackWebhook{}, spec.Forbidden("auth.forbidden", "the webhook of a stack needs the permission secrets.read")
+		}
+		changed, err := on(ctx).Stacks.SetWebhook(ctx, in.Name, in.Body.Enabled, in.Body.Address, in.Body.AnyCertificate)
+		deps.audit(ctx, "stack.webhook", "stack", in.Name, "enabled", in.Body.Enabled, "failed", err != nil)
+		return webhookOf(changed), err
 	})
 
 	for _, action := range []struct {

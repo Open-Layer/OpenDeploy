@@ -52,6 +52,8 @@ const (
 	ServersManage Permission = "servers.manage"
 	// RegistriesManage manages the registries and their credentials.
 	RegistriesManage Permission = "registries.manage"
+	// GitManage manages the accounts of Git and their tokens.
+	GitManage Permission = "git.manage"
 	// TemplatesManage creates, edits and deletes the custom templates of the
 	// catalog. Whoever can change a template chooses what an administrator
 	// installs with it.
@@ -73,6 +75,7 @@ var Permissions = []Permission{
 	SystemPrune,
 	ServersManage,
 	RegistriesManage,
+	GitManage,
 	TemplatesManage,
 	UsersManage,
 	SettingsManage,

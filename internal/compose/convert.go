@@ -44,23 +44,27 @@ type converter struct {
 	volumes  map[string]string
 	// exposed counts the ports of expose, of all the services.
 	exposed int
+	// folder is the one of the file in the repository, and builds the images
+	// to build from it.
+	folder string
+	builds []Build
 }
 
 func (c *converter) fail(field, code, detail string) {
 	c.problems = append(c.problems, Problem{Field: field, Code: code, Detail: detail})
 }
 
-func convert(project *types.Project) (docker.StackSpec, []Problem) {
-	c := &converter{project: project, networks: map[string]string{}, volumes: map[string]string{}}
+func convert(project *types.Project, folder string) (docker.StackSpec, []Build, []Problem) {
+	c := &converter{project: project, networks: map[string]string{}, volumes: map[string]string{}, folder: folder}
 	out := docker.StackSpec{Name: project.Name}
 
 	if len(project.Services) == 0 {
 		c.fail("services", CodeRequired, "the stack needs at least one service")
-		return out, c.problems
+		return out, nil, c.problems
 	}
 	if len(project.Services) > maxServices {
 		c.fail("services", CodeTooMany, fmt.Sprintf("a stack can have %d services", maxServices))
-		return out, c.problems
+		return out, nil, c.problems
 	}
 
 	for _, key := range slices.Sorted(maps.Keys(project.Networks)) {
@@ -78,7 +82,10 @@ func convert(project *types.Project) (docker.StackSpec, []Problem) {
 	if containers > maxContainers {
 		c.fail("services", CodeTooMany, fmt.Sprintf("a stack can have %d containers", maxContainers))
 	}
-	return out, c.problems
+	if len(c.builds) > maxBuilds {
+		c.fail("services", CodeTooMany, fmt.Sprintf("a stack can build %d images", maxBuilds))
+	}
+	return out, c.builds, c.problems
 }
 
 // reservedLabels are the ones that say which stack something is of.
@@ -164,7 +171,9 @@ func (c *converter) service(name string, in types.ServiceConfig) docker.StackSer
 		DNS: in.DNS, DNSSearch: in.DNSSearch, DNSOptions: in.DNSOpts, Groups: in.GroupAdd, Security: in.SecurityOpt,
 		Sysctls: maps.Clone(in.Sysctls), ShmBytes: int64(in.ShmSize), CPUShares: in.CPUShares, CPUSet: in.CPUSet,
 	}
-	if s.out.Container.Image == "" {
+	if in.Build != nil {
+		s.build(in.Build)
+	} else if s.out.Container.Image == "" {
 		s.fail("image", CodeRequired, "a service needs an image")
 	}
 	slices.Sort(s.out.ExtraHosts)
@@ -332,6 +341,11 @@ func (s *serviceConverter) deployRestart(policy *types.RestartPolicy) {
 }
 
 func (s *serviceConverter) pullPolicy() {
+	if s.in.Build != nil {
+		// The panel always builds it, and nobody else has it.
+		s.out.PullPolicy = docker.PullNever
+		return
+	}
 	switch s.in.PullPolicy {
 	case "", "missing", "if_not_present":
 		s.out.PullPolicy = docker.PullMissing

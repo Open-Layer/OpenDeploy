@@ -15,8 +15,10 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
+	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
 	"github.com/Open-Layer/OpenDeploy/internal/remote"
+	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 )
@@ -58,6 +60,7 @@ func start(t *testing.T, dir string, engine docker.Engine) (s *Service, logs *lo
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err = New(ctx, Options{
 		Store: db, Server: store.LocalServer, Engine: engine, Registries: registries.NewService(db, box), Key: []byte("only for the tests"), Log: logger,
+		Repositories: repositories.NewService(db, box, git.NewClient(nil)), Builds: filepath.Join(dir, "builds"),
 		Explain: func(err error) error { return err },
 	})
 	if err != nil {
@@ -190,7 +193,7 @@ func TestADownloadAddsItsLayers(t *testing.T) {
 	}}
 	s, _, stop := start(t, filepath.Join(t.TempDir(), "data"), engine)
 	defer stop()
-	d := newDeployment(store.Stack{}, docker.StackSpec{Services: []docker.StackService{{Name: "web"}, {Name: "worker"}, {Name: "db"}}})
+	d := newDeployment(context.Background(), store.Stack{}, docker.StackSpec{Services: []docker.StackService{{Name: "web"}, {Name: "worker"}, {Name: "db"}}}, 0)
 	var seen []Progress
 	done := make(chan struct{})
 	go func() {

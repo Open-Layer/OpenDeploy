@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -20,11 +21,14 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/config"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/server"
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
+	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
 	"github.com/Open-Layer/OpenDeploy/internal/version"
 	"github.com/Open-Layer/OpenDeploy/internal/webui"
@@ -123,8 +127,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 			logger.Error("could not read the registries", "error", err)
 			return 1
 		}
-		if lost > 0 {
-			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost)
+		tokens, err := db.CountGitSecrets(ctx)
+		if err != nil {
+			logger.Error("could not read the accounts of Git", "error", err)
+			return 1
+		}
+		if lost > 0 || tokens > 0 {
+			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens)
 		}
 	}
 
@@ -146,6 +155,11 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	_ = engine.Ping(ctx)
 
 	images := registries.NewService(db, box)
+	code := repositories.NewService(db, box, git.NewClient(nil))
+	builds := filepath.Join(cfg.DataDir, "builds")
+	if err := stacks.CleanCode(builds); err != nil {
+		logger.Warn("the code of a build that did not end stays in the disk", "error", err)
+	}
 	key, err := box.Derive("labels of the stacks")
 	if err != nil {
 		logger.Error("could not prepare the key of the panel", "error", err)
@@ -161,7 +175,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	go host.Run(ctx)
 
 	machines, err := servers.New(ctx, servers.Options{
-		Store: db, Box: box, Registries: images, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
+		Store: db, Box: box, Registries: images, Repositories: code, Builds: builds, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
 		Open: func(dial func(ctx context.Context) (net.Conn, error)) (docker.Engine, error) {
 			return docker.NewRemote(dial, userAgent, self)
 		},
@@ -182,7 +196,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,
-		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Catalog: templates, Log: logger}),
+		Registry:   api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Catalog: templates, Log: logger}),
 		UI:         ui,
 		QuietPaths: []string{api.HealthPath},
 	})

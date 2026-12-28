@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -23,9 +24,11 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/catalog"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
+	"github.com/Open-Layer/OpenDeploy/internal/git"
 	"github.com/Open-Layer/OpenDeploy/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/internal/rbac"
 	"github.com/Open-Layer/OpenDeploy/internal/registries"
+	"github.com/Open-Layer/OpenDeploy/internal/repositories"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
@@ -82,9 +85,10 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	logs := &logBuffer{}
 	audit := slog.New(slog.NewTextHandler(logs, nil))
 	images := registries.NewService(db, box)
+	code := repositories.NewService(db, box, git.NewClient(nil))
 	away := &dockertest.Fake{InfoValue: docker.Info{Version: "29.1.0"}}
 	machines, err := servers.New(ctx, servers.Options{
-		Store: db, Box: box, Registries: images, Log: audit, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack,
+		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Log: audit, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack,
 		Open: func(func(context.Context) (net.Conn, error)) (docker.Engine, error) { return away, nil },
 	})
 	if err != nil {
@@ -98,7 +102,7 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Catalog: templates, Log: audit}
+	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Catalog: templates, Log: audit}
 	for _, apply := range change {
 		apply(&deps)
 	}
@@ -336,7 +340,8 @@ func TestEveryOperationIsGuarded(t *testing.T) {
 	_, callers[rbac.Operator] = p.member(callers[rbac.Admin], "operator", rbac.Operator)
 	_, callers[rbac.Viewer] = p.member(callers[rbac.Admin], "viewer", rbac.Viewer)
 
-	public := map[string]bool{"meta.health": true, "meta.status": true, "setup.create": true, "auth.login": true}
+	// The webhook has its own check: the signature of its secret.
+	public := map[string]bool{"meta.health": true, "meta.status": true, "setup.create": true, "auth.login": true, "webhooks.receive": true}
 	checked := 0
 	for _, op := range p.reg.Operations() {
 		if (op.Permission == spec.Public) != public[op.ID] {

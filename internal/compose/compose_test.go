@@ -296,7 +296,7 @@ func TestNothingLeavesTheText(t *testing.T) {
 		"label_file":     {"services: {web: {image: a, label_file: " + environment + "}}", "services.web.label_file unsupported"},
 		"config":         {"services: {web: {image: a}}\nconfigs: {c: {file: " + environment + "}}", "configs.c.file unsupported"},
 		"secret":         {"services: {web: {image: a}}\nsecrets: {s: {file: " + environment + "}}", "secrets.s.file unsupported"},
-		"build":          {"services: {web: {build: .}}", "services.web.build unsupported"},
+		"build":          {"services: {web: {build: .}}", "services.web.build needs_repository"},
 		"credentials":    {"services: {web: {image: a, credential_spec: {file: own.env}}}", "services.web.credential_spec unsupported"},
 		"relative mount": {"services: {web: {image: a, volumes: ['./data:/data']}}", "services.web.volumes[0] relative_path"},
 		"home":           {"services: {web: {image: a, volumes: ['~/data:/data']}}", "services.web.volumes[0] relative_path"},

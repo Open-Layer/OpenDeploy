@@ -38,6 +38,9 @@ func init() {
 const (
 	// CodeUnsupported is a field that the panel does not apply.
 	CodeUnsupported = "unsupported"
+	// CodeNeedsRepository is a service to build in a stack without a
+	// repository.
+	CodeNeedsRepository = "needs_repository"
 	// CodeUnsupportedValue is a value that the panel does not apply.
 	CodeUnsupportedValue = "unsupported_value"
 	// CodeUnknown is a field that Compose files do not have, as one with a
@@ -66,6 +69,7 @@ const (
 const (
 	maxServices   = 100
 	maxContainers = 200
+	maxBuilds     = 20
 )
 
 var errTooManyPorts = fmt.Errorf("a stack can have %d ports", maxPorts)
@@ -108,11 +112,20 @@ type Source struct {
 	File string
 	// Variables is the text of the .env file.
 	Variables string
+	// Repository says that the stack has a repository, so its services can say
+	// how to build their images from it. See builds.go.
+	Repository bool
+	// Folder is the one of the file inside of the repository, as "deploy", or
+	// empty for the main one.
+	Folder string
 }
 
 // Stack is what a file says.
 type Stack struct {
+	// Spec has no image in the services of Builds.
 	Spec docker.StackSpec
+	// Builds are the images to build from the repository, by service.
+	Builds []Build
 	// Unset are the variables that the file uses and that have no value. As
 	// Docker Compose does, they are empty.
 	Unset []string
@@ -205,20 +218,25 @@ func Load(ctx context.Context, source Source) (stack Stack, err error) {
 		return Stack{}, unreadable(ctx, err)
 	}
 	// First what the panel does not support. The parser ignores some of it.
-	if problems := unsupported(model, supported, ""); len(problems) > 0 {
-		return Stack{}, &Error{Problems: problems}
+	allowed := supported
+	if source.Repository {
+		allowed = supportedWithBuilds
+	}
+	if problems := unsupported(model, allowed, ""); len(problems) > 0 {
+		return Stack{}, &Error{Problems: withoutRepository(problems)}
 	}
 	project, err := loader.ModelToProject(model, loader.ToOptions(&details, options), details)
 	if err != nil {
 		return Stack{}, unreadable(ctx, err)
 	}
 
-	spec, problems := convert(project)
+	spec, builds, problems := convert(project, source.Folder)
 	if len(problems) > 0 {
 		return Stack{}, &Error{Problems: problems}
 	}
 	return Stack{
 		Spec:     spec,
+		Builds:   builds,
 		Unset:    unset(found.texts, environment),
 		Disabled: slices.Sorted(maps.Keys(project.DisabledServices)),
 	}, nil

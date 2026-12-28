@@ -214,9 +214,23 @@ func (s *Store) FinishStack(ctx context.Context, server int64, name, state, prob
 	return s.Stack(ctx, server, name)
 }
 
+// SetStackFile stores the file of a stack that is being deployed. The one of a
+// repository is only known after its code arrives.
+func (s *Store) SetStackFile(ctx context.Context, server int64, name, file string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE stacks SET file = ? WHERE server_id = ? AND name = ?`, file, server, name); err != nil {
+		return fmt.Errorf("store: store the file of the stack %s: %w", name, err)
+	}
+	return nil
+}
+
 // InterruptStacks marks the deployments of a server that were running when the
 // panel stopped, and returns how many there were.
 func (s *Store) InterruptStacks(ctx context.Context, server int64) (int64, error) {
+	if _, err := s.db.ExecContext(ctx, `
+		UPDATE stack_releases SET state = ?, finished_at = ? WHERE state = ? AND stack_id IN (SELECT id FROM stacks WHERE server_id = ?)`,
+		StackInterrupted, formatTime(s.now()), StackDeploying, server); err != nil {
+		return 0, fmt.Errorf("store: mark the releases that did not end: %w", err)
+	}
 	result, err := s.db.ExecContext(ctx, `UPDATE stacks SET state = ?, finished_at = ? WHERE server_id = ? AND state = ?`,
 		StackInterrupted, formatTime(s.now()), server, StackDeploying)
 	if err != nil {

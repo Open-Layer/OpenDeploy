@@ -25,6 +25,8 @@ type Deployment struct {
 	// panel.
 	Services []Progress
 	Problem  *Problem
+	// Release is its number, or zero for a stack without a repository.
+	Release int64
 }
 
 // Progress is where a service is.
@@ -51,13 +53,22 @@ type Problem struct {
 // deployment is a deployment that runs, or that ended since the panel
 // started. Several requests can follow it.
 type deployment struct {
+	// ctx ends when the panel stops, or when somebody calls stop.
+	ctx  context.Context
+	stop context.CancelCauseFunc
+	// log has what the builds write.
+	log buildLog
+
 	mu      sync.Mutex
 	value   Deployment
 	changed chan struct{}
 }
 
-func newDeployment(stored store.Stack, stack docker.StackSpec) *deployment {
+func newDeployment(ctx context.Context, stored store.Stack, stack docker.StackSpec, release int64) *deployment {
 	d := &deployment{value: from(stored), changed: make(chan struct{})}
+	d.value.Release = release
+	d.ctx, d.stop = context.WithCancelCause(ctx)
+	d.log.changed = make(chan struct{})
 	for _, service := range stack.Services {
 		d.value.Services = append(d.value.Services, Progress{Service: service.Name, Step: docker.StepWaiting})
 	}
@@ -67,13 +78,18 @@ func newDeployment(stored store.Stack, stack docker.StackSpec) *deployment {
 // from returns what the database knows about the last deployment of a stack.
 func from(stored store.Stack) Deployment {
 	out := Deployment{State: stored.State, StartedAt: stored.StartedAt, FinishedAt: stored.FinishedAt}
-	if stored.Problem != "" {
-		var problem Problem
-		if json.Unmarshal([]byte(stored.Problem), &problem) == nil {
-			out.Problem = &problem
-		}
-	}
+	out.Problem = ProblemOf(stored.Problem)
 	return out
+}
+
+// ProblemOf reads a problem as the database has it, or returns nil when there
+// is none.
+func ProblemOf(stored string) *Problem {
+	var problem Problem
+	if stored == "" || json.Unmarshal([]byte(stored), &problem) != nil {
+		return nil
+	}
+	return &problem
 }
 
 // look returns how the deployment is now, and a channel that closes when that
@@ -210,7 +226,7 @@ func (s *Service) run(d *deployment, stack docker.StackSpec, plan docker.StackPl
 			return &docker.ServiceError{Service: users[image][0], Reason: err}
 		}
 	}
-	return s.Engine.DeployStack(s.ctx, stack, options, func(p docker.StackProgress) {
+	return s.Engine.DeployStack(d.ctx, stack, options, func(p docker.StackProgress) {
 		d.step(Progress{Step: p.Step}, p.Service)
 	})
 }
@@ -218,12 +234,12 @@ func (s *Service) run(d *deployment, stack docker.StackSpec, plan docker.StackPl
 // pull downloads an image that some services use.
 func (s *Service) pull(d *deployment, image string, services []string, options docker.ChangeOptions) error {
 	d.step(Progress{Step: docker.StepPulling}, services...)
-	credentials, err := s.Registries.For(s.ctx, s.Server, image)
+	credentials, err := s.Registries.For(d.ctx, s.Server, image)
 	if err != nil {
 		return err
 	}
 	sizes, done := map[string]int64{}, map[string]int64{}
-	err = s.Engine.PullImage(s.ctx, image, credentials, options, func(p docker.PullProgress) error {
+	err = s.Engine.PullImage(d.ctx, image, credentials, options, func(p docker.PullProgress) error {
 		switch p.Step {
 		case docker.PullDownloading:
 			sizes[p.Layer], done[p.Layer] = max(p.Total, p.Current), p.Current
@@ -247,8 +263,8 @@ func (s *Service) pull(d *deployment, image string, services []string, options d
 }
 
 // finish stores how a deployment ended.
-func (s *Service) finish(d *deployment, name string, err error) {
-	state, text := store.StackDeployed, ""
+func (s *Service) finish(d *deployment, w *work, id int64, err error) {
+	name, state, text := w.request.Name, store.StackDeployed, ""
 	var problem *Problem
 	switch {
 	case err == nil:
@@ -257,6 +273,9 @@ func (s *Service) finish(d *deployment, name string, err error) {
 		state = store.StackInterrupted
 		s.Log.Warn("the deployment of a stack did not end, because the panel stops, or somebody changed its server", "server", s.Server, "stack", name)
 	default:
+		if errors.Is(context.Cause(d.ctx), errStopped) {
+			err = spec.Conflict("stack.canceled", errStopped.Error())
+		}
 		state, problem = store.StackFailed, s.problem(err)
 		if lost := remote.ProblemOf(err); lost != "" && lost != remote.NoSocket && !problem.Restored {
 			// The panel lost the server in the middle, and nobody knows what
@@ -269,9 +288,18 @@ func (s *Service) finish(d *deployment, name string, err error) {
 		s.Log.Warn("a stack could not be deployed", "server", s.Server, "stack", name, "state", state, "code", problem.Code, "about", problem.Field, "restored", problem.Restored)
 	}
 
+	ctx := context.WithoutCancel(s.ctx)
+	if w.repository != nil {
+		defer s.tidy(ctx, name, id)
+	}
 	d.change(func(value *Deployment) {
 		value.State, value.Problem, value.FinishedAt = state, problem, time.Now().UTC()
-		stored, err := s.Store.FinishStack(context.WithoutCancel(s.ctx), s.Server, name, state, text)
+		if w.repository != nil {
+			if err := s.Store.FinishRelease(ctx, id, w.release.Number, state, text, d.log.end()); err != nil {
+				s.Log.Error("could not store how a release ended", "stack", name, "error", err)
+			}
+		}
+		stored, err := s.Store.FinishStack(ctx, s.Server, name, state, text)
 		if err != nil {
 			s.Log.Error("could not store how a deployment ended", "stack", name, "error", err)
 			return

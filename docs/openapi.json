@@ -64,6 +64,35 @@
         },
         "type": "object"
       },
+      "Commit": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "message": {
+            "description": "Its first line.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "author",
+          "hash",
+          "message"
+        ],
+        "type": "object"
+      },
       "ContainerChange": {
         "additionalProperties": false,
         "properties": {
@@ -955,6 +984,106 @@
         ],
         "type": "object"
       },
+      "GitAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "examples": [
+              "https://github.com"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "github",
+              "gitlab",
+              "gitea"
+            ],
+            "type": "string"
+          },
+          "login": {
+            "description": "Whose the token is. Empty for an account without one, which only sees what is public. The API never returns the token.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "unreadable": {
+            "description": "Whether the panel cannot read the stored token, as after losing its key. Then it has to be written again.",
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "createdAt",
+          "id",
+          "kind",
+          "login",
+          "name",
+          "unreadable",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "GitAccountChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "github",
+              "gitlab",
+              "gitea"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "id",
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "GitAccountUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "token": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
@@ -1675,6 +1804,47 @@
         ],
         "type": "object"
       },
+      "NewGitAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Without it, the public server of the kind: github.com, gitlab.com or codeberg.org.",
+            "examples": [
+              "https://git.example.com"
+            ],
+            "maxLength": 255,
+            "type": "string"
+          },
+          "kind": {
+            "description": "Forgejo is the same as Gitea.",
+            "enum": [
+              "github",
+              "gitlab",
+              "gitea"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "GitHub"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "token": {
+            "description": "An access token of the server. One that can only read the repositories is enough. With the permission over the webhooks, the panel creates them by itself.",
+            "format": "password",
+            "maxLength": 4096,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
       "NewNetwork": {
         "additionalProperties": false,
         "properties": {
@@ -1870,9 +2040,8 @@
         "additionalProperties": false,
         "properties": {
           "file": {
-            "description": "A Compose file. The panel says which fields it does not support.",
+            "description": "A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out.",
             "maxLength": 262144,
-            "minLength": 1,
             "type": "string"
           },
           "import": {
@@ -1891,6 +2060,10 @@
             "description": "Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image.",
             "type": "boolean"
           },
+          "repository": {
+            "$ref": "#/components/schemas/StackRepositoryChoice",
+            "description": "Where the code is, for the services with build. Without it, a stack that has a repository keeps it."
+          },
           "variables": {
             "description": "As in a .env file. They take the place of ${NAME} in the file.",
             "maxLength": 262144,
@@ -1898,7 +2071,6 @@
           }
         },
         "required": [
-          "file",
           "name"
         ],
         "type": "object"
@@ -2359,6 +2531,154 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Repository": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "description": "The main one. Empty for a repository without a commit.",
+            "type": "string"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "It can be empty.",
+            "type": "string"
+          },
+          "path": {
+            "examples": [
+              "Open-Layer/OpenDeploy"
+            ],
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "branch",
+          "changedAt",
+          "description",
+          "path",
+          "private"
+        ],
+        "type": "object"
+      },
+      "RepositoryLook": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The one of its server.",
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/Commit",
+            "description": "The last one of the branch."
+          },
+          "compose": {
+            "description": "The name of its Compose file. Empty when it has none.",
+            "type": "string"
+          },
+          "dockerfile": {
+            "type": "boolean"
+          },
+          "folders": {
+            "description": "The ones that are inside of the folder.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "github",
+              "gitlab",
+              "gitea"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "description": "What the application is written in, by its files. Empty when the panel does not recognize it.",
+            "enum": [
+              "",
+              "go",
+              "python",
+              "ruby",
+              "php",
+              "java",
+              "scala",
+              "node",
+              "dotnet"
+            ],
+            "type": "string"
+          },
+          "ports": {
+            "description": "The ones that its Dockerfile exposes.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "repository": {
+            "description": "Its path.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "branch",
+          "commit",
+          "compose",
+          "dockerfile",
+          "folders",
+          "kind",
+          "language",
+          "ports",
+          "repository"
+        ],
+        "type": "object"
+      },
+      "RepositoryQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "An account of Git. Zero, or nothing, is a public repository.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "branch": {
+            "description": "Without it, the main one.",
+            "maxLength": 250,
+            "type": "string"
+          },
+          "folder": {
+            "description": "Where the application is, when it is not in the main folder.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "repository": {
+            "description": "The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy.",
+            "examples": [
+              "Open-Layer/OpenDeploy"
+            ],
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository"
+        ],
         "type": "object"
       },
       "ResourceCounts": {
@@ -2912,6 +3232,17 @@
             },
             "type": "array"
           },
+          "commit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Commit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one that would be deployed. Null for a stack without a repository."
+          },
           "disabled": {
             "description": "The services of a profile that is not in COMPOSE_PROFILES. They are not deployed.",
             "items": {
@@ -2949,6 +3280,7 @@
         },
         "required": [
           "access",
+          "commit",
           "disabled",
           "missing",
           "removed",
@@ -2960,7 +3292,12 @@
       "StackCheckService": {
         "additionalProperties": false,
         "properties": {
+          "built": {
+            "description": "Whether the panel builds its image from the repository.",
+            "type": "boolean"
+          },
           "image": {
+            "description": "Empty for one that the panel builds.",
             "type": "string"
           },
           "name": {
@@ -2972,10 +3309,26 @@
           }
         },
         "required": [
+          "built",
           "image",
           "name",
           "replicas"
         ],
+        "type": "object"
+      },
+      "StackDeploy": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "description": "The whole hash of a commit. Without it, the last one of the branch.",
+            "pattern": "^([0-9a-f]{40}([0-9a-f]{24})?)?$",
+            "type": "string"
+          },
+          "pull": {
+            "description": "Downloads the images again, and builds again the ones of the repository.",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "StackDeployment": {
@@ -2999,6 +3352,11 @@
               }
             ],
             "description": "Why it failed. Null when it did not."
+          },
+          "release": {
+            "description": "The number of its release. Zero for a stack without a repository, and when the panel started again since then.",
+            "format": "int64",
+            "type": "integer"
           },
           "services": {
             "description": "Empty when the panel started again since then.",
@@ -3024,6 +3382,7 @@
         "required": [
           "finishedAt",
           "problem",
+          "release",
           "services",
           "startedAt",
           "state"
@@ -3087,6 +3446,28 @@
             },
             "type": "array"
           },
+          "release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackRelease"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The release that works now. Null for a stack without a repository, and when none worked."
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackRepository"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where its code is. Null for a stack without a repository."
+          },
           "running": {
             "description": "How many of them run. A service that does its work and ends does not count.",
             "type": "integer"
@@ -3128,6 +3509,8 @@
           "members",
           "name",
           "networks",
+          "release",
+          "repository",
           "running",
           "self",
           "state",
@@ -3141,9 +3524,8 @@
         "additionalProperties": false,
         "properties": {
           "file": {
-            "description": "A Compose file. The panel says which fields it does not support.",
+            "description": "A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out.",
             "maxLength": 262144,
-            "minLength": 1,
             "type": "string"
           },
           "name": {
@@ -3154,6 +3536,10 @@
             "pattern": "^[a-z0-9][a-z0-9_-]*$",
             "type": "string"
           },
+          "repository": {
+            "$ref": "#/components/schemas/StackRepositoryChoice",
+            "description": "Where the code is, for the services with build. Without it, a stack that has a repository keeps it."
+          },
           "variables": {
             "description": "As in a .env file. They take the place of ${NAME} in the file.",
             "maxLength": 262144,
@@ -3161,8 +3547,20 @@
           }
         },
         "required": [
-          "file",
           "name"
+        ],
+        "type": "object"
+      },
+      "StackLog": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "What comes after the events of before.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
         ],
         "type": "object"
       },
@@ -3191,6 +3589,200 @@
           "detail",
           "field",
           "restored"
+        ],
+        "type": "object"
+      },
+      "StackRelease": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/Commit",
+            "description": "Its hash is empty when the panel could not read the repository."
+          },
+          "finishedAt": {
+            "description": "Null while it runs.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "goesBack": {
+            "description": "The number of the release that it goes back to, or zero.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "images": {
+            "description": "The images that the panel built for it. The old ones are deleted, and going back to this release builds them again.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "origin": {
+            "description": "What started it: a person, a push to the branch, or a person who goes back to another release.",
+            "enum": [
+              "person",
+              "push",
+              "rollback"
+            ],
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackProblem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed. Null when it did not."
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "deploying",
+              "deployed",
+              "failed",
+              "interrupted"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "description": "Who started it. Empty for a push.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch",
+          "commit",
+          "finishedAt",
+          "goesBack",
+          "images",
+          "number",
+          "origin",
+          "problem",
+          "startedAt",
+          "state",
+          "username"
+        ],
+        "type": "object"
+      },
+      "StackRepository": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "The account of Git that enters it. Zero for a public repository, and when somebody deleted the account.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "address": {
+            "description": "The one of its server.",
+            "type": "string"
+          },
+          "automatic": {
+            "description": "Whether a push to the branch deploys it.",
+            "type": "boolean"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "builder": {
+            "description": "The image of Buildpacks that builds without a Dockerfile. Empty for the one of the panel.",
+            "type": "string"
+          },
+          "file": {
+            "description": "The Compose file, from that folder, that each deployment reads again. Empty when the panel has the file.",
+            "type": "string"
+          },
+          "folder": {
+            "description": "Where the application is. Empty for the main folder.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "github",
+              "gitlab",
+              "gitea"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "examples": [
+              "Open-Layer/OpenDeploy"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account",
+          "address",
+          "automatic",
+          "branch",
+          "builder",
+          "file",
+          "folder",
+          "kind",
+          "path"
+        ],
+        "type": "object"
+      },
+      "StackRepositoryChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "An account of Git. Zero, or nothing, is a public repository.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "branch": {
+            "maxLength": 250,
+            "minLength": 1,
+            "type": "string"
+          },
+          "builder": {
+            "description": "Another image of Buildpacks, for what has no Dockerfile.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "file": {
+            "description": "A Compose file of the repository, from that folder. Each deployment reads it again. Without it, the panel has the file.",
+            "examples": [
+              "compose.yaml"
+            ],
+            "maxLength": 255,
+            "type": "string"
+          },
+          "folder": {
+            "description": "Where the application is, when it is not in the main folder.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "path": {
+            "description": "The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy.",
+            "examples": [
+              "Open-Layer/OpenDeploy"
+            ],
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "branch",
+          "path"
         ],
         "type": "object"
       },
@@ -3246,6 +3838,7 @@
             "enum": [
               "waiting",
               "pulling",
+              "building",
               "creating",
               "replacing",
               "starting",
@@ -3294,6 +3887,17 @@
           "name": {
             "type": "string"
           },
+          "repository": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StackRepository"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where its code is. Null for a stack without a repository."
+          },
           "running": {
             "description": "How many of them run. A service that does its work and ends does not count.",
             "type": "integer"
@@ -3324,6 +3928,7 @@
           "deployedAt",
           "managed",
           "name",
+          "repository",
           "running",
           "self",
           "state",
@@ -3360,8 +3965,8 @@
         "additionalProperties": false,
         "properties": {
           "file": {
+            "description": "Only a stack whose file is in its repository can leave it out.",
             "maxLength": 262144,
-            "minLength": 1,
             "type": "string"
           },
           "pull": {
@@ -3372,15 +3977,16 @@
             "description": "Makes new containers also for the services that did not change.",
             "type": "boolean"
           },
+          "repository": {
+            "$ref": "#/components/schemas/StackRepositoryChoice",
+            "description": "Another repository, branch or folder. The last commit of the branch is deployed then. Without it, another text is deployed with the commit that works now."
+          },
           "variables": {
             "description": "All of them: the ones that are left out are gone.",
             "maxLength": 262144,
             "type": "string"
           }
         },
-        "required": [
-          "file"
-        ],
         "type": "object"
       },
       "StackWebPage": {
@@ -3401,6 +4007,61 @@
         "required": [
           "port",
           "scheme"
+        ],
+        "type": "object"
+      },
+      "StackWebhook": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "created": {
+            "description": "Whether the panel created it in the server of the repository. Otherwise somebody has to do it there, with the address and the secret.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why the panel could not create it, as a code of the errors. Only the answer to turning it on has it.",
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "created",
+          "enabled",
+          "problem",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "StackWebhookChange": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address of the panel for the server of the repository.",
+            "examples": [
+              "https://panel.example.com"
+            ],
+            "maxLength": 255,
+            "type": "string"
+          },
+          "anyCertificate": {
+            "description": "Asks that server to accept any certificate of the panel, as the one that the panel makes for itself. A notice has a signature, and no secret except in GitLab.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Turning on one that is on gives it another address and another secret.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
         ],
         "type": "object"
       },
@@ -3858,7 +4519,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nThe API can change between minor versions until v1.0.0.",
     "title": "OpenDeploy API",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4013,6 +4674,145 @@
         "x-permission": "authenticated"
       }
     },
+    "/git/accounts": {
+      "get": {
+        "operationId": "gitAccountsList",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GitAccount"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the accounts of Git.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "git.manage"
+      },
+      "post": {
+        "description": "The panel tries the token first, and stores it encrypted. From then on, whoever can deploy on a server can choose any of the repositories that the token reaches.",
+        "operationId": "gitAccountsCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGitAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitAccount"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adds an account of Git.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "git.manage"
+      }
+    },
+    "/git/accounts/{id}": {
+      "delete": {
+        "description": "The stacks that use it keep running. To deploy them again, somebody has to choose another account for them. The token still works in its server until somebody deletes it there.",
+        "operationId": "gitAccountsDelete",
+        "parameters": [
+          {
+            "description": "The identifier of the account.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deletes an account of Git and its token.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "git.manage"
+      },
+      "patch": {
+        "description": "The panel tries the new token first. The server of an account does not change: another one is another account.",
+        "operationId": "gitAccountsUpdate",
+        "parameters": [
+          {
+            "description": "The identifier of the account.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitAccountUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitAccount"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Changes the name or the token of an account of Git.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "git.manage"
+      }
+    },
     "/health": {
       "get": {
         "description": "The health check of the image uses it. It answers 503 when the panel cannot reach its database.",
@@ -4036,6 +4836,37 @@
         "summary": "Says whether the panel works.",
         "tags": [
           "Meta"
+        ],
+        "x-permission": "public"
+      }
+    },
+    "/hooks/git/{key}": {
+      "post": {
+        "description": "The body is the one that GitHub, GitLab or Gitea send for a push, as JSON. It needs the signature of the secret of the webhook, or the secret itself for GitLab. The panel looks for the last commit by itself, and deploys the stack if it does not have it.",
+        "operationId": "webhooksReceive",
+        "parameters": [
+          {
+            "description": "The random part of the address of the webhook.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [],
+        "summary": "Receives from a server of repositories that somebody pushed to a branch.",
+        "tags": [
+          "Git"
         ],
         "x-permission": "public"
       }
@@ -5864,6 +6695,207 @@
         "x-permission": "resources.write"
       }
     },
+    "/servers/{server}/repositories": {
+      "get": {
+        "description": "The ones that changed last come first. For an account with many, only the first ones: the others can be written.",
+        "operationId": "repositoriesList",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The identifier of the account.",
+            "in": "query",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Repository"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the repositories that an account reaches.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/repositories/accounts": {
+      "get": {
+        "operationId": "repositoriesAccounts",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/GitAccountChoice"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the accounts that a stack of this server can use.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/repositories/branches": {
+      "get": {
+        "operationId": "repositoriesBranches",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "An account of Git. Zero, or nothing, is a public repository.",
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The path of one of the account, or the address of a public one.",
+            "in": "query",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the branches of a repository.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/repositories/inspect": {
+      "post": {
+        "description": "It looks for a Compose file, for a Dockerfile and the ports that it exposes, and for the files that say how the application is written. It changes nothing.",
+        "operationId": "repositoriesInspect",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryLook"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Says what a repository has, to deploy it.",
+        "tags": [
+          "Git"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
     "/servers/{server}/stacks": {
       "get": {
         "operationId": "stacksList",
@@ -6146,6 +7178,103 @@
         "x-permission": "resources.write"
       }
     },
+    "/servers/{server}/stacks/{name}/cancel": {
+      "post": {
+        "description": "What it was changing goes back to how it was. The answer comes before that: `stacks.progress` says when it ends.",
+        "operationId": "stacksCancel",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Stops the deployment that is running.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
+    "/servers/{server}/stacks/{name}/deploy": {
+      "post": {
+        "description": "It keeps the file and the variables that the stack has. An image that was already built from the same commit is used again. A stack without a repository has the code `stack.no_repository`.",
+        "operationId": "stacksDeploy",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackDeploy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Deploys the last commit of the repository of a stack, or another one.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
+      }
+    },
     "/servers/{server}/stacks/{name}/progress": {
       "get": {
         "description": "Each event has the whole state of the deployment, so a client that connects again misses nothing. The stream ends when the deployment does. Closing it does not stop the deployment.",
@@ -6194,6 +7323,173 @@
           "$ref": "#/components/schemas/StackDeployment"
         },
         "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/stacks/{name}/releases": {
+      "get": {
+        "description": "The last one comes first. The panel keeps twenty, and the one that works.",
+        "operationId": "stacksReleases",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StackRelease"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists the last deployments of a stack with a repository.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/stacks/{name}/releases/{number}/log": {
+      "get": {
+        "description": "The first event has what they wrote until now, and the next ones what comes after. The stream ends when the release does. The panel keeps the last 512 KB. A build can write a password, so it needs the permission to see the values of the environment variables.",
+        "operationId": "stacksLog",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number of the release.",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A stream of server-sent events. The data of each event without a name is a JSON document with the schema of `x-event`. An event called `problem` carries an error and ends the stream. An event called `end` says that the stream is complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Follows what the builds of a release write.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-event": {
+          "$ref": "#/components/schemas/StackLog"
+        },
+        "x-permission": "secrets.read"
+      }
+    },
+    "/servers/{server}/stacks/{name}/releases/{number}/rollback": {
+      "post": {
+        "description": "It is another release, with the file, the variables, the commit and the images of that one. An image that is not there anymore is built again. The data of the volumes does not go back.",
+        "operationId": "stacksRollback",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The number of the release.",
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackDetail"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Goes back to a release.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
       }
     },
     "/servers/{server}/stacks/{name}/restart": {
@@ -6361,6 +7657,107 @@
           "Stacks"
         ],
         "x-permission": "containers.run"
+      }
+    },
+    "/servers/{server}/stacks/{name}/webhook": {
+      "get": {
+        "operationId": "stacksWebhook",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackWebhook"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the webhook that deploys a stack after a push.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "secrets.read"
+      },
+      "put": {
+        "description": "The panel creates the webhook in the server of the repository, if the token of the account can do it. Otherwise the answer says why, and has the address and the secret to write there. An automatic deployment never gives access to the server, also when somebody deployed the stack with it.",
+        "operationId": "stacksSetWebhook",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the stack.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StackWebhookChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackWebhook"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Turns on or off that a push deploys a stack.",
+        "tags": [
+          "Stacks"
+        ],
+        "x-permission": "resources.write"
       }
     },
     "/servers/{server}/system/container-usage": {
@@ -7373,6 +8770,10 @@
     {
       "description": "The registries that the images come from, and their credentials.",
       "name": "Registries"
+    },
+    {
+      "description": "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from.",
+      "name": "Git"
     },
     {
       "description": "The server and Docker Engine: their state, what happens in them, and the cleanup of unused resources.",

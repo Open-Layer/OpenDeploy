@@ -15,6 +15,14 @@ export interface AccountUpdate {
   theme?: "light" | "dark" | "system";
 }
 
+export interface Commit {
+  at: string | null;
+  author: string;
+  hash: string;
+  /** Its first line. */
+  message: string;
+}
+
 export interface ContainerChange {
   id: string;
   /** Whether the change needed a new container, with another identifier. */
@@ -268,6 +276,31 @@ export interface FieldError {
   field: string;
 }
 
+export interface GitAccount {
+  address: string;
+  createdAt: string;
+  id: number;
+  kind: "github" | "gitlab" | "gitea";
+  /** Whose the token is. Empty for an account without one, which only sees what is public. The API never returns the token. */
+  login: string;
+  name: string;
+  /** Whether the panel cannot read the stored token, as after losing its key. Then it has to be written again. */
+  unreadable: boolean;
+  updatedAt: string;
+}
+
+export interface GitAccountChoice {
+  address: string;
+  id: number;
+  kind: "github" | "gitlab" | "gitea";
+  name: string;
+}
+
+export interface GitAccountUpdate {
+  name?: string;
+  token?: string;
+}
+
 export interface Health {
   /** Always "ok". A panel that does not work answers with a problem. */
   status: "ok";
@@ -466,6 +499,16 @@ export interface NetworkSummary {
   usedBy: string[];
 }
 
+export interface NewGitAccount {
+  /** Without it, the public server of the kind: github.com, gitlab.com or codeberg.org. */
+  address?: string;
+  /** Forgejo is the same as Gitea. */
+  kind: "github" | "gitlab" | "gitea";
+  name: string;
+  /** An access token of the server. One that can only read the repositories is enough. With the permission over the webhooks, the panel creates them by itself. */
+  token?: string;
+}
+
 export interface NewNetwork {
   /** Without it, bridge. The others put the containers in the network of the server, and need the permission host.access. */
   driver?: "bridge" | "macvlan" | "ipvlan";
@@ -516,13 +559,15 @@ export interface NewSession {
 }
 
 export interface NewStack {
-  /** A Compose file. The panel says which fields it does not support. */
-  file: string;
+  /** A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out. */
+  file?: string;
   /** Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted. */
   import?: boolean;
   name: string;
   /** Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image. */
   pull?: boolean;
+  /** Where the code is, for the services with build. Without it, a stack that has a repository keeps it. */
+  repository?: StackRepositoryChoice;
   /** As in a .env file. They take the place of ${NAME} in the file. */
   variables?: string;
 }
@@ -670,6 +715,47 @@ export interface RegistryUpdate {
   server?: number;
   /** An empty one deletes the credentials. */
   username?: string;
+}
+
+export interface Repository {
+  /** The main one. Empty for a repository without a commit. */
+  branch: string;
+  changedAt: string | null;
+  /** It can be empty. */
+  description: string;
+  path: string;
+  private: boolean;
+}
+
+export interface RepositoryLook {
+  /** The one of its server. */
+  address: string;
+  branch: string;
+  /** The last one of the branch. */
+  commit: Commit;
+  /** The name of its Compose file. Empty when it has none. */
+  compose: string;
+  dockerfile: boolean;
+  /** The ones that are inside of the folder. */
+  folders: string[];
+  kind: "github" | "gitlab" | "gitea";
+  /** What the application is written in, by its files. Empty when the panel does not recognize it. */
+  language: "" | "go" | "python" | "ruby" | "php" | "java" | "scala" | "node" | "dotnet";
+  /** The ones that its Dockerfile exposes. */
+  ports: number[];
+  /** Its path. */
+  repository: string;
+}
+
+export interface RepositoryQuestion {
+  /** An account of Git. Zero, or nothing, is a public repository. */
+  account?: number;
+  /** Without it, the main one. */
+  branch?: string;
+  /** Where the application is, when it is not in the main folder. */
+  folder?: string;
+  /** The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy. */
+  repository: string;
 }
 
 export interface ResourceCounts {
@@ -822,6 +908,8 @@ export interface StackAccess {
 export interface StackCheck {
   /** What gives the stack access to the server. Whoever does not have the permission host.access gets an error in place of this. */
   access: StackAccess[];
+  /** The one that would be deployed. Null for a stack without a repository. */
+  commit: Commit | null;
   /** The services of a profile that is not in COMPOSE_PROFILES. They are not deployed. */
   disabled: string[];
   /** The images that the server does not have. The deployment downloads them. */
@@ -834,10 +922,20 @@ export interface StackCheck {
 }
 
 export interface StackCheckService {
+  /** Whether the panel builds its image from the repository. */
+  built: boolean;
+  /** Empty for one that the panel builds. */
   image: string;
   name: string;
   /** How many containers it has. */
   replicas: number;
+}
+
+export interface StackDeploy {
+  /** The whole hash of a commit. Without it, the last one of the branch. */
+  commit?: string;
+  /** Downloads the images again, and builds again the ones of the repository. */
+  pull?: boolean;
 }
 
 export interface StackDeployment {
@@ -845,6 +943,8 @@ export interface StackDeployment {
   finishedAt: string | null;
   /** Why it failed. Null when it did not. */
   problem: StackProblem | null;
+  /** The number of its release. Zero for a stack without a repository, and when the panel started again since then. */
+  release: number;
   /** Empty when the panel started again since then. */
   services: StackStep[];
   startedAt: string;
@@ -866,6 +966,10 @@ export interface StackDetail {
   name: string;
   /** The networks that it created. */
   networks: string[];
+  /** The release that works now. Null for a stack without a repository, and when none worked. */
+  release: StackRelease | null;
+  /** Where its code is. Null for a stack without a repository. */
+  repository: StackRepository | null;
   /** How many of them run. A service that does its work and ends does not count. */
   running: number;
   /** Whether the panel itself is in it. The panel does not change that one. */
@@ -881,11 +985,18 @@ export interface StackDetail {
 }
 
 export interface StackDraft {
-  /** A Compose file. The panel says which fields it does not support. */
-  file: string;
+  /** A Compose file. The panel says which fields it does not support. Only a stack whose file is in its repository can leave it out. */
+  file?: string;
   name: string;
+  /** Where the code is, for the services with build. Without it, a stack that has a repository keeps it. */
+  repository?: StackRepositoryChoice;
   /** As in a .env file. They take the place of ${NAME} in the file. */
   variables?: string;
+}
+
+export interface StackLog {
+  /** What comes after the events of before. */
+  text: string;
 }
 
 export interface StackProblem {
@@ -897,6 +1008,59 @@ export interface StackProblem {
   field: string;
   /** Whether the previous container of the service is back. */
   restored: boolean;
+}
+
+export interface StackRelease {
+  branch: string;
+  /** Its hash is empty when the panel could not read the repository. */
+  commit: Commit;
+  /** Null while it runs. */
+  finishedAt: string | null;
+  /** The number of the release that it goes back to, or zero. */
+  goesBack: number;
+  /** The images that the panel built for it. The old ones are deleted, and going back to this release builds them again. */
+  images: string[];
+  number: number;
+  /** What started it: a person, a push to the branch, or a person who goes back to another release. */
+  origin: "person" | "push" | "rollback";
+  /** Why it failed. Null when it did not. */
+  problem: StackProblem | null;
+  startedAt: string;
+  state: "deploying" | "deployed" | "failed" | "interrupted";
+  /** Who started it. Empty for a push. */
+  username: string;
+}
+
+export interface StackRepository {
+  /** The account of Git that enters it. Zero for a public repository, and when somebody deleted the account. */
+  account: number;
+  /** The one of its server. */
+  address: string;
+  /** Whether a push to the branch deploys it. */
+  automatic: boolean;
+  branch: string;
+  /** The image of Buildpacks that builds without a Dockerfile. Empty for the one of the panel. */
+  builder: string;
+  /** The Compose file, from that folder, that each deployment reads again. Empty when the panel has the file. */
+  file: string;
+  /** Where the application is. Empty for the main folder. */
+  folder: string;
+  kind: "github" | "gitlab" | "gitea";
+  path: string;
+}
+
+export interface StackRepositoryChoice {
+  /** An account of Git. Zero, or nothing, is a public repository. */
+  account?: number;
+  branch: string;
+  /** Another image of Buildpacks, for what has no Dockerfile. */
+  builder?: string;
+  /** A Compose file of the repository, from that folder. Each deployment reads it again. Without it, the panel has the file. */
+  file?: string;
+  /** Where the application is, when it is not in the main folder. */
+  folder?: string;
+  /** The path of one of the account, or the address of a public one, as https://github.com/Open-Layer/OpenDeploy. */
+  path: string;
 }
 
 export interface StackSource {
@@ -912,7 +1076,7 @@ export interface StackStep {
   /** The bytes of its image that are here, while it is downloaded. */
   current: number;
   service: string;
-  step: "waiting" | "pulling" | "creating" | "replacing" | "starting" | "checking" | "removing" | "unchanged" | "created" | "replaced" | "removed" | "failed";
+  step: "waiting" | "pulling" | "building" | "creating" | "replacing" | "starting" | "checking" | "removing" | "unchanged" | "created" | "replaced" | "removed" | "failed";
   /** The bytes of its image. It grows until Docker knows all of them. */
   total: number;
 }
@@ -924,6 +1088,8 @@ export interface StackSummary {
   /** Whether the panel has its file. The others are projects that Docker Compose created outside of the panel: they can be started and stopped, and edited after importing their file. */
   managed: boolean;
   name: string;
+  /** Where its code is. Null for a stack without a repository. */
+  repository: StackRepository | null;
   /** How many of them run. A service that does its work and ends does not count. */
   running: number;
   /** Whether the panel itself is in it. The panel does not change that one. */
@@ -946,11 +1112,14 @@ export interface StackText {
 }
 
 export interface StackUpdate {
-  file: string;
+  /** Only a stack whose file is in its repository can leave it out. */
+  file?: string;
   /** Downloads the images again, also the ones that the server has, to use newer ones with the same name. */
   pull?: boolean;
   /** Makes new containers also for the services that did not change. */
   recreate?: boolean;
+  /** Another repository, branch or folder. The last commit of the branch is deployed then. Without it, another text is deployed with the commit that works now. */
+  repository?: StackRepositoryChoice;
   /** All of them: the ones that are left out are gone. */
   variables?: string;
 }
@@ -959,6 +1128,25 @@ export interface StackWebPage {
   /** The port of the server. */
   port: number;
   scheme: "http" | "https";
+}
+
+export interface StackWebhook {
+  address: string;
+  /** Whether the panel created it in the server of the repository. Otherwise somebody has to do it there, with the address and the secret. */
+  created: boolean;
+  enabled: boolean;
+  /** Why the panel could not create it, as a code of the errors. Only the answer to turning it on has it. */
+  problem: string;
+  secret: string;
+}
+
+export interface StackWebhookChange {
+  /** The address of the panel for the server of the repository. */
+  address?: string;
+  /** Asks that server to accept any certificate of the panel, as the one that the panel makes for itself. A notice has a signature, and no secret except in GitLab. */
+  anyCertificate?: boolean;
+  /** Turning on one that is on gives it another address and another secret. */
+  enabled: boolean;
 }
 
 export interface Status {
@@ -1342,6 +1530,40 @@ export interface Operations {
     body: undefined;
     result: ContainersUsage;
   };
+  /** Adds an account of Git. */
+  gitAccountsCreate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: NewGitAccount;
+    result: GitAccount;
+  };
+  /** Deletes an account of Git and its token. */
+  gitAccountsDelete: {
+    path: {
+      /** The identifier of the account. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
+  /** Lists the accounts of Git. */
+  gitAccountsList: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: GitAccount[];
+  };
+  /** Changes the name or the token of an account of Git. */
+  gitAccountsUpdate: {
+    path: {
+      /** The identifier of the account. */
+      id: number;
+    };
+    query: Record<string, never>;
+    body: GitAccountUpdate;
+    result: GitAccount;
+  };
   /** Deletes an image, or one of its names. */
   imagesDelete: {
     path: {
@@ -1533,6 +1755,54 @@ export interface Operations {
     body: RegistryUpdate;
     result: Registry;
   };
+  /** Lists the accounts that a stack of this server can use. */
+  repositoriesAccounts: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: GitAccountChoice[];
+  };
+  /** Lists the branches of a repository. */
+  repositoriesBranches: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** An account of Git. Zero, or nothing, is a public repository. */
+      account?: number;
+      /** The path of one of the account, or the address of a public one. */
+      repository: string;
+    };
+    body: undefined;
+    result: string[];
+  };
+  /** Says what a repository has, to deploy it. */
+  repositoriesInspect: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: RepositoryQuestion;
+    result: RepositoryLook;
+  };
+  /** Lists the repositories that an account reaches. */
+  repositoriesList: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** The identifier of the account. */
+      account: number;
+    };
+    body: undefined;
+    result: Repository[];
+  };
   /** Returns the roles of the panel and what each one can do. */
   rolesList: {
     path: Record<string, never>;
@@ -1635,6 +1905,18 @@ export interface Operations {
     body: SetupRequest;
     result: NewSession;
   };
+  /** Stops the deployment that is running. */
+  stacksCancel: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
   /** Says what deploying a file would do, and changes nothing. */
   stacksCheck: {
     path: {
@@ -1670,6 +1952,18 @@ export interface Operations {
     body: undefined;
     result: void;
   };
+  /** Deploys the last commit of the repository of a stack, or another one. */
+  stacksDeploy: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: StackDeploy;
+    result: StackDetail;
+  };
   /** Describes a stack. */
   stacksGet: {
     path: {
@@ -1692,6 +1986,20 @@ export interface Operations {
     body: undefined;
     result: StackSummary[];
   };
+  /** Follows what the builds of a release write. */
+  stacksLog: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The number of the release. */
+      number: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackLog;
+  };
   /** Follows the last deployment of a stack. */
   stacksProgress: {
     path: {
@@ -1704,6 +2012,18 @@ export interface Operations {
     body: undefined;
     result: StackDeployment;
   };
+  /** Lists the last deployments of a stack with a repository. */
+  stacksReleases: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackRelease[];
+  };
   /** Restarts the containers of a stack. */
   stacksRestart: {
     path: {
@@ -1715,6 +2035,32 @@ export interface Operations {
     query: Record<string, never>;
     body: undefined;
     result: void;
+  };
+  /** Goes back to a release. */
+  stacksRollback: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The number of the release. */
+      number: number;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackDetail;
+  };
+  /** Turns on or off that a push deploys a stack. */
+  stacksSetWebhook: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: StackWebhookChange;
+    result: StackWebhook;
   };
   /** Returns the file and the variables of a stack. */
   stacksSource: {
@@ -1763,6 +2109,18 @@ export interface Operations {
     query: Record<string, never>;
     body: StackUpdate;
     result: StackDetail;
+  };
+  /** Returns the webhook that deploys a stack after a push. */
+  stacksWebhook: {
+    path: {
+      /** The name of the stack. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: StackWebhook;
   };
   /** Returns the space that the resources of Docker use. */
   systemDiskUsage: {
@@ -1979,13 +2337,23 @@ export interface Operations {
     body: undefined;
     result: VolumeSizes;
   };
+  /** Receives from a server of repositories that somebody pushed to a branch. */
+  webhooksReceive: {
+    path: {
+      /** The random part of the address of the webhook. */
+      key: string;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: void;
+  };
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "authenticated" | "containers.exec" | "containers.run" | "git.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "servers.manage", "registries.manage", "templates.manage", "users.manage", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "host.access", "system.prune", "servers.manage", "registries.manage", "git.manage", "templates.manage", "users.manage", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -2015,6 +2383,10 @@ export const operations = {
   containersUnpause: { id: "containers.unpause", method: "POST", path: "/servers/{server}/containers/{id}/unpause", permission: "containers.run", kind: "json" },
   containersUpdate: { id: "containers.update", method: "PUT", path: "/servers/{server}/containers/{id}", permission: "resources.write", kind: "json" },
   containersUsage: { id: "containers.usage", method: "GET", path: "/servers/{server}/system/container-usage", permission: "resources.read", kind: "stream" },
+  gitAccountsCreate: { id: "gitAccounts.create", method: "POST", path: "/git/accounts", permission: "git.manage", kind: "json" },
+  gitAccountsDelete: { id: "gitAccounts.delete", method: "DELETE", path: "/git/accounts/{id}", permission: "git.manage", kind: "json" },
+  gitAccountsList: { id: "gitAccounts.list", method: "GET", path: "/git/accounts", permission: "git.manage", kind: "json" },
+  gitAccountsUpdate: { id: "gitAccounts.update", method: "PATCH", path: "/git/accounts/{id}", permission: "git.manage", kind: "json" },
   imagesDelete: { id: "images.delete", method: "DELETE", path: "/servers/{server}/images/{id}", permission: "resources.write", kind: "json" },
   imagesGet: { id: "images.get", method: "GET", path: "/servers/{server}/images/{id}", permission: "resources.read", kind: "json" },
   imagesList: { id: "images.list", method: "GET", path: "/servers/{server}/images", permission: "resources.read", kind: "json" },
@@ -2034,6 +2406,10 @@ export const operations = {
   registriesDelete: { id: "registries.delete", method: "DELETE", path: "/registries/{id}", permission: "registries.manage", kind: "json" },
   registriesList: { id: "registries.list", method: "GET", path: "/registries", permission: "registries.manage", kind: "json" },
   registriesUpdate: { id: "registries.update", method: "PATCH", path: "/registries/{id}", permission: "registries.manage", kind: "json" },
+  repositoriesAccounts: { id: "repositories.accounts", method: "GET", path: "/servers/{server}/repositories/accounts", permission: "resources.write", kind: "json" },
+  repositoriesBranches: { id: "repositories.branches", method: "GET", path: "/servers/{server}/repositories/branches", permission: "resources.write", kind: "json" },
+  repositoriesInspect: { id: "repositories.inspect", method: "POST", path: "/servers/{server}/repositories/inspect", permission: "resources.write", kind: "json" },
+  repositoriesList: { id: "repositories.list", method: "GET", path: "/servers/{server}/repositories", permission: "resources.write", kind: "json" },
   rolesList: { id: "roles.list", method: "GET", path: "/roles", permission: "authenticated", kind: "json" },
   serversCheck: { id: "servers.check", method: "POST", path: "/servers/check", permission: "servers.manage", kind: "json" },
   serversConnect: { id: "servers.connect", method: "POST", path: "/servers/{server}/connect", permission: "servers.manage", kind: "json" },
@@ -2046,17 +2422,24 @@ export const operations = {
   serversRenewKey: { id: "servers.renewKey", method: "POST", path: "/servers/key", permission: "servers.manage", kind: "json" },
   serversUpdate: { id: "servers.update", method: "PATCH", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },
+  stacksCancel: { id: "stacks.cancel", method: "POST", path: "/servers/{server}/stacks/{name}/cancel", permission: "resources.write", kind: "json" },
   stacksCheck: { id: "stacks.check", method: "POST", path: "/servers/{server}/stacks/check", permission: "resources.write", kind: "json" },
   stacksCreate: { id: "stacks.create", method: "POST", path: "/servers/{server}/stacks", permission: "resources.write", kind: "json" },
   stacksDelete: { id: "stacks.delete", method: "DELETE", path: "/servers/{server}/stacks/{name}", permission: "resources.write", kind: "json" },
+  stacksDeploy: { id: "stacks.deploy", method: "POST", path: "/servers/{server}/stacks/{name}/deploy", permission: "resources.write", kind: "json" },
   stacksGet: { id: "stacks.get", method: "GET", path: "/servers/{server}/stacks/{name}", permission: "resources.read", kind: "json" },
   stacksList: { id: "stacks.list", method: "GET", path: "/servers/{server}/stacks", permission: "resources.read", kind: "json" },
+  stacksLog: { id: "stacks.log", method: "GET", path: "/servers/{server}/stacks/{name}/releases/{number}/log", permission: "secrets.read", kind: "stream" },
   stacksProgress: { id: "stacks.progress", method: "GET", path: "/servers/{server}/stacks/{name}/progress", permission: "resources.read", kind: "stream" },
+  stacksReleases: { id: "stacks.releases", method: "GET", path: "/servers/{server}/stacks/{name}/releases", permission: "resources.read", kind: "json" },
   stacksRestart: { id: "stacks.restart", method: "POST", path: "/servers/{server}/stacks/{name}/restart", permission: "containers.run", kind: "json" },
+  stacksRollback: { id: "stacks.rollback", method: "POST", path: "/servers/{server}/stacks/{name}/releases/{number}/rollback", permission: "resources.write", kind: "json" },
+  stacksSetWebhook: { id: "stacks.setWebhook", method: "PUT", path: "/servers/{server}/stacks/{name}/webhook", permission: "resources.write", kind: "json" },
   stacksSource: { id: "stacks.source", method: "GET", path: "/servers/{server}/stacks/{name}/source", permission: "secrets.read", kind: "json" },
   stacksStart: { id: "stacks.start", method: "POST", path: "/servers/{server}/stacks/{name}/start", permission: "containers.run", kind: "json" },
   stacksStop: { id: "stacks.stop", method: "POST", path: "/servers/{server}/stacks/{name}/stop", permission: "containers.run", kind: "json" },
   stacksUpdate: { id: "stacks.update", method: "PUT", path: "/servers/{server}/stacks/{name}", permission: "resources.write", kind: "json" },
+  stacksWebhook: { id: "stacks.webhook", method: "GET", path: "/servers/{server}/stacks/{name}/webhook", permission: "secrets.read", kind: "json" },
   systemDiskUsage: { id: "system.diskUsage", method: "GET", path: "/servers/{server}/system/disk-usage", permission: "resources.read", kind: "json" },
   systemEvents: { id: "system.events", method: "GET", path: "/servers/{server}/system/events", permission: "resources.read", kind: "stream" },
   systemInfo: { id: "system.info", method: "GET", path: "/servers/{server}/system/info", permission: "resources.read", kind: "json" },
@@ -2079,4 +2462,5 @@ export const operations = {
   volumesGet: { id: "volumes.get", method: "GET", path: "/servers/{server}/volumes/{name}", permission: "resources.read", kind: "json" },
   volumesList: { id: "volumes.list", method: "GET", path: "/servers/{server}/volumes", permission: "resources.read", kind: "json" },
   volumesSizes: { id: "volumes.sizes", method: "GET", path: "/servers/{server}/system/volume-sizes", permission: "resources.read", kind: "json" },
+  webhooksReceive: { id: "webhooks.receive", method: "POST", path: "/hooks/git/{key}", permission: "public", kind: "json" },
 } as const;

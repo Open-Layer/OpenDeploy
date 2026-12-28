@@ -186,13 +186,14 @@ func TestAStackThatCannotBeDeployed(t *testing.T) {
 		want  string
 		field string
 	}{
-		"a field":         {StackDraft{Name: "shop", File: "services: {web: {build: .}}"}, "422 stack.invalid_file", `"field":"services.web.build","code":"unsupported"`},
-		"not YAML":        {StackDraft{Name: "shop", File: "services: ["}, "422 stack.invalid_file", ""},
-		"the variables":   {StackDraft{Name: "shop", File: "services: {web: {image: a}}", Variables: "A B C"}, "422 stack.invalid_variables", ""},
-		"a name":          {StackDraft{Name: "Shop!", File: "services: {web: {image: a}}"}, "422 request.invalid", `"field":"name"`},
-		"without a file":  {StackDraft{Name: "shop"}, "422 request.invalid", `"field":"file"`},
-		"the server":      {StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', privileged: true}}"}, "403 container.host_access", `"field":"services.web"`},
-		"a server folder": {StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', volumes: ['/:/host']}}"}, "403 container.host_access", `"field":"services.web"`},
+		"a field":          {StackDraft{Name: "shop", File: "services: {web: {build: .}}"}, "422 stack.invalid_file", `"field":"services.web.build","code":"needs_repository"`},
+		"an unknown field": {StackDraft{Name: "shop", File: "services: {web: {image: a, gpus: all}}"}, "422 stack.invalid_file", `"field":"services.web.gpus","code":"unsupported"`},
+		"not YAML":         {StackDraft{Name: "shop", File: "services: ["}, "422 stack.invalid_file", ""},
+		"the variables":    {StackDraft{Name: "shop", File: "services: {web: {image: a}}", Variables: "A B C"}, "422 stack.invalid_variables", ""},
+		"a name":           {StackDraft{Name: "Shop!", File: "services: {web: {image: a}}"}, "422 request.invalid", `"field":"name"`},
+		"without a file":   {StackDraft{Name: "shop"}, "422 request.invalid", `"field":"file"`},
+		"the server":       {StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', privileged: true}}"}, "403 container.host_access", `"field":"services.web"`},
+		"a server folder":  {StackDraft{Name: "shop", File: "services: {web: {image: 'nginx:1', volumes: ['/:/host']}}"}, "403 container.host_access", `"field":"services.web"`},
 	} {
 		for path, body := range map[string]any{here + "/stacks/check": tc.draft, here + "/stacks": NewStack{StackDraft: tc.draft}} {
 			got := p.do("POST", path, body, operator)
