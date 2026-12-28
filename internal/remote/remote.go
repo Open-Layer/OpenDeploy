@@ -32,6 +32,9 @@ const (
 	// connectTimeout is how long a server has to answer and to let the panel
 	// in.
 	connectTimeout = 15 * time.Second
+	// endTimeout is how long it has to say that it is still there, when something
+	// inside of the connection ended.
+	endTimeout = 5 * time.Second
 	// commandTimeout is how long one of the commands can take.
 	commandTimeout = 15 * time.Second
 	// maxOutput is what the panel reads of a command. A server can say
@@ -279,7 +282,7 @@ func (c *Conn) DialDocker(ctx context.Context) (net.Conn, error) {
 		Reserved1 uint32
 	}{Path: Socket}))
 	if err == nil {
-		return &joined{Conn: socket, down: c.down}, nil
+		return &joined{Conn: socket, server: c}, nil
 	}
 	if ctx.Err() != nil {
 		return nil, context.Cause(ctx)
@@ -296,7 +299,7 @@ func (c *Conn) DialDocker(ctx context.Context) (net.Conn, error) {
 // says what happened.
 type joined struct {
 	net.Conn
-	down <-chan struct{}
+	server *Conn
 }
 
 func (j *joined) explain(err error) error {
@@ -309,15 +312,11 @@ func (j *joined) explain(err error) error {
 		return &Error{Problem: Lost, Err: err}
 	}
 	// The end of the connection reaches what is inside of it a moment before it
-	// is known here.
-	timer := time.NewTimer(20 * time.Millisecond)
-	defer timer.Stop()
-	select {
-	case <-j.down:
+	// is known here. A server that answers is still there.
+	if j.server.Alive(endTimeout) != nil {
 		return &Error{Problem: Lost, Err: io.ErrUnexpectedEOF}
-	case <-timer.C:
-		return err
 	}
+	return err
 }
 
 func (j *joined) Read(p []byte) (int, error) {

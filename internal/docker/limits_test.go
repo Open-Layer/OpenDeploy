@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -86,7 +87,8 @@ func hostile(t *testing.T, answer http.HandlerFunc) *Client {
 }
 
 func TestAnAnswerWithoutAnEnd(t *testing.T) {
-	sent := 0
+	// The server can still be writing when the panel leaves.
+	var whole atomic.Bool
 	c := hostile(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/_ping") {
 			return
@@ -94,11 +96,12 @@ func TestAnAnswerWithoutAnEnd(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		piece := []byte(strings.Repeat("x", 1<<20))
 		_, _ = w.Write([]byte(`{"ID":"`))
-		for sent = 0; sent < 200; sent++ {
+		for range 200 {
 			if _, err := w.Write(piece); err != nil {
 				return
 			}
 		}
+		whole.Store(true)
 	})
 	for name, ask := range map[string]func(ctx context.Context) error{
 		"a document": func(ctx context.Context) error { _, err := c.Info(ctx); return err },
@@ -115,7 +118,7 @@ func TestAnAnswerWithoutAnEnd(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 		cancel()
-		if sent >= 200 {
+		if whole.Load() {
 			t.Errorf("%s: the panel read everything", name)
 		}
 	}

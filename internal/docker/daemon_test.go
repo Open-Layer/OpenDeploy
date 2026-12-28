@@ -2,6 +2,7 @@ package docker
 
 import (
 	"archive/tar"
+	"bytes"
 	"cmp"
 	"encoding/binary"
 	"encoding/json"
@@ -186,9 +187,18 @@ func (d *daemon) refuse(w http.ResponseWriter, status int, message string) {
 func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.before != nil && !d.before(r) {
-		d.refuse(w, http.StatusInternalServerError, "the server is off")
-		return
+	if d.before != nil {
+		// Docker does nothing before it has the whole request, and what comes
+		// before can cut the connection.
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if !d.before(r) {
+			d.refuse(w, http.StatusInternalServerError, "the server is off")
+			return
+		}
 	}
 	w.Header().Set("Api-Version", "1.57")
 	w.Header().Set("Ostype", "linux")

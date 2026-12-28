@@ -54,7 +54,7 @@ func TestLoadRefusesTextsThatGrow(t *testing.T) {
 	} {
 		start := time.Now()
 		_, err := Load(context.Background(), Source{Name: "shop", File: c.file, Variables: c.variables})
-		if spent := time.Since(start); spent > 2*time.Second {
+		if spent := time.Since(start); spent > patience {
 			t.Errorf("%s: it needed %s", name, spent)
 		}
 		var invalid *Error
@@ -64,7 +64,8 @@ func TestLoadRefusesTextsThatGrow(t *testing.T) {
 	}
 }
 
-// What is just inside the limits ends in a time that a person can wait.
+// What is just inside the limits ends in a time that a person can wait: patience,
+// which is longer with the race detector.
 func TestLoadEndsWithTheLargestTexts(t *testing.T) {
 	if testing.Short() {
 		t.Skip("it is slow")
@@ -84,7 +85,7 @@ func TestLoadEndsWithTheLargestTexts(t *testing.T) {
 			t.Errorf("%s: %.200v", name, err)
 		}
 		t.Logf("%s: %s", name, time.Since(start).Round(time.Millisecond))
-		if spent := time.Since(start); spent > 10*time.Second {
+		if spent := time.Since(start); spent > patience {
 			t.Errorf("%s: it needed %s", name, spent)
 		}
 	}
