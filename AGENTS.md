@@ -113,6 +113,11 @@ completes a feature.
   SessionOnly. What an operation does goes to the audit
   log, and never with a secret. See
   docs/adr/0016-second-factor-tokens-and-audit.md.
+- internal/outside opens every connection to an address that
+  a person writes, except the ones of a server or a
+  destination. Do not use another client for them. A
+  secret of a way to notify only goes to its own place.
+  See docs/adr/0015-monitoring-and-notifications.md.
 - Every operation of the API declares its permission.
   The server enforces the roles, not the interface. See
   docs/adr/0006-security-model.md.
@@ -186,7 +191,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v0.7.0 is
+Everything in the scope of v0.1.0 to v0.8.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. No release exists yet, and no image is
 published: the registry for it is a pending decision.

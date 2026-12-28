@@ -13,6 +13,7 @@
 - Added on 2026-12-28 with the domains of [ADR 0013](0013-domains-and-certificates.md): the proxy, the permission to manage domains, and the names of the panel. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with the backups of [ADR 0014](0014-backups.md): the containers that copy, the destinations, and the permissions to manage both. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with the second factor, the access tokens and the audit log of [ADR 0016](0016-second-factor-tokens-and-audit.md): how each one works, and the permission to read the audit log. **This part waits for the review of the maintainer.**
+- Added on 2026-12-28 with the monitoring of [ADR 0015](0015-monitoring-and-notifications.md): the addresses that the panel visits, the secrets of the ways to notify, and the permissions to manage both. **This part waits for the review of the maintainer.**
 
 ## Context
 
@@ -78,6 +79,7 @@ The audit log, two-factor authentication and API keys arrived with v0.8.0 ([ADR 
 - The wrong codes of a user count together, from any address. After 5 of them, the next ones have to wait, as the failed logins do. Whoever does not know the password never gets to this step.
 - A program enters with a token of a user, of 256 random bits, in the header `Authorization`. The database only stores its hash. It does what its user can, or less, and it stops working at once when the user is disabled or loses the role.
 - A token never changes who enters the panel. The operations about users, passwords, second factors, sessions and tokens need a session, and a test calls each one of them with a token.
+- A token for one server does not have the permissions about the whole panel, also in a path that has its server. A test calls each one of those operations with it.
 - A new password that somebody else gives to a user deletes its tokens and ends its sessions.
 
 **Roles and permissions**
@@ -97,10 +99,13 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | The proxy of a server, and a domain for the panel or for an application with access to the host | Yes | No | No |
 | Backups of the applications, and their restoration | Yes | Yes | No |
 | Destinations of the backups. Backups of the whole server, of the panel, or of a volume of a container with access to the host | Yes | No | No |
+| Health checks, and silence an alert | Yes | Yes | No |
+| A health check of an address of a private network | Yes | No | No |
 | Options that give access to the host | Yes | No | No |
 | Edit, delete or open a terminal in a container with access to the host | Yes | No | No |
 | Prune | Yes | No | No |
 | Registries and their credentials | Yes | No | No |
+| Ways to notify, and which alerts there are | Yes | No | No |
 | Create, edit and delete templates of the catalog | Yes | No | No |
 | Users and roles | Yes | No | No |
 | Read the audit log | Yes | No | No |
@@ -150,6 +155,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - The tokens of Git have the same protection. Each one belongs to its provider and its address, and it only goes there, also when the provider sends the panel to another host. The secrets of the webhooks are encrypted too. Whoever can deploy a stack sees the one of that stack, to write it in the provider.
 - The private keys of the certificates that people bring are encrypted in the same way, and the API never returns them. The proxy of the server has them without encryption, in its memory.
 - The keys and the passwords of the destinations of the backups are encrypted too, and each one only goes to its own address: whoever changes the address has to write the password again. The copies are not encrypted, by decision of the maintainer.
+- The password of a server of email, the token of a bot and the key of a webhook are encrypted, and each one only goes to its own place: another server, user or address needs it again. A password never goes through a connection without encryption. An address of a webhook can have a secret too, so only who manages them sees it.
 - A registry is used on every server, or only on one, and Docker receives its password only there. One whose address is the server itself, as `localhost`, is always of one server. Otherwise an operator of another one could listen at that address and receive the password.
 - The log never contains passwords, tokens, cookies, the SSH key or the values of environment variables.
 - The events of Docker reach the panel without the commands that run inside the containers, because a command can hold a secret.
@@ -166,6 +172,12 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - If a server refuses the key, the panel does not try again by itself.
 - What a server says is never trusted. It has limits of size and time, and it only counts for that server.
 
+**The addresses that people write**
+
+- The panel visits the address of a health check and of a webhook, and speaks with the server of email, from its own server. It never opens a connection to that server itself through `127.0.0.1`, to a link-local address, to the ones where cloud providers give credentials, or to its own port. It checks the address of each connection when it opens it, also after a redirection.
+- Only an administrator writes an address of a private network. That lets the panel visit that name, and not the places where its page sends it. An operator who changes one of those health checks can change when it is visited, and not what it looks for.
+- A health check says whether the page works, its status and how long it took. Nobody sees what the page answered, and the query of its address needs the permission to change it.
+
 **The panel itself**
 
 - The container of the panel runs as a user that is not root, with a read-only file system, without capabilities and without the possibility of gaining privileges ([ADR 0007](0007-distribution-as-a-container.md)).
@@ -177,7 +189,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 
 - The database has who did each operation that changes something, the logins, the terminals, and what the panel refused, for one year. A test fails when an operation that changes something is not there, or when it says something that is not in the list of what an entry can have.
 - An entry never has a password, a token, the value of a variable or the text of a file. A login with a name that does not exist does not say the name, because people write their password there by mistake.
-- What somebody without a session can repeat is counted together, so nobody fills the disk with it.
+- What somebody can repeat without permission is counted together, with a session or without it, so nobody fills the disk with it.
 - The log of the container still has the security events.
 
 ## Consequences

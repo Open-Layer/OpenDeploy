@@ -17,7 +17,7 @@ Last update: 2026-12-28.
 | v0.5.0 | Deployments from Git | Implemented |
 | v0.6.0 | Reverse proxy, domains and SSL | Implemented |
 | v0.7.0 | Backups and restoration | Implemented |
-| v0.8.0 | Monitoring and advanced security | In progress |
+| v0.8.0 | Monitoring and advanced security | Implemented |
 | v0.9.0 | Podman compatibility | Not started |
 | v1.0.0 | First stable version | Not started |
 
@@ -231,9 +231,12 @@ Each box says whether everything that is built so far meets the requirement.
 
 **Monitoring**
 
-- [ ] History of resource usage
-- [ ] Alerts and notifications
-- [ ] Health checks of applications
+- [x] History of resource usage, of each server and each container
+- [x] Alerts, which work from the start
+- [x] Notifications by email, Telegram and webhook
+- [x] Health checks of applications
+- [x] Guide of the monitoring, in [docs/monitoring.md](monitoring.md)
+- [ ] A message through a real server of email and a real bot of Telegram (both were verified with servers of the tests)
 
 **Security**
 

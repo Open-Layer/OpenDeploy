@@ -36,7 +36,7 @@ A program uses the API with a token of a user, and not with its password.
 
 - A token never does more than its user. When the user is disabled or loses a role, the token does too.
 - It cannot change who enters the panel: users, passwords, second factors and other tokens need a person with a session.
-- It can be for only one server.
+- It can be for only one server. Then it does not manage what is of the whole panel, as the servers, the users or the places of the backups.
 - The list says when and from where each one was used. An administrator sees and deletes the ones of every user, in **Users**.
 - When an administrator or the server gives a user a new password, its tokens are deleted. When the user changes its own password, they stay.
 

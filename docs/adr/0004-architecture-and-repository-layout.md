@@ -47,17 +47,24 @@ The backend is split in packages by responsibility, in `internal/`:
 | Package | Responsibility |
 |---|---|
 | `api` | Declares the operations and produces the routes, the contract and the TypeScript types ([ADR 0005](0005-rest-api-contract.md)) |
-| `auth` | Passwords, sessions and the first administrator |
+| `audit` | What an entry of the audit log can say ([ADR 0016](0016-second-factor-tokens-and-audit.md)) |
+| `auth` | Passwords, sessions, second factors, access tokens and the first administrator |
+| `backups` | Copies the volumes, the stacks and the panel, and restores them ([ADR 0014](0014-backups.md)) |
 | `catalog` | The templates of the project and the ones of the users |
 | `compose` | Reads Compose files. The only package that uses their parser |
 | `config` | Configuration |
 | `docker` | The only package that talks to Docker |
 | `git` | Talks to GitHub, GitLab and Gitea ([ADR 0012](0012-deployments-from-git.md)) |
 | `hostinfo` | Processor, memory and storage of each server |
+| `monitor` | Looks at the servers each minute: the history, the health checks and the alerts ([ADR 0015](0015-monitoring-and-notifications.md)) |
+| `notify` | Sends the alerts by email, Telegram and webhook |
+| `outside` | Opens the connections to the addresses that people write |
+| `proxy` | Installs and configures Caddy, and keeps the domains ([ADR 0013](0013-domains-and-certificates.md)) |
 | `rbac` | Roles and permissions |
 | `registries` | The registries of images and their credentials |
 | `remote` | The connection to the other servers. The only package that uses SSH ([ADR 0011](0011-several-servers.md)) |
 | `repositories` | The accounts of Git, and what each repository has |
+| `s3` | Signs and sends the requests to a storage of S3 |
 | `secrets` | The key of the panel, and the encryption of the stored credentials |
 | `server` | HTTPS, the protective middleware, the streams and the embedded interface |
 | `servers` | The servers, the key that enters them, and what each one needs to work |

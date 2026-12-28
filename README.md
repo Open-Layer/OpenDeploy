@@ -2,7 +2,7 @@
 
 Lightweight, self-hosted panel to manage Docker, on its way to a complete platform to deploy applications.
 
-> **Status:** in development. Everything of v0.1.0 to v0.7.0 is implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md).
+> **Status:** in development. Everything of v0.1.0 to v0.8.0 is implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md).
 
 ## What it does
 
@@ -13,14 +13,15 @@ Lightweight, self-hosted panel to manage Docker, on its way to a complete platfo
 - **Deployments from Git:** [choose a repository](docs/git.md) of GitHub, GitLab or Gitea, and the panel builds it and runs it. A push can deploy it again, and any previous deployment can come back.
 - **Domains:** [give a name to an application](docs/domains.md), with a certificate that renews itself.
 - **Backups:** [copies of the data](docs/backups.md) in another server, a NAS, another disk or S3, with a schedule, and their restoration.
+- **Monitoring:** [the history of each server and container, alerts, and health checks](docs/monitoring.md) of your applications, with messages by email, Telegram or a webhook.
 - **Several servers:** [add them with SSH](docs/servers.md), without installing anything on them, and see how all of them are in one page.
 - **Images, volumes and networks:** manage them, and public and private registries.
 - **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
-- **Access:** native authentication, users, and three roles: administrator, operator and viewer. The last two are for each server.
+- **Access:** native authentication, users, and three roles: administrator, operator and viewer. The last two are for each server. With a [second factor, access tokens and an audit log](docs/access.md).
 - **Interface:** English and Spanish, light and dark themes, on a computer or a phone.
 - **API:** a REST API documented with OpenAPI, which the panel also shows.
 
-Later versions add monitoring and Podman. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
+The next version adds Podman. The [roadmap](docs/ROADMAP.md) lists every feature and what is done.
 
 ## Know before you use it
 

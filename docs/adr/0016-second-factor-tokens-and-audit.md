@@ -48,6 +48,7 @@ A, 1 and a.
 - The panel shows it once. The database has only its hash, and its first letters to tell it apart.
 - It goes in the header `Authorization: Bearer`. It has no cookie, so another page of the browser cannot use it.
 - **A token cannot change who enters the panel:** users, passwords, the second factor and other tokens need a session. Seeing the list of the users is not one of those things.
+- **A token for one server does not manage the panel**, also when its user is an administrator: the servers, the places of the backups, the accounts, the notifications, the users and the audit log need one for every server, or a session. One for the server of the panel that can do everything still has the power of root there, and so over the data of the panel.
 - A user can have 50 tokens. One can live for ten years at most, or not end.
 - A page shows the tokens of the user, with the last time and address of each one. An administrator sees and deletes the ones of everybody.
 - A new password that an administrator or the server gives to a user deletes its tokens. The ones of a user who changes its own password stay, because its programs do not know that password.
@@ -59,7 +60,8 @@ A, 1 and a.
 - It never has passwords, values of variables, or files.
 - Only an administrator reads it (`audit.read`), and nobody can change it or delete it from the panel.
 - It stays for one year. The page filters it, and downloads it as CSV.
-- A problem that repeats in one hour is one entry, with the number of times. After 100 entries of unknown people in one hour, the next ones do not say the address, so they are one too, and nobody fills the disk with them.
+- A problem that repeats in one hour is one entry, with the number of times. After 100 entries of unknown people in one hour, the next ones do not say the address, so they are one too, and nobody fills the disk with them. After 100 problems of one user in one hour, the next ones of that user do not say the address or what they were about.
+- A login with the correct password and without the code of the second factor is there when nobody writes the code in the next five minutes: somebody else can have the password.
 - A login with a name that does not exist does not say the name: people write their password there by mistake.
 - The log of the container still has the same events, for whoever sends it to another place.
 

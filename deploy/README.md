@@ -27,7 +27,7 @@ Run the commands from the root of the source code.
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.7.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=0.8.0\n' "$(stat -c %g /var/run/docker.sock)" > deploy/.env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -243,7 +243,7 @@ The volume `opendeploy_data` holds everything that the panel stores, in `/data`.
 
 | File | Content |
 |---|---|
-| `opendeploy.db` | The users with the hashes of their passwords and their encrypted second factors, the sessions, the hashes of the access tokens, the audit log, the registries with their encrypted credentials, the servers and the encrypted SSH key that enters them, the stacks with their files and variables as plain text, and the templates that somebody wrote. |
+| `opendeploy.db` | The users with the hashes of their passwords and their encrypted second factors, the sessions, the hashes of the access tokens, the audit log, the registries, the accounts of Git and the destinations of the backups with their encrypted credentials, the servers and the encrypted SSH key that enters them, the domains and the encrypted keys of your certificates, the stacks with their files and variables as plain text, the templates that somebody wrote, the history of the servers and the containers, the health checks, the alerts, and the ways to notify with their encrypted passwords. |
 | `secret.key` | The key that encrypts those credentials and the SSH key. Without it, they have to be written again, a user with a second factor needs a recovery code, the panel creates another SSH key that each server needs, and the next deployment of each stack creates its containers again. |
 | `tls/` | The certificate that the panel created, and its key. |
 | `backups/` | The copies of the database that the panel makes before an upgrade changes it. |
@@ -270,6 +270,10 @@ When nobody can log in, give a user a new password from the server. The command 
 ```bash
 docker compose -f deploy/compose.yaml exec opendeploy /opendeploy admin reset-password USERNAME
 ```
+
+## Alerts
+
+The panel finds problems from the first minute, and shows them in **Alerts**. To receive them by email, in Telegram or in a webhook, an administrator adds them in **Notifications**. See [their guide](../docs/monitoring.md).
 
 ## Other servers
 

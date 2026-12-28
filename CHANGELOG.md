@@ -77,4 +77,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Access tokens, for the programs that use the API: each one can do the same as its user or less, on every server or on one, until the date that the user chooses. None of them can change who enters the panel.
 - Audit log: what each person and each token did, and what the panel refused, for one year. An administrator filters it and downloads it as CSV.
 - Guide of the second factor, the tokens and the audit log, in `docs/access.md`.
+- History of the processor, the memory and the storage of each server, and of the processor and the memory of each container: the last hour, day and 30 days.
+- Alerts, which work without configuration: a server that is busy, full or does not answer, a container that stops by itself or does not work, a backup or a deployment that failed, a health check that fails and a certificate that is about to end. An administrator chooses which ones there are, and an operator silences one.
+- Health checks: the panel visits a page or a port, and says how much it worked and how long it took to answer.
+- Notifications: the alerts arrive by email, in a chat of Telegram or in a webhook with a signature. Each way has its own alerts, servers and language, and a test. What does not go out is sent again.
+- Guide of the monitoring and the notifications, in `docs/monitoring.md`.
 - The licenses of the third-party software in the image, in `THIRD_PARTY_NOTICES.txt` and inside the image.
