@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { formatBytes, formatCount, formatDecimal, formatDuration, formatMoment, formatPercent } from './format.ts'
+import { formatBytes, formatClock, formatCount, formatDecimal, formatDuration, formatMoment, formatPercent, formatTook, formatWorked } from './format.ts'
 
 // The browser writes some spaces as spaces that do not break.
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
@@ -51,4 +51,23 @@ test('formatMoment adds the date when it was not today', () => {
   assert.equal(formatMoment('en-GB', today, now), '20:15:07')
   assert.equal(formatMoment('en-GB', before, now), '24 Dec, 08:05:09')
   assert.equal(formatMoment('en-GB', 'not a date', now), 'not a date')
+})
+
+test('formatWorked never says that something always worked when it did not', () => {
+  assert.equal(formatWorked('en', 100), '100%')
+  assert.equal(formatWorked('en', 99.998), '99.99%')
+  assert.equal(formatWorked('en', 99.5), '99.5%')
+  assert.equal(formatWorked('en', 0), '0%')
+})
+
+test('formatTook writes seconds only when there is one', () => {
+  assert.equal(formatTook('en', 230), '230 ms')
+  assert.equal(formatTook('en', 1440), '1.4 sec')
+})
+
+test('formatClock says the day only when it is another one', () => {
+  const now = new Date(2026, 11, 28, 20, 0)
+  assert.equal(formatClock('es', new Date(2026, 11, 28, 9, 5).getTime(), now), '9:05')
+  assert.equal(formatClock('es', new Date(2026, 11, 26, 9, 5).getTime(), now), '26 dic, 9:05')
+  assert.equal(formatClock('es', 'nothing', now), 'nothing')
 })

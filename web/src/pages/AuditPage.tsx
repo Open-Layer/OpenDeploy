@@ -73,6 +73,7 @@ function Row({ entry }: { entry: AuditEntry }) {
     return value
   }
   const who = entry.username === '' ? t(entry.known ? 'audit.fromServer' : 'audit.nobody') : entry.username
+  const why = entry.code === 'auth.forbidden' ? t('audit.forbidden') : entry.code === 'auth.code_required' ? t('audit.codeMissing') : reason(entry.code)
   const where = [several ? server : '', entry.remote].filter(Boolean)
 
   return (
@@ -93,7 +94,7 @@ function Row({ entry }: { entry: AuditEntry }) {
             ))}
           </dl>
         )}
-        {entry.code !== '' && <p className="mt-1 text-[13px] text-muted">{entry.code === 'auth.forbidden' ? t('audit.forbidden') : reason(entry.code)}</p>}
+        {entry.code !== '' && <p className="mt-1 text-[13px] text-muted">{why}</p>}
       </div>
       <div className="min-w-0 text-[13px]">
         <p className="flex flex-wrap items-center gap-x-1.5 text-ink">

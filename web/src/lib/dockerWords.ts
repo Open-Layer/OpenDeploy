@@ -23,6 +23,15 @@ const explained = new Set([
   'stack.start_failed',
   'stack.unhealthy',
   'stack.resource_used',
+  'notification.login',
+  'notification.encryption',
+  'notification.sender',
+  'notification.receiver',
+  'notification.limit',
+  'notification.status',
+  'notification.other',
+  'notification.certificate',
+  'notification.connection',
 ])
 
 /** Says whether what came with an error is worth reading. */

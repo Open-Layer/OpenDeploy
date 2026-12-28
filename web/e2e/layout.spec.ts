@@ -3,8 +3,8 @@ import { expect, test } from './support.ts'
 // The layout, on a computer and on a phone. This file runs once for each.
 
 const pages = [
-  ...['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/volumes', '/networks', '/backups', '/system'],
-  ...['/registries', '/git', '/servers', '/users', '/audit', '/settings', '/api-docs', '/no-such-page'],
+  ...['/', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/volumes', '/networks', '/backups', '/checks', '/system'],
+  ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/api-docs', '/no-such-page'],
 ]
 
 test('the sections are in a side menu, or in a drawer on a narrow screen', async ({ page, isMobile }) => {

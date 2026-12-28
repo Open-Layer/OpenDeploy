@@ -6,10 +6,14 @@ import { AppShell } from './components/layout/AppShell.tsx'
 import { panelSections, serverSections, type Section } from './components/layout/navigation.ts'
 import { EngineEventsProvider } from './docker/EngineEvents.tsx'
 import { gitPath, newFromGitPath } from './git/controls.tsx'
+import { rulesPath } from './monitoring/channels.ts'
+import { OpenAlertsProvider } from './monitoring/OpenAlerts.tsx'
+import { AlertsPage } from './pages/AlertsPage.tsx'
 import { ApiPage } from './pages/ApiPage.tsx'
 import { AuditPage } from './pages/AuditPage.tsx'
 import { BackupsPage } from './pages/BackupsPage.tsx'
 import { CatalogPage } from './pages/CatalogPage.tsx'
+import { ChecksPage } from './pages/ChecksPage.tsx'
 import { ContainerPage } from './pages/ContainerPage.tsx'
 import { ContainersPage } from './pages/ContainersPage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
@@ -19,6 +23,7 @@ import { ImagesPage } from './pages/ImagesPage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NetworksPage } from './pages/NetworksPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { NotificationsPage } from './pages/NotificationsPage.tsx'
 import { RegistriesPage } from './pages/RegistriesPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
@@ -41,6 +46,7 @@ import { DraftsProvider } from './stacks/drafts.tsx'
 /** The pages of the sections of a server, by their path without the server. */
 const serverPages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
+  '/checks': () => <ChecksPage />,
   '/catalog': () => <CatalogPage />,
   '/stacks': () => <StacksPage />,
   '/domains': () => <DomainsPage />,
@@ -55,8 +61,10 @@ const serverPages: Record<string, () => ReactNode> = {
 /** The pages of the sections of the whole panel. */
 const panelPages: Record<string, () => ReactNode> = {
   '/servers': () => <ServersPage />,
+  '/alerts': () => <AlertsPage />,
   '/registries': () => <RegistriesPage />,
   [gitPath]: () => <GitPage />,
+  '/notifications': () => <NotificationsPage />,
   '/users': () => <UsersPage />,
   '/audit': () => <AuditPage />,
   '/settings': () => <SettingsPage />,
@@ -127,7 +135,8 @@ function Pages() {
   }, [complete])
 
   if (!ofServer) {
-    return <Routes path={pathname} routes={routesOf(panelSections, panelPages, can)} fallback={<NotFoundPage />} />
+    const rules: Route = { path: rulesPath, render: () => (can('notifications.manage') ? <NotificationsPage tab="rules" /> : <NoAccessPage title="nav.notifications" />) }
+    return <Routes path={pathname} routes={[...routesOf(panelSections, panelPages, can), rules]} fallback={<NotFoundPage />} />
   }
   if (complete === serversPath) {
     return null
@@ -150,9 +159,11 @@ function Panel() {
   return (
     <ServersProvider pending={(failed) => (failed ? <UnreachablePage /> : <LoadingPage />)}>
       <DraftsProvider>
-        <AppShell>
-          <Pages />
-        </AppShell>
+        <OpenAlertsProvider>
+          <AppShell>
+            <Pages />
+          </AppShell>
+        </OpenAlertsProvider>
       </DraftsProvider>
     </ServersProvider>
   )

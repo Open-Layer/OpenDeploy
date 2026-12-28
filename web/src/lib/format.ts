@@ -55,6 +55,27 @@ export function formatMoment(locale: string, value: string, now: Date = new Date
   return `${dateTimeFormat(locale, 'day', { day: 'numeric', month: 'short' }).format(date)}, ${time}`
 }
 
+/** Writes the time of a moment without seconds, as "20:15", and its date too when it was not today. */
+export function formatClock(locale: string, value: string | number, now: Date = new Date()): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return String(value)
+  }
+  const time = dateTimeFormat(locale, 'clock', { hour: 'numeric', minute: '2-digit' }).format(date)
+  return date.toDateString() === now.toDateString() ? time : `${formatDay(locale, value)}, ${time}`
+}
+
+/** Writes the day of a moment without its year, as "26 Dec". */
+export function formatDay(locale: string, value: string | number): string {
+  return dateTimeFormat(locale, 'day', { day: 'numeric', month: 'short' }).format(new Date(value))
+}
+
+/** Writes how long something took to answer, as "230 ms" or "1.4 s". */
+export function formatTook(locale: string, milliseconds: number): string {
+  const [unit, value] = milliseconds < 1000 ? (['millisecond', milliseconds] as const) : (['second', milliseconds / 1000] as const)
+  return numberFormat(locale, `took/${unit}`, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: unit === 'second' ? 1 : 0 }).format(value)
+}
+
 /** Writes a whole number, as "1,234". */
 export function formatCount(locale: string, value: number): string {
   return numberFormat(locale, 'count', { maximumFractionDigits: 0 }).format(value)
@@ -69,6 +90,11 @@ export function formatDecimal(locale: string, value: number): string {
 export function formatPercent(locale: string, value: number): string {
   const decimals = value > 0 && value < 9.95 ? 1 : 0
   return numberFormat(locale, `percent${decimals}`, { style: 'percent', maximumFractionDigits: decimals }).format(value / 100)
+}
+
+/** Writes how much of the time something worked, as "99.98%". It only says 100% when it never failed. */
+export function formatWorked(locale: string, percent: number): string {
+  return numberFormat(locale, 'worked', { style: 'percent', maximumFractionDigits: 2 }).format(Math.floor(percent * 100) / 10_000)
 }
 
 const byteUnits = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'] as const

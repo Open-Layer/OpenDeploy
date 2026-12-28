@@ -37,6 +37,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { joinCommand } from '../lib/command.ts'
 import { formatBytes, formatDateTime, formatDecimal } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { UsageHistory } from '../monitoring/UsageHistory.tsx'
 import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
@@ -412,6 +413,11 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
         ) : (
           <Notice icon={<StopIcon />} title={t('containers.stopped.title')} body={t('containers.stopped.stats')} />
         ))}
+      {current === 'stats' && (
+        <div className="mt-8">
+          <UsageHistory container={container.name} />
+        </div>
+      )}
       {current === 'terminal' &&
         (hostOnly ? (
           <Notice icon={<ShieldIcon />} title={t('containers.hostOnlyTitle')} body={t('containers.hostOnly')} />

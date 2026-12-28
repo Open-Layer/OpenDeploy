@@ -26,6 +26,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatBytes, formatCount, formatDateTime, formatDecimal, formatDuration, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { UsageHistory } from '../monitoring/UsageHistory.tsx'
 import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
@@ -325,7 +326,7 @@ function SectionTitle({ id, children, aside }: { id: string; children: ReactNode
 
 export function DashboardPage() {
   const { t } = useI18n()
-  const { call, id, server, name, several } = useServer()
+  const { call, can, id, server, name, several } = useServer()
   usePageTitle(t('dashboard.title'))
 
   const [samples, setSamples] = useState<HostSample[]>([])
@@ -382,6 +383,12 @@ export function DashboardPage() {
           <DockerUnavailable code={overview.data ? 'docker.unavailable' : (overview.error?.code ?? 'unknown')} />
         )}
       </section>
+
+      {can('resources.read') && (
+        <div className="mt-8">
+          <UsageHistory />
+        </div>
+      )}
     </>
   )
 }

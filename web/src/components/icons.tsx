@@ -363,6 +363,27 @@ export const LinkIcon = icon(
   </>,
 )
 
+export const BellIcon = icon(
+  <>
+    <path d="M6 10a6 6 0 0 1 12 0c0 4.6 1.6 5.6 2 6.5H4c.4-.9 2-1.9 2-6.5Z" />
+    <path d="M10 19.5a2.2 2.2 0 0 0 4 0" />
+  </>,
+)
+
+export const SendIcon = icon(
+  <>
+    <path d="M20 4 3.5 10l6.5 4 4 6.5L20 4Z" />
+    <path d="m10 14 4-4" />
+  </>,
+)
+
+export const PulseIcon = icon(
+  <>
+    <path d="M12 19.5c-4.6-3-8-6-8-9.8A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 8 2.3c0 3.8-3.4 6.8-8 9.8Z" />
+    <path d="M4.5 12.5H9l1.5-2.5 2.5 4.5 1.5-2h5" />
+  </>,
+)
+
 export const AuditIcon = icon(
   <>
     <path d="M8.5 5H7a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5v-12A1.5 1.5 0 0 0 17 5h-1.5" />

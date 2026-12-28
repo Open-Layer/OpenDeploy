@@ -2,9 +2,11 @@ import type { ComponentType } from 'react'
 import type { Permission } from '../../api/schema.ts'
 import type { MessageKey } from '../../i18n/messages.ts'
 import {
+  AlertIcon,
   ApiIcon,
   AuditIcon,
   BackupsIcon,
+  BellIcon,
   CatalogIcon,
   ContainersIcon,
   DashboardIcon,
@@ -12,6 +14,7 @@ import {
   GlobeIcon,
   ImagesIcon,
   NetworksIcon,
+  PulseIcon,
   RegistriesIcon,
   ServerIcon,
   SettingsIcon,
@@ -39,8 +42,11 @@ export interface SectionGroup {
 
 const dashboard: Section = { path: '/', label: 'nav.dashboard', icon: DashboardIcon }
 const servers: Section = { path: '/servers', label: 'nav.servers', icon: ServerIcon }
+const alerts: Section = { path: '/alerts', label: 'nav.alerts', icon: AlertIcon }
+const checks: Section = { path: '/checks', label: 'nav.checks', icon: PulseIcon, permission: 'resources.read' }
 const registries: Section = { path: '/registries', label: 'nav.registries', icon: RegistriesIcon, permission: 'registries.manage' }
 const git: Section = { path: '/git', label: 'nav.git', icon: GitIcon, permission: 'git.manage' }
+const notifications: Section = { path: '/notifications', label: 'nav.notifications', icon: BellIcon, permission: 'notifications.manage' }
 const system: Section = { path: '/system', label: 'nav.system', icon: SystemIcon, permission: 'resources.read' }
 
 /** The sections that need the Docker of a server. */
@@ -63,10 +69,10 @@ const administration: readonly Section[] = [
 ]
 
 /** The sections of a server. */
-export const serverSections: readonly Section[] = [dashboard, ...docker, system]
+export const serverSections: readonly Section[] = [dashboard, checks, ...docker, system]
 
 /** The sections of the whole panel. */
-export const panelSections: readonly Section[] = [servers, registries, git, ...administration]
+export const panelSections: readonly Section[] = [servers, alerts, registries, git, notifications, ...administration]
 
 /**
  * The groups of the menu. With one server, it is in every section without
@@ -76,14 +82,14 @@ export function menuOf(several: boolean, hasDocker: boolean): readonly SectionGr
   const ofDocker = hasDocker ? docker : []
   if (several) {
     return [
-      { label: 'nav.groups.overview', ofServer: false, sections: [servers] },
-      { label: undefined, ofServer: true, sections: [dashboard, ...ofDocker, ...(hasDocker ? [system] : [])] },
-      { label: 'nav.groups.administration', ofServer: false, sections: [registries, git, ...administration] },
+      { label: 'nav.groups.overview', ofServer: false, sections: [servers, alerts] },
+      { label: undefined, ofServer: true, sections: [dashboard, checks, ...ofDocker, ...(hasDocker ? [system] : [])] },
+      { label: 'nav.groups.administration', ofServer: false, sections: [registries, git, notifications, ...administration] },
     ]
   }
   return [
-    { label: 'nav.groups.overview', ofServer: true, sections: [dashboard] },
+    { label: 'nav.groups.overview', ofServer: true, sections: [dashboard, alerts, checks] },
     { label: 'nav.groups.docker', ofServer: true, sections: [...ofDocker, registries, system] },
-    { label: 'nav.groups.administration', ofServer: false, sections: [{ ...servers, permission: 'servers.manage' }, git, ...administration] },
+    { label: 'nav.groups.administration', ofServer: false, sections: [{ ...servers, permission: 'servers.manage' }, git, notifications, ...administration] },
   ]
 }
