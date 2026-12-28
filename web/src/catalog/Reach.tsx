@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { SelectField, TextField } from '../components/ui/Field.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { useServer } from '../servers/ServersProvider.tsx'
 import { everybody, onlyServer } from './install.ts'
 
 /** The answer of a question about who reaches the ports. */
 export function Reach({ label, help, value, onChange, error }: { label: string; help: string; value: string; onChange: (value: string) => void; error: string | undefined }) {
   const { t } = useI18n()
+  const { server } = useServer()
   const [other, setOther] = useState(value !== everybody && value !== onlyServer)
   const choice = other ? 'other' : value
   return (
@@ -22,7 +24,7 @@ export function Reach({ label, help, value, onChange, error }: { label: string; 
           { value: onlyServer, label: t('catalog.reach.server') },
           { value: 'other', label: t('catalog.reach.choose') },
         ]}
-        help={[help, choice === everybody ? t('catalog.reach.everybodyHelp') : choice === onlyServer ? t('catalog.reach.serverHelp') : ''].filter(Boolean).join(' ')}
+        help={[help, choice === everybody && !server.rootless ? t('catalog.reach.everybodyHelp') : choice === onlyServer ? t('catalog.reach.serverHelp') : ''].filter(Boolean).join(' ')}
       />
       {other && (
         <TextField

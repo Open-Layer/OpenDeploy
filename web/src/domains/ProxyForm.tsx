@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { ApiError } from '../api/client.ts'
 import type { Proxy } from '../api/schema.ts'
 import { everybody } from '../catalog/install.ts'
 import { Reach } from '../catalog/Reach.tsx'
@@ -45,7 +46,8 @@ export function ProxyForm({ proxy, onClose, onDone }: { proxy: Proxy; onClose: (
       const found = formErrors(error, fields, i18n)
       setErrors(found)
       // What is wrong has to be on the screen.
-      setOpen((shown) => shown || Object.keys(found.fields).length > 0)
+      const ports = error instanceof ApiError && error.code.startsWith('proxy.port_')
+      setOpen((shown) => shown || ports || Object.keys(found.fields).length > 0)
       setBusy(false)
     }
   }

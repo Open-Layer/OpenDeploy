@@ -5,16 +5,19 @@ import type { Server, ServerCheck, ServerTarget } from '../api/schema.ts'
 import { CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Code } from '../components/ui/Facts.tsx'
-import { FormError, TextField } from '../components/ui/Field.tsx'
+import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors, type FormErrors } from '../lib/formErrors.ts'
 import { tagsOf } from './address.ts'
+import { engineName } from './engine.ts'
 import { useServers } from './ServersProvider.tsx'
 import { DockerHelp, Line } from './Trouble.tsx'
 
-const fields = ['name', 'address', 'username', 'port', 'tags'] as const
+const fields = ['name', 'address', 'username', 'port', 'tags', 'engine'] as const
+
+type Engine = NonNullable<ServerTarget['engine']>
 
 /** The line that each server needs, to copy it. */
 export function KeyLine() {
@@ -38,21 +41,23 @@ export function KeyLine() {
 /** What the panel found in a server that it can enter. */
 function Found({ check, username }: { check: ServerCheck; username: string }) {
   const { t } = useI18n()
-  const { docker } = check
+  const { docker, engine } = check
+  const words = { engine: engineName(engine) }
+  const version = check.engineVersion && t('servers.engineVersion', { ...words, version: check.engineVersion })
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-line px-3.5 py-3">
       <p className="flex items-center gap-2 text-[13px] font-medium text-ok">
         <CheckIcon className="size-4 shrink-0" />
         {t('servers.testOk')}
       </p>
-      <p className="text-[13px] text-ink">{[check.system, docker === 'ready' ? t('servers.dockerVersion', { version: check.dockerVersion }) : ''].filter(Boolean).join(' · ')}</p>
+      <p className="text-[13px] text-ink">{[check.system, version, check.rootless ? t('servers.rootless') : ''].filter(Boolean).join(' · ')}</p>
       {docker !== 'ready' && (
         <div className="flex flex-col items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5">
           <div className="text-[13px] text-warn">
-            <p className="font-medium">{t(`servers.docker.${docker}.title`)}</p>
-            <p className="mt-0.5">{t(`servers.docker.${docker}.body`)}</p>
+            <p className="font-medium">{t(`servers.docker.${docker}.title`, words)}</p>
+            <p className="mt-0.5">{t(`servers.docker.${docker}.body`, words)}</p>
           </div>
-          <DockerHelp docker={docker} username={username} />
+          <DockerHelp docker={docker} engine={engine} username={username} />
         </div>
       )}
       <p className="text-xs text-muted">
@@ -85,6 +90,12 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   const [errors, setErrors] = useState<FormErrors>(noErrors)
   // Something changes on the server, and the person can go on anyway.
   const [insists, setInsists] = useState(false)
+  // Only a server with the two engines has something to choose.
+  const [engine, setEngine] = useState<Engine>()
+  const current = server?.engine || undefined
+  const engines = check?.engines ?? []
+  const chosen = engine ?? current ?? (check?.engine || undefined)
+  const chooses = engines.length > 1 || engines.some((name) => current !== undefined && name !== current)
   const local = server?.local ?? false
 
   const target: ServerTarget = { address: address.trim(), username: username.trim(), port: /^\d+$/.test(port.trim()) ? Number(port) : 0 }
@@ -92,6 +103,7 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   const change = (set: (value: string) => void) => (value: string) => {
     set(value)
     setCheck(undefined)
+    setEngine(undefined)
   }
 
   const run = async (what: 'save' | 'test', action: () => Promise<void>) => {
@@ -123,11 +135,11 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
     void run('save', async () => {
       const about = { name: name.trim(), tags: tagsOf(tags) }
       if (server) {
-        const saved = await call('serversUpdate', { path: { server: server.id }, body: local ? about : { ...about, ...target, force: insists } })
+        const saved = await call('serversUpdate', { path: { server: server.id }, body: local ? about : { ...about, ...target, ...(engine && { engine }), force: insists } })
         toast.success(t('servers.updated', { name: nameOf(saved) }))
       } else {
         // The server that is added is the one that was tried.
-        const saved = await call('serversCreate', { body: { ...about, ...target, ...(check && { fingerprint: check.fingerprint }) } })
+        const saved = await call('serversCreate', { body: { ...about, ...target, ...(engine && { engine }), ...(check && { fingerprint: check.fingerprint }) } })
         toast.success(t('servers.added', { name: saved.name }))
       }
       onDone()
@@ -198,6 +210,16 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
         />
         {!local && <KeyLine />}
         <div role="status">{check && <Found check={check} username={target.username} />}</div>
+        {chooses && chosen && (
+          <SelectField
+            label={t('servers.engine')}
+            value={chosen}
+            onChange={setEngine}
+            error={errors.fields.engine}
+            options={(['docker', 'podman'] as const).filter((name) => engines.includes(name) || name === current).map((name) => ({ value: name, label: engineName(name) }))}
+            help={current && chosen !== current ? t('servers.engineChange', { engine: engineName(current) }) : engines.length > 1 ? t('servers.engineHelp') : undefined}
+          />
+        )}
       </ModalBody>
       <ModalFooter>
         {!local && (

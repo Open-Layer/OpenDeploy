@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Permission } from '../../api/schema.ts'
+import type { Permission, Server } from '../../api/schema.ts'
 import type { MessageKey } from '../../i18n/messages.ts'
 import {
   AlertIcon,
@@ -14,6 +14,7 @@ import {
   GlobeIcon,
   ImagesIcon,
   NetworksIcon,
+  PodsIcon,
   PulseIcon,
   RegistriesIcon,
   ServerIcon,
@@ -49,7 +50,10 @@ const git: Section = { path: '/git', label: 'nav.git', icon: GitIcon, permission
 const notifications: Section = { path: '/notifications', label: 'nav.notifications', icon: BellIcon, permission: 'notifications.manage' }
 const system: Section = { path: '/system', label: 'nav.system', icon: SystemIcon, permission: 'resources.read' }
 
-/** The sections that need the Docker of a server. */
+/** Only Podman has pods. */
+const pods: Section = { path: '/pods', label: 'nav.pods', icon: PodsIcon, permission: 'resources.read' }
+
+/** The sections that need the engine of a server. */
 const docker: readonly Section[] = [
   { path: '/catalog', label: 'nav.catalog', icon: CatalogIcon, permission: 'resources.read' },
   { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
@@ -69,17 +73,19 @@ const administration: readonly Section[] = [
 ]
 
 /** The sections of a server. */
-export const serverSections: readonly Section[] = [dashboard, checks, ...docker, system]
+export const serverSections: readonly Section[] = [dashboard, checks, ...docker, pods, system]
 
 /** The sections of the whole panel. */
 export const panelSections: readonly Section[] = [servers, alerts, registries, git, notifications, ...administration]
 
 /**
  * The groups of the menu. With one server, it is in every section without
- * saying it. With more, the menu says which one its sections are about.
+ * saying it. With more, the menu says which one its sections are about. engine is
+ * the one of the server, or nothing when it has none.
  */
-export function menuOf(several: boolean, hasDocker: boolean): readonly SectionGroup[] {
-  const ofDocker = hasDocker ? docker : []
+export function menuOf(several: boolean, engine: Server['engine'] | undefined): readonly SectionGroup[] {
+  const hasDocker = engine !== undefined
+  const ofDocker = !hasDocker ? [] : engine === 'podman' ? docker.flatMap((section) => (section.path === '/containers' ? [section, pods] : [section])) : docker
   if (several) {
     return [
       { label: 'nav.groups.overview', ofServer: false, sections: [servers, alerts] },

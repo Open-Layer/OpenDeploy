@@ -94,7 +94,7 @@ function isToolLabel(name: string): boolean {
 }
 
 /** The form for a container that exists, or an empty one. */
-export function draftOf(config?: ContainerConfig): Draft {
+export function draftOf(config?: ContainerConfig, network = 'bridge'): Draft {
   const labels = Object.entries(config?.labels ?? {})
   return {
     name: config?.name ?? '',
@@ -121,7 +121,7 @@ export function draftOf(config?: ContainerConfig): Draft {
       target: mount.target,
       readOnly: mount.readOnly ?? false,
     })),
-    networks: (config?.networks ?? ['bridge']).map((name) => ({ key: newKey(), name })),
+    networks: (config?.networks ?? [network]).map((name) => ({ key: newKey(), name })),
     restartPolicy: config?.restartPolicy ?? (config ? 'no' : 'unless-stopped'),
     maxRetries: config?.maxRetries ? String(config.maxRetries) : '',
     memory: numberText(config?.memoryBytes === undefined ? undefined : config.memoryBytes / mib, 2),

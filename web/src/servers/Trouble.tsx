@@ -7,6 +7,7 @@ import { CopyButton } from '../components/ui/CopyButton.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatDateTime } from '../lib/format.ts'
+import { startCommand } from './engine.ts'
 import { useServers } from './ServersProvider.tsx'
 
 type Docker = ServerCheck['docker']
@@ -26,21 +27,27 @@ export function troubleOf({ local, state, problem, docker }: Server): Trouble | 
   return state === 'connected' && docker !== 'ready' ? `servers.docker.${docker}` : undefined
 }
 
-/** What to do on a server so that the panel can use its Docker. */
-export function DockerHelp({ docker, username }: { docker: Docker; username: string }) {
+/** What to do on a server so that the panel can use its engine. */
+export function DockerHelp({ docker, engine, username }: { docker: Docker; engine: Server['engine']; username: string }) {
   const { t } = useI18n()
   if (docker === 'missing') {
     return (
-      <LinkButton size="sm" href="https://docs.docker.com/engine/install/">
-        <LinkIcon className="size-4" />
-        {t('servers.guide')}
-      </LinkButton>
+      <div className="flex flex-wrap gap-2">
+        <LinkButton size="sm" href="https://docs.docker.com/engine/install/">
+          <LinkIcon className="size-4" />
+          {t('servers.guide')}
+        </LinkButton>
+        <LinkButton size="sm" href="https://podman.io/docs/installation">
+          <LinkIcon className="size-4" />
+          {t('servers.podmanGuide')}
+        </LinkButton>
+      </div>
     )
   }
   // OpenSSH also closes the way to a socket when TCP is not allowed.
   const lines = {
     denied: { text: t('servers.command'), line: `sudo usermod -aG docker ${username}` },
-    stopped: { text: t('servers.command'), line: 'sudo systemctl enable --now docker' },
+    stopped: { text: t('servers.command'), line: startCommand(engine, username) },
     blocked: { text: t('servers.option'), line: 'AllowStreamLocalForwarding local\nAllowTcpForwarding local' },
     ready: undefined,
     unknown: undefined,
@@ -72,7 +79,7 @@ export function TroubleHelp({ server }: { server: Server }) {
     return <p className="text-[13px] text-muted">{t('servers.lostSince', { when: formatDateTime(locale, server.since) })}</p>
   }
   // Only who can change the server needs to know how.
-  return server.connection && <DockerHelp docker={server.docker} username={server.connection.username} />
+  return server.connection && <DockerHelp docker={server.docker} engine={server.engine} username={server.connection.username} />
 }
 
 /** Connects again, and looks again for Docker. For who manages the servers. */

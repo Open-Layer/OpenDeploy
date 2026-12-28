@@ -18,6 +18,9 @@ import { adminState, dataDir, dockerHost, noDockerHost, origin, port } from './e
 //   ODTEST_SERVER_PORT   the port of 127.0.0.1 where the tests put their second
 //                        server, 19822 without it. With the Docker of another
 //                        machine, it needs a tunnel to the same port there.
+//   ODTEST_PANEL_IMAGE   an image of the panel in that Docker, as "make image"
+//                        builds it. It runs also the test that installs the
+//                        panel on a server with Podman.
 //   ODTEST_PORT          the port of the panel of the run. The default is 19800.
 //   ODTEST_BINARY        the binary of the panel. The default is the one that
 //                        "make build" leaves in bin.

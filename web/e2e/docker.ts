@@ -19,33 +19,31 @@ interface Answer<T> {
 }
 
 /** Calls the API of the Docker of the run. */
-export function docker<T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer<T>> {
+export async function docker<T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Answer<T>> {
+  const { status, content } = await dockerFiles(method, path, body === undefined ? undefined : Buffer.from(JSON.stringify(body)), { 'Content-Type': 'application/json', ...headers })
+  const text = content.toString('utf8')
+  let parsed: unknown = text
+  try {
+    parsed = text === '' ? undefined : JSON.parse(text)
+  } catch {
+    // Not every answer of Docker is JSON.
+  }
+  return { status, body: parsed as T }
+}
+
+/** Sends a file to the API of the Docker of the run, or receives one. */
+export function dockerFiles(method: string, path: string, payload?: Buffer, headers: Record<string, string> = {}): Promise<{ status: number; content: Buffer }> {
   const address = new URL(dockerHost)
   if (address.protocol !== 'unix:') {
     throw new Error(`the tests reach Docker through a socket, and ${dockerHost} is not one`)
   }
-  const payload = body === undefined ? undefined : JSON.stringify(body)
   return new Promise((resolve, reject) => {
     const call = request(
-      {
-        socketPath: address.pathname,
-        method,
-        path,
-        headers: payload === undefined ? headers : { ...headers, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-      },
+      { socketPath: address.pathname, method, path, headers: payload === undefined ? headers : { ...headers, 'Content-Length': payload.length } },
       (response) => {
         const chunks: Buffer[] = []
         response.on('data', (chunk: Buffer) => chunks.push(chunk))
-        response.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8')
-          let parsed: unknown = text
-          try {
-            parsed = text === '' ? undefined : JSON.parse(text)
-          } catch {
-            // Not every answer of Docker is JSON.
-          }
-          resolve({ status: response.statusCode ?? 0, body: parsed as T })
-        })
+        response.on('end', () => resolve({ status: response.statusCode ?? 0, content: Buffer.concat(chunks) }))
       },
     )
     call.on('error', reject)

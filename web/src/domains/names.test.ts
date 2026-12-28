@@ -4,7 +4,7 @@ import type { ContainerSummary, PublishedPort } from '../api/schema.ts'
 import { addressOfDomain, covers, hostFrom, isPublic, keyOf, portsOf, targetsOf } from './names.ts'
 
 function container(name: string, more: Partial<ContainerSummary> = {}): ContainerSummary {
-  return { created: '', health: '', id: name, image: 'nginx', imageId: '', name, networks: [], ports: [], project: '', self: false, service: '', state: 'running', status: '', ...more }
+  return { created: '', health: '', id: name, image: 'nginx', imageId: '', name, networks: [], ports: [], pod: '', project: '', self: false, service: '', state: 'running', status: '', ...more }
 }
 
 const port = (containerPort: number, hostPort = 0, protocol = 'tcp'): PublishedPort => ({ containerPort, hostPort, hostIp: '', protocol })

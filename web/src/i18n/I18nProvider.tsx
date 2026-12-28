@@ -75,6 +75,21 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   return <I18nContext value={state}>{children}</I18nContext>
 }
 
+/** Says what runs the containers that the texts inside are about, as "Podman". */
+export function EngineWords({ engine, children }: { engine: string; children: ReactNode }) {
+  const outside = useI18n()
+  const state = useMemo<I18nState>(
+    () => ({
+      ...outside,
+      t: (key, params) => outside.t(key, { engine, ...params }),
+      problem: (code) => problemMessage(outside.locale, code, { engine }),
+      fieldProblem: (field, code) => fieldProblemMessage(outside.locale, field, code, { engine }),
+    }),
+    [outside, engine],
+  )
+  return <I18nContext value={state}>{children}</I18nContext>
+}
+
 export function useI18n(): I18nState {
   const state = useContext(I18nContext)
   if (!state) {

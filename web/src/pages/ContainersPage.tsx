@@ -122,6 +122,11 @@ function ContainerCard({ container, load, scale, busy, onControl, onDelete }: Co
         <div className="flex flex-wrap items-center gap-1.5">
           <StateBadges state={state} health={container.health} exitCode={exitCodeOf(container.status)} />
           {container.self && <Badge tone="info">{t('containers.self')}</Badge>}
+          {container.pod !== '' && (
+            <Link to={to('/pods')} className="flex rounded-full hover:opacity-80">
+              <Badge>{t('pods.of', { name: container.pod })}</Badge>
+            </Link>
+          )}
           {container.project !== '' && (
             <Link to={to(stackPath(container.project))} className="flex rounded-full hover:opacity-80">
               <Badge>{container.project}</Badge>

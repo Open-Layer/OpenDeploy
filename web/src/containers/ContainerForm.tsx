@@ -12,6 +12,7 @@ import type { MessageKey } from '../i18n/messages.ts'
 import { cx } from '../lib/cx.ts'
 import { dockerWords, withExitCode } from '../lib/dockerWords.ts'
 import { parseEnvText } from '../lib/envText.ts'
+import { mainNetwork } from '../servers/engine.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
 import {
   asksForHostAccess,
@@ -65,8 +66,9 @@ interface ContainerFormProps {
 /** The form to create a container or to change one. */
 export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
   const { t, problem, fieldProblem } = useI18n()
-  const { id, can, call } = useServer()
-  const [draft, setDraft] = useState<Draft>(() => draftOf(target?.config))
+  const { id, server, can, call } = useServer()
+  const main = mainNetwork(server.engine)
+  const [draft, setDraft] = useState<Draft>(() => draftOf(target?.config, main))
   const [section, setSection] = useState<SectionName>('general')
   const [fresh, setFresh] = useState(false)
   const [problems, setProblems] = useState<FieldError[]>([])
@@ -203,7 +205,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
     </Rows>
   )
 
-  const networkNames = [...new Set(['bridge', ...(networks.data ?? []).map((item) => item.name), ...draft.networks.map((row) => row.name)])].filter(
+  const networkNames = [...new Set([main, ...(networks.data ?? []).map((item) => item.name), ...draft.networks.map((row) => row.name)])].filter(
     (name) => name !== '' && (name !== 'host' || can('host.access') || draft.networks.some((row) => row.name === 'host')),
   )
 
@@ -279,7 +281,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
     ),
     ports: (
       <>
-        <p className="text-[13px] text-muted">{t('containers.form.ports.help')}</p>
+        <p className="text-[13px] text-muted">{t(server.rootless ? 'containers.form.ports.helpRootless' : 'containers.form.ports.help')}</p>
         <Rows
           rows={draft.ports}
           onChange={(ports) => change({ ports })}
@@ -403,7 +405,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
         <Rows
           rows={draft.networks}
           onChange={(rows) => change({ networks: rows })}
-          create={() => ({ key: newKey(), name: networkNames.find((name) => !draft.networks.some((row) => row.name === name)) ?? 'bridge' })}
+          create={() => ({ key: newKey(), name: networkNames.find((name) => !draft.networks.some((row) => row.name === name)) ?? main })}
           add={t('containers.form.networks.add')}
           empty={t('containers.form.networks.empty')}
           remove={t('common.remove')}

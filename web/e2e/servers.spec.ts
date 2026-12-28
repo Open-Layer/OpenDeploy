@@ -127,13 +127,13 @@ test.describe('with a second server', () => {
       await expect(form.getByRole('status')).toContainText('The panel can enter this server', { timeout: 3_000 })
     }).toPass({ timeout: 60_000 })
     await expect(form.getByRole('status')).toContainText('Alpine Linux')
-    await expect(form.getByRole('status')).toContainText('This server does not have Docker')
+    await expect(form.getByRole('status')).toContainText('This server does not have Docker or Podman')
     await expect(form.getByRole('status')).toContainText(/Fingerprint: SHA256:\S{43}/)
 
     await form.getByRole('button', { name: 'Add the server' }).click()
     await expect(form).toBeHidden()
     await expect(page.getByText('The server Shop was added.')).toBeVisible()
-    await expect(cardOf(page, 'Shop')).toContainText('Without Docker')
+    await expect(cardOf(page, 'Shop')).toContainText('Without Docker or Podman')
     await expect(cardOf(page, 'Shop')).toContainText(`${serverAddress} · Alpine Linux`)
     await expect(cardOf(page, 'This server')).toContainText('Connected')
 
@@ -150,7 +150,7 @@ test.describe('with a second server', () => {
     await expect(page.getByRole('heading', { name: 'Shop', level: 1 })).toBeVisible()
     await expect(page).toHaveURL(/\/servers\/\d+$/)
     id = Number(/\d+$/.exec(page.url())?.[0])
-    await expect(page.getByRole('heading', { name: 'This server does not have Docker' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'This server does not have Docker or Podman' })).toBeVisible()
     await expect(sections(page).getByRole('link', { name: 'Containers' })).toHaveCount(0)
     // The server says how it is without Docker.
     await expect(page.getByRole('group', { name: 'Memory' })).toContainText(/\d+% of/)
@@ -164,7 +164,7 @@ test.describe('with a second server', () => {
       await expect(sections(page).getByRole('link', { name: 'Containers' })).toBeVisible({ timeout: 2_000 })
     }).toPass({ timeout: 40_000 })
     // The page that was open finds it too.
-    await expect(page.getByRole('heading', { name: 'This server does not have Docker' })).toBeHidden({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { name: 'This server does not have Docker or Podman' })).toBeHidden({ timeout: 20_000 })
     await sections(page).getByRole('link', { name: 'System' }).click()
     await expect(page.getByRole('group', { name: 'Docker Engine' })).toContainText('second')
   })

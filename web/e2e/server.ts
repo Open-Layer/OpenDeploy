@@ -54,7 +54,7 @@ export async function startServer(name: string, publicKey: string): Promise<void
 }
 
 /** Runs something on the second server, as the person who has it would. Returns what it says. */
-async function onServer(name: string, command: string, wait = true): Promise<string> {
+export async function onServer(name: string, command: string, wait = true): Promise<string> {
   const created = await docker<{ Id: string }>('POST', `/containers/${name}/exec`, { AttachStdout: wait, AttachStderr: wait, Tty: true, Cmd: ['sh', '-c', command] })
   const started = await docker<string>('POST', `/exec/${created.body.Id}/start`, { Detach: !wait, Tty: true })
   if (!wait) {

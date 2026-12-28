@@ -2,6 +2,7 @@ import type { Server } from '../api/schema.ts'
 import { Badge, type Tone } from '../components/ui/Badge.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
+import { engineName } from './engine.ts'
 
 export type ServerState = 'connected' | 'connecting' | 'disconnected' | 'missing' | 'dockerProblem'
 
@@ -22,7 +23,7 @@ export function StateBadge({ server }: { server: Server }) {
   const state = stateOf(server)
   return (
     <Badge tone={tones[state]} dot={state === 'connecting' ? 'pulse' : true}>
-      {t(`servers.states.${state}`)}
+      {t(`servers.states.${state}`, { engine: engineName(server.engine) })}
     </Badge>
   )
 }
@@ -35,7 +36,7 @@ export function StateDot({ server }: { server: Server }) {
     <span className="flex size-4 shrink-0 items-center justify-center">
       <span className={cx('size-2 rounded-full', dots[state])} />
       {/* A server that works has nothing to say. */}
-      {state !== 'connected' && <span className="sr-only">{t(`servers.states.${state}`)}</span>}
+      {state !== 'connected' && <span className="sr-only">{t(`servers.states.${state}`, { engine: engineName(server.engine) })}</span>}
     </span>
   )
 }

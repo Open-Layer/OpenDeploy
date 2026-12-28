@@ -75,6 +75,14 @@ export const ImagesIcon = icon(
   </>,
 )
 
+export const PodsIcon = icon(
+  <>
+    <path d="M12 3.5 19.5 7.75v8.5L12 20.5l-7.5-4.25v-8.5L12 3.5Z" />
+    <circle cx="9.25" cy="12" r="1.5" />
+    <circle cx="14.75" cy="12" r="1.5" />
+  </>,
+)
+
 export const VolumesIcon = icon(
   <>
     <ellipse cx="12" cy="6" rx="7" ry="2.75" />

@@ -2,10 +2,11 @@ import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode }
 import { call as callPanel, type CallName, type ServerArguments, type ServerInput } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { Operations, Permission, Server } from '../api/schema.ts'
-import { useI18n } from '../i18n/I18nProvider.tsx'
+import { EngineWords, useI18n } from '../i18n/I18nProvider.tsx'
 import { readStored, writeStored } from '../lib/storage.ts'
 import { navigate, usePathname } from '../router/router.tsx'
 import { addressOf, placeOf } from './address.ts'
+import { engineName } from './engine.ts'
 
 const chosenKey = 'opendeploy.server'
 
@@ -106,7 +107,11 @@ export function ServerProvider({ server, children }: { server: Server; children:
     () => ({ id, server, name, several, can: (permission) => server.permissions.includes(permission), ...actions }),
     [id, server, name, several, actions],
   )
-  return <ScopeContext value={scope}>{children}</ScopeContext>
+  return (
+    <ScopeContext value={scope}>
+      <EngineWords engine={engineName(server.engine)}>{children}</EngineWords>
+    </ScopeContext>
+  )
 }
 
 /** The server of the page. */

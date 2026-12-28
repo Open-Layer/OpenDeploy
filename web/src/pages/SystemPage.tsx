@@ -44,9 +44,10 @@ function EngineCard({ info }: { info: EngineInfo }) {
   const { t, locale } = useI18n()
   const list = (values: readonly string[]) => (values.length > 0 ? values.join(', ') : '—')
   const text = (value: string) => (value === '' ? '—' : value)
+  const title = t('system.engine.title', { engine: info.engine === 'podman' ? 'Podman' : 'Docker Engine' })
   return (
-    <Card role="group" aria-label={t('system.engine.title')}>
-      <CardHeader title={t('system.engine.title')} icon={<ServerIcon className="size-[18px]" />} />
+    <Card role="group" aria-label={title}>
+      <CardHeader title={title} icon={<ServerIcon className="size-[18px]" />} />
       <CardBody>
         {info.warnings.length > 0 && (
           <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-warn-soft px-3 py-2.5 text-[13px] text-warn">
@@ -69,6 +70,7 @@ function EngineCard({ info }: { info: EngineInfo }) {
           <Fact label={t('system.engine.components')}>
             {list(info.components.filter((item) => item.name !== 'Engine').map((item) => `${item.name} ${item.version}`))}
           </Fact>
+          {info.rootless && <Fact label={t('system.engine.rootless')}>{t('system.engine.rootlessValue')}</Fact>}
           <Fact label={t('system.engine.host')}>{text(info.name)}</Fact>
           <Fact label={t('system.engine.os')}>{text(info.operatingSystem)}</Fact>
           <Fact label={t('system.engine.kernel')}>{text(info.kernelVersion)}</Fact>
@@ -97,6 +99,8 @@ function EngineCard({ info }: { info: EngineInfo }) {
 }
 
 const usageKinds = ['images', 'containers', 'volumes', 'buildCache'] as const
+// Podman keeps no cache apart from its images.
+const podmanKinds = ['images', 'containers', 'volumes'] as const
 
 interface UsageRowProps {
   label: string
@@ -138,7 +142,8 @@ interface UsageCardProps {
 /** The space that the resources of Docker use. */
 function UsageCard({ usage, error, onRefresh }: UsageCardProps) {
   const { t, problem } = useI18n()
-  const sum = (field: 'size' | 'reclaimable') => (usage ? usageKinds.reduce((total, kind) => total + usage[kind][field], 0) : 0)
+  const kinds = useServer().server.engine === 'podman' ? podmanKinds : usageKinds
+  const sum = (field: 'size' | 'reclaimable') => (usage ? kinds.reduce((total, kind) => total + usage[kind][field], 0) : 0)
   return (
     <Card role="group" aria-label={t('system.usage.title')}>
       <CardHeader
@@ -153,7 +158,7 @@ function UsageCard({ usage, error, onRefresh }: UsageCardProps) {
       <CardBody className="px-5 pt-1 pb-3">
         {usage ? (
           <div className="divide-y divide-line">
-            {usageKinds.map((kind) => (
+            {kinds.map((kind) => (
               <UsageRow
                 key={kind}
                 label={t(`system.usage.${kind}`)}
@@ -263,7 +268,7 @@ interface PruneDialogProps {
 
 function PruneDialog({ usage, onClose, onDone }: PruneDialogProps) {
   const { t, locale, problem } = useI18n()
-  const { call } = useServer()
+  const { call, server } = useServer()
   const [containers, setContainers] = useState(false)
   const [networks, setNetworks] = useState(false)
   const [images, setImages] = useState<ImagePrune>('')
@@ -341,12 +346,14 @@ function PruneDialog({ usage, onClose, onDone }: PruneDialogProps) {
           onChange={(event) => setContainers(event.target.checked)}
         />
         <CheckField label={t('system.prune.networks')} checked={networks} onChange={(event) => setNetworks(event.target.checked)} />
-        <CheckField
-          label={t('system.prune.buildCache')}
-          help={frees(usage?.buildCache.reclaimable)}
-          checked={buildCache}
-          onChange={(event) => setBuildCache(event.target.checked)}
-        />
+        {server.engine !== 'podman' && (
+          <CheckField
+            label={t('system.prune.buildCache')}
+            help={frees(usage?.buildCache.reclaimable)}
+            checked={buildCache}
+            onChange={(event) => setBuildCache(event.target.checked)}
+          />
+        )}
         <CheckField
           label={t('system.prune.volumes')}
           help={

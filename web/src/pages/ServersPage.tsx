@@ -13,7 +13,7 @@ import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
-import { useI18n } from '../i18n/I18nProvider.tsx'
+import { EngineWords, useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatDateTime, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { Link } from '../router/router.tsx'
@@ -21,6 +21,7 @@ import { addressOf } from '../servers/address.ts'
 import { DeleteServer, KeyDialog, TrustDialog } from '../servers/dialogs.tsx'
 import { ServerForm } from '../servers/ServerForm.tsx'
 import { useServers } from '../servers/ServersProvider.tsx'
+import { engineName } from '../servers/engine.ts'
 import { StateBadge } from '../servers/State.tsx'
 import { troubleOf } from '../servers/Trouble.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
@@ -219,7 +220,9 @@ export function ServersPage() {
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {shown.map((overview) => (
               <li key={overview.server.id} className="min-w-0">
-                <ServerCard overview={overview} onAction={setDialog} onTag={setSearch} onChange={reload} />
+                <EngineWords engine={engineName(overview.server.engine)}>
+                  <ServerCard overview={overview} onAction={setDialog} onTag={setSearch} onChange={reload} />
+                </EngineWords>
               </li>
             ))}
           </ul>

@@ -397,6 +397,8 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
         <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('stacks.inStack', { name: container.project })}</p>
       )}
 
+      {container.pod !== '' && !own && <p className="mb-5 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">{t('pods.inPod', { name: container.pod })}</p>}
+
       <Tabs
         label={t('containers.tabs.label', { name: container.name })}
         tabs={visible.map((item) => ({

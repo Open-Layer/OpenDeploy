@@ -22,7 +22,9 @@ interface ToastApi {
   failure: (error: unknown) => void
 }
 
-const ToastContext = createContext<ToastApi | null>(null)
+type Show = (tone: Tone, message: string, detail?: string) => void
+
+const ToastContext = createContext<Show | null>(null)
 
 /** How long a notice stays. A person has to be able to read it. */
 const lifetime = 6000
@@ -33,7 +35,7 @@ const longLifetime = 15_000
  * away by themselves, and a screen reader announces them.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const { t, problem } = useI18n()
+  const { t } = useI18n()
   const [toasts, setToasts] = useState<Toast[]>([])
   const nextId = useRef(1)
 
@@ -41,8 +43,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((current) => current.filter((toast) => toast.id !== id))
   }, [])
 
-  const show = useCallback(
-    (tone: Tone, message: string, detail?: string) => {
+  const show = useCallback<Show>(
+    (tone, message, detail) => {
       const id = nextId.current++
       setToasts((current) => [...current.slice(-3), { id, tone, message, detail }])
       setTimeout(() => dismiss(id), detail ? longLifetime : lifetime)
@@ -50,16 +52,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   )
 
-  const api = useMemo<ToastApi>(
-    () => ({
-      success: (message) => show('ok', message),
-      failure: (error) => show('danger', problem(error instanceof ApiError ? error.code : 'unknown'), dockerWords(error)),
-    }),
-    [show, problem],
-  )
-
   return (
-    <ToastContext value={api}>
+    <ToastContext value={show}>
       {children}
       <div
         role="status"
@@ -94,9 +88,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function useToast(): ToastApi {
-  const api = useContext(ToastContext)
-  if (!api) {
+  const show = useContext(ToastContext)
+  // The words of an error are the ones of the page that failed.
+  const { problem } = useI18n()
+  if (!show) {
     throw new Error('useToast needs a ToastProvider')
   }
-  return api
+  return useMemo<ToastApi>(
+    () => ({
+      success: (message) => show('ok', message),
+      failure: (error) => show('danger', problem(error instanceof ApiError ? error.code : 'unknown'), dockerWords(error)),
+    }),
+    [show, problem],
+  )
 }

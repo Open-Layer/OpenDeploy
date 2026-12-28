@@ -24,6 +24,7 @@ import { LoginPage } from './pages/LoginPage.tsx'
 import { NetworksPage } from './pages/NetworksPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { NotificationsPage } from './pages/NotificationsPage.tsx'
+import { PodsPage } from './pages/PodsPage.tsx'
 import { RegistriesPage } from './pages/RegistriesPage.tsx'
 import { SettingsPage } from './pages/SettingsPage.tsx'
 import { SetupPage } from './pages/SetupPage.tsx'
@@ -53,6 +54,7 @@ const serverPages: Record<string, () => ReactNode> = {
   '/backups': () => <BackupsPage />,
   '/containers': () => <ContainersPage />,
   '/images': () => <ImagesPage />,
+  '/pods': () => <PodsPage />,
   '/volumes': () => <VolumesPage />,
   '/networks': () => <NetworksPage />,
   '/system': () => <SystemPage />,

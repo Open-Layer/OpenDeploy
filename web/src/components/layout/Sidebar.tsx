@@ -5,6 +5,7 @@ import { isWithin } from '../../router/match.ts'
 import { Link, navigate, usePathname } from '../../router/router.tsx'
 import { addressOf, placeOf, sectionOf } from '../../servers/address.ts'
 import { useServers } from '../../servers/ServersProvider.tsx'
+import { engineName } from '../../servers/engine.ts'
 import { StateDot } from '../../servers/State.tsx'
 import { useSession } from '../../session/SessionProvider.tsx'
 import { ChevronDownIcon, Logo } from '../icons.tsx'
@@ -68,7 +69,7 @@ export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
   const hasDocker = !(current?.state === 'connected' && current.docker === 'missing')
   // A section that the role of the user does not include is not in the menu.
   // What a user can do on a server is not what it can do on another one.
-  const groups = menuOf(several, hasDocker)
+  const groups = menuOf(several, hasDocker ? (current?.engine ?? '') : undefined)
     .filter((group) => !group.ofServer || current)
     .map((group) => ({
       ...group,
@@ -82,7 +83,7 @@ export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
     <nav aria-label={t('nav.label')} className="flex flex-col gap-6">
       {groups.map((group) => (
         <div key={group.sections[0]?.path}>
-          {group.label ? <p className="px-3 pb-1.5 text-xs font-medium text-faint">{t(group.label)}</p> : <ServerSwitch />}
+          {group.label ? <p className="px-3 pb-1.5 text-xs font-medium text-faint">{t(group.label, { engine: engineName(current?.engine ?? '') })}</p> : <ServerSwitch />}
           <ul className="flex flex-col gap-0.5">
             {group.sections.map(({ path, label, icon: Icon }) => {
               const ofPanel = sectionOf(path) === undefined

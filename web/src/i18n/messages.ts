@@ -68,13 +68,13 @@ export function lookup(messages: unknown, key: string): string | Plural | undefi
 
 const pluralRules = new Map<string, Intl.PluralRules>()
 
+/** What runs the containers, for a text that says {engine} and does not know which one it is. */
+export const defaultEngine = 'Docker'
+
 function fill(text: string, params: Params | undefined): string {
-  if (!params) {
-    return text
-  }
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
-    const value = params[name]
-    return value === undefined ? placeholder : String(value)
+    const value = params?.[name]
+    return value === undefined ? (name === 'engine' ? defaultEngine : placeholder) : String(value)
   })
 }
 
@@ -97,9 +97,9 @@ export function translate(locale: Locale, key: MessageKey, params?: Params): str
 }
 
 /** Returns the message of an error of the API, by its code. */
-export function problemMessage(locale: Locale, code: string): string {
+export function problemMessage(locale: Locale, code: string, params?: Params): string {
   const own = problems[locale]
-  return own[code] ?? problems.en[code] ?? own.unknown ?? code
+  return fill(own[code] ?? problems.en[code] ?? own.unknown ?? code, params)
 }
 
 /**
@@ -107,13 +107,13 @@ export function problemMessage(locale: Locale, code: string): string {
  * field wins over the one for any field, and every field that holds a
  * password shares the messages of "password".
  */
-export function fieldProblemMessage(locale: Locale, field: string, code: string): string {
+export function fieldProblemMessage(locale: Locale, field: string, code: string, params?: Params): string {
   const name = (field.split('.').at(-1) ?? field).replace(/\[\d+\]$/, '')
   const keys = [`${name}.${code}`, ...(/password$/i.test(name) ? [`password.${code}`] : []), code, 'unknown']
   for (const key of keys) {
     const found = fieldProblems[locale][key] ?? fieldProblems.en[key]
     if (found !== undefined) {
-      return found
+      return fill(found, params)
     }
   }
   return code
@@ -136,7 +136,7 @@ export function auditName(locale: Locale, group: AuditGroup, name: string): stri
 export function reasonMessage(locale: Locale, code: string): string {
   const found = problems[locale][code] ?? problems.en[code]
   if (found !== undefined) {
-    return found
+    return fill(found, undefined)
   }
   const dot = code.lastIndexOf('.')
   return dot < 0 ? code : fieldProblemMessage(locale, code.slice(0, dot), code.slice(dot + 1))
