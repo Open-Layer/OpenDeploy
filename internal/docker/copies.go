@@ -18,12 +18,12 @@ type Copies interface {
 	// image. Nobody can put another one in its place, because the panel calls it
 	// by its identifier and not by a name.
 	CopierImage(ctx context.Context, known string) (string, error)
-	// OpenCopier starts a container with some volumes. Somebody has to close it.
-	// The options only speak about the volumes: whoever calls it answers for the
-	// folders of the server. It never takes a volume of the panel itself.
+	// OpenCopier starts a container. Somebody has to close it. The options only
+	// speak about its volume: whoever calls it answers for the folder of the
+	// server. It never takes a volume of the panel itself.
 	OpenCopier(ctx context.Context, spec CopierSpec, options ChangeOptions) (Copier, error)
-	// CleanCopiers deletes the containers that a copy of an owner left, as when the panel
-	// stops in the middle. None of them can be running.
+	// CleanCopiers deletes the containers that the copies of an owner left, as
+	// when the panel stops in the middle. None of them can be running.
 	CleanCopiers(ctx context.Context, owner string) error
 	// VolumeAccess says why each volume is only for who has access to the
 	// server: it is a path of it, or it is of a container with that access. One
@@ -42,43 +42,59 @@ type Copies interface {
 
 // The folders of a copier.
 const (
-	// CopierData has what is copied: each volume is in the folder with its name
-	// inside of CopierVolumes.
-	CopierData    = "/copy"
-	CopierVolumes = CopierData + "/volumes"
-	// CopierFolders has the folders of the server, by their position.
-	CopierFolders = "/places"
-	// CopierJob is for the files of the job, as its keys. It has an empty folder
-	// with the name of CopierEmpty.
-	CopierJob   = "/job"
-	CopierEmpty = CopierJob + "/empty"
+	// CopierVolume has the volume.
+	CopierVolume = "/volume"
+	// CopierFolder has the folder of the server.
+	CopierFolder = "/place"
+	// CopierJob is for the files of the job, as its keys. With a volume, it is in
+	// the memory of the server, and it only has room for some small files.
+	CopierJob = "/job"
+	// CopierEmpty is a folder that has nothing.
+	CopierEmpty = "/empty"
 )
 
 // CopierSpec is what a copier can use.
+//
+// Whoever writes in a volume can change one of its folders for a link while
+// rsync goes through it, and rsync follows the link. So a copier has one volume
+// at most, and with it nothing that the people of that volume cannot see: not
+// the folder of the server, nor another volume, nor a key that stays there.
 type CopierSpec struct {
 	Image string
 	// Owner is the panel that opens it. Another one can use the same server, and
 	// neither deletes the containers of the other.
-	Owner   string
-	Volumes []string
-	// Create are the volumes that it creates if they do not exist, with their
-	// labels.
-	Create map[string]map[string]string
-	// Write lets it write in the volumes, with the owner of each file.
+	Owner string
+	// Volume is the one that it copies, or empty. With Create, it creates the
+	// volume if it does not exist, with these labels.
+	Volume string
+	Create bool
+	Labels map[string]string
+	// Write lets it write in the volume, or in the folder, with the owner of each
+	// file.
 	Write bool
-	// Folders are paths of the server, where it can write. They have to exist.
-	Folders []string
-	// Network lets it reach other servers.
+	// Folder is a path of the server, which has to exist, or empty. It is not for
+	// a copier with a volume.
+	Folder string
+	// Network lets it reach other servers. Beside is the identifier of another
+	// copier whose network it uses, or empty.
 	Network bool
+	Beside  string
 }
+
+// ErrCopier says that a copier cannot have a volume and a folder.
+var ErrCopier = errors.New("docker: the container of a volume cannot have a folder of the server")
 
 // Copier is a container with rsync.
 type Copier interface {
+	// ID is the identifier of the container.
+	ID() string
 	// Run runs a program, and returns its exit code and the end of what it wrote
-	// in its error output. line receives each line of the other output, and each
-	// time that the program writes over the same one.
-	Run(ctx context.Context, command []string, line func(text string)) (code int, problems string, err error)
-	// Put writes a file that only root reads. It creates its folder.
+	// in its error output. input is what the program reads. line receives each
+	// line of the other output, and each time that the program writes over the
+	// same one.
+	Run(ctx context.Context, command []string, input string, line func(text string)) (code int, problems string, err error)
+	// Put writes a file that only root reads. It creates its folder. It is not
+	// for a copier with a volume.
 	Put(ctx context.Context, path string, content io.Reader, size int64) error
 	// Archive returns what a folder has, as an archive without compression.
 	Archive(ctx context.Context, folder string) (io.ReadCloser, error)

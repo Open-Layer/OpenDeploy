@@ -769,6 +769,10 @@
       "BackupRestore": {
         "additionalProperties": false,
         "properties": {
+          "allowHostAccess": {
+            "description": "Lets the stack of a copy that somebody found in a place have access to the server. Whoever writes in that place could have changed its file.",
+            "type": "boolean"
+          },
           "stack": {
             "description": "The stack to create again, with the file of the copy. It cannot exist.",
             "maxLength": 63,
@@ -808,7 +812,7 @@
             "type": "string"
           },
           "detail": {
-            "description": "What rsync or the storage said. Only for who has the permission backups.manage.",
+            "description": "What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access.",
             "type": "string"
           },
           "endedAt": {
@@ -970,6 +974,19 @@
           "targets",
           "username",
           "volumes"
+        ],
+        "type": "object"
+      },
+      "BackupState": {
+        "additionalProperties": false,
+        "properties": {
+          "moved": {
+            "description": "Whether the Docker of the server is not the one of the last copies, as when somebody brings the panel back in a new server. No copy runs until somebody says that the server has its data.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "moved"
         ],
         "type": "object"
       },
@@ -7161,6 +7178,7 @@
     },
     "/servers/{server}/backup-runs/{id}": {
       "delete": {
+        "description": "Deleting a restoration that ended in the middle says that its volumes are good, so their copies run again.",
         "operationId": "backupRunsDelete",
         "parameters": [
           {
@@ -7286,7 +7304,7 @@
     },
     "/servers/{server}/backup-runs/{id}/restore": {
       "post": {
-        "description": "The copy takes the place of what each volume has, or goes to a volume with another name. If it ends in the middle, the volume has only a part of it, and its applications stay stopped: restore it again. The copy of the panel itself is restored by hand.",
+        "description": "The copy takes the place of what each volume has, or goes to a volume with another name. If it ends in the middle, the volume has only a part of it, its applications stay stopped, and no copy of it runs: restore it again. The copy of the panel itself is restored by hand.",
         "operationId": "backupRunsRestore",
         "parameters": [
           {
@@ -7340,6 +7358,74 @@
           "Backups"
         ],
         "x-permission": "backups.manage"
+      }
+    },
+    "/servers/{server}/backup-state": {
+      "get": {
+        "operationId": "backupsState",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupState"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Says whether the copies of the server can run.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "resources.read"
+      }
+    },
+    "/servers/{server}/backup-state/confirm": {
+      "post": {
+        "description": "The next copies take the place of the ones that the places have. If the volumes are empty, restore them first.",
+        "operationId": "backupsConfirmServer",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done. The answer has no body."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Says that a server that is not the one of the last copies has its data, so the copies run again.",
+        "tags": [
+          "Backups"
+        ],
+        "x-permission": "host.access"
       }
     },
     "/servers/{server}/backups": {

@@ -143,7 +143,7 @@ type BackupRun struct {
 	Kept       bool            `json:"kept" doc:"Whether the place still has it. It can be restored when it also ended well."`
 	Protected  bool            `json:"protected" doc:"Whether it needs the permission host.access."`
 	Problem    string          `json:"problem" doc:"Why it failed. A copy that ended well can also have one, about what came after it."`
-	Detail     string          `json:"detail" doc:"What rsync or the storage said. Only for who has the permission backups.manage."`
+	Detail     string          `json:"detail" doc:"What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access."`
 	Incomplete bool            `json:"incomplete" doc:"Whether a restoration ended in the middle. Its volumes have a part of the copy, and their applications stay stopped."`
 	Size       int64           `json:"size" doc:"The bytes of the data."`
 	Sent       int64           `json:"sent" doc:"The bytes that had to be copied."`
@@ -162,6 +162,13 @@ type BackupRun struct {
 type BackupRestore struct {
 	Volumes []BackupTarget `json:"volumes,omitempty" maxItems:"200" doc:"The panel stops the containers that use them, and starts them again."`
 	Stack   string         `json:"stack,omitempty" maxLength:"63" doc:"The stack to create again, with the file of the copy. It cannot exist."`
+	// The name is the one that the stacks have.
+	AllowHostAccess bool `json:"allowHostAccess,omitempty" doc:"Lets the stack of a copy that somebody found in a place have access to the server. Whoever writes in that place could have changed its file."`
+}
+
+// BackupState says whether the copies of a server can run.
+type BackupState struct {
+	Moved bool `json:"moved" doc:"Whether the Docker of the server is not the one of the last copies, as when somebody brings the panel back in a new server. No copy runs until somebody says that the server has its data."`
 }
 
 // BackupsFound says how many copies the panel found in a place.
@@ -225,7 +232,7 @@ func backupRunOf(ctx context.Context, r backups.Run) BackupRun {
 		CreatedAt: r.CreatedAt, StartedAt: moment(r.StartedAt), EndedAt: moment(r.EndedAt),
 	}
 	// It can have paths of the place, and names of what a volume has.
-	if can(ctx, rbac.BackupsManage) {
+	if can(ctx, rbac.BackupsManage) && (!r.HostAccess || can(ctx, rbac.HostAccess)) {
 		out.Detail = r.Detail
 	}
 	for _, v := range r.Content.Volumes {
@@ -238,6 +245,12 @@ func backupRunOf(ctx context.Context, r backups.Run) BackupRun {
 		out.Progress = &BackupProgress{Phase: r.Progress.Phase, Done: r.Progress.Done, Percent: r.Progress.Percent}
 	}
 	return out
+}
+
+// hidden says that a copy is one that somebody found in a place, and who asks
+// cannot use it. It can be of another server, or of another panel.
+func hidden(ctx context.Context, r backups.Run) bool {
+	return r.Origin == "search" && !can(ctx, rbac.HostAccess)
 }
 
 // ExplainBackup turns an error of Docker about a backup into the one that a
@@ -460,6 +473,29 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
+		ID: "backups.state", Method: http.MethodGet, Path: onServer + "/backup-state", Tag: tagBackups, Permission: read,
+		Summary: "Says whether the copies of the server can run.",
+	}, func(ctx context.Context, _ *struct{}) (BackupState, error) {
+		moved, err := on(ctx).Backups.Moved(ctx)
+		if err != nil {
+			return BackupState{}, ExplainBackup(err)
+		}
+		return BackupState{Moved: moved}, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "backups.confirmServer", Method: http.MethodPost, Path: onServer + "/backup-state/confirm", Tag: tagBackups, Permission: string(rbac.HostAccess),
+		Summary:     "Says that a server that is not the one of the last copies has its data, so the copies run again.",
+		Description: "The next copies take the place of the ones that the places have. If the volumes are empty, restore them first.",
+	}, func(ctx context.Context, _ *struct{}) (spec.None, error) {
+		if err := on(ctx).Backups.Confirm(ctx); err != nil {
+			return spec.None{}, err
+		}
+		deps.audit(ctx, "backup.confirm_server")
+		return spec.None{}, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
 		ID: "backupRuns.list", Method: http.MethodGet, Path: onServer + "/backup-runs", Tag: tagBackups, Permission: read,
 		Summary: "Lists the last copies and restorations of the server, the new ones first.",
 	}, func(ctx context.Context, _ *struct{}) ([]BackupRun, error) {
@@ -469,7 +505,9 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		}
 		out := make([]BackupRun, 0, len(found))
 		for _, r := range found {
-			out = append(out, backupRunOf(ctx, r))
+			if !hidden(ctx, r) {
+				out = append(out, backupRunOf(ctx, r))
+			}
 		}
 		return out, nil
 	})
@@ -479,6 +517,9 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		Summary: "Describes a copy or a restoration.",
 	}, func(ctx context.Context, in *backupRunInput) (BackupRun, error) {
 		found, err := on(ctx).Backups.Run(ctx, in.ID)
+		if err == nil && hidden(ctx, found) {
+			err = spec.NotFound("backup.no_run", "there is no such copy")
+		}
 		if err != nil {
 			return BackupRun{}, err
 		}
@@ -489,13 +530,13 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		ID: "backupRuns.restore", Method: http.MethodPost, Path: onServer + "/backup-runs/{id}/restore", Tag: tagBackups, Permission: manage, Status: http.StatusAccepted,
 		Summary: "Brings a copy back.",
 		Description: "The copy takes the place of what each volume has, or goes to a volume with another name. " +
-			"If it ends in the middle, the volume has only a part of it, and its applications stay stopped: restore it again. " +
+			"If it ends in the middle, the volume has only a part of it, its applications stay stopped, and no copy of it runs: restore it again. " +
 			"The copy of the panel itself is restored by hand.",
 	}, func(ctx context.Context, in *struct {
 		ID   int64 `path:"id" doc:"The identifier of the copy."`
 		Body BackupRestore
 	}) (BackupRun, error) {
-		request := backups.RestoreRequest{Stack: in.Body.Stack, By: auth.PrincipalFrom(ctx).Username, Access: can(ctx, rbac.HostAccess)}
+		request := backups.RestoreRequest{Stack: in.Body.Stack, By: auth.PrincipalFrom(ctx).Username, Access: can(ctx, rbac.HostAccess), StackAccess: in.Body.AllowHostAccess}
 		for _, t := range in.Body.Volumes {
 			request.Targets = append(request.Targets, backups.Target{Volume: t.Volume, As: t.As})
 		}
@@ -520,7 +561,8 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "backupRuns.delete", Method: http.MethodDelete, Path: onServer + "/backup-runs/{id}", Tag: tagBackups, Permission: manage, Timeout: copiesTime,
-		Summary: "Deletes a copy from its place and from the history.",
+		Summary:     "Deletes a copy from its place and from the history.",
+		Description: "Deleting a restoration that ended in the middle says that its volumes are good, so their copies run again.",
 	}, func(ctx context.Context, in *backupRunInput) (spec.None, error) {
 		if err := on(ctx).Backups.Forget(ctx, in.ID, can(ctx, rbac.HostAccess)); err != nil {
 			return spec.None{}, err

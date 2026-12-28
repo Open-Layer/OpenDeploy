@@ -19,10 +19,13 @@ type Copier struct {
 	// Commands are the ones that it ran, and Files what somebody wrote in it.
 	Commands [][]string
 	Files    map[string][]byte
+	// Inputs are what the programs read, in the same order.
+	Inputs []string
 	// Extracted has the archives that somebody wrote in each folder.
 	Extracted map[string][]byte
 	Closed    bool
 
+	id     string
 	engine *Fake
 }
 
@@ -43,30 +46,27 @@ func (f *Fake) CopierImage(_ context.Context, known string) (string, error) {
 // OpenCopier has the rules of the engine about the access. CopierRun says what
 // its programs do.
 func (f *Fake) OpenCopier(ctx context.Context, spec docker.CopierSpec, options docker.ChangeOptions) (docker.Copier, error) {
-	access, err := f.VolumeAccess(ctx, spec.Volumes)
+	access, err := f.VolumeAccess(ctx, []string{spec.Volume})
 	if err != nil {
 		return nil, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if !options.AllowHostAccess {
-		for _, name := range spec.Volumes {
-			if len(access[name]) > 0 {
-				return nil, &docker.HostAccessError{Reasons: access[name]}
+	if spec.Volume != "" {
+		if spec.Folder != "" {
+			return nil, docker.ErrCopier
+		}
+		if reasons := access[spec.Volume]; !options.AllowHostAccess && len(reasons) > 0 {
+			return nil, &docker.HostAccessError{Reasons: reasons}
+		}
+		if !slices.ContainsFunc(f.StoredVolumes, func(v docker.Volume) bool { return v.Name == spec.Volume }) {
+			if !spec.Create {
+				return nil, fmt.Errorf("%w: volume %s", docker.ErrNotFound, spec.Volume)
 			}
+			f.StoredVolumes = append(f.StoredVolumes, docker.Volume{Name: spec.Volume, Driver: "local", Labels: spec.Labels, Project: spec.Labels["com.docker.compose.project"]})
 		}
 	}
-	for _, name := range spec.Volumes {
-		if slices.ContainsFunc(f.StoredVolumes, func(v docker.Volume) bool { return v.Name == name }) {
-			continue
-		}
-		labels, create := spec.Create[name]
-		if !create {
-			return nil, fmt.Errorf("%w: volume %s", docker.ErrNotFound, name)
-		}
-		f.StoredVolumes = append(f.StoredVolumes, docker.Volume{Name: name, Driver: "local", Labels: labels, Project: labels["com.docker.compose.project"]})
-	}
-	c := &Copier{Spec: spec, Files: map[string][]byte{}, Extracted: map[string][]byte{}, engine: f}
+	c := &Copier{Spec: spec, Files: map[string][]byte{}, Extracted: map[string][]byte{}, id: fmt.Sprintf("copier-%d", len(f.Copiers)), engine: f}
 	f.Copiers = append(f.Copiers, c)
 	return c, nil
 }
@@ -151,14 +151,17 @@ func (f *Fake) StartUsers(_ context.Context, ids []string) error {
 	return nil
 }
 
+// ID is its identifier.
+func (c *Copier) ID() string { return c.id }
+
 // Run does what CopierRun says. Without it, every program ends well.
-func (c *Copier) Run(ctx context.Context, command []string, line func(string)) (int, string, error) {
+func (c *Copier) Run(ctx context.Context, command []string, input string, line func(string)) (int, string, error) {
 	c.engine.mu.Lock()
 	if c.Closed {
 		c.engine.mu.Unlock()
 		return 0, "", fmt.Errorf("%w: the container of the copy", docker.ErrNotFound)
 	}
-	c.Commands = append(c.Commands, slices.Clone(command))
+	c.Commands, c.Inputs = append(c.Commands, slices.Clone(command)), append(c.Inputs, input)
 	run := c.engine.CopierRun
 	c.engine.mu.Unlock()
 	if run == nil {

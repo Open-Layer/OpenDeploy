@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"path"
@@ -16,6 +17,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
+	"github.com/Open-Layer/OpenDeploy/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/internal/secrets"
 	"github.com/Open-Layer/OpenDeploy/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
@@ -28,7 +30,9 @@ type other struct {
 	// copies has the file of each copy, by its folder, or nothing for one that
 	// is not complete.
 	copies map[string]string
-	// sent and fetched are the commands that moved data.
+	// begun are the commands that made the folder of a copy ready, and sent and
+	// fetched the ones that moved data.
+	begun   [][]string
 	sent    [][]string
 	fetched []string
 	// refuse makes the commands with this text fail.
@@ -39,10 +43,19 @@ type other struct {
 	during func(ctx context.Context)
 }
 
+// folderBase is how the containers of a copy reach a folder of the server.
+const folderBase = "rsync://copy@127.0.0.1:8730/place/"
+
 func (o *other) run(ctx context.Context, c *dockertest.Copier, command []string) ([]string, int, string) {
+	if command[0] == "dd" {
+		c.Files[strings.TrimPrefix(command[1], "of=")] = []byte(c.Inputs[len(c.Inputs)-1])
+	}
+	if command[0] != "rsync" || slices.Contains(command, "--daemon") {
+		return nil, 0, ""
+	}
 	from, to := command[len(command)-2], command[len(command)-1]
 	folder := func(text string) string {
-		text = strings.TrimPrefix(text, "/places/0/")
+		text = strings.TrimPrefix(text, folderBase)
 		text = strings.TrimPrefix(text, "place:/backups/")
 		return strings.TrimSuffix(text, "/")
 	}
@@ -55,44 +68,52 @@ func (o *other) run(ctx context.Context, c *dockertest.Copier, command []string)
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	pause := func() bool {
+		if during != nil {
+			o.mu.Unlock()
+			during(ctx)
+			o.mu.Lock()
+		}
+		return ctx.Err() == nil
+	}
 	switch {
 	case strings.HasPrefix(from, probeFolder), strings.Contains(from, "opendeploy-test-"):
 		if strings.HasPrefix(to, backFolder) {
 			c.Files[strings.TrimSuffix(to, "/")+"/probe"] = []byte(probeText)
 		}
-	case from == docker.CopierData+"/":
-		if during != nil {
-			o.mu.Unlock()
-			during(ctx)
-			o.mu.Lock()
-			if ctx.Err() != nil {
-				return nil, 0, ""
-			}
+	case from == newFolder+"/":
+		o.copies[folder(to)] = ""
+		o.begun = append(o.begun, command)
+	case from == docker.CopierVolume+"/", from == panelFolder+"/":
+		if !pause() {
+			return nil, 0, ""
 		}
 		o.sent = append(o.sent, command)
-		o.copies[folder(to)] = ""
 		return []string{"   512  50%  1.00MB/s    0:00:01", "Total file size: 1024 bytes", "Total transferred file size: 100 bytes"}, 0, ""
 	case strings.HasPrefix(from, docker.CopierJob+"/manifest/"):
 		o.copies[folder(to)] = string(c.Files[from])
 	case strings.HasSuffix(from, manifestName):
-		text := o.copies[folder(path.Dir(from))]
+		text := o.copies[folder(strings.TrimSuffix(from, manifestName))]
 		if text == "" {
 			return nil, 23, `rsync: [sender] link_stat "x" failed: No such file or directory (2)`
 		}
 		c.Files[backFolder+"/"+manifestName] = []byte(text)
-	case strings.HasPrefix(to, docker.CopierVolumes+"/"):
-		if during != nil {
-			o.mu.Unlock()
-			during(ctx)
-			o.mu.Lock()
-		}
-		o.fetched = append(o.fetched, folder(from)+" -> "+strings.TrimPrefix(to, docker.CopierVolumes+"/"))
+	case to == docker.CopierVolume+"/":
+		pause()
+		o.fetched = append(o.fetched, folder(from)+" -> "+c.Spec.Volume)
 		return []string{"Total file size: 1024 bytes", "Total transferred file size: 1024 bytes"}, 0, ""
-	case strings.HasPrefix(to, foundFolder):
+	case slices.Contains(command, "--list-only"):
+		out := []string{"drwxr-xr-x          4,096 2026/12/28 01:00:00 ."}
 		for name, text := range o.copies {
 			if text != "" {
-				c.Files[foundFolder+"/"+name+"/"+manifestName] = []byte(text)
+				out = append(out, fmt.Sprintf("-rw------- %14d 2026/12/28 01:00:00 %s/%s", len(text), name, manifestName))
 			}
+		}
+		return out, 0, ""
+	case strings.HasPrefix(to, foundFolder):
+		for name := range strings.Lines(string(c.Files[foundNames])) {
+			name = strings.TrimSpace(name)
+			c.Files[foundFolder+"/"+name] = []byte(o.copies[path.Dir(name)])
 		}
 	case from == emptyFolder && !slices.Contains(command, "--delete"):
 		// This is the first command, so here SSH learns the key.
@@ -217,7 +238,7 @@ func newFixture(t *testing.T) *fixture {
 		db: db, other: &other{copies: map[string]string{}}, now: time.Date(2026, 12, 28, 6, 0, 0, 0, time.UTC),
 		stacks: &fakeStacks{texts: map[string]store.StackText{"shop": {File: "services: {}", Variables: "PASSWORD=secret"}}, ends: stacks.Deployment{State: store.StackDeployed}},
 	}
-	f.engine = &dockertest.Fake{CopierRun: f.other.run, CopierOwner: probeOwner}
+	f.engine = &dockertest.Fake{CopierRun: f.other.run, CopierOwner: probeOwner, InfoValue: docker.Info{ID: "one"}}
 	project := map[string]string{"com.docker.compose.project": "shop", "com.docker.compose.volume": "data", "mine": "x"}
 	f.engine.StoredVolumes = []docker.Volume{
 		{Name: "shop_data", Project: "shop", Labels: project, UsedBy: []string{"shop-db-1"}},
@@ -367,24 +388,19 @@ func TestACopyKeepsTheLastOnes(t *testing.T) {
 	if old, _ := f.Run(t.Context(), first.ID); old.Kept || old.State != store.BackupDone {
 		t.Errorf("the first copy is %+v, and the place does not have it", old)
 	}
-	last := strings.Join(f.other.sent[2], " ")
-	for _, want := range []string{"-aHAX", "--numeric-ids", "--delete", "--link-dest=../" + second.Stamp + "/", "/copy/ /places/0/" + plan.Folder + "/" + third.Stamp + "/"} {
-		if want == "-aHAX" {
-			want = "-aHAX "
-		}
+	last, folder := strings.Join(f.other.sent[2], " "), plan.Folder+"/"+third.Stamp
+	for _, want := range []string{"-aHAX ", "--numeric-ids", "--delete", "--link-dest=../../../" + second.Stamp + "/volumes/shop_data/", "/volume/ " + folderBase + folder + "/volumes/shop_data/"} {
 		if !strings.Contains(last, want) {
 			t.Errorf("the third copy runs %q, without %q", last, want)
 		}
 	}
-	for _, c := range f.engine.Copiers {
-		if !c.Closed || c.Spec.Network || !slices.Equal(c.Spec.Folders, []string{"/mnt/disk"}) {
-			t.Errorf("a container of a copy: %+v, closed %v", c.Spec, c.Closed)
-		}
+	if got := strings.Join(f.other.begun[2], " "); !strings.Contains(got, "--filter=P /volumes/shop_data/** "+newFolder+"/ "+folderBase+folder+"/") {
+		t.Errorf("the third copy starts with %q", got)
 	}
 
 	// One that fails keeps what the place had, and the next one cleans it.
 	f.other.mu.Lock()
-	f.other.refuse, f.other.code, f.other.says = manifestName+" ", 11, `rsync: write failed on "/places/0/x": No space left on device (28)`
+	f.other.refuse, f.other.code, f.other.says = manifestName+" ", 11, `rsync: write failed on "/x": No space left on device (28)`
 	f.other.mu.Unlock()
 	failed := f.copied(t, plan)
 	if failed.State != store.BackupFailed || failed.Problem != problemFull || !strings.Contains(failed.Detail, "No space left") || !failed.Kept {
@@ -435,8 +451,11 @@ func TestAMirrorOnlyHasTheLastOne(t *testing.T) {
 		t.Error("the first one is not in the place anymore")
 	}
 	line := strings.Join(f.other.sent[1], " ")
-	if !strings.Contains(line, "--include=/opendeploy.json --exclude=*.log --bwlimit=500") || !strings.Contains(line, "--delete-before") || strings.Contains(line, "link-dest") {
+	if !strings.Contains(line, "--exclude=*.log --bwlimit=500") || strings.Contains(line, "link-dest") {
 		t.Errorf("a mirror runs %q", line)
+	}
+	if line := strings.Join(f.other.begun[1], " "); !strings.Contains(line, "--delete-before") || strings.Contains(line, "exclude") {
+		t.Errorf("a mirror starts with %q", line)
 	}
 }
 
@@ -628,13 +647,13 @@ func TestRestoring(t *testing.T) {
 	if back.State != store.BackupDone || back.Size != 1024 || back.Kept || state != docker.StateExited || f.state("shop-db-1") != docker.StateRunning {
 		t.Errorf("the restoration: %+v; the database was %s and is %s", back, state, f.state("shop-db-1"))
 	}
-	c := f.engine.Copiers[len(f.engine.Copiers)-1]
-	if !c.Spec.Write || !slices.Equal(c.Spec.Volumes, []string{"shop_data"}) {
-		t.Errorf("the container of the restoration: %+v", c.Spec)
+	desk, worker := f.engine.Copiers[len(f.engine.Copiers)-2], f.engine.Copiers[len(f.engine.Copiers)-1]
+	if desk.Spec.Write || desk.Spec.Folder != "/mnt/disk" || !worker.Spec.Write || worker.Spec.Volume != "shop_data" || worker.Spec.Beside != desk.ID() {
+		t.Errorf("the containers of the restoration: %+v, %+v", desk.Spec, worker.Spec)
 	}
 	from := plan.Folder + "/" + run.Stamp + "/volumes/"
 	back = f.restored(t, run.ID, RestoreRequest{Targets: []Target{{Volume: "files", As: "files-old"}}})
-	if back.State != store.BackupDone || !slices.Equal(f.other.fetched, []string{from + "shop_data -> shop_data/", from + "files -> files-old/"}) {
+	if back.State != store.BackupDone || !slices.Equal(f.other.fetched, []string{from + "shop_data -> shop_data", from + "files -> files-old"}) {
 		t.Errorf("with another name: %+v, %v", back, f.other.fetched)
 	}
 	volume := func(name string) *docker.Volume {
@@ -682,7 +701,7 @@ func TestRestoring(t *testing.T) {
 		t.Errorf("the volume of the stack is %+v", v)
 	}
 	f.stacks.refuse = spec.Forbidden("container.host_access", "privileged")
-	if back = f.restored(t, run.ID, RestoreRequest{Stack: "shop"}); back.State != store.BackupFailed || back.Problem != problemStack || !strings.Contains(back.Detail, "privileged") {
+	if back = f.restored(t, run.ID, RestoreRequest{Stack: "shop"}); back.State != store.BackupFailed || back.Problem != problemStackAccess || !strings.Contains(back.Detail, "privileged") {
 		t.Errorf("a stack that cannot be deployed: %+v", back)
 	}
 }
@@ -718,6 +737,194 @@ func TestARestorationThatEndsInTheMiddle(t *testing.T) {
 	}
 	if f.state("shop-web-1") != docker.StateExited || f.state("shop-db-1") != docker.StateExited {
 		t.Error("the applications of a volume that is not complete run")
+	}
+
+	// What is not complete is not copied, and the volume that came back is.
+	f.other.mu.Lock()
+	f.other.refuse = ""
+	f.other.mu.Unlock()
+	good, bad := f.plan(t, func(d *PlanDraft) { d.Name, d.Volumes = "Good", []string{"files"} }), f.plan(t, func(d *PlanDraft) { d.Name = "Bad" })
+	if run := f.copied(t, good); run.State != store.BackupDone {
+		t.Errorf("the copy of the volume that came back: %+v", run)
+	}
+	if run := f.copied(t, bad); run.State != store.BackupFailed || run.Problem != problemHalf || run.Detail != "shop_data" || run.Kept {
+		t.Errorf("the copy of the one that did not: %+v", run)
+	}
+	if again := f.restored(t, run.ID, RestoreRequest{Targets: []Target{{Volume: "shop_data"}}}); again.State != store.BackupDone || again.Content.Incomplete {
+		t.Errorf("restoring it again: %+v", again)
+	}
+	if run := f.copied(t, bad); run.State != store.BackupDone {
+		t.Errorf("the copy after that: %+v", run)
+	}
+
+	// Somebody writes over the copy in the middle.
+	f.other.during = func(context.Context) {
+		f.other.mu.Lock()
+		defer f.other.mu.Unlock()
+		f.other.copies[name] = text + " "
+	}
+	back = f.restored(t, run.ID, RestoreRequest{Targets: []Target{{Volume: "files"}}})
+	f.other.during = nil
+	if back.Problem != problemChanged || !back.Content.Incomplete {
+		t.Errorf("a copy that changed in the middle: %+v", back)
+	}
+	if run := f.copied(t, good); run.Problem != problemHalf {
+		t.Errorf("the copy of a volume with a part of another: %+v", run)
+	}
+	// Who deletes that restoration says that the volume is good.
+	if err := f.Forget(t.Context(), back.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if run := f.copied(t, good); run.State != store.BackupDone {
+		t.Errorf("the copy after deleting the restoration: %+v", run)
+	}
+}
+
+// Whoever writes in a volume can make rsync read any file of its container.
+func TestTheContainerOfAVolumeHasNothingElse(t *testing.T) {
+	f := newFixture(t)
+	name, _, err := f.Places.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ssh, err := f.SavePlace(t.Context(), 0, PlaceDraft{Name: "SSH", Kind: KindSSH, Address: "backup.example.com", Port: 22, Username: "ana", Path: "/backups", Key: name, Fingerprint: remote.Fingerprint(hostKey)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := f.SavePlace(t.Context(), 0, PlaceDraft{Name: "Service", Kind: KindRsync, Address: "nas.example.com", Port: 873, Username: "ana", Area: "copies", Secret: "the password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := f.Places.open(t.Context(), ssh.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := f.plan(t, func(d *PlanDraft) {
+		d.Volumes, d.Places, d.Stop = []string{"alone", "files", "shop_data"}, []int64{f.place, ssh.ID, service.ID}, true
+	})
+	runs, err := f.Start(t.Context(), plan.ID, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range runs {
+		if run := f.ended(t, run.ID); run.State != store.BackupDone {
+			t.Fatalf("the copy in %s: %+v", run.PlaceName, run)
+		}
+	}
+	workers, secret := 0, ""
+	for _, c := range f.engine.Copiers {
+		if !c.Closed {
+			t.Errorf("a container stayed: %+v", c.Spec)
+		}
+		if c.Spec.Folder != "" && c.Spec.Network {
+			t.Errorf("the container with the folder reaches the network: %+v", c.Spec)
+		}
+		if password, found := strings.CutPrefix(string(c.Files[serviceUsers]), "copy:"); found {
+			secret = strings.TrimSpace(password)
+		}
+		for _, command := range c.Commands {
+			for _, text := range []string{"the password", strings.TrimSpace(key.secret), secret} {
+				if text != "" && strings.Contains(strings.Join(command, " "), text) {
+					t.Errorf("a secret is in the command %v", command)
+				}
+			}
+		}
+		if c.Spec.Volume == "" {
+			continue
+		}
+		workers++
+		if c.Spec.Folder != "" || c.Spec.Write || c.Spec.Network == (c.Spec.Beside != "") {
+			t.Errorf("the container of a volume: %+v", c.Spec)
+		}
+		for name, content := range c.Files {
+			if name != sshConfig && name != sshHosts || strings.Contains(string(content), "PRIVATE KEY") {
+				t.Errorf("the container of a volume has the file %s", name)
+			}
+		}
+	}
+	if workers != 9 || secret == "" {
+		t.Errorf("%d containers of the volumes, and the service has the password %q", workers, secret)
+	}
+}
+
+func TestAnotherServerWaitsForAPerson(t *testing.T) {
+	f := newFixture(t)
+	plan := f.plan(t, func(d *PlanDraft) { d.Mode, d.Enabled, d.Every = modeMirror, true, everyHour })
+	run := f.copied(t, plan)
+	if run.State != store.BackupDone {
+		t.Fatalf("the copy: %+v", run)
+	}
+	if moved, err := f.Moved(t.Context()); moved || err != nil {
+		t.Errorf("the same server moved: %v, %v", moved, err)
+	}
+	// Somebody brings the panel back in a new server.
+	f.engine.Set(func(e *dockertest.Fake) { e.InfoValue.ID = "two" })
+	if moved, err := f.Moved(t.Context()); !moved || err != nil {
+		t.Errorf("another server did not move: %v, %v", moved, err)
+	}
+	_, err := f.Start(t.Context(), plan.ID, "", true)
+	refusedWith(t, "a copy of another server", err, "backup.moved")
+	f.pass(3 * time.Hour)
+	time.Sleep(50 * time.Millisecond)
+	if runs, _ := f.Runs(t.Context()); len(runs) != 1 {
+		t.Fatalf("the schedule ran in another server: %+v", runs)
+	}
+	// What it is for is to bring the data back.
+	if back := f.restored(t, run.ID, RestoreRequest{Targets: []Target{{Volume: "shop_data"}}}); back.State != store.BackupDone {
+		t.Errorf("the restoration: %+v", back)
+	}
+	if err := f.Confirm(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for range 400 {
+		if runs, _ := f.Runs(t.Context()); len(runs) == 3 {
+			f.ended(t, runs[0].ID)
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Error("the schedule did not go on")
+}
+
+func TestACopyOfOtherVolumesDeletesNothing(t *testing.T) {
+	f := newFixture(t)
+	plan := f.plan(t, func(d *PlanDraft) { d.Kind, d.Stack, d.Mode = kindStack, "shop", modeMirror })
+	first := f.copied(t, plan)
+	if first.State != store.BackupDone {
+		t.Fatalf("the copy: %+v", first)
+	}
+	f.engine.Set(func(e *dockertest.Fake) { e.StoredVolumes = e.StoredVolumes[2:] })
+	run := f.copied(t, plan)
+	if run.State != store.BackupFailed || run.Problem != problemReplaced || run.Kept {
+		t.Errorf("a copy without the volumes of the last one: %+v", run)
+	}
+	if text := f.other.copies[plan.Folder+"/"+latest]; !strings.Contains(text, "shop_data") {
+		t.Errorf("the place has %q", text)
+	}
+	if first, _ = f.Run(t.Context(), first.ID); !first.Kept {
+		t.Error("the history lost the good copy")
+	}
+	// Without that copy, there is nothing to lose.
+	if err := f.Forget(t.Context(), first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if run := f.copied(t, plan); run.State != store.BackupDone {
+		t.Errorf("the copy after deleting the old one: %+v", run)
+	}
+}
+
+func TestTheProgressOfTheWhole(t *testing.T) {
+	var got []string
+	whole := newMeter([]part{{size: 99}, {size: 299}, {}}, func(done int64, percent int) { got = append(got, fmt.Sprint(done, " ", percent)) })
+	first := whole.part(part{size: 99})
+	first(10, 50)
+	first(20, 100)
+	second := whole.part(part{size: 299})
+	second(0, -1)
+	second(30, 100)
+	whole.part(part{})(1, 100)
+	if want := []string{"10 12", "20 24", "20 -1", "50 99", "51 100"}; !slices.Equal(got, want) {
+		t.Errorf("it went %q, want %q", got, want)
 	}
 }
 
@@ -782,10 +989,10 @@ func TestTheWholeServerAndThePanel(t *testing.T) {
 		t.Fatalf("the copy of the panel: %+v", run)
 	}
 	files := f.engine.Copiers[len(f.engine.Copiers)-1].Files
-	if !strings.HasPrefix(string(files["/copy/panel/opendeploy.db"]), "SQLite format 3") || len(files["/copy/panel/secret.key"]) == 0 {
+	if !strings.HasPrefix(string(files[panelFolder+"/opendeploy.db"]), "SQLite format 3") || len(files[panelFolder+"/secret.key"]) == 0 {
 		t.Error("the copy does not have the database and the key of the panel")
 	}
-	if _, found := files["/copy/panel/tls/cert.pem"]; found {
+	if _, found := files[panelFolder+"/tls/cert.pem"]; found {
 		t.Error("the copy has a file that does not exist")
 	}
 	_, err := f.Restore(t.Context(), run.ID, RestoreRequest{Targets: []Target{{Volume: "panel"}}, Access: true})
@@ -800,7 +1007,7 @@ func TestSearching(t *testing.T) {
 		t.Errorf("the panel knows every copy, and found %d: %v", n, err)
 	}
 	f.other.mu.Lock()
-	lost := `{"version":1,"name":"Old","kind":"volumes","server":"gone","created":"2026-01-02T03:04:05Z","size":7,"volumes":[{"name":"old","labels":{"evil":"1"}}]}`
+	lost := `{"version":1,"name":"Old","kind":"volumes","server":"gone","created":"2026-01-02T03:04:05Z","size":7,"volumes":[{"name":"old","labels":{"evil":"1"}}],"stacks":[{"name":"evil","file":"services: {}"}]}`
 	f.other.copies["old-abcd2345/20260102T030405Z"] = lost
 	f.other.copies["../20260102T030405Z"] = lost
 	f.other.copies["bad-abcd2345/20260102T030405Z"] = strings.Replace(lost, `"old"`, `"../../etc"`, 1)
@@ -822,6 +1029,13 @@ func TestSearching(t *testing.T) {
 	refusedWith(t, "restoring what somebody found", err, "backup.needs_access")
 	if back := f.restored(t, old.ID, RestoreRequest{Targets: []Target{{Volume: "old"}}, Access: true}); back.State != store.BackupDone {
 		t.Errorf("an administrator restores it: %+v", back)
+	}
+	// The place can have a stack that wants the server.
+	for _, access := range []bool{false, true} {
+		back := f.restored(t, old.ID, RestoreRequest{Stack: "evil", Access: true, StackAccess: access})
+		if got := f.stacks.access[len(f.stacks.access)-1]; back.State != store.BackupDone || got != access {
+			t.Errorf("the stack with access %v had %v: %+v", access, got, back)
+		}
 	}
 }
 

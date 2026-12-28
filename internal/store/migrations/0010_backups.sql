@@ -114,3 +114,15 @@ CREATE INDEX backup_runs_by_server ON backup_runs (server_id, created_at, id);
 CREATE INDEX backup_runs_by_place ON backup_runs (place_id, folder, stamp);
 CREATE INDEX backup_runs_by_plan ON backup_runs (plan_id);
 CREATE INDEX backup_runs_by_source ON backup_runs (source_id);
+
+-- The volumes whose last restoration did not end well. They have a part of a
+-- copy, so nobody copies them. Whoever deletes that restoration from the
+-- history says that they are good.
+CREATE TABLE backup_half_restored (
+    server_id INTEGER NOT NULL REFERENCES servers (id) ON DELETE CASCADE,
+    volume    TEXT NOT NULL,
+    run_id    INTEGER NOT NULL REFERENCES backup_runs (id) ON DELETE CASCADE,
+    PRIMARY KEY (server_id, volume)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX backup_half_restored_by_run ON backup_half_restored (run_id);

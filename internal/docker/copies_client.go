@@ -28,6 +28,14 @@ const (
 	copierLife = 7 * 24 * 60 * 60
 	// copierBase is what its image starts from.
 	copierBase = "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+	// copierNetwork is for the ones that reach other servers. Without it, they
+	// would share the one of Docker with the containers of anybody, and one of
+	// those could answer in the place of the other server.
+	copierNetwork = "opendeploy-copies"
+	// copierAge is when the panel builds the image again, to have the fixes of
+	// rsync and of SSH. If it cannot, it tries again after copierRetry.
+	copierAge   = 30 * 24 * time.Hour
+	copierRetry = 24 * time.Hour
 	// maxProblems is how much of the error output of a program the panel keeps.
 	maxProblems = 8 << 10
 	// maxProgress is the longest line of a program that it reads.
@@ -36,7 +44,7 @@ const (
 
 // copierFile builds the image of rsync, with the client of SSH.
 const copierFile = "FROM " + copierBase + `
-RUN apk add --no-cache rsync openssh-client-default && mkdir -p ` + CopierVolumes + " " + CopierEmpty + " && chmod 700 " + CopierEmpty + `
+RUN apk add --no-cache rsync openssh-client-default && mkdir -m 700 ` + CopierVolume + " " + CopierFolder + " " + CopierJob + " " + CopierEmpty + `
 `
 
 // copierVersion changes with that file, so a new version of the panel does not
@@ -48,21 +56,43 @@ const copierVersionLabel = "io.opendeploy.copy.version"
 
 // CopierImage builds the image when it is not there, or when it is old.
 func (c *Client) CopierImage(ctx context.Context, known string) (string, error) {
+	works := false
 	if known != "" {
 		result, err := c.api.ImageInspect(ctx, known)
 		if err = translate(err); err != nil && !errors.Is(err, ErrNotFound) {
 			return "", err
 		}
-		if err == nil && result.Config != nil && result.Config.Labels[copierVersionLabel] == copierVersion {
+		works = err == nil && result.Config != nil && result.Config.Labels[copierVersionLabel] == copierVersion
+		if works && !c.renewsCopier(result.Created) {
 			return known, nil
 		}
 	}
 	id, err := c.buildCopier(ctx)
+	if err != nil && works && ctx.Err() == nil {
+		// The server can be without the Internet. The old one still copies.
+		return known, nil
+	}
 	if err == nil && known != "" && id != known {
 		// A copy that still uses the old one keeps it.
 		_, _ = c.api.ImageRemove(ctx, known, client.ImageRemoveOptions{PruneChildren: true})
 	}
 	return id, err
+}
+
+// renewsCopier says whether an image that works is so old that the panel has to
+// build another one, and did not try it already today.
+func (c *Client) renewsCopier(created string) bool {
+	at, err := time.Parse(time.RFC3339Nano, created)
+	if err != nil || time.Since(at) < copierAge {
+		return false
+	}
+	c.changingMu.Lock()
+	defer c.changingMu.Unlock()
+	if time.Since(c.copierTried) < copierRetry {
+		return false
+	}
+	c.copierTried = time.Now()
+	return true
 }
 
 func (c *Client) buildCopier(ctx context.Context) (string, error) {
@@ -84,6 +114,8 @@ func (c *Client) buildCopier(ctx context.Context) (string, error) {
 			return w.Close()
 		},
 	}
+	// The panel asks for the identifier by this name when the image is ready.
+	defer c.ReserveImages([]string{spec.Name})()
 	var said strings.Builder
 	id, err := c.BuildImage(ctx, spec, ChangeOptions{AllowHostAccess: true}, func(text string) {
 		if said.Len() < 64<<10 {
@@ -102,24 +134,33 @@ func (c *Client) buildCopier(ctx context.Context) (string, error) {
 func copierPlan(spec CopierSpec) blueprint {
 	host := &container.HostConfig{
 		Init: ptr(true), AutoRemove: true, NetworkMode: "none",
-		CapDrop: []string{"ALL"}, CapAdd: []string{"DAC_READ_SEARCH"}, SecurityOpt: []string{"no-new-privileges"},
+		CapDrop: []string{"ALL"}, CapAdd: []string{"DAC_OVERRIDE"}, SecurityOpt: []string{"no-new-privileges"},
 		LogConfig: container.LogConfig{Type: "none"},
 	}
-	if spec.Network {
-		host.NetworkMode = "bridge"
+	switch {
+	case spec.Beside != "":
+		host.NetworkMode = container.NetworkMode("container:" + spec.Beside)
+	case spec.Network:
+		host.NetworkMode = copierNetwork
 	}
-	if spec.Write || len(spec.Folders) > 0 {
-		host.CapAdd = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "MKNOD", "SETFCAP"}
+	if spec.Write {
+		host.CapAdd = append(host.CapAdd, "CHOWN", "FOWNER", "FSETID", "MKNOD", "SETFCAP")
 	}
-	for _, name := range spec.Volumes {
+	if spec.Volume != "" {
 		host.Mounts = append(host.Mounts, mount.Mount{
-			Type: mount.TypeVolume, Source: name, Target: path.Join(CopierVolumes, name), ReadOnly: !spec.Write,
+			Type: mount.TypeVolume, Source: spec.Volume, Target: CopierVolume, ReadOnly: !spec.Write,
 			VolumeOptions: &mount.VolumeOptions{NoCopy: true},
 		})
+		// Nothing that a copy writes can change the programs.
+		host.ReadonlyRootfs = true
+		host.Tmpfs = map[string]string{CopierJob: "size=1m,mode=700"}
 	}
-	for i, folder := range spec.Folders {
+	if spec.Folder != "" {
+		// The daemon of rsync only sees the folder, and changes to root, which it
+		// already is.
+		host.CapAdd = append(host.CapAdd, "SYS_CHROOT", "SETUID", "SETGID")
 		host.Mounts = append(host.Mounts, mount.Mount{
-			Type: mount.TypeBind, Source: folder, Target: path.Join(CopierFolders, strconv.Itoa(i)),
+			Type: mount.TypeBind, Source: spec.Folder, Target: CopierFolder, ReadOnly: !spec.Write,
 			// Otherwise a disk that is not there becomes a folder of the main one.
 			BindOptions: &mount.BindOptions{CreateMountpoint: false},
 		})
@@ -138,31 +179,16 @@ func ptr[T any](value T) *T { return &value }
 
 // OpenCopier starts the container of a copy.
 func (c *Client) OpenCopier(ctx context.Context, spec CopierSpec, options ChangeOptions) (Copier, error) {
-	own, err := c.panelVolumes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if slices.ContainsFunc(spec.Volumes, func(name string) bool { return slices.Contains(own, name) || ofThePanel(name) }) {
-		return nil, &HostAccessError{Reasons: []string{HostPanel}}
-	}
-	if !options.AllowHostAccess {
-		access, err := c.VolumeAccess(ctx, spec.Volumes)
-		if err != nil {
+	if spec.Volume != "" {
+		if spec.Folder != "" {
+			return nil, ErrCopier
+		}
+		if err := c.copiable(ctx, spec, options); err != nil {
 			return nil, err
 		}
-		for _, name := range spec.Volumes {
-			if len(access[name]) > 0 {
-				return nil, &HostAccessError{Reasons: access[name]}
-			}
-		}
 	}
-	for _, name := range spec.Volumes {
-		_, err := c.api.VolumeInspect(ctx, name, client.VolumeInspectOptions{})
-		labels, create := spec.Create[name]
-		if err = translate(err); create && errors.Is(err, ErrNotFound) {
-			err = c.createVolume(ctx, VolumeSpec{Name: name, Labels: labels}, options)
-		}
-		if err != nil {
+	if spec.Network {
+		if err := c.haveCopierNetwork(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -178,6 +204,47 @@ func (c *Client) OpenCopier(ctx context.Context, spec CopierSpec, options Change
 	return copier, nil
 }
 
+// copiable fails when a copier cannot have its volume, and creates it if it has
+// to.
+func (c *Client) copiable(ctx context.Context, spec CopierSpec, options ChangeOptions) error {
+	own, err := c.panelVolumes(ctx)
+	if err != nil {
+		return err
+	}
+	if slices.Contains(own, spec.Volume) || ofThePanel(spec.Volume) {
+		return &HostAccessError{Reasons: []string{HostPanel}}
+	}
+	if !options.AllowHostAccess {
+		access, err := c.VolumeAccess(ctx, []string{spec.Volume})
+		if err != nil {
+			return err
+		}
+		if reasons := access[spec.Volume]; len(reasons) > 0 {
+			return &HostAccessError{Reasons: reasons}
+		}
+	}
+	_, err = c.api.VolumeInspect(ctx, spec.Volume, client.VolumeInspectOptions{})
+	if err = translate(err); spec.Create && errors.Is(err, ErrNotFound) {
+		// Only the panel says of which stack a volume is.
+		return c.createVolume(ctx, VolumeSpec{Name: spec.Volume, Labels: spec.Labels}, options)
+	}
+	return err
+}
+
+// haveCopierNetwork creates the network of the copiers if it is not there.
+func (c *Client) haveCopierNetwork(ctx context.Context) error {
+	_, err := c.api.NetworkInspect(ctx, copierNetwork, client.NetworkInspectOptions{})
+	if err = translate(err); !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	_, err = c.createNetwork(ctx, NetworkSpec{Name: copierNetwork}, map[string]string{"com.docker.network.bridge.enable_icc": "false"}, ChangeOptions{AllowHostAccess: true})
+	if errors.Is(err, ErrNameTaken) {
+		// Another copy created it at the same time.
+		return nil
+	}
+	return err
+}
+
 // noFolder recognizes what Docker says about a path that is not there.
 func noFolder(err error) error {
 	if text := err.Error(); strings.Contains(text, "bind source path does not exist") {
@@ -186,10 +253,15 @@ func noFolder(err error) error {
 	return err
 }
 
-// isCopier recognizes the container of a copy.
+// isCopier recognizes the container of a copy. Only who has access to the server
+// gives that name to another one: see nearProxy.
 func isCopier(item container.Summary) bool {
-	_, marked := item.Labels[copierLabel]
-	return marked && slices.ContainsFunc(item.Names, func(name string) bool { return strings.HasPrefix(name, "/"+copierName) })
+	return slices.ContainsFunc(item.Names, func(name string) bool { return isCopierNamed(name, item.Labels) })
+}
+
+func isCopierNamed(name string, labels map[string]string) bool {
+	_, marked := labels[copierLabel]
+	return marked && strings.HasPrefix(strings.TrimPrefix(name, "/"), copierName)
 }
 
 // CleanCopiers deletes the containers that the copies of an owner left.
@@ -356,9 +428,12 @@ func (o *copier) Close() {
 	o.c.discard(ctx, o.id)
 }
 
+// ID is the identifier of the container.
+func (o *copier) ID() string { return o.id }
+
 // Run runs a program in the container.
-func (o *copier) Run(ctx context.Context, command []string, line func(text string)) (int, string, error) {
-	created, err := o.c.api.ExecCreate(ctx, o.id, client.ExecCreateOptions{AttachStdout: true, AttachStderr: true, Cmd: command})
+func (o *copier) Run(ctx context.Context, command []string, input string, line func(text string)) (int, string, error) {
+	created, err := o.c.api.ExecCreate(ctx, o.id, client.ExecCreateOptions{AttachStdin: input != "", AttachStdout: true, AttachStderr: true, Cmd: command})
 	if err != nil {
 		return 0, "", translate(err)
 	}
@@ -369,6 +444,11 @@ func (o *copier) Run(ctx context.Context, command []string, line func(text strin
 	defer attached.Close()
 	stop := context.AfterFunc(ctx, attached.Close)
 	defer stop()
+	if input != "" {
+		// A program that ends before it reads everything says why by itself.
+		_, _ = io.WriteString(attached.Conn, input)
+		_ = attached.CloseWrite()
+	}
 	said, problems := &progressLines{line: line}, &lastBytes{}
 	err = separate(said, problems, attached.Reader)
 	said.flush()

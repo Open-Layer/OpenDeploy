@@ -62,12 +62,16 @@ func (c *Client) startable(options ChangeOptions, containers ...container.Inspec
 	return nil
 }
 
-// nearProxy says why a new container would be in the way of the proxy, or
-// nothing.
+// nearProxy says why a new container would be in the way of the proxy or of the
+// copies, or nothing.
 func (c *Client) nearProxy(ctx context.Context, plan blueprint) ([]string, error) {
 	var reasons []string
 	if c.takesPort(plan.host) {
 		reasons = append(reasons, HostProxyPort)
+	}
+	if strings.HasPrefix(plan.name, copierName) {
+		// The panel tells its copies by their name.
+		reasons = append(reasons, HostPanel)
 	}
 	names := []string{string(plan.host.NetworkMode)}
 	if plan.main != nil {
@@ -78,11 +82,11 @@ func (c *Client) nearProxy(ctx context.Context, plan blueprint) ([]string, error
 	for name := range plan.others {
 		names = append(names, name)
 	}
-	inside, err := c.isProxyNetwork(ctx, names...)
+	inside, err := c.isPanelNetwork(ctx, names...)
 	if err != nil {
 		return nil, err
 	}
-	if inside {
+	if inside && !slices.Contains(reasons, HostPanel) {
 		reasons = append(reasons, HostPanel)
 	}
 	return reasons, nil
@@ -100,13 +104,27 @@ func (c *Client) awayFromProxy(ctx context.Context, plan blueprint, options Chan
 	return err
 }
 
-// isProxyNetwork says whether one of these is the network of the proxy. Docker
-// also takes an identifier, or the start of it, as the name of a network.
+// isPanelNetwork says whether one of these is a network of the panel: the one of
+// the proxy, or the one of the copies.
+func (c *Client) isPanelNetwork(ctx context.Context, names ...string) (bool, error) {
+	if home, err := c.isProxyNetwork(ctx, names...); err != nil || home {
+		return home, err
+	}
+	return c.isNetwork(ctx, copierNetwork, names)
+}
+
+// isProxyNetwork says whether one of these is the network of the proxy.
 func (c *Client) isProxyNetwork(ctx context.Context, names ...string) (bool, error) {
-	if slices.Contains(names, ProxyName) {
+	return c.isNetwork(ctx, ProxyName, names)
+}
+
+// isNetwork says whether one of these is a network. Docker also takes an
+// identifier, or the start of it, as the name of one.
+func (c *Client) isNetwork(ctx context.Context, wanted string, names []string) (bool, error) {
+	if slices.Contains(names, wanted) {
 		return true, nil
 	}
-	found, err := c.api.NetworkInspect(ctx, ProxyName, client.NetworkInspectOptions{})
+	found, err := c.api.NetworkInspect(ctx, wanted, client.NetworkInspectOptions{})
 	if err = translate(err); errors.Is(err, ErrNotFound) {
 		return false, nil
 	}

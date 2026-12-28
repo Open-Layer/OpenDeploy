@@ -18,8 +18,10 @@ type RestoreRequest struct {
 	// Stack is the one to create again, or empty.
 	Stack string
 	By    string
-	// Access says that whoever asks has access to the server.
-	Access bool
+	// Access says that whoever asks has access to the server, and StackAccess that
+	// the stack of a copy that somebody found in a place can have it too.
+	Access      bool
+	StackAccess bool
 }
 
 // Restore starts to bring a copy back.
@@ -60,7 +62,7 @@ func (s *Service) Restore(ctx context.Context, id int64, request RestoreRequest)
 	out, err := s.Store.AddBackupRun(ctx, store.BackupRun{
 		Server: s.Server, Action: "restore", Source: run.ID, Plan: run.Plan, Place: run.Place, PlanName: run.PlanName, PlaceName: run.PlaceName, Folder: run.Folder, Stamp: run.Stamp,
 		Kind: run.Kind, Origin: "person", Username: request.By, State: store.BackupWaiting, HostAccess: request.Access, CreatedAt: s.Now(),
-		Content: Content{Targets: request.Targets, Stack: request.Stack}.text(),
+		Content: Content{Targets: request.Targets, Stack: request.Stack, StackAccess: request.StackAccess && request.Access && request.Stack != ""}.text(),
 	})
 	if err == nil {
 		s.notice()
@@ -121,18 +123,7 @@ func (s *Service) restore(ctx context.Context, run *store.BackupRun) error {
 	if err != nil {
 		return err
 	}
-	need := docker.CopierSpec{Write: true, Create: map[string]map[string]string{}}
-	var names []string
-	for _, t := range want.Targets {
-		names = append(names, t.name())
-		need.Create[t.name()] = nil
-		if at := slices.IndexFunc(have.Volumes, func(v Volume) bool { return v.Name == t.name() }); at >= 0 && t.name() == t.Volume {
-			// It is again of its stack.
-			need.Create[t.name()] = have.Volumes[at].Labels
-		}
-	}
-	need.Volumes = names
-	way, err := s.open(ctx, place, need, run.HostAccess)
+	way, err := s.open(ctx, place, errand{volumes: len(want.Targets) > 0}, run.HostAccess)
 	if err != nil {
 		return err
 	}
@@ -141,7 +132,8 @@ func (s *Service) restore(ctx context.Context, run *store.BackupRun) error {
 	if err != nil {
 		return err
 	}
-	if have.Sum != "" && have.Sum != sumOf(text) {
+	sum := sumOf(text)
+	if have.Sum != "" && have.Sum != sum {
 		return problem(problemChanged, "")
 	}
 	m, err := readManifest(text)
@@ -149,7 +141,7 @@ func (s *Service) restore(ctx context.Context, run *store.BackupRun) error {
 		return err
 	}
 	if len(want.Targets) > 0 {
-		if err := s.bring(ctx, run, way, want, names); err != nil {
+		if err := s.bring(ctx, run, way, want, have.Volumes, sum); err != nil {
 			return err
 		}
 	}
@@ -158,42 +150,78 @@ func (s *Service) restore(ctx context.Context, run *store.BackupRun) error {
 	}
 	way.close()
 	s.report(Progress{Phase: phaseDeploying, Percent: -1})
-	return s.deploy(ctx, run, m, want.Stack)
+	// Whoever writes in the place could have changed the stack of a copy that the
+	// panel did not make.
+	return s.deploy(ctx, run, m, want.Stack, run.HostAccess && (source.Origin != "search" || want.StackAccess))
 }
 
-// bring writes the volumes of a copy.
-func (s *Service) bring(ctx context.Context, run *store.BackupRun, way opened, want Content, names []string) error {
+// bring writes the volumes of a copy. sum is the one of its file.
+func (s *Service) bring(ctx context.Context, run *store.BackupRun, way *opened, want Content, had []Volume, sum string) error {
+	var (
+		names []string
+		needs []docker.CopierSpec
+		parts []part
+	)
+	for _, t := range want.Targets {
+		need := docker.CopierSpec{Volume: t.name(), Write: true, Create: true}
+		if at := slices.IndexFunc(had, func(v Volume) bool { return v.Name == t.name() }); at >= 0 && t.name() == t.Volume {
+			// It is again of its stack.
+			need.Labels = had[at].Labels
+		}
+		names, needs, parts = append(names, t.name()), append(needs, need), append(parts, volumePart(t.Volume))
+		// What cannot work fails before the applications stop.
+		if err := way.with(ctx, need, func(docker.Copier) error { return nil }); err != nil {
+			return err
+		}
+	}
 	ids, err := s.stop(ctx, run, names)
 	if err != nil {
 		return err
 	}
 	// From now on, a volume can have only a part of the copy. If something
-	// fails, its application stays stopped: it could damage what is there.
-	run.Stopped = nil
-	if err := s.Store.UpdateBackupRun(ctx, *run); err != nil {
-		run.Stopped = ids
+	// fails, its application stays stopped, because it could damage what is
+	// there, and the volume is not copied.
+	want.Incomplete = true
+	run.Content, run.Stopped = want.text(), nil
+	if err := s.Store.StartRestoring(ctx, *run, names); err != nil {
+		want.Incomplete = false
+		run.Content, run.Stopped = want.text(), ids
 		s.start(ctx, run, ids)
 		return err
 	}
-	for _, t := range want.Targets {
-		progress := func(done int64, percent int) {
-			s.report(Progress{Phase: phaseRestoring, Done: run.Size + done, Percent: percent})
-		}
+	whole := newMeter(parts, func(done int64, percent int) { s.report(Progress{Phase: phaseRestoring, Done: done, Percent: percent}) })
+	for i, p := range parts {
+		progress := whole.part(p)
 		progress(0, -1)
-		done, err := way.fetch(ctx, run.Folder, run.Stamp, item{path: "volumes/" + t.Volume}, docker.CopierVolumes+"/"+t.name(), progress)
-		run.Size, run.Sent = run.Size+done.size, run.Sent+done.moved
+		err := way.with(ctx, needs[i], func(worker docker.Copier) error {
+			done, err := way.fetch(ctx, run.Folder, run.Stamp, p, worker, docker.CopierVolume, progress)
+			run.Size, run.Sent = run.Size+done.size, run.Sent+done.moved
+			return err
+		})
 		if err != nil {
-			want.Incomplete = true
-			run.Content = want.text()
+			return err
+		}
+		// Another panel can write over a mirror in the middle.
+		text, err := way.manifest(ctx, run.Folder, run.Stamp)
+		if err != nil {
+			return err
+		}
+		if sumOf(text) != sum {
+			return problem(problemChanged, "")
+		}
+		if err := s.Store.EndRestoring(ctx, s.Server, names[i]); err != nil {
 			return err
 		}
 	}
+	want.Incomplete = false
+	run.Content, run.Stopped = want.text(), ids
+	s.save(ctx, run)
 	s.start(ctx, run, ids)
 	return nil
 }
 
 // deploy creates the stack of a copy again.
-func (s *Service) deploy(ctx context.Context, run *store.BackupRun, m manifest, name string) error {
+func (s *Service) deploy(ctx context.Context, run *store.BackupRun, m manifest, name string, access bool) error {
 	at := slices.IndexFunc(m.Stacks, func(other stack) bool { return other.Name == name })
 	if at < 0 {
 		return problem(problemNoStack, name)
@@ -201,14 +229,14 @@ func (s *Service) deploy(ctx context.Context, run *store.BackupRun, m manifest, 
 	text := m.Stacks[at]
 	err := s.Stacks.Deploy(ctx, stacks.Request{
 		Source: stacks.Source{Name: name, File: text.File, Variables: text.Variables}, New: true, By: run.Username,
-	}, docker.ChangeOptions{AllowHostAccess: run.HostAccess})
+	}, docker.ChangeOptions{AllowHostAccess: access})
 	var known *spec.Error
 	if errors.As(err, &known) {
 		detail := known.Code + ": " + known.Detail
 		for _, field := range known.Fields {
 			detail += "\n" + strings.TrimSpace(field.Field+" "+field.Detail)
 		}
-		return problem(problemStack, detail)
+		return problem(stackProblem(known.Code), detail)
 	}
 	if err != nil {
 		return err
@@ -218,11 +246,20 @@ func (s *Service) deploy(ctx context.Context, run *store.BackupRun, m manifest, 
 		return err
 	}
 	if last.State != store.StackDeployed {
-		detail := last.State
+		code, detail := problemStack, last.State
 		if last.Problem != nil {
+			code = stackProblem(last.Problem.Code)
 			detail = strings.TrimSpace(last.Problem.Field + " " + last.Problem.Code + " " + last.Problem.Detail)
 		}
-		return problem(problemStack, detail)
+		return problem(code, detail)
 	}
 	return nil
+}
+
+// stackProblem says why a stack was not created, from the code of the error.
+func stackProblem(code string) string {
+	if code == "container.host_access" {
+		return problemStackAccess
+	}
+	return problemStack
 }

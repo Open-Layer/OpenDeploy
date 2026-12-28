@@ -37,6 +37,7 @@ const (
 	problemNoVolume    = "volume_missing"
 	problemNoStack     = "stack_missing"
 	problemStack       = "stack_failed"
+	problemStackAccess = "stack_access"
 	problemAccess      = "access"
 	problemStops       = "cannot_stop"
 	problemStart       = "not_started"
@@ -44,14 +45,17 @@ const (
 	problemImage       = "image"
 	problemDocker      = "docker"
 	problemInterrupted = "interrupted"
+	problemHalf        = "half_restored"
+	problemReplaced    = "replaced"
+	problemMoved       = "moved"
 	problemOther       = "other"
 )
 
 // Problems lists every one of them.
 var Problems = []string{
 	problemDenied, problemFingerprint, problemUnreachable, problemNoRsync, problemNoModule, problemNoBucket, problemNoFolder, problemReadOnly, problemFull,
-	problemPartial, problemGone, problemChanged, problemStrange, problemSecret, problemNoPlace, problemNoData, problemNoVolume, problemNoStack, problemStack,
-	problemAccess, problemStops, problemStart, problemPrune, problemImage, problemDocker, problemInterrupted, problemOther,
+	problemPartial, problemGone, problemChanged, problemStrange, problemSecret, problemNoPlace, problemNoData, problemNoVolume, problemNoStack, problemStack, problemStackAccess,
+	problemAccess, problemStops, problemStart, problemPrune, problemImage, problemDocker, problemInterrupted, problemHalf, problemReplaced, problemMoved, problemOther,
 }
 
 // Problem is why something of a copy failed.
@@ -107,13 +111,17 @@ func problemOf(err error) *Problem {
 	return out
 }
 
-// item is a part of a copy.
-type item struct {
-	// path is its folder inside of a copy, as volumes/data.
+// part is something that a copy has, in a folder of its own.
+type part struct {
+	// path is that folder, inside of the one of the copy, as volumes/data.
 	path string
 	// size is how much it has, or zero when nobody knows.
 	size int64
 }
+
+const volumesFolder = "volumes"
+
+func volumePart(name string) part { return part{path: volumesFolder + "/" + name} }
 
 // send is how something is copied.
 type send struct {
@@ -122,14 +130,12 @@ type send struct {
 	// empty. mirror writes over the one that is there.
 	previous string
 	mirror   bool
-	items    []item
+	// parts are all of them, also the ones that are not copied yet.
+	parts []part
 
 	exclude   []string
 	bandwidth int
 	compress  bool
-	// progress receives the bytes that are ready, and how much it is of the
-	// whole, from 0 to 100, or -1 when nobody knows.
-	progress func(done int64, percent int)
 }
 
 // sent is what a copy moved.
@@ -141,31 +147,46 @@ type found struct {
 	manifest      []byte
 }
 
-// transport moves copies to a place and back. The container of the copy has to
-// be open for what it reads or writes in the server.
+// reporter receives the bytes that are ready, and how much it is of the whole,
+// from 0 to 100, or -1 when nobody knows.
+type reporter func(done int64, percent int)
+
+// transport moves copies to a place and back.
 type transport interface {
 	// check writes something in the place, reads it and deletes it.
 	check(ctx context.Context) (Found, error)
 	// repeats says that copying again only takes what changed.
 	repeats() bool
-	send(ctx context.Context, s send) (sent, error)
+	// begin makes the folder of a copy ready. The file that makes it complete goes
+	// away, and also what is not one of its parts.
+	begin(ctx context.Context, s send) error
+	// needs is what the container of a volume has to be able to do, and ready
+	// lets it reach the place.
+	needs() docker.CopierSpec
+	ready(ctx context.Context, copier docker.Copier) error
+	// send copies a folder of a container.
+	send(ctx context.Context, s send, p part, from docker.Copier, folder string, progress reporter) (sent, error)
 	// finish writes the file that makes a copy complete.
 	finish(ctx context.Context, s send, manifest []byte) error
 	manifest(ctx context.Context, folder, stamp string) ([]byte, error)
-	// fetch brings a part of a copy to a folder of the container, and deletes
-	// what the folder has besides it.
-	fetch(ctx context.Context, folder, stamp string, part item, into string, progress func(done int64, percent int)) (sent, error)
+	// fetch brings a part of a copy to a folder of a container, and deletes what
+	// the folder has besides it.
+	fetch(ctx context.Context, folder, stamp string, p part, into docker.Copier, path string, progress reporter) (sent, error)
 	remove(ctx context.Context, folder string, stamps []string) error
-	find(ctx context.Context) ([]found, error)
+	// find goes through the copies of the place.
+	find(ctx context.Context, each func(found) error) error
 	close()
 }
 
 const (
 	manifestName = "opendeploy.json"
-	// maxManifest is the largest one that the panel reads, and maxFound how many
-	// copies it looks for in a place.
-	maxManifest = 16 << 20
-	maxFound    = 2000
+	// maxManifest is the largest one that the panel writes and reads. When it
+	// looks for copies, it finds at most maxFound, whose files have at most
+	// maxFoundSize together, and it looks at maxSeen names.
+	maxManifest  = 8 << 20
+	maxFound     = 2000
+	maxFoundSize = 64 << 20
+	maxSeen      = 500_000
 	// latest is the folder of the only copy of a mirror.
 	latest = "latest"
 	// stampFormat is the folder of the others.

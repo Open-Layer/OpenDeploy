@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -88,6 +89,8 @@ type Service struct {
 	jobs     sync.WaitGroup
 	// left says that there can be something to clean, or to start again.
 	left atomic.Bool
+	// waiting says that the log knows that the copies wait for a person.
+	waiting atomic.Bool
 	// ownerMu lets one at a time choose the owner.
 	ownerMu sync.Mutex
 
@@ -147,9 +150,12 @@ type Content struct {
 
 	// Targets and Stack are the ones of a restoration. Incomplete says that it
 	// ended in the middle, so its applications stay stopped.
-	Targets    []Target `json:"targets,omitempty"`
-	Stack      string   `json:"stack,omitempty"`
-	Incomplete bool     `json:"incomplete,omitempty"`
+	Targets []Target `json:"targets,omitempty"`
+	Stack   string   `json:"stack,omitempty"`
+	// StackAccess says that a person let the stack of a copy that somebody found
+	// have access to the server.
+	StackAccess bool `json:"stackAccess,omitempty"`
+	Incomplete  bool `json:"incomplete,omitempty"`
 }
 
 func (c Content) text() string {
@@ -270,7 +276,8 @@ func (s *Service) recover(ctx context.Context) bool {
 		if err := s.Engine.StartUsers(ctx, run.Stopped); errors.Is(err, docker.ErrUnavailable) {
 			return false
 		} else if err != nil {
-			s.Log.Error("some containers that a backup stopped do not start", "run", run.ID, "error", err)
+			// What Docker says can have values of the containers.
+			s.Log.Error("some containers that a backup stopped do not start", "run", run.ID)
 			run.Problem, run.Detail = problemStart, problem(problemStart, docker.Message(err)).Detail
 		}
 		run.Stopped = nil
@@ -296,10 +303,19 @@ func (s *Service) schedule(ctx context.Context) {
 		return
 	}
 	now := s.Now()
-	for _, plan := range plans {
-		if plan.Due.IsZero() || plan.Due.After(now) {
-			continue
+	plans = slices.DeleteFunc(plans, func(p store.BackupPlan) bool { return p.Due.IsZero() || p.Due.After(now) })
+	if len(plans) == 0 {
+		return
+	}
+	// An engine that does not answer fails later, and the history says it.
+	if moved, err := s.Moved(ctx); err == nil && moved {
+		if !s.waiting.Swap(true) {
+			s.Log.Warn("the backups wait until somebody says that the server has its data: it is not the one of the last copies")
 		}
+		return
+	}
+	s.waiting.Store(false)
+	for _, plan := range plans {
 		if _, err := s.add(ctx, plan, "schedule", ""); err != nil && !isBusy(err) {
 			s.Log.Error("could not start a backup", "backup", plan.ID, "error", err)
 		}
@@ -567,7 +583,7 @@ func (s *Service) remove(ctx context.Context, place int64, folder string, stamps
 	if err != nil {
 		return err
 	}
-	way, err := s.open(ctx, t, docker.CopierSpec{}, true)
+	way, err := s.open(ctx, t, errand{writes: true}, false)
 	if err != nil {
 		return err
 	}
@@ -598,16 +614,54 @@ func (s *Service) visible(err error) error {
 
 // --- The container ---
 
-// opened is a way to a place, with the container that it uses.
+// opened is a way to a place, with the containers that it uses.
 type opened struct {
 	transport
-	copier docker.Copier
+	engine docker.Engine
+	// desk has no volume. It is nil when only the panel reaches the place.
+	desk         docker.Copier
+	image, owner string
+	// access says that the volumes can be the ones of who has access to the
+	// server.
+	access  bool
+	workers map[string]docker.Copier
 }
 
-func (o opened) close() {
+// maxWorkers is how many containers of the volumes stay open until the end, as
+// between the two parts of a copy.
+const maxWorkers = 8
+
+// with opens the container of a volume, which only has that one.
+func (o *opened) with(ctx context.Context, want docker.CopierSpec, use func(worker docker.Copier) error) error {
+	if worker, found := o.workers[want.Volume]; found {
+		return use(worker)
+	}
+	needs := o.needs()
+	want.Image, want.Owner, want.Network, want.Beside = o.image, o.owner, needs.Network, needs.Beside
+	worker, err := o.engine.OpenCopier(ctx, want, docker.ChangeOptions{AllowHostAccess: o.access})
+	if err != nil {
+		return err
+	}
+	if err := o.ready(ctx, worker); err != nil {
+		worker.Close()
+		return err
+	}
+	if len(o.workers) < maxWorkers {
+		o.workers[want.Volume] = worker
+	} else {
+		defer worker.Close()
+	}
+	return use(worker)
+}
+
+func (o *opened) close() {
+	for name, worker := range o.workers {
+		worker.Close()
+		delete(o.workers, name)
+	}
 	o.transport.close()
-	if o.copier != nil {
-		o.copier.Close()
+	if o.desk != nil {
+		o.desk.Close()
 	}
 }
 
@@ -640,46 +694,90 @@ func (s *Service) owner(ctx context.Context) (string, error) {
 	return owner, s.Store.SetSetting(ctx, key, owner)
 }
 
-// open prepares the way to a place. The containers of a copy can only use the
-// volumes that spec says. access says that they can be the ones of who has
-// access to the server.
-func (s *Service) open(ctx context.Context, t target, spec docker.CopierSpec, access bool) (opened, error) {
+// errand is why somebody opens a place.
+type errand struct {
+	// writes says that the place changes, and tries that it has to create a file
+	// of another user.
+	writes, tries bool
+	// panel says that the desk has the files of the panel, and volumes that it
+	// also needs the containers of some volumes.
+	panel, volumes bool
+}
+
+// open prepares the way to a place. access says that the volumes can be the
+// ones of who has access to the server.
+func (s *Service) open(ctx context.Context, t target, why errand, access bool) (*opened, error) {
 	if t.Server != 0 && t.Server != s.Server {
-		return opened{}, problem(problemNoPlace, "the place is only for another server")
+		return nil, problem(problemNoPlace, "the place is only for another server")
 	}
-	var (
-		out opened
-		err error
-	)
-	if t.Kind != KindS3 || len(spec.Volumes) > 0 || spec.Write {
-		if spec.Image, err = s.image(ctx); err != nil {
-			return opened{}, err
+	out := &opened{engine: s.Engine, access: access, workers: map[string]docker.Copier{}}
+	var err error
+	if t.Kind != KindS3 || why.panel || why.volumes {
+		if out.image, err = s.image(ctx); err != nil {
+			return nil, err
 		}
-		if spec.Owner, err = s.owner(ctx); err != nil {
-			return opened{}, err
+		if out.owner, err = s.owner(ctx); err != nil {
+			return nil, err
 		}
+	}
+	if t.Kind != KindS3 || why.panel {
+		desk := docker.CopierSpec{Image: out.image, Owner: out.owner, Write: why.tries}
 		switch t.Kind {
 		case KindFolder:
-			spec.Folders = []string{t.Path}
+			desk.Folder, desk.Write = t.Path, why.writes
 		case KindSSH, KindRsync:
-			spec.Network = true
+			desk.Network = true
 		}
-		if out.copier, err = s.Engine.OpenCopier(ctx, spec, docker.ChangeOptions{AllowHostAccess: access}); err != nil {
-			return opened{}, err
+		if out.desk, err = s.Engine.OpenCopier(ctx, desk, docker.ChangeOptions{}); err != nil {
+			return nil, err
 		}
 	}
 	if t.Kind == KindS3 {
-		out.transport, err = openBucket(t, out.copier)
+		out.transport, err = openBucket(t)
 	} else {
-		out.transport, err = openRsync(ctx, t, out.copier)
+		out.transport, err = openRsync(ctx, t, out.desk)
 	}
 	if err != nil {
-		if out.copier != nil {
-			out.copier.Close()
+		if out.desk != nil {
+			out.desk.Close()
 		}
-		return opened{}, err
+		return nil, err
 	}
 	return out, nil
+}
+
+func (s *Service) engineKey() string { return "backup.engine." + strconv.FormatInt(s.Server, 10) }
+
+// Moved says whether the Docker is another one than the one of the copies, as
+// when somebody brings the panel back in a new server. Its copies wait then:
+// the volumes can be empty, and a copy of them would take the place of the good
+// ones.
+func (s *Service) Moved(ctx context.Context) (bool, error) {
+	info, err := s.Engine.Info(ctx)
+	if err != nil {
+		return false, err
+	}
+	known, found, err := s.Store.Setting(ctx, s.engineKey())
+	if err != nil || info.ID == "" {
+		return false, err
+	}
+	if !found {
+		return false, s.Store.SetSetting(ctx, s.engineKey(), info.ID)
+	}
+	return known != info.ID, nil
+}
+
+// Confirm says that the server has its data, so its copies go on.
+func (s *Service) Confirm(ctx context.Context) error {
+	info, err := s.Engine.Info(ctx)
+	if err != nil {
+		return s.Explain(err)
+	}
+	if err := s.Store.SetSetting(ctx, s.engineKey(), info.ID); err != nil {
+		return err
+	}
+	s.notice()
+	return nil
 }
 
 // --- The places ---
@@ -714,8 +812,7 @@ func (s *Service) try(ctx context.Context, id int64, draft PlaceDraft) (target, 
 	// It can have another key now, and the person sees it.
 	tested := t
 	tested.HostKey, tested.Keeps = "", ""
-	// To write a file of another user, the container needs to be able to.
-	way, err := s.open(ctx, tested, docker.CopierSpec{Write: t.Kind != KindS3}, true)
+	way, err := s.open(ctx, tested, errand{writes: true, tries: true}, false)
 	if err != nil {
 		return target{}, Found{}, s.visible(err)
 	}
@@ -736,40 +833,33 @@ func (s *Service) Search(ctx context.Context, id int64) (int, error) {
 		return 0, err
 	}
 	defer end()
-	way, err := s.open(ctx, t, docker.CopierSpec{}, true)
+	way, err := s.open(ctx, t, errand{}, false)
 	if err != nil {
 		return 0, s.visible(err)
 	}
 	defer way.close()
-	copies, err := way.find(ctx)
-	if err != nil {
-		return 0, s.visible(err)
-	}
 	added := 0
-	for _, copied := range copies {
+	err = way.find(ctx, func(copied found) error {
 		known, err := s.Store.KeptBackups(ctx, s.Server, id, copied.folder)
-		if err != nil {
-			return added, err
-		}
-		if has(known, copied.stamp) {
-			continue
+		if err != nil || has(known, copied.stamp) {
+			return err
 		}
 		m, err := readManifest(copied.manifest)
 		if err != nil {
 			// Another program can have files with the same name.
-			continue
+			return nil
 		}
 		_, err = s.Store.AddBackupRun(ctx, store.BackupRun{
 			Server: s.Server, Action: "copy", Place: id, PlanName: m.Name, PlaceName: t.Name, Folder: copied.folder, Stamp: copied.stamp, Kind: m.Kind,
 			Origin: "search", State: store.BackupDone, Kept: true, HostAccess: true, Size: m.Size, Content: m.content(copied.manifest).text(),
 			CreatedAt: m.Created, StartedAt: m.Created, EndedAt: m.Created,
 		})
-		if err != nil {
-			return added, err
+		if err == nil {
+			added++
 		}
-		added++
-	}
-	return added, nil
+		return err
+	})
+	return added, s.visible(err)
 }
 
 func has(runs []store.BackupRun, stamp string) bool {

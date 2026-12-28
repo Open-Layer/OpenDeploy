@@ -26,9 +26,16 @@ type disk struct {
 func (d *disk) run(_ context.Context, c *dockertest.Copier, command []string) ([]string, int, string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if command[0] != "rsync" || slices.Contains(command, "--daemon") {
+		return nil, 0, ""
+	}
 	from, to := command[len(command)-2], command[len(command)-1]
 	switch {
-	case strings.HasPrefix(from, docker.CopierData+"/"), strings.HasPrefix(from, docker.CopierVolumes+"/"):
+	case slices.Contains(command, "--list-only"):
+		return []string{"-rw-------            200 2026/12/28 01:00:00 old-abcd2345/20260102T030405Z/opendeploy.json"}, 0, ""
+	case strings.HasPrefix(to, docker.CopierJob+"/found"):
+		c.Files[path.Clean(to)+"/old-abcd2345/20260102T030405Z/opendeploy.json"] = []byte(`{"version":1,"name":"Of another panel","kind":"volumes","server":"x","created":"2026-01-02T03:04:05Z","volumes":[{"name":"private"}]}`)
+	case strings.HasPrefix(from, docker.CopierVolume+"/"):
 		if d.refuse != "" {
 			return nil, 11, d.refuse
 		}
@@ -66,6 +73,7 @@ func TestBackups(t *testing.T) {
 	_, operator := p.member(admin, "oscar", rbac.Operator)
 	_, viewer := p.member(admin, "vera", rbac.Viewer)
 	there := &disk{manifests: map[string][]byte{}}
+	p.engine.InfoValue.ID = "first"
 	p.engine.CopierRun = there.run
 	p.engine.StoredVolumes = []docker.Volume{{Name: "data", Driver: "local"}, {Name: "strong", Driver: "local", OnHost: true}}
 
@@ -159,6 +167,49 @@ func TestBackups(t *testing.T) {
 		}
 	}
 
+	// What an administrator finds in the place can be of another panel.
+	if got := p.do("POST", here+"/backup-places/"+itoa(place.ID)+"/search", nil, admin); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"found":1`) {
+		t.Errorf("looking for copies: %d %s", got.Code, got.Body)
+	}
+	var all []BackupRun
+	p.do("GET", here+"/backup-runs", nil, admin).decode(t, &all)
+	at := slices.IndexFunc(all, func(r BackupRun) bool { return r.Origin == "search" })
+	if at < 0 {
+		t.Fatalf("an administrator does not see what the search found: %+v", all)
+	}
+	for _, as := range []*caller{operator, viewer} {
+		if got := p.do("GET", here+"/backup-runs", nil, as); got.Code != http.StatusOK || strings.Contains(got.Body.String(), "another panel") {
+			t.Errorf("the history says what the search found: %d %s", got.Code, got.Body)
+		}
+		if got := p.do("GET", here+"/backup-runs/"+itoa(all[at].ID), nil, as); got.Code != http.StatusNotFound || got.code(t) != "backup.no_run" {
+			t.Errorf("a copy that the search found: %d %s", got.Code, got.Body)
+		}
+	}
+
+	// The panel is in a new server: only who has access to it says that the
+	// copies can go on.
+	moved := func() bool {
+		var state BackupState
+		p.do("GET", here+"/backup-state", nil, viewer).decode(t, &state)
+		return state.Moved
+	}
+	if moved() {
+		t.Error("the server is another one")
+	}
+	p.engine.Set(func(e *dockertest.Fake) { e.InfoValue.ID = "another" })
+	if !moved() {
+		t.Error("the panel does not say that the server is another one")
+	}
+	if got := p.do("POST", here+"/backups/"+itoa(plan.ID)+"/run", nil, operator); got.Code != http.StatusConflict || got.code(t) != "backup.moved" {
+		t.Errorf("a copy of another server: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/backup-state/confirm", nil, operator); got.Code != http.StatusForbidden {
+		t.Errorf("an operator confirmed it: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/backup-state/confirm", nil, admin); got.Code != http.StatusNoContent || moved() {
+		t.Errorf("confirming it: %d %s", got.Code, got.Body)
+	}
+
 	if got := p.do("DELETE", "/backup-places/"+itoa(place.ID), nil, admin); got.Code != http.StatusConflict || got.code(t) != "backup.place_used" {
 		t.Errorf("deleting a place that is used: %d %s", got.Code, got.Body)
 	}
@@ -196,6 +247,19 @@ func TestAnOperatorDoesNotTouchTheBackupsOfAnAdministrator(t *testing.T) {
 	if done.State != "done" || !done.Protected {
 		t.Fatalf("the copy ended as %+v", done)
 	}
+	there.mu.Lock()
+	there.refuse = "rsync: a file of the server: No space left on device (28)"
+	there.mu.Unlock()
+	p.do("POST", here+"/backups/"+itoa(plan.ID)+"/run", nil, admin).decode(t, &runs)
+	if failed := p.ended(t, runs[0].ID, admin); !strings.Contains(failed.Detail, "a file of the server") {
+		t.Errorf("an administrator sees %+v", failed)
+	}
+	if failed := p.ended(t, runs[0].ID, operator); failed.Problem != "full" || failed.Detail != "" {
+		t.Errorf("an operator sees %+v", failed)
+	}
+	there.mu.Lock()
+	there.refuse = ""
+	there.mu.Unlock()
 
 	weaker := fields
 	weaker.Kind, weaker.Volumes = "volumes", []string{"data"}

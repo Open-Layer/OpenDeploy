@@ -417,13 +417,22 @@ func (s *Store) AddBackupRun(ctx context.Context, r BackupRun) (BackupRun, error
 		r.Size, r.Sent, r.Content, string(stopped), formatTime(r.CreatedAt), nullTime(r.StartedAt), nullTime(r.EndedAt)))
 }
 
+// writer is the database, or a transaction.
+type writer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 // UpdateBackupRun stores how a run goes.
 func (s *Store) UpdateBackupRun(ctx context.Context, r BackupRun) error {
+	return updateRun(ctx, s.db, r)
+}
+
+func updateRun(ctx context.Context, db writer, r BackupRun) error {
 	stopped, err := json.Marshal(append([]string{}, r.Stopped...))
 	if err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, `
+	result, err := db.ExecContext(ctx, `
 		UPDATE backup_runs SET state = ?, kept = ?, host_access = ?, problem = ?, detail = ?, size = ?, sent = ?, content = ?, stopped = ?, started_at = ?, ended_at = ? WHERE id = ?`,
 		r.State, r.Kept, r.HostAccess, r.Problem, r.Detail, r.Size, r.Sent, r.Content, string(stopped), nullTime(r.StartedAt), nullTime(r.EndedAt), r.ID)
 	if err != nil {
@@ -432,11 +441,57 @@ func (s *Store) UpdateBackupRun(ctx context.Context, r BackupRun) error {
 	return found(result)
 }
 
+// StartRestoring stores how a restoration goes, and that some volumes can have
+// only a part of its copy until EndRestoring says that each one is complete.
+func (s *Store) StartRestoring(ctx context.Context, r BackupRun, volumes []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: start a restoration: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := updateRun(ctx, tx, r); err != nil {
+		return err
+	}
+	for _, name := range volumes {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO backup_half_restored (server_id, volume, run_id) VALUES (?, ?, ?)`, r.Server, name, r.ID); err != nil {
+			return fmt.Errorf("store: start a restoration: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: start a restoration: %w", err)
+	}
+	return nil
+}
+
+// EndRestoring says that a volume has all of the copy.
+func (s *Store) EndRestoring(ctx context.Context, server int64, volume string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM backup_half_restored WHERE server_id = ? AND volume = ?`, server, volume); err != nil {
+		return fmt.Errorf("store: end a restoration: %w", err)
+	}
+	return nil
+}
+
+// HalfRestored lists the volumes of a server that can have only a part of a
+// copy.
+func (s *Store) HalfRestored(ctx context.Context, server int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT volume FROM backup_half_restored WHERE server_id = ? ORDER BY volume`, server)
+	if err != nil {
+		return nil, fmt.Errorf("store: list the volumes with a part of a copy: %w", err)
+	}
+	return collect(rows, func(row scanner) (string, error) {
+		var name string
+		err := row.Scan(&name)
+		return name, err
+	})
+}
+
 // ForgetBackupRuns deletes the oldest runs of a server without a copy, and
-// leaves some of them.
+// leaves some of them. The ones that left a volume with a part of a copy stay
+// too.
 func (s *Store) ForgetBackupRuns(ctx context.Context, server int64, leave int) error {
 	_, err := s.db.ExecContext(ctx, `
 		DELETE FROM backup_runs WHERE server_id = ? AND kept = 0 AND stopped = '[]' AND state NOT IN ('waiting', 'running')
+			AND id NOT IN (SELECT run_id FROM backup_half_restored)
 			AND id NOT IN (SELECT id FROM backup_runs WHERE server_id = ? ORDER BY id DESC LIMIT ?)`, server, server, leave)
 	if err != nil {
 		return fmt.Errorf("store: delete old runs of the backups: %w", err)

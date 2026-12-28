@@ -451,9 +451,9 @@ func (c *Client) namespaceOf(ctx context.Context, host *container.HostConfig, sp
 		if err != nil {
 			return "", err
 		}
-		// What the proxy sends to the applications has no HTTPS, and whoever
-		// shares its network sees it.
-		if c.isSelf(result.Container.ID) || isProxy(result.Container) {
+		// What the proxy sends to the applications has no HTTPS, and a copy can go
+		// to a place without it. Whoever shares their network sees it.
+		if c.isSelf(result.Container.ID) || isProxy(result.Container) || result.Container.Config != nil && isCopierNamed(result.Container.Name, result.Container.Config.Labels) {
 			return HostPanel, nil
 		}
 		if result.Container.HostConfig == nil {
@@ -555,11 +555,11 @@ const (
 	cacheVolumes = "opendeploy-cache-"
 )
 
-// ofThePanel says whether the panel keeps something of its own in a volume with
-// this name, also while no container uses it. What a build leaves there is part
-// of the next image, and the proxy keeps its private keys there.
+// ofThePanel says whether the panel keeps something of its own in a volume or a
+// network with this name, also while no container uses it. What a build leaves
+// there is part of the next image, and the proxy keeps its private keys there.
 func ofThePanel(name string) bool {
-	return name == ProxyName || strings.HasPrefix(name, buildVolumes) || strings.HasPrefix(name, cacheVolumes)
+	return name == ProxyName || name == copierNetwork || strings.HasPrefix(name, buildVolumes) || strings.HasPrefix(name, cacheVolumes)
 }
 
 // panelVolumes returns the volumes of the container of the panel. It asks the

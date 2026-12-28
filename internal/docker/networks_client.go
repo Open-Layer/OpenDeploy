@@ -231,8 +231,9 @@ func (c *Client) ConnectNetwork(ctx context.Context, id string, connection Netwo
 		return err
 	}
 	if !options.AllowHostAccess {
-		// Whoever shares a network with the proxy can take what comes to it.
-		if home, err := c.isProxyNetwork(ctx, id); err != nil {
+		// Whoever shares a network with the proxy or with a copy can take what
+		// comes to it.
+		if home, err := c.isPanelNetwork(ctx, id); err != nil {
 			return err
 		} else if home {
 			return &HostAccessError{Reasons: []string{HostPanel}}

@@ -309,6 +309,11 @@ func (s *Service) Start(ctx context.Context, id int64, by string, access bool) (
 	if plan.HostAccess && !access {
 		return nil, refused(plan.Name)
 	}
+	if moved, err := s.Moved(ctx); err != nil {
+		return nil, s.Explain(err)
+	} else if moved {
+		return nil, spec.Conflict("backup.moved", "the server is not the one of the last copies: say first that it has its data")
+	}
 	return s.add(ctx, plan, "person", by)
 }
 

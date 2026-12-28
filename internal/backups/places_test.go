@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/Open-Layer/OpenDeploy/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/internal/store"
@@ -45,8 +46,14 @@ func TestAPlaceOfSSH(t *testing.T) {
 			t.Errorf("the configuration of SSH does not have %q:\n%s", want, config)
 		}
 	}
-	if !c.Closed || !c.Spec.Network || len(c.Spec.Folders) != 0 || len(c.Spec.Volumes) != 0 || !strings.Contains(string(c.Files[sshKey]), "PRIVATE KEY") {
+	if !c.Closed || !c.Spec.Network || c.Spec.Folder != "" || c.Spec.Volume != "" {
 		t.Errorf("the container of the test: %+v", c.Spec)
+	}
+	// Only the agent of SSH receives the key.
+	for i, command := range c.Commands {
+		if agent := slices.Contains(command, "ssh-add"); agent != strings.Contains(c.Inputs[i], "PRIVATE KEY") {
+			t.Errorf("the command %v does not read what it should", command)
+		}
 	}
 	_, err = f.SavePlace(t.Context(), 0, draft)
 	refusedWith(t, "without looking at the fingerprint", err, "backup.fingerprint")
@@ -71,7 +78,7 @@ func TestAPlaceOfSSH(t *testing.T) {
 		t.Errorf("the copy trusts %q", got)
 	}
 	line = strings.Join(f.other.sent[0], "|")
-	for _, want := range []string{"|-s|-e|ssh -F /job/ssh/config|", "|-z|", "|place:/backups/" + run.Folder + "/" + run.Stamp + "/"} {
+	for _, want := range []string{"|-s|-e|ssh -F /job/ssh/config|", "|-z|", "|place:/backups/" + run.Folder + "/" + run.Stamp + "/volumes/shop_data/"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the copy runs %q, without %q", line, want)
 		}
@@ -120,11 +127,11 @@ func TestThePasswordIsOnlyForItsAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := f.engine.Copiers[len(f.engine.Copiers)-1]
-	if got := string(c.Files[passwordFile]); got != "hidden\n" {
-		t.Errorf("the file of the password has %q", got)
+	if len(c.Inputs) == 0 || slices.ContainsFunc(c.Inputs, func(text string) bool { return text != "hidden\n" }) {
+		t.Errorf("rsync reads %q", c.Inputs)
 	}
 	line := strings.Join(c.Commands[0], " ")
-	if !strings.Contains(line, "--password-file=/job/rsync/password") || !strings.Contains(line, "rsync://ana@[2001:db8::1]:873/copies/opendeploy-test-") || strings.Contains(line, "hidden") {
+	if !strings.Contains(line, "--password-file=-") || !strings.Contains(line, "rsync://ana@[2001:db8::1]:873/copies/opendeploy-test-") || strings.Contains(line, "hidden") {
 		t.Errorf("the test runs %q", line)
 	}
 	draft.Secret, draft.Name = "", "Other"
@@ -183,7 +190,6 @@ func TestExplainRsync(t *testing.T) {
 		said, want string
 	}{
 		{0, "", ""},
-		{24, "rsync warning: some files vanished before they could be transferred", ""},
 		{255, "Host key verification failed.\nrsync: connection unexpectedly closed", problemFingerprint},
 		{255, "ana@nas: Permission denied (publickey).", problemDenied},
 		{5, "@ERROR: auth failed on module copies", problemDenied},
@@ -195,11 +201,11 @@ func TestExplainRsync(t *testing.T) {
 		{11, `rsync: [Receiver] mkdir "/x/y" failed: Permission denied (13)`, problemReadOnly},
 		{11, `rsync: [Receiver] mkdir "/x/y" failed: Read-only file system (30)`, problemReadOnly},
 		{11, `rsync: [Receiver] mkdir "/x/y" failed: No such file or directory (2)`, problemNoFolder},
-		{23, `rsync: [sender] send_files failed to open "/copy/volumes/x/a": Permission denied (13)`, problemPartial},
+		{23, `rsync: [sender] send_files failed to open "/volume/a": Permission denied (13)`, problemPartial},
 		{12, "", problemOther},
 	} {
 		got := ""
-		if known := problemOf(explainRsync(test.code, test.said)); known != nil {
+		if known := problemOf(explainRsync(test.code, test.said, false)); known != nil {
 			got = known.Code
 		}
 		if got != test.want {
@@ -208,6 +214,14 @@ func TestExplainRsync(t *testing.T) {
 		if got != "" && !slices.Contains(Problems, got) {
 			t.Errorf("%q is not in the list", got)
 		}
+	}
+	// A volume in use loses files while rsync reads it. A copy does not.
+	vanished := "rsync warning: some files vanished before they could be transferred"
+	if err := explainRsync(24, vanished, true); err != nil {
+		t.Errorf("a file that is gone in a volume: %v", err)
+	}
+	if known := problemOf(explainRsync(24, vanished, false)); known == nil || known.Code != problemPartial {
+		t.Errorf("a file that is gone in a copy: %v", known)
 	}
 }
 
@@ -304,14 +318,14 @@ func TestAStorageOfS3(t *testing.T) {
 		t.Fatalf("the restoration: %+v", back)
 	}
 	c := f.engine.Copiers[len(f.engine.Copiers)-1]
-	content, found := c.Extracted["/copy/volumes/again"]
-	if !found || c.Spec.Network {
+	content, found := c.Extracted[docker.CopierVolume]
+	if !found || c.Spec.Network || c.Spec.Volume != "again" {
 		t.Errorf("the container of the restoration: %+v", c)
 	}
 	if _, err := tar.NewReader(bytes.NewReader(content)).Next(); err != nil && err != io.EOF {
 		t.Error(err)
 	}
-	if line := strings.Join(c.Commands[0], " "); !strings.HasSuffix(line, "-r --delete /job/empty/ /copy/volumes/again/") {
+	if line := strings.Join(c.Commands[0], " "); !strings.HasSuffix(line, "-r --delete /empty/ /volume/") {
 		t.Errorf("before it writes, it runs %q", line)
 	}
 

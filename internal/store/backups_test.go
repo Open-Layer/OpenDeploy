@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -104,5 +105,78 @@ func TestBackupsOfAServer(t *testing.T) {
 	}
 	if err := s.DeleteBackupPlace(ctx, shared.ID); err != nil {
 		t.Error(err)
+	}
+}
+
+// A volume that has only a part of a copy stays marked until it has all of it,
+// also when the history is long.
+func TestVolumesWithAPartOfACopy(t *testing.T) {
+	ctx, s := t.Context(), openTest(t)
+	other, err := s.CreateServer(ctx, Server{Name: "other", Address: "a.example.com", Port: 22, Username: "root", HostKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(server int64) BackupRun {
+		t.Helper()
+		run, err := s.AddBackupRun(ctx, BackupRun{Server: server, Action: "restore", PlanName: "Night", Kind: "volumes", Origin: "person", State: "running", Content: "{}"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run
+	}
+	half := func(server int64) string {
+		t.Helper()
+		names, err := s.HalfRestored(ctx, server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(names, " ")
+	}
+	run := add(LocalServer)
+	run.Content = `{"half":true}`
+	if err := s.StartRestoring(ctx, run, []string{"b", "a"}); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := s.BackupRun(ctx, LocalServer, run.ID); err != nil || stored.Content != run.Content {
+		t.Errorf("the restoration does not say that it is in the middle: %+v, %v", stored, err)
+	}
+	if got := half(LocalServer) + "|" + half(other.ID); got != "a b|" {
+		t.Errorf("the volumes are %q", got)
+	}
+	// Another server can have a volume with the same name.
+	if err := s.EndRestoring(ctx, other.ID, "a"); err != nil || half(LocalServer) != "a b" {
+		t.Errorf("another server ended it: %q, %v", half(LocalServer), err)
+	}
+	if err := s.EndRestoring(ctx, LocalServer, "a"); err != nil || half(LocalServer) != "b" {
+		t.Errorf("after one of them: %q, %v", half(LocalServer), err)
+	}
+
+	run.State = "failed"
+	if err := s.UpdateBackupRun(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		ended := add(LocalServer)
+		ended.State = "done"
+		if err := s.UpdateBackupRun(ctx, ended); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.ForgetBackupRuns(ctx, LocalServer, 1); err != nil {
+		t.Fatal(err)
+	}
+	if runs, err := s.BackupRuns(ctx, LocalServer, 10); err != nil || len(runs) != 2 || runs[1].ID != run.ID || half(LocalServer) != "b" {
+		t.Errorf("the history is %+v, %v, and the volumes %q", runs, err, half(LocalServer))
+	}
+	// Restoring it again takes the place of the one that failed.
+	again := add(LocalServer)
+	if err := s.StartRestoring(ctx, again, []string{"b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteBackupRun(ctx, LocalServer, run.ID); err != nil || half(LocalServer) != "b" {
+		t.Errorf("deleting the first one left %q, %v", half(LocalServer), err)
+	}
+	if err := s.DeleteBackupRun(ctx, LocalServer, again.ID); err != nil || half(LocalServer) != "" {
+		t.Errorf("deleting the one that has it left %q, %v", half(LocalServer), err)
 	}
 }

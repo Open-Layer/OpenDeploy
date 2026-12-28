@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/Open-Layer/OpenDeploy/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/internal/docker"
@@ -59,29 +60,48 @@ func (s *Service) copy(ctx context.Context, run *store.BackupRun) error {
 	if err != nil {
 		return err
 	}
-	way, err := s.open(ctx, place, docker.CopierSpec{Volumes: what.names(), Write: what.panel}, plan.HostAccess)
+	if err := s.safe(ctx, what, older); err != nil {
+		return err
+	}
+	server, err := s.Store.Server(ctx, s.Server)
+	if err != nil {
+		return err
+	}
+	describe := func() (manifest, []byte, error) {
+		m := manifest{Version: version, Name: plan.Name, Kind: plan.Kind, Server: server.Name, Created: run.CreatedAt, Size: run.Size, Volumes: what.volumes, Stacks: what.stacks, Panel: what.panel}
+		text, err := json.MarshalIndent(m, "", "  ")
+		if err == nil && len(text) > maxManifest {
+			err = problem(problemOther, "the files of the stacks are too large for one copy")
+		}
+		return m, text, err
+	}
+	if _, _, err := describe(); err != nil {
+		return err
+	}
+	way, err := s.open(ctx, place, errand{writes: true, panel: what.panel, volumes: len(what.volumes) > 0}, plan.HostAccess)
 	if err != nil {
 		return err
 	}
 	defer way.close()
 
 	work := send{folder: run.Folder, stamp: run.Stamp, mirror: run.Stamp == latest, exclude: plan.Exclude, bandwidth: plan.Bandwidth, compress: plan.Compress}
-	work.progress = func(done int64, percent int) { s.report(Progress{Phase: phaseCopying, Done: done, Percent: percent}) }
 	if what.panel {
-		if err := s.putPanel(ctx, way.copier); err != nil {
+		if err := s.putPanel(ctx, way.desk); err != nil {
 			return err
 		}
-		work.items = []item{{path: kindPanel}}
+		work.parts = []part{{path: kindPanel}}
 	}
-	if place.Kind == KindS3 && len(what.volumes) > 0 {
+	sizes := map[string]int64{}
+	if len(what.volumes) > 1 || len(what.volumes) == 1 && place.Kind == KindS3 {
 		// Without the sizes, the copy works the same.
-		sizes, err := s.Engine.VolumeSizes(ctx)
-		if err != nil {
-			s.Log.Warn("could not measure the volumes of a backup", "run", run.ID, "error", err)
+		if sizes, err = s.Engine.VolumeSizes(ctx); err != nil {
+			s.Log.Warn("could not measure the volumes of a backup", "run", run.ID, "problem", problemOf(err).Code)
 		}
-		for _, name := range what.names() {
-			work.items = append(work.items, item{path: "volumes/" + name, size: sizes[name]})
-		}
+	}
+	for _, name := range what.names() {
+		p := volumePart(name)
+		p.size = sizes[name]
+		work.parts = append(work.parts, p)
 	}
 	for i, other := range older {
 		if other.Stamp == run.Stamp {
@@ -96,16 +116,14 @@ func (s *Service) copy(ctx context.Context, run *store.BackupRun) error {
 	run.Kept = true
 	s.save(ctx, run)
 
+	if err := way.begin(ctx, work); err != nil {
+		return err
+	}
 	if err := s.send(ctx, run, way, work, plan.Stop, what); err != nil {
 		return err
 	}
 	s.report(Progress{Phase: phaseFinishing, Percent: -1})
-	server, err := s.Store.Server(ctx, s.Server)
-	if err != nil {
-		return err
-	}
-	m := manifest{Version: version, Name: plan.Name, Kind: plan.Kind, Server: server.Name, Created: run.CreatedAt, Size: run.Size, Volumes: what.volumes, Stacks: what.stacks, Panel: what.panel}
-	text, err := json.MarshalIndent(m, "", "  ")
+	m, text, err := describe()
 	if err != nil {
 		return err
 	}
@@ -117,6 +135,35 @@ func (s *Service) copy(ctx context.Context, run *store.BackupRun) error {
 	if err := s.prune(ctx, way, *run, older, plan); err != nil && run.Problem == "" {
 		known := problemOf(err)
 		run.Problem, run.Detail = problemPrune, known.Detail
+	}
+	return nil
+}
+
+// safe fails when a copy would take the place of good ones with something that
+// is not what they have.
+func (s *Service) safe(ctx context.Context, what chosen, older []store.BackupRun) error {
+	if moved, err := s.Moved(ctx); err != nil {
+		return err
+	} else if moved {
+		return problem(problemMoved, "")
+	}
+	half, err := s.Store.HalfRestored(ctx, s.Server)
+	if err != nil {
+		return err
+	}
+	names := what.names()
+	for _, name := range names {
+		if slices.Contains(half, name) {
+			return problem(problemHalf, name)
+		}
+	}
+	at := slices.IndexFunc(older, func(r store.BackupRun) bool { return r.State == store.BackupDone })
+	if at < 0 {
+		return nil
+	}
+	had := contentOf(older[at]).Volumes
+	if len(had) > 0 && !slices.ContainsFunc(had, func(v Volume) bool { return slices.Contains(names, v.Name) }) {
+		return problem(problemReplaced, had[0].Name)
 	}
 	return nil
 }
@@ -139,30 +186,77 @@ func (s *Service) openPlace(ctx context.Context, id int64) (target, error) {
 
 // send copies the data. With stop, the applications only stop for the last
 // part: rsync copies everything before, and then what changed.
-func (s *Service) send(ctx context.Context, run *store.BackupRun, way opened, work send, stop bool, what chosen) error {
+func (s *Service) send(ctx context.Context, run *store.BackupRun, way *opened, work send, stop bool, what chosen) error {
 	stop = stop && len(what.volumes) > 0
-	var moved int64
+	var before int64
+	pass := func(phase string) error {
+		done, err := way.sendAll(ctx, work, func(done int64, percent int) { s.report(Progress{Phase: phase, Done: done, Percent: percent}) })
+		run.Size, run.Sent = done.size, done.moved+before
+		return err
+	}
 	if !stop || way.repeats() {
-		done, err := way.send(ctx, work)
-		run.Size, run.Sent = done.size, done.moved
-		if err != nil || !stop {
+		if err := pass(phaseCopying); err != nil || !stop {
 			return err
 		}
-		moved = done.moved
+		before = run.Sent
 	}
 	ids, err := s.stop(ctx, run, what.names())
 	if err != nil {
 		return err
 	}
 	defer s.start(ctx, run, ids)
-	progress := work.progress
-	work.progress = func(done int64, percent int) {
-		progress(done, percent)
-		s.phase(phaseStopped)
+	return pass(phaseStopped)
+}
+
+// sendAll copies every part, one after the other.
+func (o *opened) sendAll(ctx context.Context, work send, report reporter) (sent, error) {
+	var out sent
+	whole := newMeter(work.parts, report)
+	for _, p := range work.parts {
+		one := func(from docker.Copier, folder string) error {
+			done, err := o.send(ctx, work, p, from, folder, whole.part(p))
+			out.size, out.moved = out.size+done.size, out.moved+done.moved
+			return err
+		}
+		var err error
+		if name, found := strings.CutPrefix(p.path, volumesFolder+"/"); found {
+			err = o.with(ctx, docker.CopierSpec{Volume: name}, func(worker docker.Copier) error { return one(worker, docker.CopierVolume) })
+		} else {
+			err = one(o.desk, panelFolder)
+		}
+		if err != nil {
+			return out, err
+		}
 	}
-	done, err := way.send(ctx, work)
-	run.Size, run.Sent = done.size, done.moved+moved
-	return err
+	return out, nil
+}
+
+// meter turns how each part goes into how the whole goes.
+type meter struct {
+	report reporter
+	// total and before are sizes. A part without one counts as the others.
+	total, before, now int64
+	done, last         int64
+}
+
+func newMeter(parts []part, report reporter) *meter {
+	m := &meter{report: report}
+	for _, p := range parts {
+		m.total += p.size + 1
+	}
+	return m
+}
+
+func (m *meter) part(p part) reporter {
+	m.before, m.done = m.before+m.now, m.done+m.last
+	m.now, m.last = p.size+1, 0
+	return func(done int64, percent int) {
+		m.last = done
+		if percent >= 0 {
+			percent = int((m.before*100 + m.now*int64(percent)) / m.total)
+		}
+		m.report(m.done+done, percent)
+	}
 }
 
 func (s *Service) phase(name string) {
@@ -208,7 +302,8 @@ func (s *Service) start(ctx context.Context, run *store.BackupRun, ids []string)
 	}
 	if err != nil {
 		run.Problem, run.Detail = problemStart, problem(problemStart, docker.Message(err)).Detail
-		s.Log.Error("some containers that a backup stopped do not start", "run", run.ID, "error", err)
+		// What Docker says can have values of the containers.
+		s.Log.Error("some containers that a backup stopped do not start", "run", run.ID)
 	}
 	run.Stopped = nil
 	s.save(ctx, run)
@@ -216,7 +311,7 @@ func (s *Service) start(ctx context.Context, run *store.BackupRun, ids []string)
 
 // prune deletes the copies that the plan does not keep, and the ones that did
 // not end.
-func (s *Service) prune(ctx context.Context, way opened, run store.BackupRun, older []store.BackupRun, plan store.BackupPlan) error {
+func (s *Service) prune(ctx context.Context, way *opened, run store.BackupRun, older []store.BackupRun, plan store.BackupPlan) error {
 	keep := plan.Keep - 1
 	if plan.Mode == modeMirror {
 		keep = 0
@@ -273,7 +368,7 @@ func (s *Service) putPanel(ctx context.Context, copier docker.Copier) error {
 		if err != nil {
 			return err
 		}
-		return copier.Put(ctx, docker.CopierData+"/"+kindPanel+"/"+name, file, info.Size())
+		return copier.Put(ctx, panelFolder+"/"+name, file, info.Size())
 	}
 	if err := put(databaseName, database); err != nil {
 		return err

@@ -22,20 +22,25 @@ type bucket struct {
 	client *s3.Client
 	// base is the start of the names of its files.
 	base string
-	// copier has the data. It can be nil for what only changes the place.
-	copier docker.Copier
 }
 
-func openBucket(place target, copier docker.Copier) (*bucket, error) {
+func openBucket(place target) (*bucket, error) {
 	client, err := s3.New(s3.Config{Endpoint: place.Address, Region: place.Region, Bucket: place.Area, AccessKey: place.Username, SecretKey: place.secret})
 	if err != nil {
 		return nil, err
 	}
-	return &bucket{client: client, base: folderOf(place.Path), copier: copier}, nil
+	return &bucket{client: client, base: folderOf(place.Path)}, nil
 }
 
 func (b *bucket) repeats() bool { return false }
 func (b *bucket) close()        { b.client.Close() }
+
+// The containers of the volumes do not reach the place: the panel does.
+func (b *bucket) needs() docker.CopierSpec                   { return docker.CopierSpec{} }
+func (b *bucket) ready(context.Context, docker.Copier) error { return nil }
+
+// Every copy has a folder that nothing used.
+func (b *bucket) begin(context.Context, send) error { return nil }
 
 func (b *bucket) name(folder, stamp, file string) string {
 	return b.base + path.Join(folder, stamp, file)
@@ -118,37 +123,18 @@ func packed(content io.Reader) *io.PipeReader {
 	return r
 }
 
-func (b *bucket) send(ctx context.Context, s send) (sent, error) {
-	var (
-		out   sent
-		total int64
-	)
-	for _, part := range s.items {
-		total += part.size
+func (b *bucket) send(ctx context.Context, s send, p part, from docker.Copier, folder string, progress reporter) (sent, error) {
+	content, err := from.Archive(ctx, folder)
+	if err != nil {
+		return sent{}, err
 	}
-	for _, part := range s.items {
-		content, err := b.copier.Archive(ctx, docker.CopierData+"/"+part.path)
-		if err != nil {
-			return out, err
-		}
-		before := out.size
-		plain := &counter{from: content, each: func(n int64) {
-			if s.progress != nil {
-				s.progress(before+n, percentOf(before+n, total))
-			}
-		}}
-		archive := packed(plain)
-		moved, err := b.client.Upload(ctx, b.name(s.folder, s.stamp, part.path+archiveSuffix), &counter{from: archive, limit: int64(s.bandwidth) << 10}, part.size)
-		// The one that compresses ends before the panel uses its counter.
-		_ = archive.Close()
-		_ = content.Close()
-		out.moved += moved
-		if err != nil {
-			return out, err
-		}
-		out.size += plain.n
-	}
-	return out, nil
+	plain := &counter{from: content, each: func(n int64) { progress(n, percentOf(n, p.size)) }}
+	archive := packed(plain)
+	moved, err := b.client.Upload(ctx, b.name(s.folder, s.stamp, p.path+archiveSuffix), &counter{from: archive, limit: int64(s.bandwidth) << 10}, p.size)
+	// The one that compresses ends before the panel uses its counter.
+	_ = archive.Close()
+	_ = content.Close()
+	return sent{size: plain.n, moved: moved}, err
 }
 
 // percentOf says how much of the whole is ready. An archive is somewhat larger
@@ -168,8 +154,8 @@ func (b *bucket) manifest(ctx context.Context, folder, stamp string) ([]byte, er
 	return b.small(ctx, b.name(folder, stamp, manifestName))
 }
 
-func (b *bucket) fetch(ctx context.Context, folder, stamp string, part item, into string, progress func(done int64, percent int)) (sent, error) {
-	content, err := b.client.Get(ctx, b.name(folder, stamp, part.path+archiveSuffix))
+func (b *bucket) fetch(ctx context.Context, folder, stamp string, p part, into docker.Copier, path string, progress reporter) (sent, error) {
+	content, err := b.client.Get(ctx, b.name(folder, stamp, p.path+archiveSuffix))
 	if err != nil {
 		return sent{}, err
 	}
@@ -180,16 +166,11 @@ func (b *bucket) fetch(ctx context.Context, folder, stamp string, part item, int
 		return sent{}, problem(problemStrange, "the archive of the copy cannot be read")
 	}
 	// What the folder has goes away only when the archive is there.
-	empty := &rsync{copier: b.copier, place: target{}}
-	if err := empty.run(ctx, false, nil, "-r", "--delete", emptyFolder, into+"/"); err != nil {
+	if err := (&rsync{}).run(ctx, into, how{}, "-r", "--delete", emptyFolder, path+"/"); err != nil {
 		return sent{}, err
 	}
-	whole := &counter{from: plain, each: func(n int64) {
-		if progress != nil {
-			progress(n, percentOf(n, part.size))
-		}
-	}}
-	if err := b.copier.Extract(ctx, into, whole); err != nil {
+	whole := &counter{from: plain, each: func(n int64) { progress(n, percentOf(n, p.size)) }}
+	if err := into.Extract(ctx, path, whole); err != nil {
 		return sent{size: whole.n, moved: moved.n}, err
 	}
 	// Docker stops at the end of the archive, and the sum of the file is after
@@ -204,36 +185,59 @@ func (b *bucket) remove(ctx context.Context, folder string, stamps []string) err
 		if err := b.client.Delete(ctx, b.name(folder, stamp, manifestName)); err != nil {
 			return err
 		}
-		var names []string
-		err := b.client.List(ctx, b.name(folder, stamp, "")+"/", func(o s3.Object) error {
-			names = append(names, o.Key)
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-		for _, name := range names {
-			if err := b.client.Delete(ctx, name); err != nil {
+		// The storage can have any number of files there, so it goes by parts.
+		for range maxSeen / maxFound {
+			var names []string
+			err := b.client.List(ctx, b.name(folder, stamp, "")+"/", func(o s3.Object) error {
+				if names = append(names, o.Key); len(names) == maxFound {
+					return errEnough
+				}
+				return nil
+			})
+			if err != nil && !errors.Is(err, errEnough) {
 				return err
+			}
+			for _, name := range names {
+				if err := b.client.Delete(ctx, name); err != nil {
+					return err
+				}
+			}
+			if err == nil {
+				break
 			}
 		}
 	}
 	return nil
 }
 
-func (b *bucket) find(ctx context.Context) ([]found, error) {
-	var out []found
+// errEnough ends a list that has more than what the panel needs.
+var errEnough = errors.New("backups: it is enough")
+
+func (b *bucket) find(ctx context.Context, each func(found) error) error {
+	var (
+		out  []found
+		seen int
+		size int64
+	)
 	err := b.client.List(ctx, b.base, func(o s3.Object) error {
-		if copied, ok := locate(strings.TrimPrefix(o.Key, b.base)); ok && len(out) < maxFound {
-			out = append(out, copied)
+		if seen++; seen > maxSeen || len(out) == maxFound {
+			return errEnough
+		}
+		if copied, ok := locate(strings.TrimPrefix(o.Key, b.base)); ok && o.Size <= maxManifest && size+o.Size <= maxFoundSize {
+			out, size = append(out, copied), size+o.Size
 		}
 		return nil
 	})
-	for i := range out {
-		if err != nil {
-			return nil, err
-		}
-		out[i].manifest, err = b.small(ctx, b.name(out[i].folder, out[i].stamp, manifestName))
+	if err != nil && !errors.Is(err, errEnough) {
+		return err
 	}
-	return out, err
+	for _, copied := range out {
+		if copied.manifest, err = b.small(ctx, b.name(copied.folder, copied.stamp, manifestName)); err != nil {
+			return err
+		}
+		if err := each(copied); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -131,31 +131,67 @@ func newReal(t *testing.T) *real {
 	return r
 }
 
-// start starts a container, and returns its address in the network.
-func (r *real) start(t *testing.T, spec docker.ContainerSpec) string {
+// elsewhere starts the other server, and returns its address and the ports of
+// SSH and of rsync. The network of the copies does not reach the containers of
+// another one, so they go through ports that only the server itself has.
+func (r *real) elsewhere(t *testing.T, root, ana, password string) (address string, ssh, service int) {
+	t.Helper()
+	bridge, err := r.engine.Network(r.ctx, "bridge")
+	if err != nil || len(bridge.Subnets) == 0 {
+		t.Fatalf("the network of Docker: %+v, %v", bridge, err)
+	}
+	address = bridge.Subnets[0].Gateway
+	r.start(t, docker.ContainerSpec{
+		Name: "others", Image: alpine, Command: []string{"sh", "-c", others},
+		Env: []docker.EnvVar{{Name: "ROOT_KEY", Value: root}, {Name: "ANA_KEY", Value: ana}, {Name: "PASSWORD", Value: password}},
+		// Docker chooses the ones of the server.
+		Ports: []docker.PublishedPort{{HostIP: address, ContainerPort: 22, Protocol: "tcp"}, {HostIP: address, ContainerPort: 873, Protocol: "tcp"}},
+	})
+	r.until(t, "the other server is not ready", func() bool { return r.run(t, "others", "test -e /ready && echo yes") == "yes" })
+	list, err := r.engine.Containers(r.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range list {
+		if c.Name != r.name+"-others" {
+			continue
+		}
+		for _, port := range c.Ports {
+			switch port.ContainerPort {
+			case 22:
+				ssh = int(port.HostPort)
+			case 873:
+				service = int(port.HostPort)
+			}
+		}
+	}
+	if ssh == 0 || service == 0 {
+		t.Fatalf("the other server has the ports %d and %d", ssh, service)
+	}
+	return address, ssh, service
+}
+
+func (r *real) start(t *testing.T, spec docker.ContainerSpec) {
 	t.Helper()
 	if err := r.engine.PullImage(r.ctx, spec.Image, nil, everything(), func(docker.PullProgress) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	spec.Name, spec.Init, spec.Labels = r.name+"-"+spec.Name, true, map[string]string{"io.opendeploy.test": "1"}
-	created, err := r.engine.CreateContainer(r.ctx, spec, everything())
-	if err != nil {
+	if _, err := r.engine.CreateContainer(r.ctx, spec, everything()); err != nil {
 		t.Fatal(err)
 	}
-	c, err := r.engine.Container(r.ctx, created.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(c.Networks) == 0 {
-		return ""
-	}
-	return c.Networks[0].IPAddress
 }
 
 // run runs a command in a container of the test, and returns what it wrote.
 func (r *real) run(t *testing.T, container, script string) string {
 	t.Helper()
-	terminal, err := r.engine.OpenTerminal(r.ctx, r.name+"-"+container, docker.TerminalOptions{Command: []string{"sh", "-c", script}, Cols: 400, Rows: 24, AllowHostAccess: true})
+	return r.inside(t, r.name+"-"+container, script)
+}
+
+// inside runs a command in any container.
+func (r *real) inside(t *testing.T, container, script string) string {
+	t.Helper()
+	terminal, err := r.engine.OpenTerminal(r.ctx, container, docker.TerminalOptions{Command: []string{"sh", "-c", script}, Cols: 400, Rows: 24, AllowHostAccess: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,15 +292,12 @@ func TestIntegrationBackups(t *testing.T) {
 	r := panels["folder"]
 	password, access, secret := rand.Text(), "opendeploy", rand.Text()
 	defer r.disk(t)()
-	address := r.start(t, docker.ContainerSpec{Name: "others", Image: alpine, Command: []string{"sh", "-c", others}, Env: []docker.EnvVar{
-		{Name: "ROOT_KEY", Value: lines["root"]}, {Name: "ANA_KEY", Value: lines["ana"]}, {Name: "PASSWORD", Value: password},
-	}})
+	address, ssh, service := r.elsewhere(t, lines["root"], lines["ana"], password)
 	r.start(t, docker.ContainerSpec{
 		Name: "s3", Image: gateway, Entrypoint: []string{"sh", "-c"}, Command: []string{"mkdir -p /files/copies && exec versitygw --port :7070 posix /files"},
 		Env:   []docker.EnvVar{{Name: "ROOT_ACCESS_KEY", Value: access}, {Name: "ROOT_SECRET_KEY", Value: secret}},
 		Ports: []docker.PublishedPort{{HostIP: "127.0.0.1", HostPort: uint16(r.port), ContainerPort: 7070, Protocol: "tcp"}},
 	})
-	r.until(t, "the other server is not ready", func() bool { return r.run(t, "others", "test -e /ready && echo yes") == "yes" })
 	storage := fmt.Sprintf("http://127.0.0.1:%d", r.port)
 	r.until(t, "the storage is not ready", func() bool {
 		answer, err := http.Get(storage)
@@ -276,9 +309,9 @@ func TestIntegrationBackups(t *testing.T) {
 
 	places := map[string]PlaceDraft{
 		"folder": {Kind: KindFolder, Server: store.LocalServer, Path: "/tmp/" + r.name},
-		"root":   {Kind: KindSSH, Address: address, Username: "root", Path: "/srv/root/a b", Key: keys["root"]},
-		"ana":    {Kind: KindSSH, Address: address, Username: "ana", Path: "/home/ana/copies", Key: keys["ana"]},
-		"daemon": {Kind: KindRsync, Address: address, Area: "copies", Username: "ana", Secret: password, Path: "servers/one"},
+		"root":   {Kind: KindSSH, Address: address, Port: ssh, Username: "root", Path: "/srv/root/a b", Key: keys["root"]},
+		"ana":    {Kind: KindSSH, Address: address, Port: ssh, Username: "ana", Path: "/home/ana/copies", Key: keys["ana"]},
+		"daemon": {Kind: KindRsync, Address: address, Port: service, Area: "copies", Username: "ana", Secret: password, Path: "servers/one"},
 		"s3":     {Kind: KindS3, Address: storage, Area: "copies", Username: access, Secret: secret, Path: "servers"},
 	}
 	owners := map[string]string{"folder": ownersReal, "root": ownersReal, "ana": ownersSaved, "daemon": ownersReal, "s3": ownersReal}
@@ -286,14 +319,14 @@ func TestIntegrationBackups(t *testing.T) {
 	wrong := map[string]map[string]PlaceDraft{
 		"folder": {problemNoFolder: {Kind: KindFolder, Server: store.LocalServer, Path: "/tmp/" + r.name + "-nothing"}},
 		"root": {
-			problemDenied:      {Kind: KindSSH, Address: address, Username: "nobody", Path: "/x", Key: keys["root"]},
-			problemUnreachable: {Kind: KindSSH, Address: address, Port: 2222, Username: "root", Path: "/x", Key: keys["root"]},
+			problemDenied:      {Kind: KindSSH, Address: address, Port: ssh, Username: "nobody", Path: "/x", Key: keys["root"]},
+			problemUnreachable: {Kind: KindSSH, Address: address, Port: 2, Username: "root", Path: "/x", Key: keys["root"]},
 		},
-		"ana": {problemReadOnly: {Kind: KindSSH, Address: address, Username: "ana", Path: "/srv/daemon", Key: keys["ana"]}},
+		"ana": {problemReadOnly: {Kind: KindSSH, Address: address, Port: ssh, Username: "ana", Path: "/srv/daemon", Key: keys["ana"]}},
 		"daemon": {
-			problemDenied:   {Kind: KindRsync, Address: address, Area: "copies", Username: "ana", Secret: "wrong"},
-			problemNoModule: {Kind: KindRsync, Address: address, Area: "nothing"},
-			problemReadOnly: {Kind: KindRsync, Address: address, Area: "closed"},
+			problemDenied:   {Kind: KindRsync, Address: address, Port: service, Area: "copies", Username: "ana", Secret: "wrong"},
+			problemNoModule: {Kind: KindRsync, Address: address, Port: service, Area: "nothing"},
+			problemReadOnly: {Kind: KindRsync, Address: address, Port: service, Area: "closed"},
 		},
 		"s3": {
 			problemDenied:   {Kind: KindS3, Address: storage, Area: "copies", Username: access, Secret: "wrong"},
@@ -439,6 +472,131 @@ func (r *real) noCopiers(t *testing.T) {
 			t.Errorf("the container %s of a copy is still there", c.Name)
 		}
 	}
+}
+
+// follow is what a program that goes out of a volume could read in the container
+// of a copy: its files, apart from the ones of the system, and its programs.
+const follow = `for f in /proc/[0-9]*; do cat $f/cmdline $f/environ 2>/dev/null | tr '\0' ' '; echo; done
+find / \( -path /proc -o -path /sys -o -path /dev -o -path /usr -o -path /lib -o -path /bin -o -path /sbin -o -path /volume \) -prune -o -type f -size -100k -print -exec cat {} \; 2>/dev/null
+echo; find /place /job /empty; true`
+
+// An application changes a folder of its volume for a link while rsync copies
+// it. Not every rsync refuses to follow it, so there cannot be anything of
+// others behind it.
+func TestIntegrationBackupsDoNotLeaveTheirVolume(t *testing.T) {
+	names := []string{"folder", "ssh", "daemon"}
+	panels := map[string]*real{}
+	for _, name := range names {
+		panels[name] = newReal(t)
+	}
+	r := panels["folder"]
+	defer r.disk(t)()
+	key, line, err := panels["ssh"].Places.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One line of the middle of the private key is enough to know it.
+	private := strings.Split(strings.TrimSpace(panels["ssh"].Places.keys[key].text), "\n")
+	password, others2 := rand.Text(), "others-"+rand.Text()
+	address, ssh, service := r.elsewhere(t, line, line, password)
+	// Each place has something of somebody else.
+	r.run(t, "disk", "echo "+others2+" > /server/"+r.name+"/private")
+	r.run(t, "others", "mkdir -p /srv/root && echo "+others2+" | tee /srv/root/private > /srv/daemon/private")
+
+	for name, place := range map[string]struct {
+		draft PlaceDraft
+		// at is where the files of the place are, in a container of the test.
+		container, at string
+		secrets       []string
+	}{
+		"folder": {PlaceDraft{Kind: KindFolder, Server: store.LocalServer, Path: "/tmp/" + r.name}, "disk", "/server/" + r.name, nil},
+		"ssh":    {PlaceDraft{Kind: KindSSH, Address: address, Port: ssh, Username: "root", Path: "/srv/root", Key: key}, "others", "/srv/root", private[1 : len(private)-1]},
+		"daemon": {PlaceDraft{Kind: KindRsync, Address: address, Port: service, Area: "copies", Username: "ana", Secret: password}, "others", "/srv/daemon", []string{password}},
+	} {
+		panel := panels[name]
+		t.Run(name, func(t *testing.T) {
+			data := panel.name + "-data"
+			if err := panel.engine.CreateVolume(panel.ctx, docker.VolumeSpec{Name: data}, everything()); err != nil {
+				t.Fatal(err)
+			}
+			panel.start(t, docker.ContainerSpec{Name: "app", Image: alpine, Command: []string{"sleep", "1800"}, Mounts: []docker.MountSpec{{Type: "volume", Source: data, Target: "/data"}}})
+			// The large file goes first, so the change comes after rsync looked at
+			// the folders and before it reads them.
+			panel.run(t, "app", `cd /data && head -c 4000000 /dev/urandom > a-large && mkdir etc ssh service place
+for f in etc/alpine-release ssh/config ssh/known_hosts service/users service/rsyncd.conf place/private; do echo mine > $f; done`)
+			draft := place.draft
+			draft.Name = name
+			found, err := panel.Check(panel.ctx, 0, draft)
+			if err != nil {
+				t.Fatal(err)
+			}
+			draft.Fingerprint = found.Fingerprint
+			saved, err := panel.SavePlace(panel.ctx, 0, draft)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := panel.SetPlan(panel.ctx, 0, PlanDraft{Name: name, Kind: kindVolumes, Volumes: []string{data}, Places: []int64{saved.ID}, Mode: modeVersions, Keep: 2, Bandwidth: 400}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runs, err := panel.Start(panel.ctx, plan.ID, "", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			worker := ""
+			panel.until(t, "the copy does not read the volume", func() bool {
+				run, err := panel.Run(panel.ctx, runs[0].ID)
+				if err != nil || !run.EndedAt.IsZero() {
+					t.Fatalf("the copy ended too early: %+v %v", run, err)
+				}
+				worker = panel.workerOf(t, data)
+				return worker != "" && strings.Contains(panel.inside(t, worker, "cat /proc/[0-9]*/cmdline | tr '\\0' ' '"), "progress2")
+			})
+			panel.run(t, "app", "cd /data && mkdir old && mv etc ssh service place old/ && ln -s /etc etc && ln -s /job/ssh ssh && ln -s /job/service service && ln -s /place place")
+			reachable := panel.inside(t, worker, follow)
+			if run, err := panel.Run(panel.ctx, runs[0].ID); err != nil || !run.EndedAt.IsZero() {
+				t.Fatalf("the copy ended before the test looked at it: %+v %v", run, err)
+			}
+			if !strings.Contains(reachable, "/etc/alpine-release") {
+				t.Fatalf("the test did not read the container of the copy: %s", reachable)
+			}
+			ended := panel.ended(t, runs[0].ID)
+			copied := r.run(t, place.container, "cd "+place.at+"/"+plan.Folder+" && find . -type f ! -name a-large -print -exec cat {} \\;")
+			// A new rsync can see the link and refuse it, and an old one follows it.
+			t.Logf("the copy ended as %s %s %s, and has\n%s", ended.State, ended.Problem, ended.Detail, copied)
+			if ended.State == store.BackupDone && !strings.Contains(copied, "alpine-release") {
+				t.Errorf("the copy does not have the files of the test:\n%s", copied)
+			}
+			for what, text := range map[string]string{"the container of the copy": reachable, "the copy": copied} {
+				for _, secret := range append(place.secrets, others2) {
+					if strings.Contains(text, secret) {
+						t.Errorf("%s has something that is not of the volume", what)
+					}
+				}
+			}
+			panel.noCopiers(t)
+		})
+	}
+}
+
+// workerOf returns the container that copies a volume of this panel, or nothing.
+func (r *real) workerOf(t *testing.T, volume string) string {
+	t.Helper()
+	list, err := r.engine.Containers(r.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range list {
+		if !strings.HasPrefix(c.Name, "opendeploy-copy-") {
+			continue
+		}
+		// It can be of another panel, and already gone.
+		found, err := r.engine.Container(r.ctx, c.ID)
+		if err == nil && slices.ContainsFunc(found.Spec.Mounts, func(m docker.MountSpec) bool { return m.Source == volume }) {
+			return c.ID
+		}
+	}
+	return ""
 }
 
 // A mirror leaves out what the plan says, and the panel copies its own data.

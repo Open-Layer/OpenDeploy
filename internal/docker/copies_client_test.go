@@ -1,12 +1,12 @@
 package docker
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -30,21 +30,30 @@ func (d *daemon) volume(names ...string) {
 }
 
 func TestCopierPlanOnlyHasWhatItsCopyNeeds(t *testing.T) {
-	reads := copierPlan(CopierSpec{Image: "sha256:rsync", Owner: "me", Volumes: []string{"data"}})
-	if host := reads.host; host.NetworkMode != "none" || host.Privileged || !slices.Equal(host.CapAdd, []string{"DAC_READ_SEARCH"}) || !slices.Equal(host.CapDrop, []string{"ALL"}) {
+	reads := copierPlan(CopierSpec{Image: "sha256:rsync", Owner: "me", Volume: "data"})
+	if host := reads.host; host.NetworkMode != "none" || host.Privileged || !slices.Equal(host.CapAdd, []string{"DAC_OVERRIDE"}) || !slices.Equal(host.CapDrop, []string{"ALL"}) {
 		t.Errorf("the container that reads has too much: %+v", host)
 	}
 	if got := reads.host.Mounts; len(got) != 1 || !got[0].ReadOnly || got[0].Source != "data" || got[0].Type != mount.TypeVolume {
 		t.Errorf("the volumes are %+v", got)
 	}
 
-	writes := copierPlan(CopierSpec{Image: "sha256:rsync", Volumes: []string{"data"}, Write: true, Network: true})
-	if host := writes.host; host.NetworkMode != "bridge" || slices.Contains(host.CapAdd, "SYS_ADMIN") || host.Mounts[0].ReadOnly {
+	writes := copierPlan(CopierSpec{Image: "sha256:rsync", Volume: "data", Write: true, Network: true})
+	if host := writes.host; host.NetworkMode != copierNetwork || slices.Contains(host.CapAdd, "SYS_ADMIN") || host.Mounts[0].ReadOnly {
 		t.Errorf("the container that writes is %+v", host)
 	}
+	for _, plan := range []blueprint{reads, writes} {
+		// Whoever writes in the volume can make rsync write over the programs.
+		if _, memory := plan.host.Tmpfs[CopierJob]; !plan.host.ReadonlyRootfs || !memory {
+			t.Errorf("the container of a volume is %+v", plan.host)
+		}
+	}
+	if beside := copierPlan(CopierSpec{Image: "sha256:rsync", Volume: "data", Beside: "abc"}); beside.host.NetworkMode != "container:abc" {
+		t.Errorf("the container beside another one is in %q", beside.host.NetworkMode)
+	}
 
-	folder := copierPlan(CopierSpec{Image: "sha256:rsync", Volumes: []string{"data"}, Folders: []string{"/srv/copies"}})
-	if got := folder.host.Mounts; len(got) != 2 || !got[0].ReadOnly || got[1].Type != mount.TypeBind || got[1].Source != "/srv/copies" || got[1].BindOptions.CreateMountpoint {
+	folder := copierPlan(CopierSpec{Image: "sha256:rsync", Folder: "/srv/copies", Write: true})
+	if got := folder.host.Mounts; len(got) != 1 || got[0].ReadOnly || got[0].Type != mount.TypeBind || got[0].Source != "/srv/copies" || got[0].BindOptions.CreateMountpoint {
 		t.Errorf("the folder is %+v", got)
 	}
 	for _, plan := range []blueprint{reads, writes, folder} {
@@ -57,6 +66,38 @@ func TestCopierPlanOnlyHasWhatItsCopyNeeds(t *testing.T) {
 			t.Errorf("the container is %q, %+v", plan.name, plan.config)
 		}
 	}
+	if _, err := newDaemon(t).client("").OpenCopier(t.Context(), CopierSpec{Image: "x", Volume: "data", Folder: "/srv"}, ChangeOptions{AllowHostAccess: true}); !errors.Is(err, ErrCopier) {
+		t.Errorf("a volume next to a folder of the server answered %v", err)
+	}
+}
+
+// What a copy sends can go without HTTPS, and the panel tells its containers by
+// their name.
+func TestNobodyIsBesideACopy(t *testing.T) {
+	d := newDaemon(t)
+	d.image("nginx:1", nil)
+	copying := d.add(copierName+"aaa", "nginx:1", func(c *container.InspectResponse) { c.Config.Labels = map[string]string{copierLabel: "1"} })
+	mine := d.add("mine", "nginx:1", nil)
+	c := d.client("")
+	refused := func(what string, err error) {
+		t.Helper()
+		var access *HostAccessError
+		if !errors.As(err, &access) || !slices.Contains(access.Reasons, HostPanel) {
+			t.Errorf("%s answered %v", what, err)
+		}
+	}
+	create := func(change func(s *ContainerSpec)) error {
+		spec := ContainerSpec{Name: "new", Image: "nginx:1"}
+		change(&spec)
+		_, err := c.CreateContainer(t.Context(), spec, ChangeOptions{})
+		return err
+	}
+	refused("the network of the container", create(func(s *ContainerSpec) { s.Networks = []string{"container:" + copying} }))
+	refused("the network of the copies", create(func(s *ContainerSpec) { s.Networks = []string{copierNetwork} }))
+	refused("the name of a copy", create(func(s *ContainerSpec) { s.Name = copierName + "bbb" }))
+	refused("entering the network", c.ConnectNetwork(t.Context(), copierNetwork, NetworkConnection{Container: mine}, ChangeOptions{}))
+	_, err := c.CreateNetwork(t.Context(), NetworkSpec{Name: copierNetwork}, ChangeOptions{})
+	refused("creating the network", err)
 }
 
 func TestOpenCopierNeedsAccessForWhatIsOfTheServer(t *testing.T) {
@@ -67,7 +108,7 @@ func TestOpenCopierNeedsAccessForWhatIsOfTheServer(t *testing.T) {
 	self := d.add("panel", "nginx:1", withVolume("panel", nil))
 	c := d.client(self)
 	open := func(name string, options ChangeOptions) error {
-		copier, err := c.OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Volumes: []string{name}}, options)
+		copier, err := c.OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Volume: name}, options)
 		if err == nil {
 			copier.Close()
 		}
@@ -99,10 +140,10 @@ func TestOpenCopierOnlyCreatesTheVolumesOfARestoration(t *testing.T) {
 	d := newDaemon(t)
 	d.image("rsync:1", nil)
 	c := d.client("")
-	if _, err := c.OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Volumes: []string{"new"}}, ChangeOptions{}); !errors.Is(err, ErrNotFound) {
+	if _, err := c.OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Volume: "new"}, ChangeOptions{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a volume that is not there answered %v", err)
 	}
-	copier, err := c.OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Volumes: []string{"new"}, Write: true, Create: map[string]map[string]string{"new": {"a": "b"}}}, ChangeOptions{})
+	copier, err := c.OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Volume: "new", Write: true, Create: true, Labels: map[string]string{"a": "b"}}, ChangeOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +157,7 @@ func TestOpenCopierSaysThatAFolderIsNotThere(t *testing.T) {
 	d := newDaemon(t)
 	d.image("rsync:1", nil)
 	d.fail["create opendeploy-copy-"] = failure{http.StatusBadRequest, "invalid mount config for type \"bind\": bind source path does not exist: /mnt/disk"}
-	_, err := d.client("").OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Folders: []string{"/mnt/disk"}}, ChangeOptions{AllowHostAccess: true})
+	_, err := d.client("").OpenCopier(t.Context(), CopierSpec{Image: "rsync:1", Folder: "/mnt/disk"}, ChangeOptions{AllowHostAccess: true})
 	if !errors.Is(err, ErrNoFolder) {
 		t.Errorf("it answered %v", err)
 	}
@@ -185,8 +226,12 @@ func TestStopUsersStopsAStackInItsOrder(t *testing.T) {
 
 func TestCopierImageKeepsTheOneOfThisVersion(t *testing.T) {
 	d := newDaemon(t)
-	d.image("current", map[string]any{"Labels": map[string]string{copierVersionLabel: copierVersion}})
+	labels := map[string]any{"Labels": map[string]string{copierVersionLabel: copierVersion}}
+	d.image("current", labels)
+	d.image("months", labels)
 	d.image("old", map[string]any{"Labels": map[string]string{copierVersionLabel: "another"}})
+	d.images["sha256:current"]["Created"] = time.Now().Add(-24 * time.Hour)
+	d.images["sha256:months"]["Created"] = time.Now().Add(-90 * 24 * time.Hour)
 	c := d.client("")
 	if id, err := c.CopierImage(t.Context(), "sha256:current"); err != nil || id != "sha256:current" {
 		t.Errorf("it answered %q, %v", id, err)
@@ -194,14 +239,28 @@ func TestCopierImageKeepsTheOneOfThisVersion(t *testing.T) {
 	// The daemon of the tests does not build: it is enough that the panel asks
 	// for the base, and does not go on with the old one.
 	d.unexpected = func(*http.Request) {}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	for _, known := range []string{"", "sha256:old", "sha256:gone"} {
-		if id, err := c.CopierImage(ctx, known); err == nil || id != "" {
+		if id, err := c.CopierImage(t.Context(), known); err == nil || id != "" {
 			t.Errorf("with %q it answered %q, %v", known, id, err)
 		}
 	}
 	if slices.ContainsFunc(d.steps, func(step string) bool { return strings.HasPrefix(step, "delete image") }) {
 		t.Error("it deleted the old image without a new one")
+	}
+	// One that works goes on until there is a new one, and the panel does not
+	// try each time.
+	builds := 0
+	d.unexpected = func(r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/build") {
+			builds++
+		}
+	}
+	for range 3 {
+		if id, err := c.CopierImage(t.Context(), "sha256:months"); err != nil || id != "sha256:months" {
+			t.Errorf("without a new one it answered %q, %v", id, err)
+		}
+	}
+	if builds != 1 {
+		t.Errorf("the panel tried to build it %d times", builds)
 	}
 }
