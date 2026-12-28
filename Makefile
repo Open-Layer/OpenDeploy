@@ -65,6 +65,8 @@ check: web/node_modules ## Run everything that CI runs without Docker
 .PHONY: integration
 integration: ## Run the tests that need a real Docker, on a disposable machine
 	go test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/remote/ ./internal/repositories/
+	# There is one proxy on each server, and the tests of the first line use it.
+	go test -race -count=1 -tags integration -run Integration ./internal/proxy/
 
 .PHONY: integration-ssh
 integration-ssh: ## Run the same tests as if that Docker were the one of another server, through SSH
