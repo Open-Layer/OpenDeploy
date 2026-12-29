@@ -2,7 +2,7 @@
 
 From an empty server to an application with its own domain and a copy of its data. Each step has its guide for the details.
 
-1. **Install the panel.** Follow [the installation](../deploy/README.md#install). It needs a server with Docker or Podman, and some minutes. Open the address that it says, and create the first administrator.
+1. **Install the panel.** Run [the command that installs it](../deploy/README.md#install) on a server with Linux. Open the address that it says, and create the first administrator in the first hour.
 2. **Look at the server.** The **Dashboard** shows its processor, its memory and its disk. What already runs in Docker is in **Containers**, and the projects of Docker Compose are in **Stacks**, from where you can [import them](stacks.md#import-a-project-of-docker-compose).
 3. **Install an application.** In **Catalog**, choose **Install** in [one of them](catalog.md). The form is already filled. The panel says how the installation goes, and has a button to open the application. Yours can be [a Compose file](stacks.md), or [a repository of Git or a `.zip` with your code](git.md).
 4. **Give it a name.** Create a record in your DNS with the address of the server, and add [the domain](domains.md) to the application. The certificate arrives by itself.

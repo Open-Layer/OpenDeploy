@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-28
+
+The first version that is published. The ones before only existed as source code.
+
 ### Added
 
 - Architecture decision records for the scope, the license, the stack, the architecture, the API, the security model, the distribution and the tests.
@@ -16,9 +20,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - SQLite database with versioned migrations. The panel copies the database before an upgrade changes it.
 - API contract in `docs/openapi.json`, produced by the code together with the TypeScript types of the interface.
 - Interface with a side menu, whose groups a person can close, light and dark themes, English and Spanish, and a layout for phones.
+- A script that installs the panel with one command, and updates it. It looks at the server first: Docker, Podman, Kubernetes, a Swarm and the ports. It installs Docker only when there is no engine, and never over a cluster.
+- Images for `amd64` and `arm64` in `ghcr.io/open-layer/opendeploy`.
+- Website in English and Spanish, at https://open-layer.github.io/OpenDeploy/.
 - Docker image and `deploy/compose.yaml`, with the installation guide in `deploy/README.md`.
 - CI jobs for the binary, the interface and the image.
-- First-run setup: the first page creates the first administrator, with an email and a password.
+- First-run setup: the first page creates the first administrator, with an email and a password. It closes one hour after the panel starts, and a restart opens it again.
 - Native authentication: passwords stored with Argon2id, sessions that other applications of the same server cannot use, and waits after repeated failed logins.
 - Users and three fixed roles: administrator, operator and viewer. The server checks the permission of every operation.
 - Settings of each user: name, language, theme and password. The language and the theme follow the user to every browser.
@@ -43,7 +50,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - Documentation of the API in a page of the panel, which also serves its contract at `/api/v1/openapi.json`.
 - Integration tests against a real Docker Engine.
 - Guide to upgrade the panel, back up its data, restore it and go back to the previous version, in `deploy/README.md`.
-- Release workflow that builds the images for `amd64` and `arm64` and publishes nothing, with its guide in `docs/releases.md`.
+- Release workflow that builds, installs and publishes the images, with its guide in `docs/releases.md`.
 - Stacks: applications of several containers that a Compose file describes. The panel creates, updates, starts, stops and deletes them, and shows how each deployment goes. Deleting one keeps its volumes, unless the person asks to delete them too.
 - An editor for the Compose file and its variables, which marks the fields that are wrong, and a review that says what a deployment does before it changes anything.
 - When a new container of a stack does not start, the previous one comes back. The panel keeps the version that was deployed before.

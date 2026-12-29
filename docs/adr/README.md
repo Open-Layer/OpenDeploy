@@ -71,3 +71,5 @@ Link related ADRs when applicable.
 | [0023](0023-agents.md) | Agents of artificial intelligence | Accepted, with details that wait for a review |
 | [0024](0024-code-without-git.md) | Code without Git | Accepted, with details that wait for a review |
 | [0025](0025-repository-layout.md) | Layout of the repository | Accepted, with details that wait for a review |
+| [0026](0026-installer.md) | A script installs the panel, and its registry | Accepted, with details that wait for a review |
+| [0027](0027-website.md) | The website of the project | Accepted, with details that wait for a review |

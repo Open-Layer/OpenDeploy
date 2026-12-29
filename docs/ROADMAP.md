@@ -10,8 +10,8 @@ Last update: 2026-12-28.
 
 | Version | Main goal | Status |
 |---|---|---|
-| v0.1.0 | Complete Docker administration (MVP) | In progress |
-| v0.2.0 | Docker Compose | Implemented, without a release |
+| v0.1.0 | Complete Docker administration (MVP) | Implemented |
+| v0.2.0 | Docker Compose | Implemented |
 | v0.3.0 | Application catalog | Implemented |
 | v0.4.0 | Multi-server administration | Implemented |
 | v0.5.0 | Deployments from Git | Implemented |
@@ -19,7 +19,7 @@ Last update: 2026-12-28.
 | v0.7.0 | Backups and restoration | Implemented |
 | v0.8.0 | Monitoring and advanced security | Implemented |
 | v0.9.0 | Podman compatibility | Implemented |
-| v1.0.0 | First stable version | Implemented, without a release |
+| v1.0.0 | First stable version | Implemented. It is the first version that is published |
 
 ## Done before v0.1.0
 
@@ -60,9 +60,9 @@ Last update: 2026-12-28.
 - [x] A way for those agents to use the panel — [ADR 0023](adr/0023-agents.md). How it works waits for a review
 - [x] Code without a repository — [ADR 0024](adr/0024-code-without-git.md). How it works waits for a review
 
-**Pending.** Each one needs an ADR before its version starts.
-
-- [ ] Registry where the image is published (first release)
+- [x] The layout of the other projects of Open-Layer — [ADR 0025](adr/0025-repository-layout.md). Where each file goes waits for a review
+- [x] A script that installs the panel, a new panel that can be on the Internet, and `ghcr.io/open-layer/opendeploy` as the registry — [ADR 0026](adr/0026-installer.md). How it works, and the hour to create the first administrator, wait for a review
+- [x] A public website at the address of GitHub — [ADR 0027](adr/0027-website.md). What it has waits for a review
 
 ## Requirements for every version
 
@@ -285,4 +285,11 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Security audit by the project itself, in [docs/security-audit.md](security-audit.md)
 - [ ] Security audit by somebody outside of the project
 - [x] Complete documentation, with [the first steps](first-steps.md) and [the guide of the API](api.md)
-- [ ] The release: it needs a registry for the image, and a maintainer
+- [ ] The release: the workflow publishes the image when a maintainer starts it, after the pull request
+
+**Installation and website**
+
+- [x] The folders of the other projects of Open-Layer
+- [x] A script that looks at the server, installs the panel and updates it. Its tests start servers of Debian and Ubuntu without Docker, and one with Podman
+- [x] The first configuration from the Internet, which closes by itself after one hour
+- [x] A website in English and Spanish, with the command that installs the panel

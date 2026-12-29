@@ -2,7 +2,19 @@
 
 Lightweight, self-hosted panel to manage Docker and Podman, on its way to a complete platform to deploy applications.
 
-> **Status:** the features of v1.0.0 are implemented, and there is no release yet. To try it, [install it from the source code](deploy/README.md), and follow [the first steps](docs/first-steps.md).
+**[Website](https://open-layer.github.io/OpenDeploy/)** · [Sitio en español](https://open-layer.github.io/OpenDeploy/es/) · [Documentation](docs/README.md)
+
+## Install
+
+On a server with Linux:
+
+```bash
+curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
+```
+
+[The script](deploy/install.sh) looks at the server first, and installs Docker only when there is no Docker nor Podman. It ends with the address of the panel. Open it and create the first administrator: until then, whoever opens it first becomes the owner of the panel.
+
+[The installation guide](deploy/README.md) says what the script does and its options. Then, follow [the first steps](docs/first-steps.md).
 
 ## What it does
 
@@ -45,7 +57,15 @@ make check
 make build
 ```
 
-`make` lists the other commands. To build and run the Docker image, see [deploy/README.md](deploy/README.md).
+`make` lists the other commands. To build and run the Docker image, see [deploy/README.md](deploy/README.md#install-it-from-the-source-code).
+
+| Folder | Content |
+|---|---|
+| [`apps/server`](apps/server) | The backend, in Go |
+| [`apps/web`](apps/web) | The interface, in React |
+| [`apps/website`](apps/website) | The website |
+| [`deploy`](deploy) | What installs the panel |
+| [`docs`](docs) | The guides, the contract of the API and the decisions |
 
 ## Documentation
 

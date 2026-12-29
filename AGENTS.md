@@ -66,7 +66,9 @@ docs/security-audit.md. It also adds what the maintainer
 asked for before it: the email as the user, projects,
 outdated images, sandboxes, agents of artificial
 intelligence, and code without Git. See docs/adr/0019 to
-0024.
+0024. The maintainer also asked for the layout of the
+other projects, a script that installs the panel, and a
+public website. See docs/adr/0025 to 0027.
 
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
@@ -147,6 +149,17 @@ completes a feature.
   apps/server/internal/docker, and the rest of the code does not know
   it. After changing that package, run its tests on the
   two. See docs/adr/0017-podman.md.
+- deploy/install.sh runs as root on servers of other
+  people. It looks before it changes anything, never
+  touches a firewall, SSH, a Swarm or a Kubernetes, and
+  never installs Docker over a cluster. After changing it,
+  run `make install-test`. See docs/adr/0026-installer.md.
+- The first administrator can only be created in the first
+  hour after the panel starts, without a code. See
+  docs/adr/0026-installer.md.
+- apps/website has no dependencies, and asks nothing from
+  other places. Its two languages have the same texts. See
+  docs/adr/0027-website.md.
 - Every operation of the API declares its permission.
   The server enforces the roles, not the interface. See
   docs/adr/0006-security-model.md.
@@ -215,11 +228,12 @@ they start there. With the same variable, `make e2e` runs also the
 end-to-end tests that need Docker. They start a second
 server on a port of that machine, ODTEST_SERVER_PORT.
 `make templates` installs every template of the catalog,
-with about 3 GB of downloads. The Makefile explains
-them.
+with about 3 GB of downloads. `make install-test` tests
+the script that installs the panel, on servers that it
+starts. The Makefile explains them.
 
 `make dev-api` and `make dev-web` run the panel for
-development. `make image` builds the Docker image, and
+development. `make website` checks and writes the website. `make image` builds the Docker image, and
 deploy/README.md explains how to run it.
 
 Read docs/adr/README.md before changing code. Record new
@@ -229,10 +243,10 @@ decisions there.
 
 Everything in the scope of v0.1.0 to v1.0.0 is
 implemented: docs/ROADMAP.md says what is verified and
-what is missing. No release exists yet, and no image is
-published: the registry for it is a pending decision.
-deploy/README.md installs the panel from the source
-code, and docs/releases.md explains how to prepare a
-version.
+what is missing. The image is in
+ghcr.io/open-layer/opendeploy, and the website in
+https://open-layer.github.io/OpenDeploy/. deploy/README.md
+explains the installation, and docs/releases.md how to
+publish a version.
 
 Do not implement unapproved decisions.

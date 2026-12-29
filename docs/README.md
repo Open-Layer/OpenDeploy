@@ -23,6 +23,7 @@ This directory contains project-specific documentation.
 - [Agents of artificial intelligence](agents.md)
 - [Security audit](security-audit.md)
 - [Releases](releases.md)
+- [Brand](brand/README.md)
 - [Third-party licenses](../THIRD_PARTY_NOTICES.txt), which `make notices` writes
 - [Agent instructions](../AGENTS.md)
 - [Organization contribution standards](https://github.com/Open-Layer/.github/blob/main/CONTRIBUTING.md)
