@@ -127,6 +127,8 @@ type Service struct {
 	starting bool
 	// following says that something waits for an upgrade.
 	following bool
+	// ending is for finish.
+	ending sync.Mutex
 }
 
 // New returns the service of a panel. It only works by itself with Run.
@@ -288,15 +290,10 @@ func (s *Service) Start(ctx context.Context, version, language string, force boo
 	if !Valid(s.Version) || !panel.Installed || panel.Repository == "" {
 		return ErrByHand
 	}
-	if job, err := s.Engine.UpgradeJob(ctx); err != nil {
+	if running, err := s.finish(ctx); err != nil {
 		return err
-	} else if job != nil {
-		if job.Running {
-			return ErrRunning
-		}
-		if err := s.end(ctx, job); err != nil {
-			return err
-		}
+	} else if running {
+		return ErrRunning
 	}
 	credentials, err := s.Registries.For(ctx, store.LocalServer, panel.Repository+":"+version)
 	if err != nil {
@@ -377,16 +374,8 @@ func (s *Service) follow(ctx context.Context) {
 		s.mu.Unlock()
 	}()
 	for {
-		job, err := s.Engine.UpgradeJob(ctx)
-		switch {
-		case err == nil && job == nil:
+		if running, err := s.finish(ctx); err == nil && !running {
 			return
-		case err == nil && !job.Running:
-			if err := s.end(ctx, job); err == nil {
-				return
-			} else if ctx.Err() == nil {
-				s.Log.Warn("could not finish the update of the panel", "error", err)
-			}
 		}
 		select {
 		case <-ctx.Done():
@@ -394,6 +383,28 @@ func (s *Service) follow(ctx context.Context) {
 		case <-time.After(s.Every):
 		}
 	}
+}
+
+// finish ends the upgrade that started last, if it does not run anymore, and says
+// whether it does. Only one does it at a time: who asks for another upgrade does not
+// find one that somebody else is deleting.
+func (s *Service) finish(ctx context.Context) (running bool, err error) {
+	s.ending.Lock()
+	defer s.ending.Unlock()
+	job, err := s.Engine.UpgradeJob(ctx)
+	if err != nil || job == nil {
+		return false, err
+	}
+	if job.Running {
+		return true, nil
+	}
+	if err := s.end(ctx, job); err != nil {
+		if ctx.Err() == nil {
+			s.Log.Warn("could not finish the update of the panel", "error", err)
+		}
+		return false, err
+	}
+	return false, nil
 }
 
 // end writes down how an upgrade ended, and deletes what it left.

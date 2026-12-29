@@ -12,6 +12,9 @@ async function openForm(page: Page) {
   return page.getByRole('dialog', { name: 'Add a server' })
 }
 
+// A page that closes can leave a question without its answer.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 test('with one server, the panel does not ask for one', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()

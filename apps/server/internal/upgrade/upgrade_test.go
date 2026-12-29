@@ -292,3 +292,41 @@ func TestTheNextPanel(t *testing.T) {
 		}
 	}
 }
+
+// slowEngine looks for the upgrade in a list, and then at its container, as the
+// real one. Meanwhile, somebody can delete it.
+type slowEngine struct{ *dockertest.Fake }
+
+func (e slowEngine) UpgradeJob(ctx context.Context) (*docker.UpgradeJob, error) {
+	listed, err := e.Fake.UpgradeJob(ctx)
+	if err != nil || listed == nil {
+		return nil, err
+	}
+	time.Sleep(20 * time.Millisecond)
+	if job, err := e.Fake.UpgradeJob(ctx); err != nil || job != nil {
+		return job, err
+	}
+	return nil, docker.ErrNotFound
+}
+
+// The panel that starts is deleting what the last upgrade left when somebody asks
+// for another one.
+func TestAnotherUpgradeAtOnce(t *testing.T) {
+	f := newFixture(t, "1.3.0")
+	f.Engine = slowEngine{f.engine}
+	f.engine.Upgrades = []docker.UpgradeJob{{ID: "job", Version: "1.3.0"}}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		f.Run(ctx)
+		close(done)
+	}()
+	time.Sleep(10 * time.Millisecond)
+	if err := f.Start(t.Context(), "1.4.0", "en", false); err != nil {
+		t.Errorf("right after the last one: %v", err)
+	}
+	f.ends(1, "")
+	f.wait(t, f.own.freed)
+	stop()
+	<-done
+}
