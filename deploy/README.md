@@ -13,9 +13,9 @@ OpenDeploy is distributed as a Docker image that mounts the Docker socket of the
 - Docker Engine 19.03 or later with its Compose plugin, or [Podman](#install-on-podman) 4.4 or later. When there is none, the script installs Docker.
 - 256 MB of free memory. The panel uses about 20 MB when nobody uses it. It needs more for a moment to check a password, and it reached 220 MB in the tests.
 - 50 MB of disk for the image, and 1 GB more if Docker has to be installed.
-- A browser from 2024 or later on the computer of who uses the panel.
+- A current browser on the computer or the phone of who uses the panel: Chrome or Edge 114, Safari 17, Firefox 128, or a newer version of them.
 
-Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10 and Compose 5.8. The tests of the script install the panel on Debian 13 and Ubuntu 24.04 without Docker, and on Debian 13 with Podman.
+Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10 and Compose 5.8. The tests of the script install the panel on Debian 13 and Ubuntu 24.04 without Docker, and on Debian 13 with Podman. The end-to-end tests of the panel run with the engines of Chrome, Firefox and Safari.
 
 ## Install
 
@@ -25,7 +25,7 @@ Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10 and Compose 5.8. The t
    curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
    ```
 
-2. Open the address that it says, as `https://203.0.113.10:9700`. The browser warns about the certificate, because the panel created it and no authority signed it. See [The certificate](#the-certificate).
+2. Open the address that it says, as `https://YOUR-IP:9700`. The browser warns about the certificate, because the panel created it and no authority signed it. See [The certificate](#the-certificate).
 
    If it does not open, allow the TCP port 9700 in the firewall of the provider of the server.
 

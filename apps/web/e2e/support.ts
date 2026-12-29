@@ -1,7 +1,8 @@
-import { expect, test as base, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test as base, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Download, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { text } from 'node:stream/consumers'
 
 // What the end-to-end tests share: where the panel of the run lives, the
 // users that the tests create, and a few steps that many tests repeat.
@@ -11,7 +12,11 @@ import path from 'node:path'
 
 /** Two runs with different ports can go at the same time. */
 export const port = Number(process.env.ODTEST_PORT ?? 19800)
-export const origin = `http://localhost:${port}`
+/** The engine of the browser: the one of Chrome, "firefox", or "webkit", which is the one of Safari. */
+export const engine = process.env.ODTEST_BROWSER ?? 'chromium'
+/** Only Safari does not keep over plain HTTP the cookie of a panel in localhost. */
+export const secure = engine === 'webkit'
+export const origin = `${secure ? 'https' : 'http'}://localhost:${port}`
 
 const work = path.resolve(import.meta.dirname, `../test-results/e2e-${port}`)
 /** The data directory of the panel of the run. */
@@ -77,6 +82,9 @@ export const test = base.extend<{ pageErrors: string[] }>({
 })
 
 export { expect }
+
+/** What a file that the browser downloaded says. The browser can be on another machine. */
+export const textOf = async (file: Download): Promise<string> => text(await file.createReadStream())
 
 /** The half of a session that only the pages of the panel have, and where they keep it. */
 const keyHeader = 'OpenDeploy-Session-Key'

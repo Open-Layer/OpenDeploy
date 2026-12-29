@@ -2,7 +2,7 @@
 
 Lightweight, self-hosted panel to manage Docker and Podman, on its way to a complete platform to deploy applications.
 
-**[Website](https://open-layer.github.io/OpenDeploy/)** · [Sitio en español](https://open-layer.github.io/OpenDeploy/es/) · [Documentation](docs/README.md)
+**[Website](https://open-layer.github.io/OpenDeploy/)** · [Sitio en español](https://open-layer.github.io/OpenDeploy/es/) · [Documentation](docs/README.md) · [Support](https://open-layer.github.io/OpenDeploy/support/)
 
 ## Install
 

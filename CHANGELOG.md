@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Website: requirements and compatibility, pages of support, privacy and terms, more images of the panel, and a button with the stars of the project.
+- The end-to-end tests can run with the engines of Firefox and Safari.
+
+### Fixed
+
+- A domain said for a moment that its certificate failed when somebody added or changed another one: the proxy starts again what it was asking for.
+
 ## [1.0.0] - 2026-12-28
 
 The first version that is published. The ones before only existed as source code.

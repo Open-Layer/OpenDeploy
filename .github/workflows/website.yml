@@ -7,6 +7,9 @@ on:
       - apps/website/**
       - deploy/install.sh
       - .github/workflows/website.yml
+  # The button of the website has the number of stars of the project.
+  schedule:
+    - cron: "17 5 * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,6 +31,14 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+      # Without an answer the button has no number, and the website is published the same.
+      - name: Count the stars
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if stars=$(gh api "repos/$GITHUB_REPOSITORY" --jq .stargazers_count); then
+            echo "STARS=$stars" >> "$GITHUB_ENV"
+          fi
       - run: make website
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

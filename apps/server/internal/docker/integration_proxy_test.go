@@ -130,8 +130,16 @@ func TestIntegrationProxy(t *testing.T) {
 	if err := c.SetProxy(ctx, taken); !errors.Is(err, ErrPortTaken) {
 		t.Errorf("a port in use: %v", err)
 	}
-	if fourth, err := c.Proxy(ctx); err != nil || fourth.ID != third.ID || ask() != "this is -b" {
-		t.Errorf("the proxy is %+v, %v", fourth, err)
+	fourth, err := c.Proxy(ctx)
+	if err != nil || fourth.ID != third.ID {
+		t.Fatalf("the proxy is %+v, %v", fourth, err)
+	}
+	// It started again a moment ago, and its program needs another one.
+	if err := c.proxyReady(ctx, fourth.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got != "this is -b" {
+		t.Errorf("after a port in use, it says %q", got)
 	}
 
 	if _, err := c.api.ContainerStop(ctx, ProxyName, client.ContainerStopOptions{}); err != nil {
