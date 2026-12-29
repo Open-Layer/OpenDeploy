@@ -230,6 +230,8 @@ networks: {default: {labels: {io.opendeploy.test: '1'}}}
   await expect(card.getByRole('link', { name: `stack.${domain}` })).toBeVisible()
   await expect(async () => expect(await ask(`stack.${domain}`)).toContain('it is the stack')).toPass({ timeout: 20_000 })
 
+  // Nobody deletes a stack while it is deployed.
+  await expect(page.getByRole('group', { name: 'Last deployment' })).toContainText('Deployed', { timeout: 60_000 })
   await page.getByRole('button', { name: `Actions for ${stack}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await dialog.getByRole('button', { name: 'Delete the stack' }).click()

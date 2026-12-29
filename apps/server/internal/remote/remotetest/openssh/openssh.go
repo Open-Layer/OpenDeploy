@@ -254,6 +254,12 @@ func (s *Server) build(ctx context.Context) error {
 	if s.ask(ctx, http.MethodGet, "/images/"+podmanImage()+"/json", nil, nil) == nil {
 		return nil
 	}
+	// Many versions of Docker do not build from an image that they do not have,
+	// unless who asks has a session. See session.go of internal/docker.
+	name, tag, _ := strings.Cut(podmanBase(), ":")
+	if err := s.ask(ctx, http.MethodPost, "/images/create?fromImage="+name+"&tag="+tag, nil, nil); err != nil {
+		return err
+	}
 	var code bytes.Buffer
 	files := tar.NewWriter(&code)
 	if err := errors.Join(files.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o644, Size: int64(len(podman))}), second(files.Write(podman)), files.Close()); err != nil {

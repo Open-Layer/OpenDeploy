@@ -153,7 +153,7 @@ test.describe('with a second server', () => {
     await expect(page.getByRole('heading', { name: 'This server does not have Docker or Podman' })).toBeVisible()
     await expect(sections(page).getByRole('link', { name: 'Containers' })).toHaveCount(0)
     // The server says how it is without Docker.
-    await expect(page.getByRole('group', { name: 'Memory' })).toContainText(/\d+% of/)
+    await expect(page.getByRole('region', { name: 'Server', exact: true }).getByRole('group', { name: 'Memory' })).toContainText(/\d+% of/)
 
     await installDocker(second)
     await expect(async () => {

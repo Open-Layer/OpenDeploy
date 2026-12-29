@@ -43,6 +43,9 @@ export function asPodmanUser(name: string, command: string): Promise<string> {
 /** Starts a server where a user that is not root has Podman, and lets the key of the panel in as that user. */
 export async function startPodman(name: string, publicKey: string): Promise<void> {
   if ((await docker('GET', `/images/${system}/json`)).status !== 200) {
+    // Many versions of Docker do not build from an image that they do not have,
+    // unless who asks has a session, as the panel does.
+    expectStatus('download the system of the server with Podman', await docker('POST', '/images/create?fromImage=debian&tag=13'), 200)
     const query = new URLSearchParams({ t: system, version: '2', buildargs: '{"BASE":"debian:13"}', labels: JSON.stringify(testLabels) })
     const built = await dockerFiles('POST', `/build?${query}`, archive('Dockerfile', recipe), { 'Content-Type': 'application/x-tar' })
     if (built.status !== 200 || built.content.includes('"error"')) {

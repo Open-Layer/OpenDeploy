@@ -209,11 +209,8 @@ exec sleep 600`}})
 		t.Fatal(err)
 	}
 	write("main", "other.txt", "x", "Something else")
-	ask(http.MethodPost, "/repos/ana/shop/contents/more.txt", map[string]any{"content": "eA==", "message": "More", "branch": "feature/x"}, nil)
-	last, err := client.Commit(ctx, host, "ana/shop", "feature/x")
-	if err != nil {
-		t.Fatal(err)
-	}
+	var pushed struct{ Commit struct{ SHA string } }
+	ask(http.MethodPost, "/repos/ana/shop/contents/more.txt", map[string]any{"content": "eA==", "message": "More", "branch": "feature/x"}, &pushed)
 	var notice string
 	for notice == "" {
 		select {
@@ -236,8 +233,13 @@ exec sleep 600`}})
 		t.Fatal(err)
 	}
 	push, err := git.Pushed(git.Gitea, request.Header, body, hook.Secret)
-	if err != nil || push.Branch != "feature/x" || push.Hash != last.Hash {
-		t.Errorf("the notice says %+v, %v, and the commit is %s", push, err, last.Hash)
+	if err != nil || push.Branch != "feature/x" || push.Hash != pushed.Commit.SHA {
+		t.Errorf("the notice says %+v, %v, and the commit is %s", push, err, pushed.Commit.SHA)
+	}
+	// Gitea writes down the last commit of a branch after the push, and before
+	// the notice.
+	if last, err := client.Commit(ctx, host, "ana/shop", "feature/x"); err != nil || last.Hash != push.Hash {
+		t.Errorf("the branch is at %+v, %v, and the notice says %s", last, err, push.Hash)
 	}
 	if _, err := git.Pushed(git.Gitea, request.Header, body, "another"); !errors.Is(err, git.ErrSignature) {
 		t.Errorf("with another secret: %v", err)

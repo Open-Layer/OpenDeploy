@@ -237,7 +237,7 @@ func TestIntegrationTerminal(t *testing.T) {
 func TestIntegrationLogsAndStats(t *testing.T) {
 	c, ctx := engine(t)
 	needImage(ctx, t, c)
-	script := `for i in 1 2 3; do echo "line $i"; done; echo problem >&2; read x < /dev/null; sleep 2; echo later; dd if=/dev/zero of=/dev/null bs=1M count=100000 2>/dev/null`
+	script := `for i in 1 2 3; do echo "line $i"; done; echo problem >&2; read x < /dev/null; sleep 2; echo later; dd if=/dev/zero of=/dev/null bs=1M 2>/dev/null`
 	box := testContainer(ctx, t, c, ContainerSpec{Command: []string{"sh", "-c", script}, CPUs: 1, MemoryBytes: 32 << 20}, ChangeOptions{})
 
 	follow, stop := context.WithCancel(ctx)
