@@ -1,4 +1,4 @@
-# Builds the image of the version that is in main, checks it and keeps it for a maintainer. It publishes nothing. See docs/releases.md.
+# Publishes the version that is in main, as an image for amd64 and arm64 in ghcr.io/open-layer/opendeploy. A maintainer starts it by hand. See docs/releases.md.
 name: Release
 on:
   workflow_dispatch:
@@ -7,9 +7,39 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/open-layer/opendeploy
 jobs:
-  image:
+  # The first version of the changelog is the one that this publishes.
+  version:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        name: Read the version
+        run: |
+          version="$(sed -n 's/^## \[\([0-9][0-9A-Za-z.-]*\)\].*/\1/p' CHANGELOG.md | head -n 1)"
+          test -n "$version" || { echo "CHANGELOG.md has no version, only unreleased changes"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Somebody can have the image of a version, so it never changes.
+      - name: Check that nobody published it
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then echo "$VERSION is already published"; exit 1; fi
+  image:
+    needs: version
     strategy:
       matrix:
         include:
@@ -19,34 +49,62 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     env:
-      COMPOSE_FILE: deploy/compose.yaml
+      VERSION: ${{ needs.version.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The first version of the changelog is the one that this builds.
-      - name: Read the version
+      - run: make image VERSION="$VERSION" IMAGE="opendeploy:$VERSION"
+      # As a new server installs it, with the image that is here.
+      - name: Install it
         run: |
-          version="$(sed -n 's/^## \[\([0-9][0-9A-Za-z.-]*\)\].*/\1/p' CHANGELOG.md | head -n 1)"
-          test -n "$version" || { echo "CHANGELOG.md has no version, only unreleased changes"; exit 1; }
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Build the image and start it
-        run: |
-          printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=%s\n' "$(stat -c %g /var/run/docker.sock)" "$VERSION" > deploy/.env
-          docker compose up -d --build --wait
-          test "$(docker compose exec -T opendeploy /opendeploy version)" = "$VERSION"
+          sudo sh deploy/install.sh --image opendeploy --version "$VERSION" --bind 127.0.0.1
+          test "$(sudo docker compose --project-directory /opt/opendeploy exec -T opendeploy /opendeploy version)" = "$VERSION"
       - if: failure()
-        run: docker compose logs
-      - name: Write the files
+        run: sudo docker compose -p opendeploy logs
+      - name: Upload it
+        env:
+          TOKEN: ${{ github.token }}
         run: |
-          mkdir release
-          file="opendeploy-$VERSION-linux-${{ matrix.platform }}.tar.gz"
-          docker save "opendeploy:$VERSION" | gzip -9 > "release/$file"
-          (cd release && sha256sum "$file" > "$file.sha256")
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "opendeploy:$VERSION" "$IMAGE:$VERSION-$PLATFORM"
+          docker push "$IMAGE:$VERSION-$PLATFORM"
+  # Only now the version exists: with the two images, and after both worked.
+  publish:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    env:
+      TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          case "$VERSION" in
+          *-*) echo "$VERSION is not a final version, so latest does not change" ;;
+          *) docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION" ;;
+          esac
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+  # What anybody does, without a password. The package has to be public.
+  install:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: opendeploy-${{ matrix.platform }}
-          path: release
-          if-no-files-found: error
-          retention-days: 30
+          persist-credentials: false
+      - run: sudo sh deploy/install.sh --version "$VERSION"
+      - run: curl -fsk https://127.0.0.1:9700/api/v1/status | grep '"setupRequired":true'
