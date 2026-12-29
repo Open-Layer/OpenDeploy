@@ -39,6 +39,10 @@ wait_for() {
 wait_for systemctl is-active dbus
 systemd-run --quiet --on-active=2h systemctl poweroff
 ssh-keygen -A >/dev/null
+# It could try to start before it had keys, and give up. Its folder goes away
+# with it, and no server of SSH works without that folder.
+systemctl reset-failed ssh
+systemctl restart ssh
 enter root /root
 enter ana /home/ana
 case "$engine" in

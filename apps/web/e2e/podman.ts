@@ -75,7 +75,7 @@ export async function startPodman(name: string, publicKey: string): Promise<void
   expectStatus('start the server with Podman', await docker('POST', `/containers/${name}/start`), 204)
   // Docker Hub limits how many images an address downloads, so it asks first a public copy.
   await onServer(name, `printf '[[registry]]\\nlocation = "docker.io"\\n[[registry.mirror]]\\nlocation = "mirror.gcr.io"\\n' > /etc/containers/registries.conf.d/mirror.conf`)
-  await onServer(name, `setup "${publicKey}" podman-rootless && systemctl reset-failed ssh && systemctl restart ssh`)
+  await onServer(name, `setup "${publicKey}" podman-rootless`)
 
   // Its Podman gets the image of the tests as a file, without another download.
   await needImage()
