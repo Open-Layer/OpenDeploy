@@ -87,7 +87,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Unit tests
 - [x] Integration tests
 - [x] End-to-end tests
-- [ ] GitHub Actions for CI/CD (written; they have not run on GitHub yet)
+- [ ] GitHub Actions for CI/CD (the checks run on each pull request; the release workflow has not run yet)
 - [x] Conventional Commits
 
 ## v0.1.0 — Complete Docker administration (MVP)
@@ -96,7 +96,7 @@ Each box says whether everything that is built so far meets the requirement.
 
 - [x] Project skeleton: server, database and embedded interface
 - [x] Docker image and `deploy/compose.yaml`
-- [ ] CI jobs for the backend, the interface and the image (written; they have not run on GitHub yet)
+- [x] CI jobs for the backend, the interface and the image, which run on each pull request
 - [x] Installation, upgrade, backup, restoration and rollback, documented and verified on a clean server
 - [x] Third-party licenses in the image
 - [ ] Release workflow and its guide (written; it has not run on GitHub yet)
