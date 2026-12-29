@@ -395,8 +395,8 @@ func (c *Client) Prune(ctx context.Context, options PruneOptions) (PruneReport, 
 			dangling = "false"
 		}
 		// The report of Docker lists each name that it removed and each
-		// layer that it deleted, and not the images. So count the images of
-		// before that are in it.
+		// layer that it deleted, and not always the images. So count the ones
+		// of before that are not there anymore.
 		before, err := c.api.ImageList(ctx, client.ImageListOptions{})
 		if err != nil {
 			return report, translate(err)
@@ -405,14 +405,16 @@ func (c *Client) Prune(ctx context.Context, options PruneOptions) (PruneReport, 
 		if err != nil {
 			return report, translate(err)
 		}
-		deleted := map[string]bool{}
-		for _, item := range result.Report.ImagesDeleted {
-			if item.Deleted != "" {
-				deleted[item.Deleted] = true
-			}
+		after, err := c.api.ImageList(ctx, client.ImageListOptions{})
+		if err != nil {
+			return report, translate(err)
+		}
+		left := map[string]bool{}
+		for _, image := range after.Items {
+			left[image.ID] = true
 		}
 		for _, image := range before.Items {
-			if deleted[image.ID] {
+			if !left[image.ID] {
 				report.Images++
 			}
 		}
