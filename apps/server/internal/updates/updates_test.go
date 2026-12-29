@@ -124,7 +124,7 @@ func TestOldImages(t *testing.T) {
 	// A failure does not change what the panel knew.
 	b.engine.NewestErr["nginx:1"], b.engine.NewestErr["redis:8"] = errors.New("503"), fmt.Errorf("%w: no", docker.ErrDenied)
 	b.now = b.now.Add(2 * time.Minute)
-	if _, err := b.Check(t.Context(), store.LocalServer, b.engine); err != nil {
+	if _, err := b.Check(t.Context(), store.LocalServer, b.engine, Only{}); err != nil {
 		t.Fatal(err)
 	}
 	b.says("a failure", "nginx:1 outdated failed downloaded web!", "redis:8 current denied downloaded cache")
@@ -136,14 +136,14 @@ func TestProblems(t *testing.T) {
 		b.engine.StoredImages = append(b.engine.StoredImages, image(name, name, "x"))
 		b.engine.NewestErr[name] = err
 	}
-	if _, err := b.Check(t.Context(), store.LocalServer, b.engine); err != nil {
+	if _, err := b.Check(t.Context(), store.LocalServer, b.engine, Only{}); err != nil {
 		t.Fatal(err)
 	}
 	b.says("problems", "a:1 unknown not_found", "b:1 unknown denied", "c:1 unknown unsupported", "d:1 unknown failed")
 
 	// Asking twice in a row does not bother the registries.
 	calls := b.engine.Calls("NewestDigests")
-	if _, err := b.Check(t.Context(), store.LocalServer, b.engine); err != nil || b.engine.Calls("NewestDigests") != calls {
+	if _, err := b.Check(t.Context(), store.LocalServer, b.engine, Only{}); err != nil || b.engine.Calls("NewestDigests") != calls {
 		t.Errorf("it asked again: %v", err)
 	}
 
@@ -154,9 +154,52 @@ func TestProblems(t *testing.T) {
 		t.Errorf("%v, %v", known, err)
 	}
 	b.engine.Fail(docker.ErrUnavailable)
-	if _, err := b.Check(t.Context(), store.LocalServer, b.engine); !errors.Is(err, docker.ErrUnavailable) {
+	if _, err := b.Check(t.Context(), store.LocalServer, b.engine, Only{}); !errors.Is(err, docker.ErrUnavailable) {
 		t.Errorf("without an engine: %v", err)
 	}
+}
+
+// Whoever looks at a container, or at a stack, asks only about its images.
+func TestOnlySomeImages(t *testing.T) {
+	b := newBench(t)
+	for _, name := range []string{"nginx:1", "redis:8", "mysql:9"} {
+		b.engine.StoredImages = append(b.engine.StoredImages, image(name, name, "old"))
+		b.engine.Newest[name] = []string{"new"}
+	}
+	b.use("web", "nginx:1", "nginx:1")
+	b.engine.Add(docker.Container{Name: "shop-web-1", Project: "shop", ImageID: "nginx:1", Spec: docker.ContainerSpec{Image: "nginx:1"}})
+	b.engine.Add(docker.Container{Name: "shop-cache-1", Project: "shop", ImageID: "redis:8", Spec: docker.ContainerSpec{Image: "redis:8"}})
+	web, err := b.engine.Container(t.Context(), "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		only  Only
+		names []string
+		asked int
+	}{
+		{Only{Container: web.ID}, []string{"nginx:1"}, 1},
+		{Only{Stack: "shop"}, []string{"nginx:1", "redis:8"}, 2},
+		{Only{Stack: "shop", Container: web.ID}, nil, 2},
+		{Only{Stack: "nothing"}, nil, 2},
+		{Only{}, []string{"mysql:9", "nginx:1", "redis:8"}, 3},
+	} {
+		found, err := b.Check(t.Context(), store.LocalServer, b.engine, c.only)
+		var names []string
+		for _, image := range found {
+			names = append(names, image.Name)
+		}
+		if asked := b.engine.Calls("NewestDigests"); err != nil || !slices.Equal(names, c.names) || asked != c.asked {
+			t.Errorf("%+v: %q after %d questions, %v", c.only, names, asked, err)
+		}
+	}
+
+	// It does not forget what it knows of the others.
+	b.now = b.now.Add(2 * time.Minute)
+	if _, err := b.Check(t.Context(), store.LocalServer, b.engine, Only{Container: web.ID}); err != nil {
+		t.Fatal(err)
+	}
+	b.says("only one", "mysql:9 outdated", "nginx:1 outdated web! shop-web-1!", "redis:8 outdated shop-cache-1!")
 }
 
 // Docker shows the identifier of an image when another one has its name.

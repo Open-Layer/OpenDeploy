@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ServerOverview } from '../api/schema.ts'
-import { KeyIcon, MoreIcon, PencilIcon, PlusIcon, RefreshIcon, ShieldIcon, TrashIcon } from '../components/icons.tsx'
+import { KeyIcon, MoreIcon, PencilIcon, PlusIcon, RefreshIcon, RestartIcon, ShieldIcon, TerminalIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
@@ -16,12 +16,12 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { EngineWords, useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatDateTime, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { Link } from '../router/router.tsx'
+import { Link, navigate } from '../router/router.tsx'
 import { addressOf } from '../servers/address.ts'
-import { DeleteServer, KeyDialog, TrustDialog } from '../servers/dialogs.tsx'
+import { DeleteServer, KeyDialog, RestartServer, restartTitle, TrustDialog } from '../servers/dialogs.tsx'
 import { ServerForm } from '../servers/ServerForm.tsx'
 import { useServers } from '../servers/ServersProvider.tsx'
-import { engineName } from '../servers/engine.ts'
+import { canRestart, engineName, hasTerminal } from '../servers/engine.ts'
 import { StateBadge } from '../servers/State.tsx'
 import { troubleOf } from '../servers/Trouble.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
@@ -46,7 +46,7 @@ function Usage({ label, percent, detail }: { label: string; percent: number | un
   )
 }
 
-type Dialog = { kind: 'add' | 'key' } | { kind: 'edit' | 'trust' | 'delete'; id: number }
+type Dialog = { kind: 'add' | 'key' } | { kind: 'edit' | 'trust' | 'restart' | 'delete'; id: number }
 
 interface ServerCardProps {
   overview: ServerOverview
@@ -77,8 +77,14 @@ function ServerCard({ overview: { server, host, counts }, onAction, onTag, onCha
     setBusy(false)
   }
   const actions: Action[] = []
+  if (server.state === 'connected' && hasTerminal(server) && server.permissions.includes('host.access')) {
+    actions.push({ label: t('containers.terminal.connect'), icon: <TerminalIcon className="size-4" />, onSelect: () => navigate(addressOf(id, '/terminal', several)) })
+  }
   if (can('servers.manage')) {
     actions.push({ label: t('common.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => onAction({ kind: 'edit', id }) })
+    if (canRestart(server)) {
+      actions.push({ label: t('servers.restart.action'), icon: <RestartIcon className="size-4" />, onSelect: () => onAction({ kind: 'restart', id }) })
+    }
     if (!local) {
       if (server.problem === 'changed') {
         actions.push({ label: t('servers.trust.open'), icon: <ShieldIcon className="size-4" />, onSelect: () => onAction({ kind: 'trust', id }) })
@@ -180,7 +186,9 @@ export function ServersPage() {
       ? t('servers.add')
       : dialog.kind === 'key'
         ? t('servers.key.title')
-        : t(({ edit: 'servers.editTitle', trust: 'servers.trust.title', delete: 'servers.delete.title' } as const)[dialog.kind], { name: about ? nameOf(about) : '' })
+        : dialog.kind === 'restart' && about
+          ? restartTitle(t, about)
+          : t(({ edit: 'servers.editTitle', trust: 'servers.trust.title', restart: 'servers.restart.title', delete: 'servers.delete.title' } as const)[dialog.kind], { name: about ? nameOf(about) : '' })
 
   return (
     <>
@@ -234,6 +242,7 @@ export function ServersPage() {
         {dialog?.kind === 'key' && <KeyDialog onClose={close} onDone={reload} />}
         {dialog?.kind === 'edit' && about && <ServerForm server={about} onClose={close} onDone={reload} />}
         {dialog?.kind === 'trust' && about && <TrustDialog server={about} onClose={close} onDone={reload} />}
+        {dialog?.kind === 'restart' && about && <RestartServer server={about} onClose={close} onDone={reload} />}
         {dialog?.kind === 'delete' && about && <DeleteServer server={about} onClose={close} onDone={reload} />}
       </Modal>
     </>

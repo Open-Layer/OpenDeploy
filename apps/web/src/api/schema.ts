@@ -1201,6 +1201,8 @@ export interface NewSandbox {
 }
 
 export interface NewServer {
+  /** How the panel enters. Without it, it is with the password when there is one, and with the key of the panel when there is none. */
+  access?: "key" | "password";
   /** A name or an IP address. */
   address: string;
   /** The engine that the panel uses there. Without it, it is the first one that the panel can use. */
@@ -1208,6 +1210,8 @@ export interface NewServer {
   /** The one that the server has to have, as servers.check returned it. Without it, any is good. */
   fingerprint?: string;
   name: string;
+  /** The one of the user of SSH. The panel stores it encrypted, and nothing returns it. */
+  password?: string;
   port: number;
   tags?: string[];
   /** The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user. */
@@ -1346,6 +1350,41 @@ export interface Overview {
   host: HostSample;
   /** Null when Docker does not answer. */
   resources: ResourceCounts | null;
+}
+
+export interface PanelUpdate {
+  /** Updates it also while the panel changes something on its server, which is left in the middle. */
+  force?: boolean;
+  /** The language of what the script says when something fails. Without it, English. */
+  language?: "en" | "es";
+  /** A version after the one that runs. */
+  version: string;
+}
+
+export interface PanelUpdateFailure {
+  at: string;
+  /** The end of what the script that installs the panel said. */
+  detail: string;
+  version: string;
+}
+
+export interface PanelVersion {
+  /** Whether nobody answered the last time. */
+  checkFailed: boolean;
+  /** When the panel asked for the last one. Null when it did not yet. */
+  checkedAt: string | null;
+  /** The last update, when it did not work. Null when there is nothing to say. */
+  failure: PanelUpdateFailure | null;
+  /** The last one of the project, or empty when nobody knows it yet. */
+  latest: string;
+  /** Whether the last one is after the one that runs. */
+  newer: boolean;
+  /** Whether the panel can update itself. It is false when the script of the project did not install it. */
+  updates: boolean;
+  /** The version that is taking the place of this one, or empty. */
+  updating: string;
+  /** The one that runs. It is dev for a build that is not a release. */
+  version: string;
 }
 
 export interface PasswordChange {
@@ -1763,8 +1802,8 @@ export interface Server {
   name: string;
   /** What the user of the session can do on this server. */
   permissions: string[];
-  /** Why it is not connected. With "refused" and "changed" the panel does not try again until somebody asks for it. */
-  problem: "" | "unreachable" | "not_ssh" | "refused" | "changed" | "lost";
+  /** Why it is not connected. With "refused", "refused_password" and "changed" the panel does not try again until somebody asks for it. */
+  problem: "" | "unreachable" | "not_ssh" | "refused" | "refused_password" | "changed" | "lost";
   /** Whether the engine runs as a user that is not root. */
   rootless: boolean;
   /** When it connected, or when it stopped being connected. */
@@ -1791,6 +1830,8 @@ export interface ServerCheck {
 }
 
 export interface ServerConnection {
+  /** Whether the panel enters with its own key, or with the password of the user. Nothing returns the password. */
+  access: "key" | "password";
   /** The one of the key of the server, as ssh-keygen shows it. */
   fingerprint: string;
   port: number;
@@ -1803,6 +1844,10 @@ export interface ServerCounts {
   /** The ones that restart again and again, that Docker could not delete, or whose health check fails. */
   problems: number;
   running: number;
+}
+
+export interface ServerFingerprint {
+  fingerprint: string;
 }
 
 export interface ServerOverview {
@@ -1819,18 +1864,26 @@ export interface ServerRole {
 }
 
 export interface ServerTarget {
+  /** How to enter. Without it, it is with the password when there is one, and with the key of the panel when there is none. */
+  access?: "key" | "password";
   /** A name or an IP address. */
   address: string;
   /** The engine to look for. Without it, it is the first one that the panel can use. */
   engine?: "docker" | "podman";
   /** The one that the server has to have. Without it, any is good. */
   fingerprint?: string;
+  /** The one of the user of SSH. */
+  password?: string;
   port: number;
+  /** The server of the panel that this is about. For the same address, port and user, its password is the one of an empty one. */
+  server?: number;
   /** The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user. */
   username: string;
 }
 
 export interface ServerUpdate {
+  /** Enters it in this way from now on. With "key", the panel forgets the password. */
+  access?: "key" | "password";
   address?: string;
   /** The engine that the panel uses there from now on. What the panel deployed in the other one stays there. */
   engine?: "docker" | "podman";
@@ -1840,6 +1893,8 @@ export interface ServerUpdate {
   force?: boolean;
   /** Only the server of the panel can have an empty one. */
   name?: string;
+  /** Another password. Another address, port or user needs it again. */
+  password?: string;
   port?: number;
   tags?: string[];
   username?: string;
@@ -3414,6 +3469,27 @@ export interface Operations {
     body: NotificationChannelDraft;
     result: NotificationChannel;
   };
+  /** Asks now for the last version of the panel. */
+  panelCheck: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: PanelVersion;
+  };
+  /** Updates the panel. */
+  panelUpdate: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: PanelUpdate;
+    result: void;
+  };
+  /** Says whether there is another version of the panel, and how its last update went. */
+  panelVersion: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: PanelVersion;
+  };
   /** Deletes a pod with its containers. */
   podsDelete: {
     path: {
@@ -3869,6 +3945,16 @@ export interface Operations {
     body: undefined;
     result: void;
   };
+  /** Returns the fingerprint that a server has now. */
+  serversFingerprint: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: undefined;
+    result: ServerFingerprint;
+  };
   /** Describes a server. */
   serversGet: {
     path: {
@@ -3909,6 +3995,34 @@ export interface Operations {
     };
     body: undefined;
     result: ServersKey;
+  };
+  /** Restarts a whole server, and not only its containers. */
+  serversRestart: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** Restarts it also while the panel changes something on it, which is left in the middle. */
+      force?: boolean;
+    };
+    body: undefined;
+    result: void;
+  };
+  /** Opens a terminal on a server, outside of its containers. */
+  serversTerminal: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** The width of the terminal, in characters. */
+      cols?: number;
+      /** The height of the terminal, in characters. */
+      rows?: number;
+    };
+    body: undefined;
+    result: void;
   };
   /** Changes a server. */
   serversUpdate: {
@@ -4308,7 +4422,12 @@ export interface Operations {
       /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
       server: number;
     };
-    query: Record<string, never>;
+    query: {
+      /** The identifier or the name of a container. */
+      container?: string;
+      /** The name of a stack. */
+      stack?: string;
+    };
     body: undefined;
     result: ImageUpdate[];
   };
@@ -4520,22 +4639,22 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "sandboxes.use" | "secrets.read" | "servers.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "sandboxes.use" | "secrets.read" | "servers.manage" | "settings.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of alertKinds that the API uses, in its order. */
 export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server_offline", "container_stopped", "container_unhealthy", "check_failed", "certificate_ending", "backup_failed", "deploy_failed", "image_outdated"] as const;
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "code.upload", "code.write", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "volumes.download", "volumes.file", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "code.upload", "code.write", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "panel.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.restart", "servers.terminal", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "volumes.download", "volumes.file", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
-export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "code", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "pods", "projects", "proxy", "registries", "sandboxes", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "updates", "users", "volumes", "webhooks"] as const;
+export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces", "backupRuns", "backups", "certificates", "checks", "code", "containers", "domains", "gitAccounts", "images", "networks", "notifications", "panel", "pods", "projects", "proxy", "registries", "sandboxes", "secondFactor", "servers", "setup", "stacks", "system", "templates", "tokens", "updates", "users", "volumes", "webhooks"] as const;
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "file", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "file", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "version", "access", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
@@ -4641,6 +4760,9 @@ export const operations = {
   notificationsTest: { id: "notifications.test", method: "POST", path: "/notifications/channels/{id}/test", permission: "notifications.manage", kind: "json" },
   notificationsTry: { id: "notifications.try", method: "POST", path: "/notifications/channels/test", permission: "notifications.manage", kind: "json" },
   notificationsUpdate: { id: "notifications.update", method: "PUT", path: "/notifications/channels/{id}", permission: "notifications.manage", kind: "json" },
+  panelCheck: { id: "panel.check", method: "POST", path: "/panel/version/check", permission: "settings.manage", kind: "json" },
+  panelUpdate: { id: "panel.update", method: "POST", path: "/panel/update", permission: "settings.manage", kind: "json" },
+  panelVersion: { id: "panel.version", method: "GET", path: "/panel/version", permission: "settings.manage", kind: "json" },
   podsDelete: { id: "pods.delete", method: "DELETE", path: "/servers/{server}/pods/{name}", permission: "resources.write", kind: "json" },
   podsGet: { id: "pods.get", method: "GET", path: "/servers/{server}/pods/{name}", permission: "resources.read", kind: "json" },
   podsList: { id: "pods.list", method: "GET", path: "/servers/{server}/pods", permission: "resources.read", kind: "json" },
@@ -4685,11 +4807,14 @@ export const operations = {
   serversConnect: { id: "servers.connect", method: "POST", path: "/servers/{server}/connect", permission: "servers.manage", kind: "json" },
   serversCreate: { id: "servers.create", method: "POST", path: "/servers", permission: "servers.manage", kind: "json" },
   serversDelete: { id: "servers.delete", method: "DELETE", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
+  serversFingerprint: { id: "servers.fingerprint", method: "GET", path: "/servers/{server}/fingerprint", permission: "servers.manage", kind: "json" },
   serversGet: { id: "servers.get", method: "GET", path: "/servers/{server}", permission: "resources.read", kind: "json" },
   serversKey: { id: "servers.key", method: "GET", path: "/servers/key", permission: "servers.manage", kind: "json" },
   serversList: { id: "servers.list", method: "GET", path: "/servers", permission: "authenticated", kind: "json" },
   serversOverview: { id: "servers.overview", method: "GET", path: "/servers/overview", permission: "authenticated", kind: "json" },
   serversRenewKey: { id: "servers.renewKey", method: "POST", path: "/servers/key", permission: "servers.manage", kind: "json" },
+  serversRestart: { id: "servers.restart", method: "POST", path: "/servers/{server}/restart", permission: "servers.manage", kind: "json" },
+  serversTerminal: { id: "servers.terminal", method: "GET", path: "/servers/{server}/terminal", permission: "host.access", kind: "raw" },
   serversUpdate: { id: "servers.update", method: "PATCH", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
   serversUsage: { id: "servers.usage", method: "GET", path: "/servers/{server}/usage", permission: "resources.read", kind: "json" },
   setupCreate: { id: "setup.create", method: "POST", path: "/setup", permission: "public", kind: "json" },

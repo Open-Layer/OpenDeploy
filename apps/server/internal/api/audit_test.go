@@ -88,7 +88,7 @@ func factOf(e AuditEntry, name string) string {
 func TestEveryChangeIsAudited(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
-	readOnly := []string{"backupPlaces.check", "backupPlaces.createKey", "checks.test", "notifications.telegramChats", "notifications.test", "notifications.try", "registries.check", "repositories.inspect", "servers.check", "stacks.check"}
+	readOnly := []string{"backupPlaces.check", "backupPlaces.createKey", "checks.test", "notifications.telegramChats", "notifications.test", "notifications.try", "panel.check", "registries.check", "repositories.inspect", "servers.check", "stacks.check"}
 	var found []string
 	for _, op := range p.reg.Operations() {
 		if op.Method != http.MethodGet && !op.Changes() {

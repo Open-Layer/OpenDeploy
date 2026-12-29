@@ -5,7 +5,7 @@ import type { Server, ServerCheck, ServerTarget } from '../api/schema.ts'
 import { CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Code } from '../components/ui/Facts.tsx'
-import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
+import { FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -15,9 +15,10 @@ import { engineName } from './engine.ts'
 import { useServers } from './ServersProvider.tsx'
 import { DockerHelp, Line } from './Trouble.tsx'
 
-const fields = ['name', 'address', 'username', 'port', 'tags', 'engine'] as const
+const fields = ['name', 'address', 'username', 'port', 'access', 'password', 'tags', 'engine'] as const
 
 type Engine = NonNullable<ServerTarget['engine']>
+type Access = NonNullable<ServerTarget['access']>
 
 /** The line that each server needs, to copy it. */
 export function KeyLine() {
@@ -84,6 +85,8 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   const [address, setAddress] = useState(server?.address ?? '')
   const [username, setUsername] = useState(server?.connection?.username ?? 'root')
   const [port, setPort] = useState(String(server?.connection?.port ?? 22))
+  const [access, setAccess] = useState<Access>(server?.connection?.access ?? 'key')
+  const [password, setPassword] = useState('')
   const [tags, setTags] = useState(server?.tags.join(', ') ?? '')
   const [busy, setBusy] = useState<'save' | 'test' | undefined>()
   const [check, setCheck] = useState<ServerCheck>()
@@ -98,7 +101,16 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   const chooses = engines.length > 1 || engines.some((name) => current !== undefined && name !== current)
   const local = server?.local ?? false
 
-  const target: ServerTarget = { address: address.trim(), username: username.trim(), port: /^\d+$/.test(port.trim()) ? Number(port) : 0 }
+  const target: ServerTarget = {
+    address: address.trim(),
+    username: username.trim(),
+    port: /^\d+$/.test(port.trim()) ? Number(port) : 0,
+    access,
+    ...(access === 'password' && password !== '' && { password }),
+  }
+  // The panel only says a password to the server that it was written for.
+  const before = server?.connection
+  const keeps = before?.access === 'password' && server?.address === target.address && before.username === target.username && before.port === target.port
   // What was tried is not what the form has anymore.
   const change = (set: (value: string) => void) => (value: string) => {
     set(value)
@@ -127,8 +139,8 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   }
   const test = () =>
     run('test', async () => {
-      const known = server?.connection?.fingerprint
-      setCheck(await call('serversCheck', { body: { ...target, ...(known && { fingerprint: known }) } }))
+      const known = before?.fingerprint
+      setCheck(await call('serversCheck', { body: { ...target, ...(server && { server: server.id }), ...(known && { fingerprint: known }) } }))
     })
   const save = (event: FormEvent) => {
     event.preventDefault()
@@ -172,7 +184,6 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
               onChange={(event) => change(setAddress)(event.target.value)}
               error={errors.fields.address}
               help={t('servers.addressHelp')}
-              placeholder="shop.example.com"
               {...plain}
             />
             <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-start gap-3">
@@ -182,7 +193,6 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
                 value={username}
                 onChange={(event) => change(setUsername)(event.target.value)}
                 error={errors.fields.username}
-                help={t('servers.usernameHelp')}
                 {...plain}
               />
               <TextField
@@ -195,6 +205,30 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
                 {...plain}
               />
             </div>
+            <SelectField
+              label={t('servers.access.label')}
+              value={access}
+              onChange={(value) => {
+                setAccess(value)
+                setCheck(undefined)
+              }}
+              error={errors.fields.access}
+              options={(['key', 'password'] as const).map((value) => ({ value, label: t(`servers.access.${value}`) }))}
+            />
+            {access === 'key' ? (
+              <KeyLine />
+            ) : (
+              <PasswordField
+                label={t('servers.access.field')}
+                name="password"
+                value={password}
+                onChange={(event) => change(setPassword)(event.target.value)}
+                error={errors.fields.password}
+                help={t(keeps ? 'servers.access.keep' : 'servers.access.help')}
+                autoComplete="new-password"
+                optional={keeps}
+              />
+            )}
           </>
         )}
         <TextField
@@ -208,7 +242,6 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
           autoComplete="off"
           optional
         />
-        {!local && <KeyLine />}
         <div role="status">{check && <Found check={check} username={target.username} />}</div>
         {chooses && chosen && (
           <SelectField

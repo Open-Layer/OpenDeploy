@@ -23,3 +23,13 @@ export function startCommand(engine: Server['engine'], username: string): string
     ? 'systemctl enable --now podman.socket'
     : `sudo loginctl enable-linger ${username}\nsystemctl --user enable --now podman.socket`
 }
+
+/** Says whether a server can have a terminal. On its own server, the panel opens it with its engine, and one without root cannot. */
+export function hasTerminal({ local, rootless }: Pick<Server, 'local' | 'rootless'>): boolean {
+  return !local || !rootless
+}
+
+/** Says whether the panel can ask a server to restart. An engine without root cannot. */
+export function canRestart({ state, engineState, rootless }: Pick<Server, 'state' | 'engineState' | 'rootless'>): boolean {
+  return state === 'connected' && engineState === 'ready' && !rootless
+}

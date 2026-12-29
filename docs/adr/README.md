@@ -75,3 +75,7 @@ Link related ADRs when applicable.
 | [0027](0027-website.md) | The website of the project | Accepted, with details that wait for a review |
 | [0028](0028-one-file-backups.md) | One file for each backup | Accepted, with details that wait for a review |
 | [0029](0029-files-of-the-volumes.md) | Files of the volumes | Accepted, with details that wait for a review |
+| [0030](0030-restart-the-server.md) | Restart the server | Accepted, with details that wait for a review |
+| [0031](0031-password-of-ssh.md) | Enter a server with a password | Accepted, with details that wait for a review |
+| [0032](0032-terminal-of-the-server.md) | Terminal of the server | Accepted, with details that wait for a review |
+| [0033](0033-update-the-panel.md) | Update the panel with a button | Accepted, with details that wait for a review |

@@ -69,7 +69,7 @@ function ScheduleField({ value, onChange, error }: { value: string; onChange: (v
             </>
           )
         }
-        placeholder={presets.day}
+        placeholder="* * * * *"
         maxLength={256}
         autoComplete="off"
         autoCapitalize="none"
@@ -241,7 +241,7 @@ function Fields({ plan, start, stacks, volumes, places, onClose, onDone }: FormP
               help={t(`backups.form.modeHelp.${mode}`)}
               error={errors.fields.mode}
             />
-            <TextAreaField label={t('backups.form.exclude')} name="exclude" rows={3} value={exclude} onChange={(event) => setExclude(event.target.value)} error={errors.fields.exclude} help={t('backups.form.excludeHelp')} placeholder={'*.log\ncache/'} optional />
+            <TextAreaField label={t('backups.form.exclude')} name="exclude" rows={3} value={exclude} onChange={(event) => setExclude(event.target.value)} error={errors.fields.exclude} placeholder={'*.log\ncache/'} optional />
           </div>
         </details>
       </ModalBody>

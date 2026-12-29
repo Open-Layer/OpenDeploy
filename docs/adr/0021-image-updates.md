@@ -20,7 +20,7 @@ An image is downloaded once and stays. Its name, as `postgres:18`, goes on to an
 A. The panel says what is old, and only a person updates.
 
 - An image is old when its registry has another one with the same name and tag. The ones that somebody built in the server, the ones that the panel built from code, and the ones that are named by their digest are not checked.
-- The panel asks for each image once a day, and when a person says so. It asks for few at once, because the registries limit the questions.
+- The panel asks for each image once a day, and when a person says so. It asks for few at once, because the registries limit the questions. From the page of a container or a stack, a person asks only about its images.
 - A registry that does not answer does not make an image old or new: the panel keeps the last answer, and says that the last question failed.
 - The question uses the credentials that the registry has in the panel for that server. The answers are stored, and never with the credentials.
 - Updating a container downloads the image and creates the container again with the same configuration. The one of before comes back if the new one does not start.

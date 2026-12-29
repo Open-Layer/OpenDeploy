@@ -68,6 +68,8 @@ func TestTaggedName(t *testing.T) {
 		"localhost:5000/a":               "localhost:5000/a:latest",
 		"opendeploy:0.9":                 "opendeploy:0.9",
 		"opendeploy/shop/web:12":         "",
+		"opendeploy/rsync:a1b2":          "",
+		"opendeploy/restart:a1b2":        "",
 		"nginx@sha256:abc":               "",
 		"sha256:abc":                     "",
 		"0123456789ab":                   "",

@@ -49,6 +49,8 @@ type Engine interface {
 	Copies
 	Pods
 	Sandboxes
+	Restarts
+	Host
 
 	// Ping says whether the engine answers.
 	Ping(ctx context.Context) error

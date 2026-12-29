@@ -33,8 +33,31 @@ export function Brand({ inBar = false }: { inBar?: boolean }) {
   )
 }
 
-/** The version of the panel, beside its name. */
+/** The version of the panel, beside its name. Who can update it sees there that there is another one. */
 export function Version() {
+  const { can } = useSession()
+  return can('settings.manage') ? <NewerVersion /> : <CurrentVersion />
+}
+
+function NewerVersion() {
+  const { t } = useI18n()
+  const { data } = useQuery(useCallback(() => call('panelVersion'), []))
+  if (!data?.newer) {
+    return <CurrentVersion />
+  }
+  return (
+    <Link
+      to="/settings"
+      aria-label={t('panel.update', { version: data.latest })}
+      title={t('panel.available', { version: data.latest })}
+      className="min-w-0 truncate rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent hover:underline"
+    >
+      {t('panel.submit')}
+    </Link>
+  )
+}
+
+function CurrentVersion() {
   const { t } = useI18n()
   const { data } = useQuery(useCallback(() => call('metaVersion'), []))
   return (

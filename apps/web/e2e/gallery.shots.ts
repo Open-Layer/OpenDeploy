@@ -47,7 +47,7 @@ function answersIn(locale: Locale, real: Server): Record<string, unknown> {
   const t = words[locale]
   const server = (id: number, name: string, address: string, system: string, tags: string[]): Server => ({
     ...real, id, name, address, system, tags, local: id === 1, state: 'connected', engine: 'docker', engineState: 'ready', rootless: false, problem: '', since: ago(9 * days),
-    connection: id === 1 ? null : { fingerprint: 'SHA256:invented', port: 22, username: 'root' },
+    connection: id === 1 ? null : { access: 'key', fingerprint: 'SHA256:invented', port: 22, username: 'root' },
   })
   const servers = [
     server(1, serverName[locale], '', 'Debian GNU/Linux 13 (trixie)', ['web']),

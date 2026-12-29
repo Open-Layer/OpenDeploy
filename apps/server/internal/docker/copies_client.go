@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -27,16 +26,10 @@ const (
 	// copierLife is how long one can work, in seconds. It is only for the ones
 	// that a panel that is gone left behind.
 	copierLife = 7 * 24 * 60 * 60
-	// copierBase is what its image starts from.
-	copierBase = "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
 	// copierNetwork is for the ones that reach other servers. Without it, they
 	// would share the one of Docker with the containers of anybody, and one of
 	// those could answer in the place of the other server.
 	copierNetwork = "opendeploy-copies"
-	// copierAge is when the panel builds the image again, to have the fixes of
-	// rsync and of SSH. If it cannot, it tries again after copierRetry.
-	copierAge   = 30 * 24 * time.Hour
-	copierRetry = 24 * time.Hour
 	// maxProblems is how much of the error output of a program the panel keeps.
 	maxProblems = 8 << 10
 	// maxProgress is the longest line of a program that it reads.
@@ -46,89 +39,19 @@ const (
 // copierFile builds the image of rsync, with the client of SSH and two programs
 // of GNU: tar, which keeps the lists of access and the attributes of the files,
 // and find, which says what a folder has with any name.
-const copierFile = "FROM " + copierBase + `
+const copierFile = "FROM " + helperBase + `
 RUN apk add --no-cache rsync openssh-client-default tar findutils && mkdir -m 700 ` + CopierVolume + " " + CopierFolder + " " + CopierJob + " " + CopierEmpty + `
 `
 
-// copierVersion changes with that file, so a new version of the panel does not
-// go on with an old rsync.
-var copierVersion = fmt.Sprintf("%x", sha256.Sum256([]byte(copierFile)))[:16]
-
-// copierVersionLabel is where the image has it.
+// copierVersionLabel is where the image has its version.
 const copierVersionLabel = "io.opendeploy.copy.version"
+
+// copierHelper is renewed to have the fixes of rsync and of SSH.
+var copierHelper = newHelper("opendeploy/rsync", copierVersionLabel, copierFile, true)
 
 // CopierImage builds the image when it is not there, or when it is old.
 func (c *Client) CopierImage(ctx context.Context, known string) (string, error) {
-	works := false
-	if known != "" {
-		result, err := c.api.ImageInspect(ctx, known)
-		if err = translate(err); err != nil && !errors.Is(err, ErrNotFound) {
-			return "", err
-		}
-		works = err == nil && result.Config != nil && result.Config.Labels[copierVersionLabel] == copierVersion
-		if works && !c.renewsCopier(result.Created) {
-			return known, nil
-		}
-	}
-	id, err := c.buildCopier(ctx)
-	if err != nil && works && ctx.Err() == nil {
-		// The server can be without the Internet. The old one still copies.
-		return known, nil
-	}
-	if err == nil && known != "" && id != known {
-		// A copy that still uses the old one keeps it.
-		_, _ = c.api.ImageRemove(ctx, known, client.ImageRemoveOptions{PruneChildren: true})
-	}
-	return id, err
-}
-
-// renewsCopier says whether an image that works is so old that the panel has to
-// build another one, and did not try it already today.
-func (c *Client) renewsCopier(created string) bool {
-	at, err := time.Parse(time.RFC3339Nano, created)
-	if err != nil || time.Since(at) < copierAge {
-		return false
-	}
-	c.changingMu.Lock()
-	defer c.changingMu.Unlock()
-	if time.Since(c.copierTried) < copierRetry {
-		return false
-	}
-	c.copierTried = time.Now()
-	return true
-}
-
-func (c *Client) buildCopier(ctx context.Context) (string, error) {
-	file := copierFile + "LABEL " + copierVersionLabel + "=" + copierVersion + "\n"
-	spec := BuildSpec{
-		// Each image has its own name. Otherwise, another panel on the same server
-		// would take it from this one.
-		Name: "opendeploy/rsync:" + randomSuffix() + randomSuffix(), Dockerfile: "Dockerfile", Bases: []string{copierBase},
-		// Nobody else can have left something in it.
-		Fresh: true,
-		Code: func(_ context.Context, out io.Writer, _, _ int) error {
-			w := tar.NewWriter(out)
-			if err := w.WriteHeader(&tar.Header{Name: "Dockerfile", Mode: 0o644, Size: int64(len(file))}); err != nil {
-				return err
-			}
-			if _, err := io.WriteString(w, file); err != nil {
-				return err
-			}
-			return w.Close()
-		},
-	}
-	// The panel asks for the identifier by this name when the image is ready.
-	defer c.ReserveImages([]string{spec.Name})()
-	var said strings.Builder
-	id, err := c.BuildImage(ctx, spec, ChangeOptions{AllowHostAccess: true}, func(text string) {
-		if said.Len() < 64<<10 {
-			said.WriteString(text)
-		}
-	})
-	if errors.Is(err, ErrBuild) {
-		return "", fmt.Errorf("%w: %s", ErrBuild, lastLine(said.String()))
-	}
-	return id, err
+	return c.helperImage(ctx, copierHelper, known)
 }
 
 // copierCapability is the one that every copy has: to read the files of any user.

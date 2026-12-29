@@ -37,7 +37,7 @@ The panel was installed from its source code: a person cloned the repository, wr
 - **It never installs Docker over a cluster.** The packages of Docker replace the `containerd` that Kubernetes uses. With Kubernetes or `containerd` and without Docker, it stops.
 - It never changes the firewall, SSH, the users, a Swarm or a Kubernetes. It stops instead of repairing a Docker that somebody has: stopped, from snap or without Compose.
 - It writes `/opt/opendeploy`, with `compose.yaml` and `.env`. With Podman, the unit is the one of `/etc/containers/systemd`. A test compares both with the files of `deploy/`.
-- **It updates too.** It downloads the last version and keeps the data and the settings. The settings have the number of the version, so nothing changes until somebody runs it again. A panel that somebody installed in another way is not its own, and it stops.
+- **It updates too.** It downloads the last version and keeps the data and the settings. The settings have the number of the version, so nothing changes until somebody runs it again. A panel that somebody installed in another way is not its own, and it stops. Since v1.2.0 it goes back to the version of before when the new one does not start: see [ADR 0033](0033-update-the-panel.md).
 - The certificate of the panel has the addresses of the server. When the server only knows a private one, the script asks `checkip.amazonaws.com`, which only sees who asks. What it answers has to be an address, or it is not used.
 - Its messages are in English and in Spanish. The website has a copy in each language.
 
@@ -56,7 +56,7 @@ The panel was installed from its source code: a person cloned the repository, wr
 
 - Whoever reaches a new panel first, in its first hour, can have the root of that server. The script, the guide and the website say it. A shorter time would leave out who is interrupted, and only `--bind 127.0.0.1` closes it at all.
 - A restart of the server opens the setup again for one hour, if nobody created the administrator.
-- Whoever controls the website or `ghcr.io/open-layer` controls the new installations. Both need the permission of a maintainer in GitHub. The panel never updates itself.
+- Whoever controls the website or `ghcr.io/open-layer` controls the new installations. Both need the permission of a maintainer in GitHub. The panel never updates itself without an administrator who asks for it: see [ADR 0033](0033-update-the-panel.md).
 - An installation needs `get.docker.com` when there is no Docker, and it only works in the systems that Docker supports. In the others, a person installs Docker first.
 - The tests of the script start servers with systemd, which need privileges. They run in CI and on a disposable machine.
 

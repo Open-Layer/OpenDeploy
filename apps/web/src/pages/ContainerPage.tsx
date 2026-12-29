@@ -373,6 +373,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
             </span>
           </h1>
           <p className="mt-1 font-mono text-[13px] break-all text-muted">{container.config.image}</p>
+          {updating.check({ container: container.id }, 'mt-1')}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {main.map((control) => (
@@ -450,7 +451,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
       {updating.dialog}
       <Modal open={dialog === 'edit'} onClose={() => setDialog(undefined)} title={t('containers.editTitle', { name: container.name })} size="xl">
         <ContainerForm
-          target={{ id: container.id, name: container.name, config: container.config }}
+          target={{ name: container.name, config: container.config }}
           onClose={() => setDialog(undefined)}
           onDone={(newName, change) => {
             setDialog(undefined)

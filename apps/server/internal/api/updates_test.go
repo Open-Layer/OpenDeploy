@@ -34,6 +34,20 @@ func TestUpdates(t *testing.T) {
 		t.Errorf("a check: %d %+v", got.Code, list)
 	}
 
+	// The page of a container asks only about its image.
+	if got := p.do("POST", here+"/updates/check?container=web", nil, operator); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"image":"nginx:1"`) {
+		t.Errorf("one container: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/updates/check?stack=shop", nil, operator); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != "[]" {
+		t.Errorf("a stack without images: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/updates/check?container=nothing", nil, operator); got.Code != http.StatusNotFound || got.code(t) != "container.not_found" {
+		t.Errorf("a container that is not there: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/updates/check?container=web", nil, viewer); got.Code != http.StatusForbidden {
+		t.Errorf("a viewer checked a container: %d", got.Code)
+	}
+
 	if got := p.do("POST", here+"/containers/web/renew", nil, viewer); got.Code != http.StatusForbidden {
 		t.Errorf("a viewer renewed it: %d", got.Code)
 	}

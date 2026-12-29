@@ -63,11 +63,27 @@ func registerUpdates(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "updates.check", Method: http.MethodPost, Path: onServer + "/updates/check", Tag: tagUpdates, Permission: string(rbac.ResourcesWrite),
-		Timeout:     checkTime,
-		Summary:     "Asks the registries now which images are old.",
-		Description: "The answer comes after the last registry. An image that was checked in the last minute is not checked again.",
-	}, func(ctx context.Context, _ *struct{}) ([]ImageUpdate, error) {
-		images, err := deps.Updates.Check(ctx, on(ctx).ID, on(ctx).Engine)
+		Timeout: checkTime,
+		Summary: "Asks the registries now which images are old.",
+		Description: "The answer comes after the last registry. An image that was checked in the last minute is not checked again. " +
+			"With a container or a stack, it asks only about its images, and the answer has no others.",
+	}, func(ctx context.Context, in *struct {
+		Container string `query:"container" maxLength:"255" doc:"The identifier or the name of a container."`
+		Stack     string `query:"stack" maxLength:"255" doc:"The name of a stack."`
+	}) ([]ImageUpdate, error) {
+		only := updates.Only{Stack: in.Stack}
+		if in.Stack != "" {
+			note(ctx, "stack", in.Stack)
+		}
+		if in.Container != "" {
+			found, err := on(ctx).Engine.Container(ctx, in.Container)
+			if err != nil {
+				return nil, dockerError(err, kindContainer)
+			}
+			note(ctx, "container", found.Name)
+			only.Container = found.ID
+		}
+		images, err := deps.Updates.Check(ctx, on(ctx).ID, on(ctx).Engine, only)
 		old := 0
 		for _, i := range images {
 			if i.State == updates.Outdated {

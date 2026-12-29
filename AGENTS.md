@@ -76,6 +76,12 @@ for S3, the files of the volumes, a network for each
 project, and a simpler interface. See docs/adr/0028 and
 0029, and docs/ROADMAP.md.
 
+v1.2.0 is what the maintainer asks for after using v1.1.0:
+looking for newer images from a container or a stack,
+restarting a server, a terminal of the server, servers with a
+password, and a button that updates the panel. See
+docs/adr/0030 to 0033.
+
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
 done. Update docs/ROADMAP.md in the same change that
@@ -100,12 +106,25 @@ completes a feature.
   program. It reaches Docker only through the official
   SDK. On the other servers it runs two fixed commands
   that only read, and nothing that a person writes is
-  part of them.
+  part of them. The shell of an administrator is the only
+  other thing that it opens there.
 - apps/server/internal/remote is the only package that uses SSH. Do
   not add a command to it without an ADR. See
   docs/adr/0011-several-servers.md.
-- The private SSH key of the panel is never returned by
-  the API nor written to the log.
+- The private SSH key of the panel, and the passwords of
+  SSH, are never returned by the API nor written to the log.
+  A password only goes to its own server, address, port and
+  user, after checking the fingerprint. See
+  docs/adr/0031-password-of-ssh.md.
+- The terminal of the server is only for an administrator
+  with a session, and the panel writes nothing in it. The
+  container that opens it has the whole server: use it for
+  nothing else than that terminal and the update of the
+  panel. See docs/adr/0032-terminal-of-the-server.md.
+- The panel only updates itself when an administrator says
+  so, with the script that the image of the new version has.
+  Never test it against a panel that somebody uses:
+  `make install-test` does it on servers that it starts. See docs/adr/0033-update-the-panel.md.
 - A token of Git is encrypted, and it only goes to its
   own provider. An automatic deployment never has access
   to the server. See
@@ -128,6 +147,11 @@ completes a feature.
   container that has nothing else. It never follows a link,
   and what a person writes is only a path. See
   docs/adr/0029-files-of-the-volumes.md.
+- Restarting a server is one fixed sentence that a container
+  says to its systemd, and nothing that a person writes is
+  part of it. Never test it against the disposable machine
+  itself: `make install-test` does it on a server that it
+  starts. See docs/adr/0030-restart-the-server.md.
 - An operation about a server has it in its path, and
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
@@ -258,7 +282,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v1.1.0 is
+Everything in the scope of v0.1.0 to v1.2.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. The image is in
 ghcr.io/open-layer/opendeploy, and the website in

@@ -44,6 +44,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/stacks"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/store"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/updates"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/upgrade"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/uploads"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/version"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/webui"
@@ -164,8 +165,13 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 			logger.Error("could not read the ways to notify", "error", err)
 			return 1
 		}
-		if lost > 0 || tokens > 0 || keys > 0 || places > 0 || channels > 0 {
-			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys, "backup_places", places, "notification_channels", channels)
+		entered, err := db.CountServerSecrets(ctx)
+		if err != nil {
+			logger.Error("could not read the servers", "error", err)
+			return 1
+		}
+		if lost > 0 || tokens > 0 || keys > 0 || places > 0 || channels > 0 || entered > 0 {
+			logger.Warn("the key of the panel was not there, and a new one cannot read the stored credentials: write them again", "registries", lost, "git_accounts", tokens, "certificates", keys, "backup_places", places, "notification_channels", channels, "servers", entered)
 		}
 		factors, err := db.CountSecondFactors(ctx)
 		if err != nil {
@@ -258,12 +264,16 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 			return nil, nil
 		},
 	})
+	versions := upgrade.New(upgrade.Options{
+		Store: db, Engine: engine, Registries: images, Servers: machines, Image: servers.HostImage, Log: logger, Version: version.Version, Latest: upgrade.Ask(network, userAgent),
+	})
 	tries := sandboxes.New(images)
 	background, stopBackground := context.WithCancel(ctx)
 	var working sync.WaitGroup
 	working.Go(func() { notices.Run(background) })
 	working.Go(func() { watch.Run(background) })
 	working.Go(func() { newer.Run(background) })
+	working.Go(func() { versions.Run(background) })
 	working.Go(func() {
 		tries.CloseOld(background, logger, func() (out []sandboxes.Machine) {
 			for _, one := range machines.Ready() {
@@ -282,7 +292,7 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		logger.Warn("this build has no interface: only the API answers")
 	}
 
-	registry := api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: newer, Sandboxes: tries, Log: logger, Audit: recorder})
+	registry := api.New(api.Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: newer, Upgrade: versions, Sandboxes: tries, Log: logger, Audit: recorder})
 	srv := server.New(server.Options{
 		Config:     cfg,
 		Logger:     logger,

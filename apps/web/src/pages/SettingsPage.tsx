@@ -14,6 +14,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { localeNames, locales, type Locale } from '../i18n/messages.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { PanelSection } from '../panel/PanelSection.tsx'
 import { RoleBadges } from '../servers/Access.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 import { useTheme } from '../theme/ThemeProvider.tsx'
@@ -257,7 +258,7 @@ function Password({ session }: { session: Session }) {
 /** The account of the user: its name, how the panel looks, and how it enters. */
 export function SettingsPage() {
   const { t } = useI18n()
-  const { session } = useSession()
+  const { session, can } = useSession()
   usePageTitle(t('settings.title'))
   if (!session) {
     return null
@@ -269,6 +270,7 @@ export function SettingsPage() {
         <div className="flex flex-col gap-4">
           <Profile session={session} />
           <Appearance session={session} />
+          {can('settings.manage') && <PanelSection />}
         </div>
         <div className="flex flex-col gap-4">
           <Password session={session} />

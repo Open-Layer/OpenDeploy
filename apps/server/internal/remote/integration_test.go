@@ -21,13 +21,18 @@ import (
 
 func openServer(t *testing.T, options []string) (*openssh.Server, context.Context) {
 	t.Helper()
+	return openServerWith(t, openssh.Docker, options)
+}
+
+func openServerWith(t *testing.T, engine string, options []string) (*openssh.Server, context.Context) {
+	t.Helper()
 	host := os.Getenv("ODTEST_DOCKER_HOST")
 	if host == "" {
 		host = "unix:///var/run/docker.sock"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	t.Cleanup(cancel)
-	server, err := openssh.Start(ctx, host, openssh.Docker, options)
+	server, err := openssh.Start(ctx, host, engine, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +43,7 @@ func openServer(t *testing.T, options []string) (*openssh.Server, context.Contex
 func TestIntegrationOpenSSH(t *testing.T) {
 	t.Parallel()
 	server, ctx := openServer(t, openssh.Forwarding)
-	conn, err := remote.Open(ctx, server.Target(), server.Key, "")
+	conn, err := remote.Open(ctx, server.Target(), remote.Login{Key: server.Key}, remote.Known{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +75,7 @@ func TestIntegrationOpenSSH(t *testing.T) {
 	}
 
 	// The same server enters with its fingerprint, and another key does not.
-	again, err := remote.Open(ctx, server.Target(), server.Key, conn.HostKey())
+	again, err := remote.Open(ctx, server.Target(), remote.Login{Key: server.Key}, remote.Known{HostKey: conn.HostKey()})
 	if err != nil {
 		t.Fatalf("the server that the panel knows: %v", err)
 	}
@@ -80,8 +85,65 @@ func TestIntegrationOpenSSH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := remote.Open(ctx, server.Target(), other, ""); remote.ProblemOf(err) != remote.Refused {
+	if _, err := remote.Open(ctx, server.Target(), remote.Login{Key: other}, remote.Known{}); remote.ProblemOf(err) != remote.Refused {
 		t.Errorf("another key: %v", err)
+	}
+}
+
+// TestIntegrationPasswords enters the two kinds of servers that take a password:
+// the ones that say so, and the ones that ask for it as PAM does.
+func TestIntegrationPasswords(t *testing.T) {
+	t.Parallel()
+	for name, one := range map[string]struct {
+		engine  string
+		options []string
+	}{
+		"password":             {openssh.Docker, []string{"PasswordAuthentication=yes"}},
+		"keyboard-interactive": {openssh.Podman, []string{"PasswordAuthentication=no", "KbdInteractiveAuthentication=yes", "UsePAM=yes"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			options := []string{"-o", "PermitRootLogin=yes"}
+			for _, option := range one.options {
+				options = append(options, "-o", option)
+			}
+			server, ctx := openServerWith(t, one.engine, options)
+			const password = "only for this test"
+			if err := server.SetPassword(ctx, password); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := remote.Open(ctx, server.Target(), remote.Login{Password: "another"}, remote.Known{}); remote.ProblemOf(err) != remote.RefusedPassword {
+				t.Errorf("a wrong password: %v", err)
+			}
+			hostKey, err := remote.HostKeyOf(ctx, server.Target())
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn, err := remote.Open(ctx, server.Target(), remote.Login{Password: password}, remote.Known{HostKey: hostKey})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+
+			shell, err := conn.Shell(ctx, 111, 33)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = shell.Close() }()
+			if err := shell.Resize(ctx, 120, 40); err != nil {
+				t.Error(err)
+			}
+			if _, err := io.WriteString(shell, "echo \"<$(id -un) $HOME $(stty size) $TERM>\"; exit 4\r"); err != nil {
+				t.Fatal(err)
+			}
+			said, err := io.ReadAll(shell)
+			if err != nil || !strings.Contains(string(said), "<root /root 40 120 xterm-256color>") {
+				t.Errorf("the shell says %q, %v", said, err)
+			}
+			if code, err := shell.ExitCode(ctx); err != nil || code != 4 {
+				t.Errorf("the code is %d, %v", code, err)
+			}
+		})
 	}
 }
 
@@ -93,7 +155,7 @@ func TestIntegrationOpenSSHThatBlocks(t *testing.T) {
 		t.Run(option, func(t *testing.T) {
 			t.Parallel()
 			server, ctx := openServer(t, append([]string{"-o", option}, openssh.Forwarding...))
-			conn, err := remote.Open(ctx, server.Target(), server.Key, "")
+			conn, err := remote.Open(ctx, server.Target(), remote.Login{Key: server.Key}, remote.Known{})
 			if err != nil {
 				t.Fatal(err)
 			}

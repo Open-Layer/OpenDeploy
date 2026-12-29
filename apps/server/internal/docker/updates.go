@@ -36,7 +36,7 @@ var digest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // TaggedName returns the name of an image with its tag, as "nginx:latest" for
 // "nginx". It is false for one that never changes, as an identifier or a name
-// with a digest, and for one that a stack of the panel built.
+// with a digest, and for one that the panel built, for a stack or for itself.
 func TaggedName(reference string) (string, bool) {
 	if reference == "" || strings.Contains(reference, "@") || strings.HasPrefix(reference, "sha256:") || imageID.MatchString(reference) {
 		return "", false
@@ -45,6 +45,9 @@ func TaggedName(reference string) (string, bool) {
 	// "opendeploy/shop/web:12". Nobody publishes one with this name: see
 	// internal/stacks.
 	if parts := strings.Split(name, "/"); len(parts) == 3 && parts[0] == "opendeploy" {
+		return "", false
+	}
+	if repository, _, _ := strings.Cut(name, ":"); repository == copierHelper.name || repository == restarterHelper.name || repository == hostHelper.name {
 		return "", false
 	}
 	return name, true

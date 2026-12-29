@@ -11,15 +11,19 @@ import {
   ImagesIcon,
   MemoryIcon,
   NetworksIcon,
+  RestartIcon,
   ServerIcon,
   SystemIcon,
+  TerminalIcon,
   VolumesIcon,
 } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
+import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Meter, Sparkline, toneOf } from '../components/ui/Chart.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
+import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton } from '../components/ui/Notice.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -27,8 +31,10 @@ import { cx } from '../lib/cx.ts'
 import { formatBytes, formatCount, formatDateTime, formatDecimal, formatDuration, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { UsageHistory } from '../monitoring/UsageHistory.tsx'
-import { Link } from '../router/router.tsx'
+import { Link, navigate } from '../router/router.tsx'
+import { RestartServer, restartTitle } from '../servers/dialogs.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { canRestart, hasTerminal } from '../servers/engine.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { StateBadge } from '../servers/State.tsx'
 import { troubleOf } from '../servers/Trouble.tsx'
@@ -324,6 +330,33 @@ function SectionTitle({ id, children, aside }: { id: string; children: ReactNode
   )
 }
 
+/** What an administrator does with the server itself. */
+function ServerActions({ onRestart }: { onRestart: () => void }) {
+  const { t } = useI18n()
+  const { can, server, to } = useServer()
+  const [restarting, setRestarting] = useState(false)
+  const close = () => setRestarting(false)
+  return (
+    <>
+      {can('host.access') && server.state === 'connected' && hasTerminal(server) && (
+        <Button onClick={() => navigate(to('/terminal'))}>
+          <TerminalIcon className="size-4" />
+          {t('containers.terminal.connect')}
+        </Button>
+      )}
+      {can('servers.manage') && canRestart(server) && (
+        <Button onClick={() => setRestarting(true)}>
+          <RestartIcon className="size-4" />
+          {t('servers.restart.action')}
+        </Button>
+      )}
+      <Modal open={restarting} onClose={close} title={restartTitle(t, server)}>
+        <RestartServer server={server} onClose={close} onDone={onRestart} />
+      </Modal>
+    </>
+  )
+}
+
 export function DashboardPage() {
   const { t } = useI18n()
   const { call, can, id, server, name, several } = useServer()
@@ -353,7 +386,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={several ? name : t('dashboard.title')} subtitle={t('dashboard.subtitle')} />
+      <PageHeader title={several ? name : t('dashboard.title')} subtitle={t('dashboard.subtitle')} actions={<ServerActions onRestart={overview.reload} />} />
 
       <section aria-labelledby="dashboard-server" className="mb-8">
         <SectionTitle id="dashboard-server" aside={<LiveBadge stream={stream} />}>

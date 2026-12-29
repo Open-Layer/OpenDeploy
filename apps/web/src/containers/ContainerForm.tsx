@@ -59,7 +59,7 @@ function messageName(field: string): string {
 
 interface ContainerFormProps {
   /** The container to change. Without it, the form creates one. */
-  target?: { id: string; name: string; config: ContainerConfig }
+  target?: { name: string; config: ContainerConfig }
   onClose: () => void
   /** Called with the name of the container after it worked. */
   onDone: (name: string, change: ContainerChange) => void
@@ -111,7 +111,8 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
 
   const send = async (config: ContainerConfig): Promise<ContainerChange> =>
     target
-      ? call('containersUpdate', { path: { id: target.id }, query: { recreate: fresh }, body: config })
+      ? // By its name: after a change that failed, the page can still have the identifier of the container that is gone.
+        call('containersUpdate', { path: { id: target.name }, query: { recreate: fresh }, body: config })
       : call('containersCreate', { body: config })
 
   const download = async (image: string, signal: AbortSignal) => {

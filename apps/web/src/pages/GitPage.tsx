@@ -13,9 +13,11 @@ import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { ResourceCard } from '../components/ui/Resource.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { kindNames, publicServers, tokenPage, wideTokenPage, type GitKind } from '../git/providers.ts'
+import { RepositoryList } from '../git/RepositoryList.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { useServers } from '../servers/ServersProvider.tsx'
 
 const custom = 'custom'
 
@@ -117,8 +119,8 @@ function AccountForm({ account, onClose, onDone }: FormProps) {
           autoComplete="new-password"
           optional={account !== undefined}
         />
-        <div className="flex flex-col gap-2 rounded-lg bg-raised px-4 py-3 text-[13px] text-muted empty:hidden">
-          {kind !== 'github' && <p>{t(`git.accounts.needs.${kind}`)}</p>}
+        <div className="flex flex-col gap-2 rounded-lg bg-raised px-4 py-3 text-[13px] text-muted">
+          <p>{t(`git.accounts.needs.${kind}`)}</p>
           {page && (
             <p>
               <a href={page} target="_blank" rel="noreferrer" className="rounded font-medium text-accent hover:underline">
@@ -146,12 +148,16 @@ function AccountForm({ account, onClose, onDone }: FormProps) {
   )
 }
 
-type Dialog = { kind: 'add' } | { kind: 'edit' | 'delete'; account: GitAccount }
+type Dialog = { kind: 'add' } | { kind: 'repositories' | 'edit' | 'delete'; account: GitAccount }
+
+/** Whether an account can say which repositories it reaches. Without its token, there is only something to write. */
+const canList = (account: GitAccount) => account.login !== '' && !account.unreadable
 
 /** The accounts that the panel enters the servers of repositories with. */
 export function GitPage() {
   const { t } = useI18n()
   const toast = useToast()
+  const { current } = useServers()
   usePageTitle(t('git.accounts.title'))
   const list = useQuery(useCallback(() => call('gitAccountsList'), []))
   const [dialog, setDialog] = useState<Dialog>()
@@ -184,8 +190,9 @@ export function GitPage() {
               <ResourceCard
                 name={account.name}
                 detail={account.address.replace(/^https:\/\//, '')}
-                onOpen={() => setDialog({ kind: 'edit', account })}
+                onOpen={() => setDialog({ kind: canList(account) ? 'repositories' : 'edit', account })}
                 actions={[
+                  ...(canList(account) ? [{ label: t('git.fields.repositories'), icon: <GitIcon className="size-4" />, onSelect: () => setDialog({ kind: 'repositories', account }) }] : []),
                   { label: t('common.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => setDialog({ kind: 'edit', account }) },
                   { label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDialog({ kind: 'delete', account }) },
                 ]}
@@ -211,10 +218,26 @@ export function GitPage() {
             ? ''
             : dialog.kind === 'add'
               ? t('git.accounts.add')
-              : t(dialog.kind === 'edit' ? 'git.accounts.editTitle' : 'git.accounts.delete.title', { name: dialog.account.name })
+              : dialog.kind === 'repositories'
+                ? t('git.accounts.repositoriesOf', { name: dialog.account.name })
+                : t(dialog.kind === 'edit' ? 'git.accounts.editTitle' : 'git.accounts.delete.title', { name: dialog.account.name })
         }
+        size={dialog?.kind === 'repositories' ? 'lg' : 'md'}
       >
         {dialog?.kind === 'add' && <AccountForm onClose={close} onDone={list.reload} />}
+        {dialog?.kind === 'repositories' && current && (
+          <>
+            <ModalBody>
+              <RepositoryList server={current.id} account={dialog.account} />
+            </ModalBody>
+            <ModalFooter>
+              <Button onClick={() => setDialog({ kind: 'edit', account: dialog.account })}>{t('git.accounts.edit')}</Button>
+              <Button variant="primary" onClick={close}>
+                {t('common.close')}
+              </Button>
+            </ModalFooter>
+          </>
+        )}
         {dialog?.kind === 'edit' && <AccountForm account={dialog.account} onClose={close} onDone={list.reload} />}
         {dialog?.kind === 'delete' && (
           <Confirm

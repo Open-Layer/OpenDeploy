@@ -7,6 +7,33 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
+What was missing after using v1.1.0.
+
+### Added
+
+- Containers and stacks: their page says when the panel looked for newer images, and **Check for updates** looks again.
+- Servers: restart the whole server, from its **Dashboard** or from **Servers**. Only administrators can do it.
+- Servers: a terminal of the server itself, from its **Dashboard** or from **Servers**. Only administrators can open it.
+- Servers: add one with a user and a password, and not only with the key of the panel.
+- **Settings** says whether there is a new version of OpenDeploy, and updates the panel with a button. If the new version does not start, the one of before comes back with its data. It works in the panels that the script installed.
+- The script that installs the panel also goes back to the version of before when the new one does not start.
+- Git: opening an account shows every repository that its token reaches.
+- Git: the form says what a token of GitHub needs to see the private repositories, and its link chooses the permissions.
+
+### Changed
+
+- Images with a newer one: without the text at the end of the page. `docs/updates.md` explains the same.
+- Backups: a new storage of S3 does not ask for a folder. The ones that have it keep it.
+- Shorter texts in the forms of servers, backups and channels.
+
+### Fixed
+
+- Volumes: the list of files moves when it does not fit in the window.
+- Containers: saving again at once after a change that failed said that the container did not exist.
+- Images with a newer one: the image that the panel builds to make the copies was in the list, as if its registry did not have it.
+
 ## [1.1.0] - 2026-12-29
 
 What was missing after using v1.0.0.

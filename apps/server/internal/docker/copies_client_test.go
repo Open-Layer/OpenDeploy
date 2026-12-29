@@ -228,7 +228,7 @@ func TestStopUsersStopsAStackInItsOrder(t *testing.T) {
 
 func TestCopierImageKeepsTheOneOfThisVersion(t *testing.T) {
 	d := newDaemon(t)
-	labels := map[string]any{"Labels": map[string]string{copierVersionLabel: copierVersion}}
+	labels := map[string]any{"Labels": map[string]string{copierVersionLabel: copierHelper.version}}
 	d.image("current", labels)
 	d.image("months", labels)
 	d.image("old", map[string]any{"Labels": map[string]string{copierVersionLabel: "another"}})

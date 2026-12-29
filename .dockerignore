@@ -1,9 +1,10 @@
 # The build of the image only needs the code of the binary and of the
-# interface, and the licenses. Everything else stays out, and so do local files
+# interface, the script that installs it, and the licenses. Everything else stays out, and so do local files
 # that could hold secrets.
 *
 !apps/server/
 !apps/web/
+!deploy/install.sh
 !LICENSE
 !NOTICE
 !THIRD_PARTY_NOTICES.txt

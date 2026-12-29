@@ -36,6 +36,9 @@ type Server struct {
 	Username string
 	// HostKey is what the server showed the first time.
 	HostKey string
+	// Password is the one of the user, encrypted, or nil when the panel enters with
+	// its key.
+	Password []byte
 	// Socket is where its engine listens. It is empty for the server of the
 	// panel, and until the panel finds an engine.
 	Socket    string
@@ -44,14 +47,14 @@ type Server struct {
 	UpdatedAt time.Time
 }
 
-const serverColumns = `id, name, address, port, username, host_key, socket, tags, created_at, updated_at`
+const serverColumns = `id, name, address, port, username, host_key, password, socket, tags, created_at, updated_at`
 
 func scanServer(row scanner) (Server, error) {
 	var (
 		s                      Server
 		tags, created, updated string
 	)
-	err := row.Scan(&s.ID, &s.Name, &s.Address, &s.Port, &s.Username, &s.HostKey, &s.Socket, &tags, &created, &updated)
+	err := row.Scan(&s.ID, &s.Name, &s.Address, &s.Port, &s.Username, &s.HostKey, &s.Password, &s.Socket, &tags, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Server{}, ErrNotFound
 	}
@@ -127,8 +130,8 @@ func (s *Store) CreateServer(ctx context.Context, server Server) (Server, error)
 	}
 	now := formatTime(s.now())
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO servers (name, address, port, username, host_key, socket, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		server.Name, server.Address, server.Port, server.Username, server.HostKey, server.Socket, tags, now, now)
+		INSERT INTO servers (name, address, port, username, host_key, password, socket, tags, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		server.Name, server.Address, server.Port, server.Username, server.HostKey, server.Password, server.Socket, tags, now, now)
 	if conflict := serverConflict(err); conflict != nil {
 		return Server{}, conflict
 	}
@@ -161,8 +164,8 @@ func (s *Store) UpdateServer(ctx context.Context, server Server) (Server, error)
 		return Server{}, fmt.Errorf("store: update the server %d: %w", server.ID, err)
 	}
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE servers SET name = ?, address = ?, port = ?, username = ?, host_key = ?, socket = COALESCE(NULLIF(?, ''), socket), tags = ?, updated_at = ? WHERE id = ?`,
-		server.Name, server.Address, server.Port, server.Username, server.HostKey, server.Socket, tags, formatTime(s.now()), server.ID)
+		UPDATE servers SET name = ?, address = ?, port = ?, username = ?, host_key = ?, password = ?, socket = COALESCE(NULLIF(?, ''), socket), tags = ?, updated_at = ? WHERE id = ?`,
+		server.Name, server.Address, server.Port, server.Username, server.HostKey, server.Password, server.Socket, tags, formatTime(s.now()), server.ID)
 	if conflict := serverConflict(err); conflict != nil {
 		return Server{}, conflict
 	}
@@ -173,6 +176,15 @@ func (s *Store) UpdateServer(ctx context.Context, server Server) (Server, error)
 		return Server{}, ErrNotFound
 	}
 	return s.Server(ctx, server.ID)
+}
+
+// CountServerSecrets counts the servers that the panel enters with a password.
+func (s *Store) CountServerSecrets(ctx context.Context) (int, error) {
+	var count int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM servers WHERE password IS NOT NULL`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("store: count the servers: %w", err)
+	}
+	return count, nil
 }
 
 // DeleteServer deletes a server, with its stacks, the roles that people have

@@ -152,7 +152,7 @@ func (s *Service) Round(ctx context.Context) {
 	var asking sync.WaitGroup
 	for _, m := range s.Machines() {
 		asking.Go(func() {
-			if err := s.check(ctx, m.ID, m.Engine, every); err != nil && ctx.Err() == nil {
+			if err := s.check(ctx, m.ID, m.Engine, every, Only{}); err != nil && ctx.Err() == nil {
 				s.Log.Warn("could not check the images of a server", "server", m.ID, "error", err)
 			}
 		})
@@ -160,12 +160,27 @@ func (s *Service) Round(ctx context.Context) {
 	asking.Wait()
 }
 
-// Check asks about every image of a server now, and returns what List does.
-func (s *Service) Check(ctx context.Context, server int64, engine Engine) ([]Image, error) {
-	if err := s.check(ctx, server, engine, again); err != nil {
+// Only says which images a person asks about: the one of a container, by its
+// identifier, or the ones of a stack. Without any, all of them.
+type Only struct {
+	Container string
+	Stack     string
+}
+
+func (o Only) has(image Image) bool {
+	return o == Only{} || slices.ContainsFunc(image.Containers, func(c Container) bool {
+		return (o.Container == "" || c.ID == o.Container) && (o.Stack == "" || c.Project == o.Stack)
+	})
+}
+
+// Check asks about some images of a server now, and returns what List says of
+// them.
+func (s *Service) Check(ctx context.Context, server int64, engine Engine, only Only) ([]Image, error) {
+	if err := s.check(ctx, server, engine, again, only); err != nil {
 		return nil, err
 	}
-	return s.List(ctx, server, engine)
+	images, err := s.List(ctx, server, engine)
+	return slices.DeleteFunc(images, func(image Image) bool { return !only.has(image) }), err
 }
 
 func (s *Service) lock(server int64) *sync.Mutex {
@@ -177,8 +192,8 @@ func (s *Service) lock(server int64) *sync.Mutex {
 	return s.checking[server]
 }
 
-// check asks about the images whose last answer is older than an age.
-func (s *Service) check(ctx context.Context, server int64, engine Engine, age time.Duration) error {
+// check asks about some images, if their last answer is older than an age.
+func (s *Service) check(ctx context.Context, server int64, engine Engine, age time.Duration, only Only) error {
 	lock := s.lock(server)
 	lock.Lock()
 	defer lock.Unlock()
@@ -203,7 +218,7 @@ func (s *Service) check(ctx context.Context, server int64, engine Engine, age ti
 		errs   = make([]error, len(names))
 	)
 	for i, name := range names {
-		if last := known[name]; !last.CheckedAt.IsZero() && s.Now().Sub(last.CheckedAt) < age {
+		if last := known[name]; !only.has(images[i]) || !last.CheckedAt.IsZero() && s.Now().Sub(last.CheckedAt) < age {
 			continue
 		}
 		asking.Go(func() {

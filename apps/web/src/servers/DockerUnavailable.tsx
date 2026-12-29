@@ -14,9 +14,10 @@ const patience = 400
 /**
  * Says over a page that its server is not there. What the page had stays,
  * because somebody can be writing in it. A page that has nothing to show
- * explains it by itself, in its place.
+ * explains it by itself, in its place. Without needsEngine, the page works on a
+ * server that has none.
  */
-export function ServerTrouble({ children }: { children: ReactNode }) {
+export function ServerTrouble({ needsEngine, children }: { needsEngine: boolean; children: ReactNode }) {
   const { t } = useI18n()
   const { server } = useServer()
   const [explained, setExplained] = useState(0)
@@ -26,7 +27,7 @@ export function ServerTrouble({ children }: { children: ReactNode }) {
     return () => setExplained((count) => count - 1)
   }, [])
   const trouble = troubleOf(server)
-  const silent = trouble !== undefined && explained === 0
+  const silent = trouble !== undefined && explained === 0 && (needsEngine || server.problem !== '')
   useEffect(() => {
     if (silent) {
       const timer = setTimeout(() => setLate(true), patience)

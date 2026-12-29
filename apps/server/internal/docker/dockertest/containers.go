@@ -396,10 +396,14 @@ func (f *Fake) OpenTerminal(ctx context.Context, id string, options docker.Termi
 	if len(c.HostAccess) > 0 && !options.AllowHostAccess {
 		return nil, &docker.HostAccessError{Reasons: c.HostAccess}
 	}
+	return f.openTerminal(options.Cols, options.Rows), nil
+}
+
+func (f *Fake) openTerminal(cols, rows uint) *Terminal {
 	reader, writer := io.Pipe()
-	t := &Terminal{reader: reader, writer: writer, Cols: options.Cols, Rows: options.Rows}
+	t := &Terminal{reader: reader, writer: writer, Cols: cols, Rows: rows}
 	f.Terminals = append(f.Terminals, t)
-	return t, nil
+	return t
 }
 
 // Terminal is the terminal of a fake container.

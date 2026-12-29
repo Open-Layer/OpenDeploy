@@ -42,7 +42,8 @@ test('an account of Git is added, changed and deleted', async ({ page }) => {
   await page.getByRole('main').getByRole('button', { name: 'Add an account' }).click()
   let dialog = page.getByRole('dialog', { name: 'Add an account' })
   // The person gets the page of the provider where the token is created.
-  await expect(dialog.getByRole('link', { name: 'Create a token' })).toHaveAttribute('href', 'https://github.com/settings/personal-access-tokens/new')
+  await expect(dialog.getByRole('link', { name: 'Create a token' })).toHaveAttribute('href', 'https://github.com/settings/personal-access-tokens/new?name=OpenDeploy&contents=read&repository_hooks=write')
+  await expect(dialog).toContainText('In «Repository access», choose «All repositories».')
   await expect(dialog.getByLabel('Name in the panel')).toHaveValue('GitHub')
   await dialog.getByLabel('Server', { exact: true }).selectOption('Another one')
   await dialog.getByLabel('Program of the server').selectOption('Gitea or Forgejo')
@@ -63,7 +64,18 @@ test('an account of Git is added, changed and deleted', async ({ page }) => {
   const card = page.getByRole('group', { name: `Team ${run}` })
   await expect(card).toContainText('With the user ana')
   await expect(card).toContainText('Gitea')
+
+  // Opening it shows what its token reaches.
+  gitea.commit('acme/shop', 'First version', { 'README.md': '# Shop\n' })
+  gitea.commit('acme/blog', 'First version', { 'README.md': '# Blog\n' })
   await card.getByRole('button', { name: `Team ${run}`, exact: true }).click()
+  dialog = page.getByRole('dialog', { name: `Repositories of Team ${run}` })
+  await expect(dialog).toContainText('2 repositories')
+  await expect(dialog.getByRole('link', { name: /acme\/shop/ })).toHaveAttribute('href', `${gitea.address}/acme/shop`)
+  await dialog.getByRole('searchbox', { name: 'Search a repository' }).fill('blog')
+  await expect(dialog.getByRole('list', { name: 'Repositories' }).getByRole('listitem')).toHaveText([/acme\/blog/])
+  await expect(dialog).toContainText('1 repository')
+  await dialog.getByRole('button', { name: 'Edit the account' }).click()
   dialog = page.getByRole('dialog', { name: `Edit Team ${run}` })
   // Nobody sees a token again.
   await expect(dialog.getByLabel('Access token')).toHaveValue('')
@@ -71,6 +83,44 @@ test('an account of Git is added, changed and deleted', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
   await deleteAccount(page, `Shop ${run}`)
+})
+
+test('a token of GitHub that leaves the private repositories out is explained', async ({ page }) => {
+  const repository = { archived: false, branch: 'main', changedAt: '2026-12-28T10:00:00Z', description: '', path: 'ana/shop', private: false }
+  let all = [repository]
+  // The form needs the names and the ports that are taken, and a run without Docker has none.
+  for (const list of ['stacks', 'containers']) {
+    await page.route(`**/api/v1/servers/*/${list}`, (route) => route.fulfill({ json: [] }))
+  }
+  await page.route('**/api/v1/servers/*/repositories/accounts', (route) => route.fulfill({ json: [{ id: 9, kind: 'github', name: 'GitHub', address: 'https://github.com' }] }))
+  await page.route('**/api/v1/servers/*/repositories?*', (route) => route.fulfill({ json: all }))
+  await page.goto('/stacks/_git')
+  await expect(page.getByRole('button', { name: 'ana/shop' })).toBeVisible()
+  const help = page.getByText('Is one missing? In GitHub, choose «All repositories» in «Repository access» of your token.')
+  await expect(help).toBeVisible()
+  await expect(help.getByRole('link', { name: 'Open my tokens' })).toHaveAttribute('href', 'https://github.com/settings/personal-access-tokens')
+
+  // With a private one, the token has them, and only a search that finds nothing needs it.
+  all = [repository, { ...repository, path: 'ana/secret', private: true }]
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'ana/secret' })).toBeVisible()
+  await expect(help).toBeHidden()
+  await page.getByRole('searchbox', { name: 'Search a repository' }).fill('another')
+  await expect(help).toBeVisible()
+
+  // The account says the same when somebody opens it. One without a token has nothing to list.
+  all = [repository]
+  const account = { id: 9, kind: 'github', name: 'GitHub', address: 'https://github.com', login: 'ana', unreadable: false }
+  await page.route('**/api/v1/git/accounts', (route) => route.fulfill({ json: [account, { ...account, id: 10, name: 'Public', login: '' }] }))
+  await page.goto('/git')
+  await page.getByRole('button', { name: 'GitHub', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Repositories of GitHub' })
+  await expect(dialog.getByRole('link', { name: 'ana/shop' })).toHaveAttribute('href', 'https://github.com/ana/shop')
+  await expect(dialog.getByRole('link', { name: 'Open my tokens' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Close' }).last().click()
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: 'Public', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Edit Public' })).toBeVisible()
 })
 
 test.describe('an application of a repository', () => {

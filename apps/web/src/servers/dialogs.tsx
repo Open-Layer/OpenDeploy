@@ -83,11 +83,11 @@ export function KeyDialog({ onClose, onDone }: Omit<DialogProps, 'server'>) {
 export function TrustDialog({ server, onClose, onDone }: DialogProps) {
   const { t, problem } = useI18n()
   const toast = useToast()
-  const { id, name, address, connection } = server
-  const { username = '', port = 0, fingerprint = '' } = connection ?? {}
+  const { id, name, connection } = server
+  const fingerprint = connection?.fingerprint ?? ''
   const insist = useInsist(t('servers.trust.submitAnyway'))
-  // Without a fingerprint, the panel says the one that it finds.
-  const found = useQuery(useCallback(() => call('serversCheck', { body: { address, username, port } }), [address, username, port]))
+  // The panel asks for it without entering: this can be another machine.
+  const found = useQuery(useCallback(() => call('serversFingerprint', { path: { server: id } }), [id]))
   if (!found.data) {
     return (
       <>
@@ -130,6 +130,37 @@ export function TrustDialog({ server, onClose, onDone }: DialogProps) {
   )
 }
 
+/** The title of what RestartServer asks. The server of the panel can have no name. */
+export function restartTitle(t: ReturnType<typeof useI18n>['t'], { name }: Server): string {
+  return name === '' ? t('servers.restart.titleLocal') : t('servers.restart.title', { name })
+}
+
+/** Asks before restarting a whole server. */
+export function RestartServer({ server, onClose, onDone }: DialogProps) {
+  const { t } = useI18n()
+  const toast = useToast()
+  const insist = useInsist(t('servers.restart.submitAnyway'))
+  return (
+    <Confirm
+      insist={insist}
+      body={
+        <>
+          <p>{t('servers.restart.body')}</p>
+          {server.local && <p className="mt-2">{t('servers.restart.local')}</p>}
+        </>
+      }
+      submit={t('servers.restart.submit')}
+      submitting={t('servers.restart.submitting')}
+      onClose={onClose}
+      onConfirm={async (force) => {
+        await call('serversRestart', { path: { server: server.id }, query: { force } })
+        toast.success(t('servers.restart.done'))
+        onDone()
+      }}
+    />
+  )
+}
+
 /** Asks before the panel forgets a server. */
 export function DeleteServer({ server, onClose, onDone }: DialogProps) {
   const { t } = useI18n()
@@ -141,7 +172,7 @@ export function DeleteServer({ server, onClose, onDone }: DialogProps) {
       body={
         <>
           <p>{t('servers.delete.body')}</p>
-          <p className="mt-2">{t('servers.delete.line', { user: server.connection?.username ?? '' })}</p>
+          {server.connection?.access === 'key' && <p className="mt-2">{t('servers.delete.line', { user: server.connection.username })}</p>}
         </>
       }
       submit={t('servers.delete.submit')}

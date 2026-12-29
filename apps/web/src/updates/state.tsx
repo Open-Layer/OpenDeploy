@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
-import { DownloadIcon } from '../components/icons.tsx'
+import type { ImageUpdate } from '../api/schema.ts'
+import { DownloadIcon, RestartIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
@@ -13,10 +14,12 @@ import { PullStatus } from '../containers/PullStatus.tsx'
 import { pullImage, type PullState } from '../containers/pull.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { cx } from '../lib/cx.ts'
 import { dockerWords } from '../lib/dockerWords.ts'
+import { formatDateTime } from '../lib/format.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { stackPath } from '../stacks/controls.tsx'
-import { oldOf, toDownload, type OldContainer, type Target } from './updates.ts'
+import { knownOf, oldOf, toDownload, type About, type OldContainer, type Target } from './updates.ts'
 
 /** Says that the registry has a newer image. */
 export function UpdateBadge() {
@@ -115,6 +118,72 @@ function RenewStack({ name, onClose }: { name: string; onClose: () => void }) {
   )
 }
 
+interface CheckProps {
+  images: readonly ImageUpdate[]
+  about: About
+  className?: string | undefined
+  onChecked: () => void
+}
+
+/** Says when the panel asked for the images of a container or a stack, and asks again. */
+function Check({ images, about, className, onChecked }: CheckProps) {
+  const { t, locale } = useI18n()
+  const { can, call } = useServer()
+  const toast = useToast()
+  const [checking, setChecking] = useState(false)
+  // A screen reader only says the problems that somebody asked for.
+  const [asked, setAsked] = useState(false)
+  const known = knownOf(images, about)
+  if (!known) {
+    return null
+  }
+  const check = async () => {
+    setChecking(true)
+    setAsked(true)
+    try {
+      const found = knownOf(await call('updatesCheck', { query: about }), about)
+      if (found?.state === 'outdated') {
+        toast.success(t('updates.newer'))
+      } else if (found?.state === 'current' && found.problems.length === 0) {
+        toast.success(t('updates.newest'))
+      }
+    } catch (error) {
+      toast.failure(error)
+    }
+    onChecked()
+    setChecking(false)
+  }
+  return (
+    <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted', className)}>
+      <div className="min-w-0">
+        <p>
+          {/* A badge next to the name says that there is a newer one, and the problem why it is unknown. */}
+          {[known.state === 'current' || known.state === 'waiting' ? t(`updates.states.${known.state}`) : '', known.checkedAt && t('updates.checkedAt', { when: formatDateTime(locale, known.checkedAt) })]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {known.problems.map(({ image, problem }) => (
+          <p key={image} role={asked ? 'alert' : undefined} className="wrap-anywhere">
+            {!known.single && <span className="font-mono text-xs">{image}: </span>}
+            {t(`updates.problems.${problem}`)}
+          </p>
+        ))}
+      </div>
+      {can('resources.write') && (
+        <button
+          type="button"
+          disabled={checking}
+          onClick={() => void check()}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded font-medium text-accent hover:underline disabled:cursor-default disabled:no-underline"
+        >
+          <RestartIcon className={cx('size-3.5', checking && 'animate-spin')} />
+          {t(checking ? 'updates.checking' : 'updates.look')}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export interface Updating {
   /** Says whether the image of a container has a newer one. */
   isOld: (container: string) => boolean
@@ -122,6 +191,8 @@ export interface Updating {
   /** The action that updates a container, or nothing. */
   ofContainer: (container: string) => Action[]
   ofStack: (name: string) => Action[]
+  /** What says when the images of one were checked, and checks them again. */
+  check: (about: About, className?: string) => ReactNode
   open: (target: Target) => void
   /** Says that the dialog is open. */
   asking: boolean
@@ -158,6 +229,7 @@ export function useUpdating(onDone: () => void): Updating {
     isOldStack: old.stack,
     ofContainer: (id) => actions(old.targetOf(id)),
     ofStack: (name) => actions(old.targetOfStack(name)),
+    check: (about, className) => <Check images={query.data?.images ?? []} about={about} className={className} onChecked={query.reload} />,
     open: setTarget,
     asking: target !== undefined,
     dialog: (

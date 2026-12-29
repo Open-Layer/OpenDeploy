@@ -137,7 +137,7 @@ test('the page shows what each role can do', async ({ page }) => {
   // Each cell has a mark for the eye and a word for a screen reader.
   const terminal = table.getByRole('row', { name: /Use the interactive terminal/ })
   await expect(terminal.getByRole('cell')).toHaveText([/Yes$/, /Yes$/, /No$/])
-  const servers = table.getByRole('row', { name: /Add, edit and delete servers/ })
+  const servers = table.getByRole('row', { name: /Add, edit, restart and delete servers/ })
   await expect(servers.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
   const templates = table.getByRole('row', { name: /templates of the catalog/ })
   await expect(templates.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])

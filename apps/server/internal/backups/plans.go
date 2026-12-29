@@ -227,7 +227,7 @@ func (s *Service) checkPlan(ctx context.Context, plan *store.BackupPlan) error {
 	}
 	if plan.Schedule != "" {
 		if _, err := parseCron(plan.Schedule); err != nil || len(plan.Schedule) > maxSchedule {
-			wrong.add("schedule", "invalid_format", "it is a line of cron with five fields, as 0 3 * * *")
+			wrong.add("schedule", "invalid_format", "it is a line of cron with five fields, as 0 0 * * *")
 		}
 		plan.Every, plan.Minute, plan.Hour, plan.Weekday, plan.Day, plan.Zone = "", 0, 0, 0, 1, "UTC"
 	}

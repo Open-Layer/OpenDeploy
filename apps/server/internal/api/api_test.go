@@ -40,6 +40,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/store"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/updates"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/upgrade"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/uploads"
 )
 
@@ -120,9 +121,13 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	network := &outside.Network{Allow: func(netip.AddrPort) bool { return true }}
 	notices := notify.New(notify.Options{Store: db, Box: box, Log: events, Network: network})
 	watch := monitor.New(monitor.Options{Store: db, Log: events, Machines: monitor.Machines(machines), Network: network, Notify: notices.Notify})
+	versions := upgrade.New(upgrade.Options{
+		Store: db, Engine: engine, Registries: images, Servers: machines, Image: servers.HostImage, Log: events, Version: "1.2.0", Every: time.Millisecond,
+		Latest: func(context.Context) (string, error) { return "1.3.0", nil },
+	})
 	recorder := audit.New(db, events, func(r *http.Request) string { return auth.ClientOf(r).Remote })
 	t.Cleanup(func() { checkFacts(t, recorder) })
-	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: updates.New(updates.Options{Store: db, Registries: images, Log: events, Machines: updates.Machines(machines)}), Sandboxes: sandboxes.New(images), Log: events, Audit: recorder}
+	deps := Dependencies{Store: db, Auth: access, Servers: machines, Registries: images, Repositories: code, Places: places, Monitor: watch, Notify: notices, Catalog: templates, Projects: db, Updates: updates.New(updates.Options{Store: db, Registries: images, Log: events, Machines: updates.Machines(machines)}), Upgrade: versions, Sandboxes: sandboxes.New(images), Log: events, Audit: recorder}
 	for _, apply := range change {
 		apply(&deps)
 	}

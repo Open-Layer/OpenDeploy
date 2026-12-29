@@ -78,7 +78,7 @@ func TestServers(t *testing.T) {
 	var server Server
 	added := p.do("POST", "/servers", draft, admin)
 	added.decode(t, &server)
-	want := ServerConnection{Port: machine.Port(), Username: "root", Fingerprint: check.Fingerprint}
+	want := ServerConnection{Port: machine.Port(), Username: "root", Access: "key", Fingerprint: check.Fingerprint}
 	if added.Code != http.StatusCreated || server.State != "connected" || server.Docker != "ready" || server.Connection == nil || *server.Connection != want || server.Local {
 		t.Fatalf("add: %d %s", added.Code, added.Body)
 	}
@@ -415,6 +415,33 @@ func TestTheServerIsInTheContract(t *testing.T) {
 	for _, op := range New(Dependencies{}).Operations() {
 		if op.HasParam("server") && op.Permission == spec.Authenticated {
 			t.Errorf("%s is about a server, and needs no permission on it", op.ID)
+		}
+	}
+}
+
+func TestRestartAServer(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	if got := p.do("POST", here+"/restart", nil, operator); got.Code != http.StatusForbidden {
+		t.Errorf("an operator: %d %s", got.Code, got.Body)
+	}
+	if change := p.engine.LastChange(); change.Method == "RestartServer" {
+		t.Error("an operator restarted the server")
+	}
+	if got := p.do("POST", here+"/restart", nil, admin); got.Code != http.StatusNoContent {
+		t.Fatalf("an administrator: %d %s", got.Code, got.Body)
+	}
+	if change := p.engine.LastChange(); change.Method != "RestartServer" {
+		t.Errorf("%+v", change)
+	}
+	if logs := p.logs.String(); !strings.Contains(logs, "event=server.restart") || !strings.Contains(logs, "user=root") {
+		t.Errorf("the log does not say it: %s", logs)
+	}
+	for code, err := range map[string]error{"server.no_restart": docker.ErrNoRestart, "server.restart_blocked": docker.ErrRestartBlocked} {
+		p.engine.RestartErr = err
+		if got := p.do("POST", here+"/restart", nil, admin); got.Code != http.StatusConflict || got.code(t) != code {
+			t.Errorf("%s: %d %s", code, got.Code, got.Body)
 		}
 	}
 }

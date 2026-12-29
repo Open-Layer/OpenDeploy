@@ -6,12 +6,14 @@
 package servers
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,7 +54,33 @@ const (
 	maxTag  = 32
 
 	keyPurpose = "key of the servers"
+	// maxPassword is the longest password of a user of SSH.
+	maxPassword = 1024
 )
+
+// Access is how the panel enters a server.
+type Access string
+
+const (
+	// ByKey is with the key of the panel, which is the same for all of them.
+	ByKey Access = "key"
+	// ByPassword is with the password of the user.
+	ByPassword Access = "password"
+)
+
+// accessOf says how the panel enters a server.
+func accessOf(stored store.Server) Access {
+	if len(stored.Password) > 0 {
+		return ByPassword
+	}
+	return ByKey
+}
+
+// passwordPurpose ties a password to its server and its user, so nobody can send
+// it to another one, not even with the database.
+func passwordPurpose(target remote.Target) string {
+	return "password of " + target.User + " at " + target.Address()
+}
 
 // Options is what the service needs.
 type Options struct {
@@ -150,6 +178,7 @@ type View struct {
 	Local bool
 	// Fingerprint is how people compare its key.
 	Fingerprint string
+	Access      Access
 	Status      remote.Status
 	// System is what the server said about itself the last time that it was
 	// connected.
@@ -170,6 +199,13 @@ type Draft struct {
 	Port     int
 	Username string
 	Tags     []string
+	// Access is how the panel enters it. Without one, it is with a password when
+	// there is one.
+	Access   Access
+	Password string
+	// Of is the server that somebody tries again, or zero. When it is the same
+	// place and the same user, its password is the one of an empty one.
+	Of int64
 	// Fingerprint is the one that the server has to have, or empty when nobody
 	// knows it yet.
 	Fingerprint string
@@ -185,6 +221,10 @@ type Change struct {
 	Port     *int
 	Username *string
 	Tags     []string
+	// Access and Password change how the panel enters it. The password of before is
+	// only good for the same place and the same user.
+	Access   Access
+	Password string
 	// Fingerprint accepts that the server has another one.
 	Fingerprint string
 	// Engine is the one that the panel uses there from now on, or empty.
@@ -244,7 +284,7 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 		server.Engine, server.Host = s.Engine, s.Host
 	} else {
 		server.link = remote.NewLink(remote.LinkOptions{
-			Target: targetOf(stored), Key: s.currentKey(), HostKey: stored.HostKey, Socket: stored.Socket, Log: server.log, Timing: s.Timing,
+			Target: targetOf(stored), Login: s.loginOf(stored), HostKey: stored.HostKey, Socket: stored.Socket, Log: server.log, Timing: s.Timing,
 		})
 		engine, err := s.Open(server.link)
 		if err != nil {
@@ -391,6 +431,54 @@ func targetOf(stored store.Server) remote.Target {
 	return remote.Target{Host: stored.Address, Port: stored.Port, User: stored.Username}
 }
 
+// loginOf is how the panel enters a server that it has. Without what opens its
+// password, as after restoring a copy without the key of the panel, it has none.
+func (s *Service) loginOf(stored store.Server) remote.Login {
+	if accessOf(stored) == ByKey {
+		return remote.Login{Key: s.currentKey()}
+	}
+	password, err := s.Box.Open(stored.Password, passwordPurpose(targetOf(stored)))
+	if err != nil {
+		s.Log.Warn("the panel cannot read the password of a server: write it again", "server", stored.ID)
+	}
+	return remote.Login{Password: password}
+}
+
+// protect stores in a server how the panel enters it. current is the server of
+// before, or nil. It returns whether that changes, and the problem of the password.
+func (s *Service) protect(server *store.Server, current *store.Server, access Access, password string) (bool, error) {
+	if access == "" {
+		switch {
+		case password != "":
+			access = ByPassword
+		case current != nil:
+			access = accessOf(*current)
+		default:
+			access = ByKey
+		}
+	}
+	target := targetOf(*server)
+	switch {
+	case access == ByKey:
+		changed := len(server.Password) > 0
+		server.Password = nil
+		return changed, nil
+	case len(password) > maxPassword:
+		return false, invalid(spec.FieldError{Field: "password", Code: "too_long", Detail: fmt.Sprintf("it accepts at most %d characters", maxPassword)})
+	case password == "" && current != nil && accessOf(*current) == ByPassword && targetOf(*current) == target:
+		server.Password = current.Password
+		return false, nil
+	case password == "":
+		return false, invalid(spec.FieldError{Field: "password", Code: "required", Detail: "it needs the password of the user"})
+	}
+	closed, err := s.Box.Close(password, passwordPurpose(target))
+	if err != nil {
+		return false, err
+	}
+	server.Password = closed
+	return true, nil
+}
+
 // --- The key ---
 
 // loadKey reads the key of the panel, and creates it when there is none. One
@@ -482,7 +570,7 @@ func (s *Service) RenewKey(ctx context.Context, force bool) (Key, error) {
 		}
 	}
 	for _, server := range s.all() {
-		if server.link == nil {
+		if server.link == nil || accessOf(server.record()) != ByKey {
 			continue
 		}
 		if !server.hold(force) {
@@ -566,7 +654,9 @@ func (s *Server) Gone() <-chan struct{} { return s.ctx.Done() }
 func (s *Server) View() View {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := View{Server: s.stored, System: s.system}
+	out := View{Server: s.stored, System: s.system, Access: accessOf(s.stored)}
+	// Nobody who looks at a server needs it.
+	out.Password = nil
 	if s.link == nil {
 		out.Local = true
 		out.Status = remote.Status{State: remote.Connected, Since: s.stored.CreatedAt}
@@ -757,11 +847,12 @@ func notFound() error { return spec.NotFound("server.not_found", "there is no su
 // Explain turns a problem of the connection into the error that a person sees.
 func Explain(problem remote.Problem, err error) error {
 	details := map[remote.Problem]string{
-		remote.Unreachable: "nobody answers at the address",
-		remote.NotSSH:      "what answers at the address is not a server of SSH that the panel understands",
-		remote.Refused:     "the server does not accept the key of the panel",
-		remote.Changed:     "the server has another fingerprint than the one that it had",
-		remote.Lost:        "the connection with the server ended",
+		remote.Unreachable:     "nobody answers at the address",
+		remote.NotSSH:          "what answers at the address is not a server of SSH that the panel understands",
+		remote.Refused:         "the server does not accept the key of the panel",
+		remote.RefusedPassword: "the server does not accept the user with this password",
+		remote.Changed:         "the server has another fingerprint than the one that it had",
+		remote.Lost:            "the connection with the server ended",
 	}
 	return &spec.Error{Status: http.StatusBadGateway, Code: "server." + string(problem), Detail: details[problem], Err: err, Quiet: true}
 }
@@ -860,14 +951,15 @@ func (w wanted) of(system remote.System) string {
 	return system.SocketOf(remote.EngineOf(w.socket))
 }
 
-// try enters a server and asks what it has. hostKey is the key that it has to
-// have, or empty.
-func (s *Service) try(ctx context.Context, target remote.Target, hostKey, fingerprint string, want wanted) (Found, error) {
+// try enters a server, as it would be stored, and asks what it has. known is what
+// it has to be.
+func (s *Service) try(ctx context.Context, record store.Server, known remote.Known, want wanted) (Found, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTime)
 	defer cancel()
 	if _, err := s.Key(ctx); err != nil {
 		return Found{}, err
 	}
+	target := targetOf(record)
 	fail := func(err error) (Found, error) {
 		if problem := remote.ProblemOf(err); problem != "" {
 			return Found{}, Explain(problem, err)
@@ -877,15 +969,12 @@ func (s *Service) try(ctx context.Context, target remote.Target, hostKey, finger
 		}
 		return Found{}, err
 	}
-	conn, err := remote.Open(ctx, target, s.currentKey(), hostKey)
+	conn, err := remote.Open(ctx, target, s.loginOf(record), known)
 	if err != nil {
 		return fail(err)
 	}
 	defer func() { _ = conn.Close() }()
 	found := Found{Fingerprint: remote.Fingerprint(conn.HostKey()), hostKey: conn.HostKey()}
-	if fingerprint != "" && fingerprint != found.Fingerprint {
-		return fail(&remote.Error{Problem: remote.Changed})
-	}
 	if found.System, err = conn.Detect(ctx, ""); err != nil {
 		return fail(err)
 	}
@@ -923,7 +1012,37 @@ func (s *Service) Check(ctx context.Context, draft Draft) (Found, error) {
 	if problems := checkTarget(&record); len(problems) > 0 {
 		return Found{}, invalid(problems...)
 	}
-	return s.try(ctx, targetOf(record), "", draft.Fingerprint, wanted{engine: draft.Engine})
+	known := remote.Known{Fingerprint: draft.Fingerprint}
+	var current *store.Server
+	if server, found := s.Get(draft.Of); found && server.link != nil {
+		stored := server.record()
+		current = &stored
+	}
+	changed, err := s.protect(&record, current, draft.Access, draft.Password)
+	if err != nil {
+		return Found{}, err
+	}
+	if !changed && len(record.Password) > 0 {
+		// The password that the panel has only goes to its own server.
+		known.HostKey = current.HostKey
+	}
+	return s.try(ctx, record, known, wanted{engine: draft.Engine})
+}
+
+// FingerprintOf returns the fingerprint that a server has now, without entering it.
+func (s *Service) FingerprintOf(ctx context.Context, id int64) (string, error) {
+	server, found := s.Get(id)
+	if !found {
+		return "", notFound()
+	}
+	if server.link == nil {
+		return "", explainStore(store.ErrLocalServer)
+	}
+	key, err := remote.HostKeyOf(ctx, targetOf(server.record()))
+	if problem := remote.ProblemOf(err); problem != "" {
+		return "", Explain(problem, err)
+	}
+	return remote.Fingerprint(key), err
 }
 
 // Add adds a server that the panel can enter, whether it has an engine or not.
@@ -932,7 +1051,10 @@ func (s *Service) Add(ctx context.Context, draft Draft) (*Server, error) {
 	if problems := append(checkNames(&record), checkTarget(&record)...); len(problems) > 0 {
 		return nil, invalid(problems...)
 	}
-	found, err := s.try(ctx, targetOf(record), "", draft.Fingerprint, wanted{engine: draft.Engine})
+	if _, err := s.protect(&record, nil, draft.Access, draft.Password); err != nil {
+		return nil, err
+	}
+	found, err := s.try(ctx, record, remote.Known{Fingerprint: draft.Fingerprint}, wanted{engine: draft.Engine})
 	if err != nil {
 		return nil, err
 	}
@@ -963,8 +1085,14 @@ func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server,
 	if err != nil {
 		return nil, err
 	}
+	enters := false
+	if server.link != nil {
+		if enters, err = s.protect(&next, &current, change.Access, change.Password); err != nil {
+			return nil, err
+		}
+	}
 	accepts := change.Fingerprint != "" && change.Fingerprint != remote.Fingerprint(current.HostKey)
-	moves := targetOf(next) != targetOf(current) || accepts || change.Engine != "" && change.Engine != remote.EngineOf(current.Socket)
+	moves := enters || targetOf(next) != targetOf(current) || accepts || change.Engine != "" && change.Engine != remote.EngineOf(current.Socket)
 	if moves {
 		// It has to be the same server, unless somebody says that they know
 		// that it is not.
@@ -972,7 +1100,7 @@ func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server,
 		if accepts {
 			known = ""
 		}
-		tried, err := s.try(ctx, targetOf(next), known, change.Fingerprint, wanted{socket: current.Socket, engine: change.Engine})
+		tried, err := s.try(ctx, next, remote.Known{HostKey: known, Fingerprint: change.Fingerprint}, wanted{socket: current.Socket, engine: change.Engine})
 		if err != nil {
 			return nil, err
 		}
@@ -989,12 +1117,12 @@ func (s *Service) Update(ctx context.Context, id int64, change Change) (*Server,
 		return nil, notFound()
 	}
 	latest := server.record()
-	if targetOf(latest) != targetOf(current) || latest.HostKey != current.HostKey || current.Socket != "" && latest.Socket != current.Socket {
+	if targetOf(latest) != targetOf(current) || latest.HostKey != current.HostKey || !bytes.Equal(latest.Password, current.Password) || current.Socket != "" && latest.Socket != current.Socket {
 		if moves {
 			return nil, busy()
 		}
 		// This change is not about where the server is.
-		next.Address, next.Port, next.Username, next.HostKey = latest.Address, latest.Port, latest.Username, latest.HostKey
+		next.Address, next.Port, next.Username, next.HostKey, next.Password = latest.Address, latest.Port, latest.Username, latest.HostKey, latest.Password
 	}
 	if !moves {
 		next.Socket = latest.Socket
@@ -1033,7 +1161,7 @@ func (change Change) on(server store.Server, local bool) (store.Server, error) {
 		server.Tags = change.Tags
 	}
 	problems := checkNames(&server)
-	if change.Address != nil || change.Port != nil || change.Username != nil || change.Fingerprint != "" || change.Engine != "" {
+	if change.Address != nil || change.Port != nil || change.Username != nil || change.Fingerprint != "" || change.Engine != "" || change.Access != "" || change.Password != "" {
 		if local {
 			return server, spec.Conflict("server.is_panel", "the panel reaches its own server without a connection")
 		}
@@ -1052,6 +1180,93 @@ func (change Change) on(server store.Server, local bool) (store.Server, error) {
 		return server, invalid(problems...)
 	}
 	return server, nil
+}
+
+// Restart restarts a whole server. The panel goes with it when it is its own. It
+// returns when the system of the server accepted it. force does it also when
+// something is changing there, which is left in the middle.
+func (s *Service) Restart(ctx context.Context, id int64, force bool) error {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	server, found := s.Get(id)
+	if !found {
+		return notFound()
+	}
+	if !server.hold(force) {
+		return busy()
+	}
+	defer server.free()
+	return s.WithImage(ctx, "restart.image."+strconv.FormatInt(id, 10), func(known string) (string, error) {
+		return server.Engine.RestartServer(ctx, known)
+	})
+}
+
+// HostImage is where the panel keeps the image that works on its own server.
+const HostImage = "host.image"
+
+// WithImage uses an image that the panel builds for itself, and keeps the one that
+// it returns for the next time.
+func (s *Service) WithImage(ctx context.Context, key string, use func(known string) (string, error)) error {
+	known, _, err := s.Store.Setting(ctx, key)
+	if err != nil {
+		return err
+	}
+	image, err := use(known)
+	if image != known {
+		// Without it, the server only builds the image again the next time.
+		if err := s.Store.SetSetting(context.WithoutCancel(ctx), key, image); err != nil {
+			s.Log.Warn("could not store the image that the panel built for itself", "for", key, "error", err)
+		}
+	}
+	return err
+}
+
+// OpenTerminal opens a shell on a server. In the one of the panel it is the one of
+// root, and in the others the one of the user of SSH.
+func (s *Service) OpenTerminal(ctx context.Context, server *Server, cols, rows uint) (docker.Terminal, error) {
+	if server.link != nil {
+		shell, err := server.link.Shell(ctx, cols, rows)
+		if err != nil {
+			return nil, explainShell(err)
+		}
+		return shell, nil
+	}
+	var opened docker.Terminal
+	err := s.WithImage(ctx, HostImage, func(known string) (string, error) {
+		terminal, image, err := server.Engine.OpenServerTerminal(ctx, known, cols, rows)
+		opened = terminal
+		return image, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return opened, nil
+}
+
+func explainShell(err error) error {
+	if errors.Is(err, remote.ErrNoShell) {
+		return spec.Conflict("server.no_shell", "the server does not give a shell to its user of SSH")
+	}
+	if problem := remote.ProblemOf(err); problem != "" {
+		return Explain(problem, err)
+	}
+	return err
+}
+
+// HoldPanel refuses more changes on the server of the panel, before the panel
+// ends. It fails when something is changing there now, and nobody insists. The
+// function takes them again.
+func (s *Service) HoldPanel(force bool) (func(), error) {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	server, found := s.Get(store.LocalServer)
+	if !found {
+		return nil, notFound()
+	}
+	if !server.hold(force) {
+		return nil, busy()
+	}
+	return server.free, nil
 }
 
 // Delete forgets a server. Nothing changes on it: its containers stay as they

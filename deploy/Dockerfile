@@ -46,6 +46,9 @@ COPY LICENSE NOTICE THIRD_PARTY_NOTICES.txt /licenses/
 # as the one of GitHub. They are the list of Mozilla, from Alpine.
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/opendeploy /opendeploy
+# The panel of before gives it to its server when somebody updates it with the
+# button: see docs/adr/0033-update-the-panel.md.
+COPY deploy/install.sh /install.sh
 COPY --from=build --chown=10001:10001 /out/data /data
 USER 10001:10001
 ENV OPENDEPLOY_DATA_DIR=/data

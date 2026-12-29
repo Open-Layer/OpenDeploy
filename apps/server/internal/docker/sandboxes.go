@@ -41,7 +41,9 @@ func SandboxContainer(name string) string { return sandboxName + name }
 
 // IsTemporary says whether a name is the one of a container that the panel
 // deletes by itself, so nobody has to know that it ended.
-func IsTemporary(name string) bool { return IsCopier(name) || IsSandbox(name) }
+func IsTemporary(name string) bool {
+	return IsCopier(name) || IsSandbox(name) || strings.HasPrefix(name, restarterName) || strings.HasPrefix(name, hostName)
+}
 
 // ErrSandboxImage says that an image cannot be a sandbox: it does not have the
 // programs sh, sleep and timeout.

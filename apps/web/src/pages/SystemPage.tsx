@@ -420,8 +420,8 @@ export function SystemPage() {
         title={t('system.title')}
         subtitle={t('system.subtitle')}
         actions={
-          can('system.prune') &&
-          available && (
+          available &&
+          can('system.prune') && (
             <Button onClick={() => setPruning(true)}>
               <BroomIcon className="size-4" />
               {t('system.prune.open')}

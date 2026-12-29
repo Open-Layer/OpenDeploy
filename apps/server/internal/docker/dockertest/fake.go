@@ -19,6 +19,9 @@ type Fake struct {
 	// docker.ErrUnavailable for an engine that is stopped.
 	Err error
 
+	// RestartErr is why the server does not restart.
+	RestartErr error
+
 	InfoValue    docker.Info
 	SummaryValue docker.Summary
 	UsageValue   docker.DiskUsage
@@ -92,6 +95,12 @@ type Fake struct {
 	CopierOwner  int
 	// Terminals are the terminals that somebody opened.
 	Terminals []*Terminal
+	// Panel is the container of the panel, or nil outside of one. HostErr is what
+	// the engine says when it cannot work on its server, and Upgrades are the ones
+	// that started.
+	Panel    *docker.PanelContainer
+	HostErr  error
+	Upgrades []docker.UpgradeJob
 
 	stored    []*docker.Container
 	sequence  int

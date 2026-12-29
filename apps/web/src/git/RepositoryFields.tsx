@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '../api/query.ts'
-import type { GitAccountChoice, Repository, RepositoryLook, StackRepositoryChoice, UploadedCode } from '../api/schema.ts'
+import type { GitAccountChoice, RepositoryLook, StackRepositoryChoice, UploadedCode } from '../api/schema.ts'
 import { FileIcon, GitIcon } from '../components/icons.tsx'
-import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
-import { matches, SearchField } from '../components/ui/Filters.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { formatBytes, formatDateTime } from '../lib/format.ts'
@@ -15,6 +13,7 @@ import { useSession } from '../session/SessionProvider.tsx'
 import { foldersOf, repositoryName } from './application.ts'
 import { gitPath } from './controls.tsx'
 import { serverName, short, uploadName } from './providers.ts'
+import { RepositoryList } from './RepositoryList.tsx'
 import { UploadField } from './UploadField.tsx'
 
 /** Where the code of a stack is in Git. */
@@ -53,78 +52,6 @@ export function nameOf(found: Found): string {
   return found.upload === undefined ? repositoryName(found.look.repository) : uploadName(found.upload)
 }
 
-/** The repositories of an account, to choose one. */
-function RepositoryList({ account, busy, onChoose }: { account: number; busy: string | undefined; onChoose: (path: string) => void }) {
-  const { t, locale, problem } = useI18n()
-  const { call } = useServer()
-  const list = useQuery(useCallback(() => call('repositoriesList', { query: { account } }), [call, account]))
-  const [search, setSearch] = useState('')
-  const all: readonly Repository[] = list.data ?? []
-  const shown = all.filter((repository) => matches(search, repository.path, repository.description))
-  // An account can reach more than the ones that the server lists.
-  const written = search.trim()
-  const other = /^[^\s/]+(\/[^\s/]+)+$/.test(written) && !all.some((repository) => repository.path.toLowerCase() === written.toLowerCase())
-
-  if (list.loading) {
-    return <p className="animate-pulse py-6 text-center text-sm text-muted">{t('git.fields.loading')}</p>
-  }
-  if (list.error && !list.data) {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <FormError message={problem(list.error.code)} />
-        <Button onClick={list.reload}>{t('common.retry')}</Button>
-      </div>
-    )
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex">
-        <SearchField value={search} onChange={setSearch} label={t('git.fields.search')} />
-      </div>
-      {shown.length === 0 && !other ? (
-        <p className="py-6 text-center text-sm text-muted">{t(all.length === 0 ? 'git.fields.none' : 'common.noMatches')}</p>
-      ) : (
-        <ul aria-label={t('git.fields.repositories')} className="max-h-80 divide-y divide-line overflow-y-auto rounded-lg border border-line">
-          {other && (
-            <li>
-              <button
-                type="button"
-                disabled={busy !== undefined}
-                onClick={() => onChoose(written)}
-                className="w-full cursor-pointer px-4 py-3 text-left text-sm font-medium text-accent hover:bg-raised focus-visible:-outline-offset-2 disabled:cursor-default"
-              >
-                {t('git.fields.useWritten', { path: written })}
-              </button>
-            </li>
-          )}
-          {shown.map((repository) => (
-            <li key={repository.path}>
-              <button
-                type="button"
-                disabled={busy !== undefined}
-                onClick={() => onChoose(repository.path)}
-                className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-raised focus-visible:-outline-offset-2 disabled:cursor-default"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate text-sm font-medium text-ink">{repository.path}</span>
-                    {repository.private && <Badge>{t('git.fields.private')}</Badge>}
-                    {repository.archived && <Badge>{t('git.fields.archived')}</Badge>}
-                  </span>
-                  {repository.description !== '' && <span className="block truncate text-xs text-muted">{repository.description}</span>}
-                </span>
-                <span className="shrink-0 text-xs text-muted">
-                  {busy === repository.path ? t('git.fields.looking') : repository.changedAt && <span className="max-sm:hidden">{formatDateTime(locale, repository.changedAt)}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
 interface RepositoryFieldsProps {
   /** What the stack has now, to change a part of it. Of code that somebody uploaded, only its folder. */
   initial?: Choice | { folder: string }
@@ -139,7 +66,7 @@ interface RepositoryFieldsProps {
 export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsProps) {
   const i18n = useI18n()
   const { t, locale } = i18n
-  const { call } = useServer()
+  const { call, id: server } = useServer()
   const session = useSession()
   const accounts = useQuery(useCallback(() => call('repositoriesAccounts'), [call]))
   const [chosen, setChosen] = useState<number | undefined>(initial && ('account' in initial ? initial.account : inFile))
@@ -152,6 +79,7 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
 
   const list: readonly GitAccountChoice[] = accounts.data ?? []
   const account = chosen !== undefined && (chosen === noAccount || chosen === inFile || list.some(({ id }) => id === chosen)) ? chosen : (list[0]?.id ?? noAccount)
+  const place = list.find(({ id }) => id === account)
 
   const look = async (choice: Choice) => {
     const own = ++question.current
@@ -361,7 +289,7 @@ export function RepositoryFields({ initial, found, onFind }: RepositoryFieldsPro
       ) : (
         <>
           <FormError message={errors.form ?? errors.fields.repository} detail={errors.detail} />
-          <RepositoryList key={account} account={account} busy={busy} onChoose={(path) => void look({ account, path, branch: '', folder: '' })} />
+          {place && <RepositoryList key={account} server={server} account={place} busy={busy} onChoose={(path) => void look({ account, path, branch: '', folder: '' })} />}
         </>
       )}
     </div>

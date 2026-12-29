@@ -54,6 +54,8 @@ const (
 	// ActionTerminal is opening a terminal, whose method is GET because it is a
 	// WebSocket.
 	ActionTerminal = "containers.terminal"
+	// ActionServerTerminal is opening one on a server.
+	ActionServerTerminal = "servers.terminal"
 	// ActionFile and ActionDownload are seeing a file of a volume, and taking it.
 	ActionFile     = "volumes.file"
 	ActionDownload = "volumes.download"
@@ -72,7 +74,7 @@ var Facts = []string{
 	"containers", "images", "volumes", "networks", "build_cache",
 	"domain", "domains", "kind", "names", "http", "https", "authority",
 	"backup", "copy", "place", "found",
-	"check", "channel", "silent", "project", "sandbox", "internet", "public",
+	"version", "access", "check", "channel", "silent", "project", "sandbox", "internet", "public",
 }
 
 // Recorder writes the audit log.
