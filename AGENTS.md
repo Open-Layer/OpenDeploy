@@ -158,7 +158,9 @@ completes a feature.
   hour after the panel starts, without a code. See
   docs/adr/0026-installer.md.
 - apps/website has no dependencies, and asks nothing from
-  other places. Its two languages have the same texts. See
+  other places. Its two languages have the same texts. When
+  the panel keeps something new or connects to another
+  place, change also apps/website/src/legal.ts. See
   docs/adr/0027-website.md.
 - Every operation of the API declares its permission.
   The server enforces the roles, not the interface. See

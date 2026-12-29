@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Website: pages of support, privacy and terms, more images of the panel, and a button with the stars of the project.
+
 ### Fixed
 
 - A domain said for a moment that its certificate failed when somebody added or changed another one: the proxy starts again what it was asking for.

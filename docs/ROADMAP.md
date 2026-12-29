@@ -293,3 +293,4 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] A script that looks at the server, installs the panel and updates it. Its tests start servers of Debian and Ubuntu without Docker, and one with Podman
 - [x] The first configuration from the Internet, which closes by itself after one hour
 - [x] A website in English and Spanish, with the command that installs the panel
+- [x] Its pages of support, privacy and terms, more images, and the stars of the project. The texts wait for a review

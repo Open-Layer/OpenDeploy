@@ -1,8 +1,8 @@
-import type { Page } from '@playwright/test'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { removeContainers, testName } from './docker.ts'
 import { installDocker, onServer, serverAddress, serverPort, startServer } from './server.ts'
+import { folder, serverName, write } from './shots.ts'
 import { adminState, asAdmin, dockerHost, expect, origin, test } from './support.ts'
 import { texts } from '../../website/src/texts.ts'
 import { en } from '../src/locales/en.ts'
@@ -12,9 +12,6 @@ import { texts as spanish } from '../src/locales/es.ts'
 // not a test: "make shots" runs it, on a disposable machine. What they show is
 // invented: a server that only exists here, with the image of the tests under the
 // names of others.
-
-const folder = path.resolve(import.meta.dirname, '../../website/public/shots')
-const serverName = { en: 'Production', es: 'Producción' }
 
 /** The applications of that server, and how much of the server each part uses. */
 const stacks: Record<string, Record<string, { image: string; load: number; memory: number; port?: string }>> = {
@@ -79,24 +76,6 @@ function working(services: (typeof stacks)[string]): string {
     }
   }
   return [...lines, 'volumes: {data: {}}', ''].join('\n')
-}
-
-/** Writes a picture of the page as WebP, which the browser itself converts. */
-async function write(page: Page, name: string): Promise<void> {
-  const png = (await page.screenshot({ animations: 'disabled', caret: 'hide' })).toString('base64')
-  const blank = await page.context().newPage()
-  const webp = await blank.evaluate(async (data) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${data}`
-    await image.decode()
-    const canvas = document.createElement('canvas')
-    canvas.width = image.width
-    canvas.height = image.height
-    canvas.getContext('2d')?.drawImage(image, 0, 0)
-    return canvas.toDataURL('image/webp', 0.86).split(',')[1] ?? ''
-  }, png)
-  await blank.close()
-  writeFileSync(path.join(folder, `${name}.webp`), Buffer.from(webp, 'base64'))
 }
 
 test('the images of the website', async ({ browser }) => {

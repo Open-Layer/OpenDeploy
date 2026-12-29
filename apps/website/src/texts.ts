@@ -9,7 +9,18 @@ const en = {
   description:
     'A free and open source panel for your own servers: Docker and Podman, applications from Git, domains with certificates, backups and alerts. You install it with one command.',
   skip: 'Go to the content',
-  nav: { label: 'Sections', features: 'What it does', install: 'Install', docs: 'Documentation', language: 'Español', languageLabel: 'Ver en español' },
+  nav: {
+    label: 'Sections',
+    features: 'What it does',
+    install: 'Install',
+    docs: 'Documentation',
+    support: 'Support',
+    language: 'Español',
+    languageLabel: 'Español: ver esta página en español',
+    star: 'OpenDeploy in GitHub: {count} star',
+    stars: 'OpenDeploy in GitHub: {count} stars',
+    noStars: 'OpenDeploy in GitHub',
+  },
   hero: {
     title: 'Your servers, in one panel',
     lead: 'Deploy your applications on your own server, give them a domain, and know when something fails. OpenDeploy is free, open source, and all yours.',
@@ -46,6 +57,27 @@ const en = {
       ['stack', 'An application, in one file', 'The editor checks the file while you write, and says in which line the problem is.'],
       ['catalog', 'Install without configuring', 'The form is already filled, with passwords that nobody can guess. Choose a name and go.'],
     ],
+    gallery: [
+      ['git', 'A push, and it is online', 'Each push builds and deploys your application. If one fails, the previous one goes on, and you go back to any of them with a button.'],
+      ['domains', 'Your names, with HTTPS', 'Which application answers at each domain, and until when its certificate is valid.'],
+      ['servers', 'All your servers', 'How each one is and how busy, from the same panel.'],
+      ['backups', 'Copies that make themselves', 'Choose what, when and where. The panel says when the last one was, and tells you if one fails.'],
+      ['checks', 'Does your page answer?', 'The panel visits it every minute, and says how long it takes and how much of the time it answers.'],
+      ['updates', 'What is old', 'Which images have a newer version. You decide when to update.'],
+      ['ports', 'Which program has each port', 'And whether two applications ask for the same one.'],
+      ['agents', 'Connect your agent', 'One command, and Claude Code, Codex or Cursor deploy in your server with the permissions that you give them.'],
+    ],
+    phone: {
+      title: 'And on your phone',
+      text: 'The same panel, complete. For when an alert arrives and you are not in front of your computer.',
+      items: [
+        ['phone-stacks', 'The applications of a server, on a phone'],
+        ['phone-alerts', 'The alerts of the panel, on a phone'],
+      ],
+    },
+    previous: 'The previous image',
+    next: 'The next image',
+    close: 'Close',
   },
   install: {
     title: 'Install it in three steps',
@@ -96,9 +128,10 @@ const en = {
     license: 'Free software, with the Apache 2.0 license.',
     by: 'A project of Open Layer',
     code: 'Source code',
-    problems: 'Report a problem',
     changes: 'Changes',
   },
+  help: { title: 'Do you need help?', lead: 'Most problems have a short solution. If yours does not, tell us.' },
+  legal: { updated: 'Last change:', contents: 'On this page', short: 'In short' },
   missing: { title: 'This page does not exist', back: 'Go to the start' },
 }
 
@@ -110,7 +143,18 @@ const es: Texts = {
   description:
     'Un panel libre y gratuito para tus propios servidores: Docker y Podman, aplicaciones desde Git, dominios con certificado, copias de seguridad y alertas. Se instala con un comando.',
   skip: 'Ir al contenido',
-  nav: { label: 'Secciones', features: 'Qué hace', install: 'Instalar', docs: 'Documentación', language: 'English', languageLabel: 'See it in English' },
+  nav: {
+    label: 'Secciones',
+    features: 'Qué hace',
+    install: 'Instalar',
+    docs: 'Documentación',
+    support: 'Soporte',
+    language: 'English',
+    languageLabel: 'English: see this page in English',
+    star: 'OpenDeploy en GitHub: {count} estrella',
+    stars: 'OpenDeploy en GitHub: {count} estrellas',
+    noStars: 'OpenDeploy en GitHub',
+  },
   hero: {
     title: 'Tus servidores, en un solo panel',
     lead: 'Despliega tus aplicaciones en tu propio servidor, dales un dominio y entérate cuando algo falla. OpenDeploy es gratis, de código abierto y completamente tuyo.',
@@ -147,6 +191,27 @@ const es: Texts = {
       ['stack', 'Una aplicación, en un archivo', 'El editor revisa el archivo mientras escribes, y te dice en qué línea está el problema.'],
       ['catalog', 'Instala sin configurar', 'El formulario ya viene lleno, con contraseñas que nadie puede adivinar. Elige un nombre y listo.'],
     ],
+    gallery: [
+      ['git', 'Un push, y está en línea', 'Cada push construye y despliega tu aplicación. Si uno falla, sigue el anterior, y vuelves a cualquiera de ellos con un botón.'],
+      ['domains', 'Tus nombres, con HTTPS', 'Qué aplicación responde en cada dominio, y hasta cuándo vale su certificado.'],
+      ['servers', 'Todos tus servidores', 'Cómo está cada uno y qué tan ocupado, desde el mismo panel.'],
+      ['backups', 'Copias que se hacen solas', 'Elige qué, cuándo y dónde. El panel dice cuándo fue la última, y te avisa si una falla.'],
+      ['checks', '¿Responde tu página?', 'El panel la visita cada minuto, y dice cuánto tarda y qué parte del tiempo responde.'],
+      ['updates', 'Qué está desactualizado', 'Qué imágenes tienen una versión más nueva. Tú decides cuándo actualizar.'],
+      ['ports', 'Qué programa tiene cada puerto', 'Y si dos aplicaciones piden el mismo.'],
+      ['agents', 'Conecta tu agente', 'Un comando, y Claude Code, Codex o Cursor despliegan en tu servidor con los permisos que les des.'],
+    ],
+    phone: {
+      title: 'Y en tu teléfono',
+      text: 'El mismo panel, completo. Para cuando llega una alerta y no estás frente a tu computadora.',
+      items: [
+        ['phone-stacks', 'Las aplicaciones de un servidor, en un teléfono'],
+        ['phone-alerts', 'Las alertas del panel, en un teléfono'],
+      ],
+    },
+    previous: 'La imagen anterior',
+    next: 'La imagen siguiente',
+    close: 'Cerrar',
   },
   install: {
     title: 'Instálalo en tres pasos',
@@ -197,9 +262,10 @@ const es: Texts = {
     license: 'Software libre, con la licencia Apache 2.0.',
     by: 'Un proyecto de Open Layer',
     code: 'Código fuente',
-    problems: 'Reportar un problema',
     changes: 'Cambios',
   },
+  help: { title: '¿Necesitas ayuda?', lead: 'Casi todos los problemas tienen una solución corta. Si el tuyo no, cuéntanos.' },
+  legal: { updated: 'Último cambio:', contents: 'En esta página', short: 'En pocas palabras' },
   missing: { title: 'Esta página no existe', back: 'Ir al inicio' },
 }
 

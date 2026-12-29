@@ -88,7 +88,7 @@ export default defineConfig({
       ? [
           {
             name: 'website',
-            testMatch: /website\.shots\.ts/,
+            testMatch: /\.shots\.ts$/,
             use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
             dependencies: ['setup'],
           },
