@@ -17,7 +17,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -79,20 +78,20 @@ func TestIntegrationGitea(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// It keeps the first notice that it receives, and then answers.
+	// It keeps each notice that it receives, and then answers.
 	start(docker.ContainerSpec{Name: name + "-hook", Image: "busybox:stable", Init: true, Command: []string{"sh", "-c", `cat > /tmp/read <<'END'
 size=0
+notice=/tmp/notice.$$
 while read -r line; do
-  echo "$line" >> /tmp/notice
+  echo "$line" >> "$notice"
   case "$line" in [Cc]ontent-[Ll]ength:*) size=$(echo "$line" | tr -dc 0-9) ;; esac
   [ "$(echo "$line" | tr -d '\r')" ] || break
 done
-head -c "$size" >> /tmp/notice
+head -c "$size" >> "$notice"
 printf 'HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'
-mv /tmp/notice /tmp/whole
+mv "$notice" "/tmp/whole.$$"
 END
-nc -l -p 8080 -e sh /tmp/read
-exec sleep 600`}})
+exec nc -lk -p 8080 -e sh /tmp/read`}})
 	start(docker.ContainerSpec{
 		Name: name + "-gitea", Image: giteaImage, Init: true,
 		Ports: dockertest.Published(3000),
@@ -211,30 +210,35 @@ exec sleep 600`}})
 	write("main", "other.txt", "x", "Something else")
 	var pushed struct{ Commit struct{ SHA string } }
 	ask(http.MethodPost, "/repos/ana/shop/contents/more.txt", map[string]any{"content": "eA==", "message": "More", "branch": "feature/x"}, &pushed)
-	var notice string
-	for notice == "" {
+	// The notice of the push before can come late, when the webhook is already
+	// there.
+	var request *http.Request
+	var body []byte
+	var push git.Push
+	for push.Hash != pushed.Commit.SHA {
 		select {
 		case <-ctx.Done():
-			t.Fatal("Gitea did not send the notice")
+			t.Fatalf("Gitea did not send the notice of %s, and the last one is %+v", pushed.Commit.SHA, push)
 		case <-time.After(300 * time.Millisecond):
 		}
-		notice = output(ctx, t, engine, name+"-hook", "sh", "-c", "test ! -e /tmp/whole || base64 /tmp/whole")
-	}
-	raw, err := base64.StdEncoding.DecodeString(regexp.MustCompile(`\s`).ReplaceAllString(notice, ""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	request, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(raw)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, err := io.ReadAll(request.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	push, err := git.Pushed(git.Gitea, request.Header, body, hook.Secret)
-	if err != nil || push.Branch != "feature/x" || push.Hash != pushed.Commit.SHA {
-		t.Errorf("the notice says %+v, %v, and the commit is %s", push, err, pushed.Commit.SHA)
+		for notice := range strings.Lines(output(ctx, t, engine, name+"-hook", "sh", "-c", `for one in /tmp/whole.*; do test ! -e "$one" || { base64 "$one" | tr -d '\r\n'; echo; }; done`)) {
+			raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(notice))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if request, err = http.ReadRequest(bufio.NewReader(bytes.NewReader(raw))); err != nil {
+				t.Fatal(err)
+			}
+			if body, err = io.ReadAll(request.Body); err != nil {
+				t.Fatal(err)
+			}
+			if push, err = git.Pushed(git.Gitea, request.Header, body, hook.Secret); err != nil || push.Branch != "feature/x" {
+				t.Fatalf("the notice says %+v, %v", push, err)
+			}
+			if push.Hash == pushed.Commit.SHA {
+				break
+			}
+		}
 	}
 	// Gitea writes down the last commit of a branch after the push, and before
 	// the notice.
