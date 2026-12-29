@@ -30,9 +30,15 @@ A public repository of GitHub, GitLab or Codeberg needs no account. For the priv
    | GitLab | `read_api` | `api` |
    | Gitea and Forgejo | `read:user` and `read:repository` | `read:user` and `write:repository` |
 
+   For GitHub, the link already chooses the permissions. In **Repository access**, choose **All repositories**, or the ones that you want: a new token only reads the public ones. A fine-grained token is for one owner, so an organization needs its own.
+
 3. Paste it. The panel tries it, and says whose it is. It is stored encrypted, and nobody sees it again.
 
 A server with a certificate of a private authority needs one more step: mount the certificate of that authority in the container of the panel, as a file in `/etc/ssl/certs/`.
+
+Open the account to see every repository that its token reaches.
+
+**A repository is not in the list.** The token does not reach it. In GitHub, open [your tokens](https://github.com/settings/personal-access-tokens), edit the one of the panel, and add the repository in **Repository access**. It is the same token, so nothing changes in the panel.
 
 ## Deploy a repository
 

@@ -1,7 +1,7 @@
 # The commands of the project. Run "make" to list them.
 #
 # "make integration", "make integration-ssh", "make integration-podman", "make
-# templates" and "make e2e" read two variables, for a disposable machine or a CI
+# templates" and "make e2e" read these variables, for a disposable machine or a CI
 # runner:
 #
 #   ODTEST_DOCKER_HOST   the Docker that the tests use. Without it, the last one
@@ -9,6 +9,8 @@
 #                        the local socket.
 #   ODTEST_ALLOW_PRUNE   "1" runs also the tests of prune, which delete every
 #                        unused resource of that Docker.
+#   ODTEST_ALLOW_HOST    "1" runs also the test of the terminal of the server,
+#                        which opens a shell of root on the machine of that Docker.
 #
 # "make integration" starts a server of Git, and one of S3, on a port of that
 # machine, and reaches them at 127.0.0.1: ODTEST_SERVER_PORT, or 19822. apps/web/playwright.config.ts has
@@ -99,8 +101,11 @@ website: $(WEB)/node_modules ## Check the website, and write it in apps/website/
 	cd apps/website && npm run check && npm test && npm run build
 
 .PHONY: install-test
-install-test: image ## Test the script that installs the panel, on servers that it starts in a disposable machine
-	deploy/test-install.sh $(IMAGE)
+install-test: ## Test the script that installs the panel, on servers that it starts in a disposable machine
+	# The button of the panel only goes from a version to another one.
+	$(MAKE) image VERSION=98.0.0 IMAGE=opendeploy-test:98.0.0
+	$(MAKE) image VERSION=98.1.0 IMAGE=opendeploy-test:98.1.0
+	deploy/test-install.sh opendeploy-test 98.0.0 98.1.0
 
 .PHONY: audit
 audit: $(WEB)/node_modules ## Look for known vulnerabilities in the dependencies

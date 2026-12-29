@@ -10,7 +10,8 @@ With one server, the panel does not ask for one. With more, the side menu has a 
 |---|---|---|---|---|
 | See the server and what it has | Yes | Yes | Yes | It does not exist for them |
 | Change what it has | Yes | Yes | No | No |
-| Add, edit and delete servers | Yes | No | No | No |
+| Add, edit, restart and delete servers | Yes | No | No | No |
+| Open a terminal of the server | Yes | No | No | No |
 | Users, registries and templates | Yes | No | No | No |
 
 An administrator is one of the whole panel. Anybody else has a role on each server, or none. On a new server only the administrators have access, until they give a role to somebody in **Users**.
@@ -19,9 +20,12 @@ An administrator is one of the whole panel. Anybody else has a role on each serv
 
 The server needs SSH, and an address that the panel can reach. It can have Docker, Podman or none of them.
 
-1. In **Servers**, choose **Add a server**. The form shows the key of the panel, which is the same for every server.
+1. In **Servers**, choose **Add a server**, and how the panel enters:
 
-2. On the server, add that line to `~/.ssh/authorized_keys` of the user that the panel will use. This user is `root`, or one of the group `docker`. With [Podman](podman.md#add-a-server-with-podman), it is the one that has the containers:
+   - **With the key of the panel.** It is the best one. The form shows the key, which is the same for every server.
+   - **With a password.** The one of the user on that server. The panel keeps it encrypted, and nobody sees it again. Go on with step 3.
+
+2. For the key: on the server, add that line to `~/.ssh/authorized_keys` of the user that the panel will use. This user is `root`, or one of the group `docker`. With [Podman](podman.md#add-a-server-with-podman), it is the one that has the containers:
 
    ```bash
    mkdir -p -m 700 ~/.ssh && echo 'THE LINE OF THE PANEL' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
@@ -48,13 +52,34 @@ The server needs SSH, and an address that the panel can reach. It can have Docke
 | **The panel cannot reach this server** | It is off, or something in the network does not let the panel in. The panel tries again by itself. |
 | **The connection with this server was lost** | What runs on it goes on. The panel tries again by itself. |
 | **The server does not accept the key of the panel** | The line is not in `authorized_keys` of that user, or its files can be written by others. The panel does not try again until somebody asks, because servers of SSH block who fails many times. |
+| **The server does not accept the user or the password** | One of them is wrong, or SSH does not accept passwords for that user. For `root`, many systems only accept a key: the option is `PermitRootLogin`, in the configuration of SSH. Edit the server to write the password again. |
 | **This server has another fingerprint** | Somebody installed it again, or another machine answers in its place. The panel does not connect until an administrator compares the fingerprints and accepts the new one. |
 
 ## The connection
 
 - There is one for each server, which stays open. The panel asks every 15 seconds whether the server is there, and connects again when it is lost.
 - A deployment waits up to one minute for a connection that is lost in the middle, and goes on when it is back. After that, the stack says that it was interrupted. Deploy it again to finish it.
-- On the other servers, the panel only runs two fixed commands. They read what the system is, whether it has Docker or Podman, and how much processor, memory and disk it uses. Everything else goes to the API of that engine.
+- On the other servers, the panel only runs two fixed commands. They read what the system is, whether it has Docker or Podman, and how much processor, memory and disk it uses. Everything else goes to the API of that engine, and to the terminal when somebody opens it.
+- With a password, the panel says it only after it checks the fingerprint of the server. Another address, port or user needs the password again.
+
+## Terminal of a server
+
+**Open the terminal**, in the **Dashboard** of the server or in its menu in **Servers**, opens a shell on the server itself. The decision and its reasons are in [ADR 0032](adr/0032-terminal-of-the-server.md).
+
+- Only administrators can open it. The audit log says who did it, and not what they typed.
+- On another server, it is the shell of the user of SSH. It works without Docker too.
+- On the server of the panel, it is the one of `root`. The first time, the server downloads a small image to do it, and needs the Internet. With Podman or Docker without root, the panel cannot do it.
+- A command that has to go on after you close the terminal needs `nohup`, `tmux` or `systemd-run`, as with SSH.
+
+## Restart a server
+
+**Restart the server**, in the **Dashboard** of the server or in its menu in **Servers**, restarts the whole machine, and not only its containers. The decision and its reasons are in [ADR 0030](adr/0030-restart-the-server.md).
+
+- Everything on it stops in order, for a few minutes. On the server of the panel, the panel stops too, and comes back with it.
+- Afterwards, only the containers with **Start again** in **Always** start. With Podman, the server also needs its service `podman-restart`.
+- When the server updates its system, the panel says that it asks to wait. When the panel changes something there, as a deployment, you can wait or go on.
+- The first time, the server downloads a small image to do it, and needs the Internet.
+- It needs systemd, which almost every Linux has. With Podman or Docker without root, the panel cannot do it.
 
 ## The key
 
@@ -74,6 +99,6 @@ The server needs SSH, and an address that the panel can reach. It can have Docke
 ## What it does not do
 
 - Reach a server that is behind a router or another server.
-- Use passwords of SSH, or private keys that somebody has.
+- Use private keys that somebody has, or enter a server that asks for a second factor in SSH.
 - Install Docker or Podman.
 - Move a stack from one server to another, or connect the networks of two servers.

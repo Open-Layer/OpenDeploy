@@ -14,7 +14,7 @@ import (
 func newLink(t *testing.T, target Target, key *Key, hostKey string) *Link {
 	t.Helper()
 	link := NewLink(LinkOptions{
-		Target: target, Key: key, HostKey: hostKey,
+		Target: target, Login: Login{Key: key}, HostKey: hostKey,
 		Timing: Timing{Ask: 50 * time.Millisecond, Answer: 200 * time.Millisecond, FirstWait: 20 * time.Millisecond, LastWait: 100 * time.Millisecond},
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -199,7 +199,7 @@ func TestLinkReconnects(t *testing.T) {
 // patience.
 func TestLinkEnds(t *testing.T) {
 	_, target, key := newServer(t)
-	link := NewLink(LinkOptions{Target: target, Key: key})
+	link := NewLink(LinkOptions{Target: target, Login: Login{Key: key}})
 	ctx, cancel := context.WithCancel(t.Context())
 	var running sync.WaitGroup
 	running.Go(func() { link.Run(ctx) })

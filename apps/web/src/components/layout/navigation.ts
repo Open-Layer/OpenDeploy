@@ -24,6 +24,7 @@ import {
   SettingsIcon,
   StacksIcon,
   SystemIcon,
+  TerminalIcon,
   UsersIcon,
   VolumesIcon,
 } from '../icons.tsx'
@@ -50,6 +51,8 @@ const dashboard: Section = { path: '/', label: 'nav.dashboard', icon: DashboardI
 const servers: Section = { path: '/servers', label: 'nav.servers', icon: ServerIcon }
 const alerts: Section = { path: '/alerts', label: 'nav.alerts', icon: AlertIcon }
 const checks: Section = { path: '/checks', label: 'nav.checks', icon: PulseIcon, permission: 'resources.read' }
+/** It has no place in the menu: the dashboard and the list of servers open it. */
+const terminal: Section = { path: '/terminal', label: 'nav.terminal', icon: TerminalIcon, permission: 'host.access' }
 const system: Section = { path: '/system', label: 'nav.system', icon: SystemIcon, permission: 'resources.read' }
 
 /** Only Podman has pods. */
@@ -90,7 +93,7 @@ const administration: readonly Section[] = [
 ]
 
 /** The sections of a server. */
-export const serverSections: readonly Section[] = [dashboard, checks, ...applications, containers, pods, ...resources, system]
+export const serverSections: readonly Section[] = [dashboard, checks, terminal, ...applications, containers, pods, ...resources, system]
 
 /** The sections of the whole panel. */
 export const panelSections: readonly Section[] = [servers, alerts, ...connections, ...administration]

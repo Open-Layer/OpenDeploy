@@ -90,7 +90,7 @@ type BackupFields struct {
 	Compress  bool     `json:"compress,omitempty" doc:"It does nothing since v1.1.0: each copy is an archive that is always compressed."`
 	Stop      bool     `json:"stop,omitempty" doc:"Stops the containers that use the volumes while the last part of the copy runs. A database needs it."`
 	Enabled   bool     `json:"enabled" doc:"Whether it runs alone."`
-	Schedule  string   `json:"schedule,omitempty" maxLength:"256" example:"0 3 * * *" doc:"When it runs, as a line of cron with five fields, in UTC. Without it, the fields after it say when, as in v1.0.0. In an answer, it is empty when it only runs by hand."`
+	Schedule  string   `json:"schedule,omitempty" maxLength:"256" example:"0 0 * * *" doc:"When it runs, as a line of cron with five fields, in UTC. Without it, the fields after it say when, as in v1.0.0. In an answer, it is empty when it only runs by hand."`
 	Every     string   `json:"every,omitempty" enum:",hour,day,week,month,cron" doc:"Empty is only by hand, and cron is what schedule says."`
 	Minute    int      `json:"minute,omitempty" minimum:"0" maximum:"59"`
 	Hour      int      `json:"hour,omitempty" minimum:"0" maximum:"23"`

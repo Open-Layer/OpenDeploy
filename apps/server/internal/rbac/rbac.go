@@ -58,7 +58,7 @@ const (
 	ChecksManage Permission = "checks.manage"
 	// SystemPrune deletes every unused resource at once.
 	SystemPrune Permission = "system.prune"
-	// ServersManage adds, edits and deletes the servers that the panel
+	// ServersManage adds, edits, restarts and deletes the servers that the panel
 	// manages. The panel has the power of root on all of them.
 	ServersManage Permission = "servers.manage"
 	// RegistriesManage manages the registries and their credentials.

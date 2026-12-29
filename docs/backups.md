@@ -64,10 +64,10 @@ In **Plans**, choose **New plan**.
 
   | Line | When |
   |---|---|
-  | `0 3 * * *` | Every day at 03:00 UTC |
+  | `0 0 * * *` | Every day at 00:00 UTC |
   | `30 4 * * 0` | Every Sunday at 04:30 UTC |
   | `0 */6 * * *` | Every six hours |
-  | `0 3 1 * *` | The first day of each month |
+  | `0 0 1 * *` | The first day of each month |
 
 - **How many copies to keep.** Each one uses all its space, so look at the size of the first one.
 - **Stop the applications for a moment.** A database that writes while somebody copies it can give a copy that does not work. The panel stops them while it reads their data, and starts them again. With S3, it reads as fast as it sends.
@@ -100,7 +100,7 @@ When a server is lost, another panel can use its copies:
 
 1. [Install](../deploy/README.md#install) the panel on the new server.
 
-2. Add the same destination: the same address, and the same folder.
+2. Add the same destination: the same address, and the same folder or bucket.
 
 3. In the menu of the destination, choose **Search for copies**. The ones that are there appear in the history of the server that you are looking at. Only an administrator can restore them.
 

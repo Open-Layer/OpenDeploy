@@ -85,7 +85,8 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
     ...((kind === 'rsync' || kind === 's3') && { area: area.trim(), secret }),
     ...(kind === 's3' && { region: region.trim(), flags: flags.split('\n').map((line) => line.trim()).filter(Boolean) }),
     ...(needsKey && key.data && { key: key.data.key }),
-    path: path.trim(),
+    // The form does not ask for the one of S3. A place that has one keeps it.
+    path: kind === 's3' ? (place?.path ?? '') : path.trim(),
   }
 
   const save = async (event: FormEvent) => {
@@ -181,18 +182,20 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
             optional={place !== undefined}
           />
         )}
-        <TextField
-          label={t('backups.places.path')}
-          name="path"
-          value={path}
-          onChange={change(setPath)}
-          error={errors.fields.path}
-          help={t(`backups.places.pathHelp.${kind}`, { server: serverName })}
-          placeholder={kind === 's3' ? 'opendeploy' : kind === 'rsync' ? '' : '/backups'}
-          disabled={place !== undefined}
-          {...plain}
-          optional={kind === 's3' || kind === 'rsync'}
-        />
+        {kind !== 's3' && (
+          <TextField
+            label={t('backups.places.path')}
+            name="path"
+            value={path}
+            onChange={change(setPath)}
+            error={errors.fields.path}
+            help={t(`backups.places.pathHelp.${kind}`, { server: serverName })}
+            placeholder={kind === 'rsync' ? '' : '/backups'}
+            disabled={place !== undefined}
+            {...plain}
+            optional={kind === 'rsync'}
+          />
+        )}
         {kind === 's3' && (
           <TextAreaField
             label={t('backups.places.flags')}

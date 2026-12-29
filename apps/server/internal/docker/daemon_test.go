@@ -74,6 +74,8 @@ type daemon struct {
 	unexpected func(r *http.Request)
 	// component is the first one of its version. Podman says that it is one.
 	component string
+	// security are the options that the daemon says that it has.
+	security []string
 	// pods are the ones of Podman, as its list has them.
 	pods []map[string]any
 	// stoppedByUser are the containers that somebody stopped, by their
@@ -348,7 +350,7 @@ func (d *daemon) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		d.answer(w, http.StatusOK, list)
 	case path == "/info":
-		d.answer(w, http.StatusOK, map[string]any{"MemTotal": 8000})
+		d.answer(w, http.StatusOK, map[string]any{"MemTotal": 8000, "SecurityOptions": d.security})
 	case path == "/containers/create":
 		d.create(w, r)
 	case path == "/networks/create":
@@ -596,6 +598,19 @@ func (d *daemon) act(w http.ResponseWriter, r *http.Request, c *container.Inspec
 		d.answer(w, http.StatusOK, c)
 		return
 	case "archive":
+		if r.Method == http.MethodGet {
+			content, found := d.files[c.Config.Image+" "+r.URL.Query().Get("path")]
+			if !found {
+				d.refuse(w, http.StatusNotFound, "Could not find the file "+r.URL.Query().Get("path")+" in container "+name)
+				return
+			}
+			w.Header().Set("X-Docker-Container-Path-Stat", "e30=")
+			archive := tar.NewWriter(w)
+			_ = archive.WriteHeader(&tar.Header{Name: "install.sh", Mode: 0o755, Size: int64(len(content))})
+			_, _ = archive.Write([]byte(content))
+			_ = archive.Close()
+			return
+		}
 		archive := tar.NewReader(r.Body)
 		for header, err := archive.Next(); err == nil; header, err = archive.Next() {
 			content, _ := io.ReadAll(archive)

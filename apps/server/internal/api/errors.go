@@ -176,6 +176,15 @@ func dockerError(err error, kind string) error {
 	case errors.Is(err, docker.ErrNotRunning):
 		return spec.Conflict("container.not_running", "the container is not running")
 
+	case errors.Is(err, docker.ErrNoRestart):
+		return spec.Conflict("server.no_restart", message)
+	case errors.Is(err, docker.ErrNoHost):
+		return spec.Conflict("server.no_terminal", message)
+	case errors.Is(err, docker.ErrNoInstaller):
+		return spec.Conflict("panel.no_installer", message)
+	case errors.Is(err, docker.ErrRestartBlocked):
+		return spec.Conflict("server.restart_blocked", message)
+
 	case errors.Is(err, docker.ErrNotFound):
 		return spec.NotFound(kind+".not_found", message)
 	case errors.Is(err, docker.ErrConflict):

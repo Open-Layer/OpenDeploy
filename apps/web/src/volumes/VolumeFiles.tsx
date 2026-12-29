@@ -139,7 +139,7 @@ function FolderView({ volume, path, onOpen }: { volume: string; path: string; on
   }
   return (
     <>
-      <ul aria-label={t('volumes.files.list')} className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+      <ul aria-label={t('volumes.files.list')} className="divide-y divide-line overflow-y-auto rounded-lg border border-line">
         {data.entries.map((entry) => {
           const own = pathIn(path, entry.name)
           return (

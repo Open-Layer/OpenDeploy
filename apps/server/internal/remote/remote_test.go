@@ -51,7 +51,7 @@ func echo() (net.Conn, error) {
 
 func open(t *testing.T, target Target, key *Key, hostKey string) *Conn {
 	t.Helper()
-	conn, err := Open(t.Context(), target, key, hostKey)
+	conn, err := Open(t.Context(), target, Login{Key: key}, Known{HostKey: hostKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +69,125 @@ func TestKey(t *testing.T) {
 	}
 	if _, err := ParseKey("nothing"); err == nil {
 		t.Error("a text that is not a key was read")
+	}
+}
+
+func TestAPassword(t *testing.T) {
+	server, target, key := newServer(t)
+	server.Accept()
+	login := Login{Password: "correct horse"}
+	for name, asks := range map[string]bool{"a server that takes it": false, "a server that asks for it": true} {
+		t.Run(name, func(t *testing.T) {
+			server.Password("correct horse", asks)
+			conn, err := Open(t.Context(), target, login, Known{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = conn.Close()
+			before := len(server.Tried())
+			if _, err := Open(t.Context(), target, Login{Password: "another"}, Known{}); ProblemOf(err) != RefusedPassword {
+				t.Errorf("a wrong password: %v", err)
+			}
+			// Some servers close the door to who tries many.
+			if tried := server.Tried()[before:]; len(tried) != 1 {
+				t.Errorf("the panel tried %d times", len(tried))
+			}
+			if _, err := Open(t.Context(), target, Login{Key: key}, Known{}); ProblemOf(err) != Refused {
+				t.Errorf("a key: %v", err)
+			}
+		})
+	}
+	if _, err := Open(t.Context(), target, Login{}, Known{}); ProblemOf(err) != RefusedPassword {
+		t.Errorf("without a password: %v", err)
+	}
+
+	t.Run("only for its own server", func(t *testing.T) {
+		conn, err := Open(t.Context(), target, login, Known{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.Close()
+		server.Renew()
+		before := len(server.Tried())
+		for _, known := range []Known{{HostKey: conn.HostKey()}, {Fingerprint: Fingerprint(conn.HostKey())}} {
+			if _, err := Open(t.Context(), target, login, known); ProblemOf(err) != Changed {
+				t.Errorf("another server: %v", err)
+			}
+		}
+		// Asking who it is does not say it either.
+		now, err := HostKeyOf(t.Context(), target)
+		if err != nil || now == conn.HostKey() || Fingerprint(now) == "" {
+			t.Errorf("its key is %q, %v", now, err)
+		}
+		if tried := server.Tried()[before:]; len(tried) != 0 {
+			t.Error("the panel sent the password to another server")
+		}
+		if _, err := Open(t.Context(), target, login, Known{HostKey: now}); err != nil {
+			t.Errorf("the key that it says is not its own: %v", err)
+		}
+	})
+	t.Run("nobody there", func(t *testing.T) {
+		if _, err := HostKeyOf(t.Context(), Target{Host: "127.0.0.1", Port: 1, User: "root"}); ProblemOf(err) != Unreachable {
+			t.Errorf("the error is %v", err)
+		}
+	})
+}
+
+func TestShell(t *testing.T) {
+	server, target, key := newServer(t)
+	conn := open(t, target, key, "")
+	if _, err := conn.Shell(t.Context(), 80, 24); !errors.Is(err, ErrNoShell) {
+		t.Errorf("a user without a shell: %v", err)
+	}
+	server.GiveShell(true)
+	shell, err := conn.Shell(t.Context(), 100, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened := server.Shells()[0]
+	if cols, rows, _ := opened.Size(); cols != 100 || rows != 30 || opened.Term != "xterm-256color" {
+		t.Errorf("the terminal is %s of %d by %d", opened.Term, cols, rows)
+	}
+	answer := make([]byte, 3)
+	if _, err := io.WriteString(shell, "ls\r"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(shell, answer); err != nil || string(answer) != "ls\r" {
+		t.Errorf("it answered %q, %v", answer, err)
+	}
+	if err := shell.Resize(t.Context(), 120, 50); err != nil {
+		t.Error(err)
+	}
+	if _, err := io.WriteString(shell, "exit\r"); err != nil {
+		t.Fatal(err)
+	}
+	if rest, err := io.ReadAll(shell); err != nil || string(rest) != "exit\r" {
+		t.Errorf("it ended with %q, %v", rest, err)
+	}
+	if code, err := shell.ExitCode(t.Context()); err != nil || code != 7 {
+		t.Errorf("the code is %d, %v", code, err)
+	}
+	if cols, rows, _ := opened.Size(); cols != 120 || rows != 50 {
+		t.Errorf("the size is %d by %d", cols, rows)
+	}
+
+	// Closing the window ends the shell, and not the connection.
+	second, err := conn.Shell(t.Context(), 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = second.Close()
+	for range 500 {
+		if _, _, closed := server.Shells()[1].Size(); closed {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, _, closed := server.Shells()[1].Size(); !closed {
+		t.Error("the shell goes on")
+	}
+	if _, err := conn.Detect(t.Context(), ""); err != nil {
+		t.Errorf("the connection ended with it: %v", err)
 	}
 }
 
@@ -95,7 +214,7 @@ func TestOpen(t *testing.T) {
 
 	t.Run("another key of the server", func(t *testing.T) {
 		server.Renew()
-		if _, err := Open(t.Context(), target, key, conn.HostKey()); ProblemOf(err) != Changed {
+		if _, err := Open(t.Context(), target, Login{Key: key}, Known{HostKey: conn.HostKey()}); ProblemOf(err) != Changed {
 			t.Errorf("the error is %v", err)
 		}
 		// Without knowing it, it is another server.
@@ -104,12 +223,12 @@ func TestOpen(t *testing.T) {
 		}
 	})
 	t.Run("a key that cannot enter", func(t *testing.T) {
-		if _, err := Open(t.Context(), target, newKey(t), ""); ProblemOf(err) != Refused {
+		if _, err := Open(t.Context(), target, Login{Key: newKey(t)}, Known{}); ProblemOf(err) != Refused {
 			t.Errorf("the error is %v", err)
 		}
 	})
 	t.Run("a stored key that is not one", func(t *testing.T) {
-		if _, err := Open(t.Context(), target, key, "nothing"); err == nil {
+		if _, err := Open(t.Context(), target, Login{Key: key}, Known{HostKey: "nothing"}); err == nil {
 			t.Error("it connected")
 		}
 	})
@@ -142,7 +261,7 @@ func TestOpenWithoutSSH(t *testing.T) {
 		}
 		port := listener.Addr().(*net.TCPAddr).Port
 		_ = listener.Close()
-		if _, err := Open(t.Context(), Target{Host: "127.0.0.1", Port: port, User: "root"}, key, ""); ProblemOf(err) != Unreachable {
+		if _, err := Open(t.Context(), Target{Host: "127.0.0.1", Port: port, User: "root"}, Login{Key: key}, Known{}); ProblemOf(err) != Unreachable {
 			t.Errorf("the error is %v", err)
 		}
 	})
@@ -151,7 +270,7 @@ func TestOpenWithoutSSH(t *testing.T) {
 			_, _ = io.WriteString(conn, strings.Repeat("HTTP/1.1 400 Bad Request\r\n", 100))
 			_ = conn.Close()
 		})
-		if _, err := Open(t.Context(), target, key, ""); ProblemOf(err) != NotSSH {
+		if _, err := Open(t.Context(), target, Login{Key: key}, Known{}); ProblemOf(err) != NotSSH {
 			t.Errorf("the error is %v", err)
 		}
 	})
@@ -160,13 +279,13 @@ func TestOpenWithoutSSH(t *testing.T) {
 			_, _ = io.WriteString(conn, "220 mail.example.com\r\n")
 			_ = conn.Close()
 		})
-		if _, err := Open(t.Context(), target, key, ""); ProblemOf(err) != NotSSH {
+		if _, err := Open(t.Context(), target, Login{Key: key}, Known{}); ProblemOf(err) != NotSSH {
 			t.Errorf("the error is %v", err)
 		}
 	})
 	t.Run("somebody that hangs up", func(t *testing.T) {
 		target := listen(t, func(conn net.Conn) { _ = conn.Close() })
-		if _, err := Open(t.Context(), target, key, ""); ProblemOf(err) != Unreachable {
+		if _, err := Open(t.Context(), target, Login{Key: key}, Known{}); ProblemOf(err) != Unreachable {
 			t.Errorf("the error is %v", err)
 		}
 	})
@@ -174,7 +293,7 @@ func TestOpenWithoutSSH(t *testing.T) {
 		target := listen(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
 		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 		defer cancel()
-		if _, err := Open(ctx, target, key, ""); ProblemOf(err) != Unreachable {
+		if _, err := Open(ctx, target, Login{Key: key}, Known{}); ProblemOf(err) != Unreachable {
 			t.Errorf("the error is %v", err)
 		}
 	})
@@ -182,7 +301,7 @@ func TestOpenWithoutSSH(t *testing.T) {
 		target := listen(t, func(conn net.Conn) { _, _ = io.Copy(io.Discard, conn) })
 		ctx, cancel := context.WithCancel(t.Context())
 		time.AfterFunc(100*time.Millisecond, cancel)
-		if _, err := Open(ctx, target, key, ""); !errors.Is(err, context.Canceled) {
+		if _, err := Open(ctx, target, Login{Key: key}, Known{}); !errors.Is(err, context.Canceled) {
 			t.Errorf("the error is %v", err)
 		}
 	})

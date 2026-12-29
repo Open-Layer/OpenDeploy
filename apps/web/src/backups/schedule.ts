@@ -2,7 +2,7 @@
 // The server reads it in the same way, in internal/backups/cron.go.
 
 /** The lines that the form offers. */
-export const presets = { hour: '0 * * * *', day: '0 3 * * *', week: '0 3 * * 0', month: '0 3 1 * *' } as const
+export const presets = { hour: '0 * * * *', day: '0 0 * * *', week: '0 0 * * 0', month: '0 0 1 * *' } as const
 
 interface Field {
   low: number

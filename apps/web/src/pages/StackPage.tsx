@@ -313,6 +313,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
             </span>
           </p>
         )}
+        {updating.check({ stack: name }, 'order-last w-full')}
         <div className="flex flex-wrap items-center gap-2">
           {controls.map((control) => (
             <Button key={control} disabled={waiting} onClick={() => void run(name, control)}>

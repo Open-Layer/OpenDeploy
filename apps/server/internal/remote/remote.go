@@ -3,8 +3,9 @@
 //
 // The client is a library: the panel runs no program for it. On the other
 // server it runs two commands, whose texts are constants of this package, that
-// only read. Everything else is the API of Docker, through its socket. See
-// docs/adr/0011-several-servers.md.
+// only read. Everything else is the API of Docker, through its socket, and the
+// shell of an administrator who asks for one. See docs/adr/0011-several-servers.md
+// and docs/adr/0032-terminal-of-the-server.md.
 package remote
 
 import (
@@ -50,6 +51,9 @@ const (
 	NotSSH Problem = "not_ssh"
 	// Refused says that the server does not accept the key of the panel.
 	Refused Problem = "refused"
+	// RefusedPassword says that it does not accept the user with its password, or
+	// that the panel cannot read the password anymore.
+	RefusedPassword Problem = "refused_password"
 	// Changed says that the server is not the one that the panel knows: its
 	// fingerprint is another one.
 	Changed Problem = "changed"
@@ -92,6 +96,59 @@ type Target struct {
 	User string
 }
 
+// Login is how the panel enters a server: with its key, or with the password of
+// the user when there is one. See docs/adr/0031-password-of-ssh.md.
+type Login struct {
+	Key      *Key
+	Password string
+}
+
+// refused is what the panel says when the server does not accept it.
+func (l Login) refused() Problem {
+	if l.Key != nil {
+		return Refused
+	}
+	return RefusedPassword
+}
+
+// errSecondQuestion says that a server asks for something else than a password.
+var errSecondQuestion = errors.New("remote: the server asks for more than a password")
+
+// methods are the ways to enter. Some servers ask for the password as any other
+// question, and many accept the two ways. The panel says it one time, because a
+// server can close the door to who tries many, and only answers what nobody would
+// see written.
+func (l Login) methods() []ssh.AuthMethod {
+	if l.Key != nil {
+		return []ssh.AuthMethod{ssh.PublicKeys(l.Key.signer)}
+	}
+	answered := false
+	once := func() (string, error) {
+		answered = true
+		return l.Password, nil
+	}
+	return []ssh.AuthMethod{ssh.PasswordCallback(once), ssh.KeyboardInteractive(func(_, _ string, questions []string, shown []bool) ([]string, error) {
+		if len(questions) == 0 {
+			return nil, nil
+		}
+		if answered || len(questions) != 1 || shown[0] {
+			return nil, errSecondQuestion
+		}
+		answered = true
+		return []string{l.Password}, nil
+	})}
+}
+
+// Known is what the panel knows of a server before it enters. It says nothing
+// about itself to one that is not like that, and never sends it a password.
+type Known struct {
+	// HostKey is the key that the server has to have, as Conn.HostKey returned it,
+	// or empty the first time.
+	HostKey string
+	// Fingerprint is the one of that key, when a person only knows it.
+	Fingerprint string
+}
+
 // Address is the address to connect to.
 func (t Target) Address() string { return net.JoinHostPort(t.Host, strconv.Itoa(t.Port)) }
 
@@ -128,21 +185,62 @@ var hostKeyAlgorithms = []string{
 	ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256,
 }
 
-// Open connects to a server. hostKey is the key that the server has to have, as
-// Conn.HostKey returned it, or empty the first time.
-func Open(ctx context.Context, target Target, key *Key, hostKey string) (*Conn, error) {
+// errSeen ends the greeting of who only wants to know the key of a server.
+var errSeen = errors.New("remote: the key of the server is all that the panel wanted")
+
+// HostKeyOf returns the key that a server has now. The panel does not enter it.
+func HostKeyOf(ctx context.Context, target Target) (string, error) {
+	seen := ""
+	_, err := greet(ctx, target, nil, func(offered ssh.PublicKey) error {
+		seen = lineOf(offered)
+		return errSeen
+	}, nil)
+	if seen != "" {
+		return seen, nil
+	}
+	return "", err
+}
+
+func lineOf(key ssh.PublicKey) string {
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+}
+
+// Open connects to a server.
+func Open(ctx context.Context, target Target, login Login, expected Known) (*Conn, error) {
+	if login.Key == nil && login.Password == "" {
+		return nil, &Error{Problem: RefusedPassword, Err: errors.New("the panel does not have the password of the user")}
+	}
+	var known ssh.PublicKey
+	if expected.HostKey != "" {
+		var err error
+		if known, _, _, _, err = ssh.ParseAuthorizedKey([]byte(expected.HostKey)); err != nil {
+			return nil, fmt.Errorf("remote: the stored key of the server cannot be read: %w", err)
+		}
+	}
+	conn, err := greet(ctx, target, known, func(offered ssh.PublicKey) error {
+		if known != nil && !slices.Equal(known.Marshal(), offered.Marshal()) || expected.Fingerprint != "" && expected.Fingerprint != ssh.FingerprintSHA256(offered) {
+			return errOtherKey
+		}
+		return nil
+	}, login.methods())
+	if ProblemOf(err) == Refused {
+		return nil, &Error{Problem: login.refused(), Err: err}
+	}
+	return conn, err
+}
+
+var errOtherKey = errors.New("the server has another key")
+
+// greet connects to a server and enters it with one of the methods. check says
+// whether its key is good, before the panel says anything about itself.
+func greet(ctx context.Context, target Target, known ssh.PublicKey, check func(offered ssh.PublicKey) error, methods []ssh.AuthMethod) (*Conn, error) {
 	config := &ssh.ClientConfig{
 		User:              target.User,
-		Auth:              []ssh.AuthMethod{ssh.PublicKeys(key.signer)},
+		Auth:              methods,
 		HostKeyAlgorithms: hostKeyAlgorithms,
 		ClientVersion:     "SSH-2.0-OpenDeploy",
 	}
-	var known ssh.PublicKey
-	if hostKey != "" {
-		var err error
-		if known, _, _, _, err = ssh.ParseAuthorizedKey([]byte(hostKey)); err != nil {
-			return nil, fmt.Errorf("remote: the stored key of the server cannot be read: %w", err)
-		}
+	if known != nil {
 		config.HostKeyAlgorithms = []string{known.Type()}
 		if known.Type() == ssh.KeyAlgoRSA {
 			config.HostKeyAlgorithms = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
@@ -151,10 +249,7 @@ func Open(ctx context.Context, target Target, key *Key, hostKey string) (*Conn, 
 	var seen ssh.PublicKey
 	config.HostKeyCallback = func(_ string, _ net.Addr, offered ssh.PublicKey) error {
 		seen = offered
-		if known != nil && !slices.Equal(known.Marshal(), offered.Marshal()) {
-			return errors.New("the server has another key")
-		}
-		return nil
+		return check(offered)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
@@ -179,12 +274,12 @@ func Open(ctx context.Context, target Target, key *Key, hostKey string) (*Conn, 
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return nil, ctx.Err()
 		}
-		return nil, &Error{Problem: greetingProblem(err, known, seen, ctx.Err() != nil || !greeting.something.Load()), Err: err}
+		return nil, &Error{Problem: greetingProblem(err, known != nil, seen != nil, ctx.Err() != nil || !greeting.something.Load()), Err: err}
 	}
 
 	c := &Conn{
 		client:  ssh.NewClient(conn, channels, requests),
-		hostKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(seen))),
+		hostKey: lineOf(seen),
 		down:    make(chan struct{}),
 	}
 	go func() {
@@ -208,20 +303,24 @@ func (h *heard) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// noQuestion is what the library says when a server refuses who enters before it
+// asks anything, as OpenSSH does without PAM. 51 is the refusal of RFC 4252.
+const noQuestion = "unexpected message type 51"
+
 // greetingProblem says why a server that answered did not let the panel in.
 // silent is one that stopped answering, or that closed the connection without
 // a word, as a tunnel or a firewall does when there is nobody behind.
-func greetingProblem(err error, known, seen ssh.PublicKey, silent bool) Problem {
+func greetingProblem(err error, known, seen, silent bool) Problem {
 	var negotiation *ssh.AlgorithmNegotiationError
 	switch {
-	case known != nil && seen != nil && !slices.Equal(known.Marshal(), seen.Marshal()):
+	case errors.Is(err, errOtherKey):
 		return Changed
-	case known != nil && errors.As(err, &negotiation):
+	case known && errors.As(err, &negotiation):
 		// The server does not have a key of the kind that it had.
 		return Changed
-	case strings.Contains(err.Error(), "unable to authenticate"):
+	case errors.Is(err, errSecondQuestion), strings.Contains(err.Error(), "unable to authenticate"), strings.Contains(err.Error(), noQuestion):
 		return Refused
-	case silent || seen != nil:
+	case silent || seen:
 		// It stopped answering, or closed the connection before it asked for
 		// the key: a busy server of SSH does that.
 		return Unreachable

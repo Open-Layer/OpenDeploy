@@ -44,8 +44,8 @@ type Client struct {
 	downloaded map[string]string
 	// ports are the ones of ReservePorts.
 	ports []uint16
-	// copierTried is when it built the image of the copies again.
-	copierTried time.Time
+	// helperTried is when it built the image of the copies again.
+	helperTried time.Time
 }
 
 var _ Engine = (*Client)(nil)

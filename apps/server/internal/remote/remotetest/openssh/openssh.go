@@ -311,6 +311,12 @@ func (s *Server) start(ctx context.Context, setup []string) error {
 	return nil
 }
 
+// SetPassword gives a password to the user of the server. Its options say whether
+// it lets somebody in with it.
+func (s *Server) SetPassword(ctx context.Context, password string) error {
+	return s.run(ctx, "sh", "-c", `echo "$1:$2" | chpasswd`, "sh", s.user, password)
+}
+
 // run waits for a command inside of the container.
 func (s *Server) run(ctx context.Context, command ...string) error {
 	conn, err := s.exec(ctx, append([]string{"sh", "-c", `"$@" 2>&1`, "sh"}, command...)...)
@@ -491,7 +497,7 @@ func Link(dockerHost string) (*remote.Link, error) {
 		if shared.server, shared.err = Start(ctx, dockerHost, Engine(), Forwarding); shared.err != nil {
 			return
 		}
-		shared.link = remote.NewLink(remote.LinkOptions{Target: shared.server.Target(), Key: shared.server.Key, Log: slog.New(slog.DiscardHandler)})
+		shared.link = remote.NewLink(remote.LinkOptions{Target: shared.server.Target(), Login: remote.Login{Key: shared.server.Key}, Log: slog.New(slog.DiscardHandler)})
 		var running context.Context
 		running, shared.stop = context.WithCancel(context.Background())
 		go shared.link.Run(running)

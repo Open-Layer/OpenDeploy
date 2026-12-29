@@ -16,6 +16,7 @@
 - Added on 2026-12-28 with the monitoring of [ADR 0015](0015-monitoring-and-notifications.md): the addresses that the panel visits, the secrets of the ways to notify, and the permissions to manage both. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with [the audit of v1.0.0](../security-audit.md): the network shared with a container that has access to the host, the images and the labels of a new container, the volumes of the panel, the log of a build, the limit of the current password from any address, the streams that end when a permission does, and what a build can ask the server for. **This part waits for the review of the maintainer.**
 - Changed on 2026-12-28 with the installer of [ADR 0026](0026-installer.md): a new panel can be on the Internet, as the maintainer asked, and the first administrator can only be created during the first hour. **That limit waits for the review of the maintainer.**
+- Added on 2026-12-29 with what the maintainer asked for v1.2.0: the terminal of the server ([ADR 0032](0032-terminal-of-the-server.md)), the passwords of SSH ([ADR 0031](0031-password-of-ssh.md)) and the update of the panel ([ADR 0033](0033-update-the-panel.md)). **Their details wait for the review of the maintainer.**
 
 ## Context
 
@@ -112,7 +113,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | Create, edit and delete templates of the catalog | Yes | No | No |
 | Users and roles | Yes | No | No |
 | Read the audit log | Yes | No | No |
-| Add, edit and delete servers | Yes | No | No |
+| Add, edit, restart and delete servers ([ADR 0030](0030-restart-the-server.md)) | Yes | No | No |
 | Accounts of Git and their tokens | Yes | No | No |
 | Settings of the system | Yes | No | No |
 
@@ -170,12 +171,15 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 
 - The backend never runs a shell or an external program. It reaches Docker only through the official SDK. With Podman, seven requests to its own API are the exception ([ADR 0017](0017-podman.md)).
 - On the other servers it runs two commands with a fixed text, which only read: one says what the system is and whether it has Docker, and the other one how much processor, memory and disk it uses. Nothing that a person writes is part of them. One package has them, and a test fails if another one uses SSH or runs programs.
-- The interactive terminal is the only way to run commands that a person writes. It runs them inside a container that already exists, and it needs its permission. The log records who opened each terminal and in which container.
+- To restart a server, a container says one fixed sentence to its systemd, and has nothing else of the server ([ADR 0030](0030-restart-the-server.md)).
+- The interactive terminal is the only way to run commands that a person writes. The one of a container runs them inside a container that already exists, and it needs its permission. The one of the server runs them on the server itself, and it needs the permission of the access to the host and a session ([ADR 0032](0032-terminal-of-the-server.md)). The log records who opened each terminal and where, and never what they typed.
+- To update the panel, a container gives the script of the new version to the shell of the server. Only the number of the version and the language are its arguments ([ADR 0033](0033-update-the-panel.md)).
 
 **The other servers**
 
 - The panel keeps the fingerprint of each server from the first time. If it is another one later, the panel does not connect, and an administrator decides.
-- If a server refuses the key, the panel does not try again by itself.
+- If a server refuses the key or the password, the panel does not try again by itself.
+- A password of SSH is encrypted, and it only goes to its own server, address, port and user, after checking the fingerprint ([ADR 0031](0031-password-of-ssh.md)).
 - What a server says is never trusted. It has limits of size and time, and it only counts for that server.
 
 **The addresses that people write**

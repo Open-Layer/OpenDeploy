@@ -111,7 +111,7 @@ test('a mistake in the file is explained next to its line', async ({ page }) => 
   await expect(problems).toContainText('services.web.imagen')
   await expect(file).toHaveAttribute('aria-invalid', 'true')
   await expect(file).toBeFocused()
-  expect(await lineOfCursor(file)).toBe(3)
+  await expect.poll(() => lineOfCursor(file)).toBe(3)
 
   // Writing takes the message away: it was about another text.
   await file.fill('services:\n  web:\n    image: nginx\n    build: .\n  db:\n    image: postgres\n    runtime: runc\n')
@@ -121,10 +121,10 @@ test('a mistake in the file is explained next to its line', async ({ page }) => 
   await review.click()
   await expect(problems.getByRole('listitem')).toHaveCount(2)
   await expect(problems.getByRole('listitem').filter({ hasText: 'services.web.build' })).toContainText('Line 4 · The panel only builds an image from the repository of a stack.')
-  expect(await lineOfCursor(file)).toBe(4)
+  await expect.poll(() => lineOfCursor(file)).toBe(4)
   await problems.getByRole('button', { name: 'Line 7' }).click()
   await expect(file).toBeFocused()
-  expect(await lineOfCursor(file)).toBe(7)
+  await expect.poll(() => lineOfCursor(file)).toBe(7)
 
   // The panel has no folder of the project, so a path has to be complete.
   await file.fill('services:\n  web:\n    image: nginx\n    volumes:\n      - ./data:/data\n')

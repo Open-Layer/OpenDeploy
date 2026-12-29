@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -30,6 +31,14 @@ type Server struct {
 	conns   map[*gate]struct{}
 	// attempts counts the connections that arrived.
 	attempts int
+	// password is the one of the user, asks says that the server asks for it as
+	// for any other question, and tried are the ones that arrived.
+	password string
+	asks     bool
+	tried    []string
+	// shells are the terminals that somebody opened.
+	shells []*Shell
+	shell  bool
 }
 
 // New starts a server. It accepts the key of a line of authorized_keys.
@@ -75,6 +84,61 @@ func (s *Server) Accept(public ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.accept = public
+}
+
+// Password lets the user in with a password too. With asks, the server asks for it
+// as for any other question, as the ones with PAM do.
+func (s *Server) Password(password string, asks bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.password, s.asks = password, asks
+}
+
+// Tried returns the passwords that arrived.
+func (s *Server) Tried() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.tried)
+}
+
+func (s *Server) enter(password string) (*ssh.Permissions, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.tried = append(s.tried, password)
+	if s.password == "" || password != s.password {
+		return nil, errors.New("wrong password")
+	}
+	return nil, nil
+}
+
+// Shell is a terminal that somebody opened. It repeats what it hears, and ends
+// with "exit" and a return.
+type Shell struct {
+	mu         sync.Mutex
+	Term       string
+	Cols, Rows uint32
+	Closed     bool
+}
+
+// Size returns the one of the terminal, and whether it ended.
+func (s *Shell) Size() (cols, rows uint32, closed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Cols, s.Rows, s.Closed
+}
+
+// GiveShell says whether the user has a shell.
+func (s *Server) GiveShell(gives bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.shell = gives
+}
+
+// Shells returns the terminals that somebody opened.
+func (s *Server) Shells() []*Shell {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.shells)
 }
 
 // Docker says how to reach the Docker of the server, or that it has none.
@@ -158,6 +222,21 @@ func (s *Server) greet(raw net.Conn) {
 	}}
 	s.mu.Lock()
 	config.AddHostKey(s.host)
+	if s.password != "" && s.asks {
+		config.KeyboardInteractiveCallback = func(_ ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			answers, err := ask("", "", []string{"Password: "}, []bool{false})
+			if err != nil || len(answers) != 1 {
+				return nil, errors.New("no answer")
+			}
+			return s.enter(answers[0])
+		}
+	} else if s.password != "" {
+		config.PasswordCallback = func(_ ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) { return s.enter(string(password)) }
+		// OpenSSH offers this one too, and without PAM it asks nothing.
+		config.KeyboardInteractiveCallback = func(ssh.ConnMetadata, ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			return nil, errors.New("nothing to ask")
+		}
+	}
 	s.mu.Unlock()
 	conn, channels, requests, err := ssh.NewServerConn(raw, config)
 	if err != nil {
@@ -230,8 +309,29 @@ func (s *Server) session(offered ssh.NewChannel) {
 		return
 	}
 	defer func() { _ = channel.Close() }()
+	shell := &Shell{}
 	for request := range requests {
 		var asked struct{ Command string }
+		if request.Type == "pty-req" || request.Type == "shell" {
+			s.mu.Lock()
+			gives := s.shell
+			s.mu.Unlock()
+			if request.Type == "pty-req" {
+				var size struct {
+					Term                      string
+					Cols, Rows, Width, Height uint32
+					Modes                     string
+				}
+				gives = gives && ssh.Unmarshal(request.Payload, &size) == nil
+				shell.Term, shell.Cols, shell.Rows = size.Term, size.Cols, size.Rows
+			}
+			_ = request.Reply(gives, nil)
+			if request.Type == "shell" && gives {
+				s.talk(shell, channel, requests)
+				return
+			}
+			continue
+		}
 		s.mu.Lock()
 		run := s.run
 		s.mu.Unlock()
@@ -245,6 +345,37 @@ func (s *Server) session(offered ssh.NewChannel) {
 		_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{uint32(code)})) //nolint:gosec // a small number
 		return
 	}
+}
+
+func (s *Server) talk(shell *Shell, channel ssh.Channel, requests <-chan *ssh.Request) {
+	s.mu.Lock()
+	s.shells = append(s.shells, shell)
+	s.mu.Unlock()
+	go func() {
+		for request := range requests {
+			var size struct{ Cols, Rows, Width, Height uint32 }
+			if request.Type == "window-change" && ssh.Unmarshal(request.Payload, &size) == nil {
+				shell.mu.Lock()
+				shell.Cols, shell.Rows = size.Cols, size.Rows
+				shell.mu.Unlock()
+			}
+			if request.WantReply {
+				_ = request.Reply(false, nil)
+			}
+		}
+	}()
+	buffer := make([]byte, 1024)
+	for {
+		n, err := channel.Read(buffer)
+		_, _ = channel.Write(buffer[:n])
+		if err != nil || strings.HasSuffix(string(buffer[:n]), "exit\r") {
+			break
+		}
+	}
+	shell.mu.Lock()
+	shell.Closed = true
+	shell.mu.Unlock()
+	_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{7}))
 }
 
 // Linux answers the commands of the panel as a server with Linux does. docker is

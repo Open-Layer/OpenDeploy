@@ -32,7 +32,7 @@ func (d *daemon) elsewhere(self string) (*Client, *remotetest.Server, *remote.Li
 	server := remotetest.New(d.t, key.Public())
 	server.Docker(func() (net.Conn, error) { return net.Dial("unix", socket) })
 	link := remote.NewLink(remote.LinkOptions{
-		Target: remote.Target{Host: "127.0.0.1", Port: server.Port(), User: "root"}, Key: key,
+		Target: remote.Target{Host: "127.0.0.1", Port: server.Port(), User: "root"}, Login: remote.Login{Key: key},
 		Timing: remote.Timing{Ask: 100 * time.Millisecond, Answer: 3 * time.Second, FirstWait: 10 * time.Millisecond, LastWait: 50 * time.Millisecond},
 	})
 	ctx, cancel := context.WithCancel(context.Background())

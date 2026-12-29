@@ -18,8 +18,9 @@ import (
 )
 
 const (
-	// terminalOpen is how long Docker has to start the command.
-	terminalOpen = 30 * time.Second
+	// terminalOpen is how long there is to start the command. The first time in the
+	// server of the panel, its engine builds an image.
+	terminalOpen = time.Minute
 	// terminalWrite is how long a message can take to reach the browser.
 	terminalWrite = 20 * time.Second
 	// terminalPing keeps the connection open through proxies, and finds the
@@ -34,6 +35,11 @@ const (
 	// terminalProtocol is the name of what the messages mean.
 	terminalProtocol = "opendeploy.terminal"
 )
+
+type serverTerminalInput struct {
+	Cols int `query:"cols" minimum:"1" maximum:"1000" example:"80" doc:"The width of the terminal, in characters."`
+	Rows int `query:"rows" minimum:"1" maximum:"1000" example:"24" doc:"The height of the terminal, in characters."`
+}
 
 type terminalInput struct {
 	ID   string `path:"id" doc:"The identifier or the name of the container."`
@@ -73,29 +79,63 @@ func registerTerminal(reg *spec.Registry, deps Dependencies) {
 			"- `{\"type\":\"problem\",\"problem\":{...}}`, from the server, has a problem, as the ones of the other operations. Then the connection closes.\n\n" +
 			"A container with access to the server needs the permission `host.access` too.",
 	}, func(w http.ResponseWriter, r *http.Request, in *terminalInput) {
-		principal := auth.PrincipalFrom(r.Context())
-		if principal == nil {
-			reg.WriteError(w, r, spec.Unauthorized("auth.required", "log in to use the panel"))
-			return
-		}
-		release, ok := deps.streams.open(principal.UserID)
-		if !ok {
-			reg.WriteError(w, r, spec.TooManyRequests("stream.limit", "too many live views are open", 5*time.Second))
-			return
-		}
-		defer release()
-
-		// Accept refuses a page of another site: it compares the origin of
-		// the page with the address of the panel. It also writes the answer
-		// when it refuses.
-		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{terminalProtocol}})
-		if err != nil {
-			return
-		}
-		conn.SetReadLimit(maxTerminalMessage)
-		t := &terminalSession{conn: conn, deps: deps, reg: reg, request: r, in: in}
-		t.run(r.Context())
+		serveTerminal(w, r, reg, deps, &terminalSession{
+			permission: rbac.ContainersExec, action: audit.ActionTerminal, event: "container.terminal",
+			open: func(ctx context.Context) (docker.Terminal, error) {
+				term, err := on(ctx).Engine.OpenTerminal(ctx, in.ID, docker.TerminalOptions{
+					Command: in.Shell, User: in.User, Cols: uint(max(in.Cols, 0)), Rows: uint(max(in.Rows, 0)), AllowHostAccess: can(ctx, rbac.HostAccess),
+				})
+				return term, dockerError(err, kindContainer)
+			},
+			about: func(ctx context.Context) []any {
+				return []any{"container", noteContainer(ctx, in.ID), "container_user", in.User}
+			},
+		})
 	})
+
+	spec.Raw(reg, spec.Operation{
+		ID: audit.ActionServerTerminal, Method: http.MethodGet, Path: onServer + "/terminal", Tag: tagServers,
+		// Whoever has the shell of the server of the panel can change who enters it.
+		Permission: string(rbac.HostAccess), SessionOnly: true,
+		Summary: "Opens a terminal on a server, outside of its containers.",
+		Description: "The messages are the ones of `containers.terminal`. On the server of the panel, the shell is the one of root, and its engine has to run with root: " +
+			"otherwise the problem has the code `server.no_terminal`. On the others, it is the one of the user of SSH, also when they have no engine.",
+	}, func(w http.ResponseWriter, r *http.Request, in *serverTerminalInput) {
+		serveTerminal(w, r, reg, deps, &terminalSession{
+			permission: rbac.HostAccess, action: audit.ActionServerTerminal, event: "server.terminal",
+			open: func(ctx context.Context) (docker.Terminal, error) {
+				term, err := deps.Servers.OpenTerminal(ctx, on(ctx), uint(max(in.Cols, 0)), uint(max(in.Rows, 0)))
+				return term, dockerError(err, kindContainer)
+			},
+			about: func(context.Context) []any { return nil },
+		})
+	})
+}
+
+// serveTerminal connects a browser with a terminal.
+func serveTerminal(w http.ResponseWriter, r *http.Request, reg *spec.Registry, deps Dependencies, t *terminalSession) {
+	principal := auth.PrincipalFrom(r.Context())
+	if principal == nil {
+		reg.WriteError(w, r, spec.Unauthorized("auth.required", "log in to use the panel"))
+		return
+	}
+	release, ok := deps.streams.open(principal.UserID)
+	if !ok {
+		reg.WriteError(w, r, spec.TooManyRequests("stream.limit", "too many live views are open", 5*time.Second))
+		return
+	}
+	defer release()
+
+	// Accept refuses a page of another site: it compares the origin of
+	// the page with the address of the panel. It also writes the answer
+	// when it refuses.
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{terminalProtocol}})
+	if err != nil {
+		return
+	}
+	conn.SetReadLimit(maxTerminalMessage)
+	t.conn, t.deps, t.reg, t.request = conn, deps, reg, r
+	t.run(r.Context())
 }
 
 type terminalSession struct {
@@ -103,7 +143,14 @@ type terminalSession struct {
 	deps    Dependencies
 	reg     *spec.Registry
 	request *http.Request
-	in      *terminalInput
+
+	// permission is what the user needs while it is open, and action and event how
+	// the audit log and the log call it. open starts it, with an error of the API,
+	// and about says for the log what it is in.
+	permission    rbac.Permission
+	action, event string
+	open          func(ctx context.Context) (docker.Terminal, error)
+	about         func(ctx context.Context) []any
 }
 
 // send writes a text message. The connection closes if it cannot.
@@ -128,28 +175,22 @@ func (t *terminalSession) run(ctx context.Context) {
 	// Whatever happens, nothing of the connection stays.
 	defer func() { _ = t.conn.CloseNow() }()
 
-	ctx, used := withUsed(ctx, string(rbac.ContainersExec))
+	ctx, used := withUsed(ctx, string(t.permission))
 	opening, cancel := context.WithTimeout(ctx, terminalOpen)
-	term, err := on(ctx).Engine.OpenTerminal(opening, t.in.ID, docker.TerminalOptions{
-		Command:         t.in.Shell,
-		User:            t.in.User,
-		Cols:            uint(max(t.in.Cols, 0)),
-		Rows:            uint(max(t.in.Rows, 0)),
-		AllowHostAccess: can(ctx, rbac.HostAccess),
-	})
+	term, err := t.open(opening)
 	cancel()
-	name := noteContainer(ctx, t.in.ID)
-	t.deps.audit(ctx, "container.terminal_opened", "container", name, "container_user", t.in.User, "failed", err != nil)
+	about := t.about(ctx)
+	t.deps.audit(ctx, t.event+"_opened", append(about[:len(about):len(about)], "failed", err != nil)...)
 	// The terminal can stay open for hours, so this does not wait for its end.
-	t.deps.Audit.Now(ctx, audit.ActionTerminal, dockerError(err, kindContainer))
+	t.deps.Audit.Now(ctx, t.action, err)
 	if err != nil {
-		t.refuse(ctx, dockerError(err, kindContainer))
+		t.refuse(ctx, err)
 		return
 	}
 	start := time.Now()
 	defer func() {
 		_ = term.Close()
-		t.deps.audit(ctx, "container.terminal_closed", "container", name, "seconds", int(time.Since(start).Seconds()))
+		t.deps.audit(ctx, t.event+"_closed", append(about[:len(about):len(about)], "seconds", int(time.Since(start).Seconds()))...)
 	}()
 	if t.send(ctx, terminalMessage{Type: "ready"}) != nil {
 		return

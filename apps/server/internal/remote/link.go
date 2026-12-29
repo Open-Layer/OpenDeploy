@@ -36,7 +36,7 @@ type Status struct {
 // LinkOptions is what a link needs.
 type LinkOptions struct {
 	Target Target
-	Key    *Key
+	Login  Login
 	// HostKey is the key that the server has to have.
 	HostKey string
 	// Socket is the one of the engine of the server, if somebody knows it.
@@ -200,7 +200,7 @@ func (l *Link) Run(ctx context.Context) {
 	wait := options.Timing.FirstWait
 	for ctx.Err() == nil {
 		current := l.begin(ctx)
-		conn, err := Open(current, options.Target, options.Key, options.HostKey)
+		conn, err := Open(current, options.Target, options.Login, Known{HostKey: options.HostKey})
 		problem := ProblemOf(err)
 		if err == nil && current.Err() == nil {
 			l.set(conn, Connected, "", nil)
@@ -225,10 +225,10 @@ func (l *Link) Run(ctx context.Context) {
 		l.set(nil, Disconnected, problem, err)
 
 		var timer <-chan time.Time
-		if problem != Refused && problem != Changed {
+		if !problem.final() {
 			// Servers of SSH block the addresses that they refuse many times,
 			// and nobody but a person can say that another key is fine. For
-			// those two, somebody has to ask.
+			// those, somebody has to ask.
 			timer = time.After(wait)
 			wait = min(2*wait, options.Timing.LastWait)
 		}
@@ -261,6 +261,9 @@ func (l *Link) watch(ctx context.Context, conn *Conn) error {
 		}
 	}
 }
+
+// final says that only a person can solve the problem.
+func (p Problem) final() bool { return p == Refused || p == RefusedPassword || p == Changed }
 
 type patienceKey struct{}
 
@@ -305,7 +308,7 @@ func (l *Link) current(ctx context.Context) (*Conn, error) {
 			limit = max(limit, firstConnection)
 		}
 		left := time.Until(status.Since.Add(limit))
-		if left <= 0 || status.Problem == Refused || status.Problem == Changed {
+		if left <= 0 || status.Problem.final() {
 			problem := status.Problem
 			if problem == "" {
 				problem = Unreachable
@@ -372,6 +375,15 @@ func (l *Link) Detect(ctx context.Context) (System, error) {
 	socket := l.socket
 	l.mu.Unlock()
 	return conn.Detect(ctx, socket)
+}
+
+// Shell opens a shell on the server.
+func (l *Link) Shell(ctx context.Context, cols, rows uint) (*Shell, error) {
+	conn, err := l.current(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return conn.Shell(ctx, cols, rows)
 }
 
 // Measure asks the server how it is.

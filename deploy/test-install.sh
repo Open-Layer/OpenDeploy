@@ -4,16 +4,18 @@
 # own systemd, so it needs privileges: run it only on a disposable machine or on a
 # CI runner.
 #
-#   deploy/test-install.sh IMAGE [debian|ubuntu|podman]...
+#   deploy/test-install.sh IMAGE VERSION NEXT [debian|ubuntu|podman]...
 #
-# IMAGE is one of the panel in that Docker, as "make image" builds it. The Docker is
-# the one of DOCKER_HOST. "make install-test" does both.
+# IMAGE is the one of the panel in that Docker, as "make image" builds it, with two
+# versions: the panel starts with the first one, and its button puts the other one
+# in its place. The Docker is the one of DOCKER_HOST. "make install-test" does it
+# all.
 
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-panel=$1
-shift
+panel=$1 version=$2 next=$3 broken=99.0.0
+shift 3
 [ $# -gt 0 ] || set -- debian ubuntu podman
 run=opendeploy-test-install-$$
 work=$(mktemp -d)
@@ -21,7 +23,7 @@ work=$(mktemp -d)
 cleanup() {
   docker ps --all --quiet --filter "label=io.opendeploy.run=$run" | xargs docker rm --force --volumes >/dev/null 2>&1 || true
   docker network rm "$run" >/dev/null 2>&1 || true
-  docker image rm "localhost:$port/opendeploy" >/dev/null 2>&1 || true
+  for tag in latest "$next" "$broken"; do docker image rm "localhost:$port/opendeploy:$tag" >/dev/null 2>&1 || true; done
   rm -rf "$work"
 }
 port=0
@@ -43,6 +45,41 @@ says() { grep -q -- "$1" "$out" || { cat "$out" >&2; fail "it does not say: $1";
 outside() { docker exec "$run-client" curl -fsk --max-time 20 "$@"; }
 status() { outside "https://$run-$server:${1:-9700}/api/v1/status"; }
 
+# api asks the panel as its administrator, from the pages of the panel.
+api() {
+  method=$1 path=$2
+  shift 2
+  outside --fail-with-body -b "/tmp/$server" -H "OpenDeploy-Session-Key: $key" -H 'Content-Type: application/json' -H "Origin: https://$run-$server:9800" \
+    -X "$method" "$@" "https://$run-$server:9800/api/v1$path" >"$out" 2>&1
+}
+
+# until_panel waits until what the panel says of its version has a text.
+until_panel() {
+  tries=0
+  until api GET /panel/version && grep -q -- "$1" "$out"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 150 ] || { cat "$out" >&2; fail "the panel never says: $1"; }
+    sleep 1
+  done
+}
+
+# update asks for another version, as the button does.
+update() { api POST /panel/update -d "{\"version\": \"$1\", \"language\": \"es\"}" || { cat "$out" >&2; fail "the panel does not update to $1"; }; }
+
+# broken_recipe is a version that changes the database, as a new one does, and then
+# does not start.
+broken_recipe() {
+  cat <<RECIPE
+FROM alpine:3.23
+COPY --from=$panel:$next /install.sh /install.sh
+LABEL org.opencontainers.image.version="$broken"
+USER 10001:10001
+ENV OPENDEPLOY_DATA_DIR=/data
+HEALTHCHECK --interval=30s --start-period=15s CMD false
+ENTRYPOINT ["/bin/sh", "-c", "cd /data && [ -e broken ] || { mkdir -p backups && cp opendeploy.db backups/opendeploy-\$(date -u +%Y%m%dT%H%M%S.000Z)-before-9999.db; rm -f opendeploy.db-*; echo broken | tee broken > opendeploy.db; }; echo I do not start; exit 1", "sh"]
+RECIPE
+}
+
 recipe() {
   cat <<RECIPE
 FROM $1
@@ -63,7 +100,8 @@ start_server() {
   *) fail "there is no such server" ;;
   esac
   recipe "$base" "$more" | docker build --quiet --label io.opendeploy.test=1 --tag "opendeploy-test-server:$server" - >/dev/null
-  docker run --detach --rm --privileged --cgroupns private --name "$run-$server" --hostname "$server" --network "$run" \
+  # As a machine does, it starts again when its own system restarts.
+  docker run --detach --restart on-failure:1 --privileged --cgroupns private --name "$run-$server" --hostname "$server" --network "$run" \
     --label io.opendeploy.test=1 --label "io.opendeploy.run=$run" \
     --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
     --volume /var/lib/docker --volume /var/lib/containerd --volume /var/lib/containers \
@@ -118,8 +156,9 @@ test_server() {
   says "https://[0-9.]*:9700"
   says 'Its fingerprint is [0-9A-F:]*$'
   status | grep -q '"setupRequired":true' || fail "it does not ask for its first administrator"
-  outside -o /dev/null -X POST -H 'Content-Type: application/json' -H "Origin: https://$run-$server:9700" \
-    -d '{"email": "ana@example.com", "password": "only for this test, and then it is gone"}' "https://$run-$server:9700/api/v1/setup" || fail "nobody can create the first administrator"
+  outside -c "/tmp/$server" -X POST -H 'Content-Type: application/json' -H "Origin: https://$run-$server:9700" \
+    -d '{"email": "ana@example.com", "password": "only for this test, and then it is gone"}' "https://$run-$server:9700/api/v1/setup" >"$work/$server.session" || fail "nobody can create the first administrator"
+  key=$(sed -n 's/.*"key":"\([^"]*\)".*/\1/p' "$work/$server.session")
   must "grep -q '^OPENDEPLOY_TLS_HOSTS=[0-9]' /opt/opendeploy/.env"
 
   # Again, with another port and a name that somebody wrote: it keeps the data.
@@ -134,20 +173,55 @@ test_server() {
   must "$install"
   status 9800 >/dev/null || fail "another update did not keep the port"
 
+  # The button of the panel. The other version has the same data, port and names.
+  until_panel "\"version\":\"$version\""
+  says '"updates":true'
+  update "$next"
+  until_panel "\"version\":\"$next\".*\"updating\":\"\""
+  says '"failure":null'
+  must "grep -q '^OPENDEPLOY_VERSION=$next$' /opt/opendeploy/.env"
+  must 'grep -q "^OPENDEPLOY_TLS_HOSTS=panel.example.com,[0-9]" /opt/opendeploy/.env'
+  if api POST /panel/update -d "{\"version\": \"$version\"}"; then fail "the button goes back to an old version"; fi
+  says not_newer
+
+  # One that does not start goes back by itself, with the data of before.
+  update "$broken"
+  until_panel "\"version\":\"$next\".*\"failure\":{\"version\":\"$broken\""
+  says 'I do not start'
+  says "La $next está funcionando de nuevo"
+  must "grep -q '^OPENDEPLOY_VERSION=$next$' /opt/opendeploy/.env"
+  status 9800 | grep -q '"setupRequired":false' || fail "going back lost the administrator"
+  # Nothing of it stays.
+  engine=docker
+  [ "$server" != podman ] || engine=podman
+  must_not "$engine ps --all --format '{{.Names}}' | grep opendeploy-host"
+
   # What the panel says to do when nobody created the administrator in time.
   if [ "$server" = podman ]; then
     must 'systemctl restart opendeploy'
   else
     must 'cd / && docker compose -p opendeploy restart'
   fi
-  # It comes back with the server.
-  docker restart "$run-$server" >/dev/null
+  # The panel restarts the server, and comes back with it.
+  tries=0
+  until outside --fail-with-body -b "/tmp/$server" -H "OpenDeploy-Session-Key: $key" -X POST -H "Origin: https://$run-$server:9800" "https://$run-$server:9800/api/v1/servers/1/restart" >"$out" 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 30 ] || { cat "$out" >&2; fail "the panel does not restart the server"; }
+    sleep 2
+  done
+  tries=0
+  while [ "$(docker inspect --format '{{.RestartCount}}' "$run-$server")" = 0 ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 120 ] || fail "the server did not restart"
+    sleep 1
+  done
   tries=0
   until status 9800 >/dev/null 2>&1; do
     tries=$((tries + 1))
     [ "$tries" -lt 90 ] || fail "it does not come back after a restart of the server"
     sleep 1
   done
+  must 'systemd-run --quiet --on-active=1h systemctl poweroff'
 
   # One that somebody installed in another way is not of the script.
   must 'mv /opt/opendeploy /opt/other'
@@ -163,8 +237,10 @@ docker run --detach --rm --name "$run-registry" --network "$run" --network-alias
 port=$(docker port "$run-registry" 5000/tcp | sed -n '1s/.*://p')
 docker run --detach --rm --name "$run-client" --network "$run" --entrypoint sleep \
   --label io.opendeploy.test=1 --label "io.opendeploy.run=$run" curlimages/curl:8.17.0 3600 >/dev/null
-docker tag "$panel" "localhost:$port/opendeploy:latest"
-docker push --quiet "localhost:$port/opendeploy:latest" >/dev/null
+docker tag "$panel:$version" "localhost:$port/opendeploy:latest"
+docker tag "$panel:$next" "localhost:$port/opendeploy:$next"
+broken_recipe | docker build --quiet --label io.opendeploy.test=1 --tag "localhost:$port/opendeploy:$broken" - >/dev/null
+for tag in latest "$next" "$broken"; do docker push --quiet "localhost:$port/opendeploy:$tag" >/dev/null; done
 
 # Each server is apart from the others, so they go at the same time.
 pids=''

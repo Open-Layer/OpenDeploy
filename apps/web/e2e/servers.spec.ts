@@ -23,7 +23,8 @@ test('with one server, the panel does not ask for one', async ({ page }) => {
   await expect(cardOf(page, 'This server')).toContainText('The server of the panel.')
   await cardOf(page, 'This server').getByRole('button', { name: 'Actions for This server' }).click()
   // Nobody can delete it.
-  await expect(page.getByRole('menuitem')).toHaveText(['Edit'])
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
 })
 
 test('the form of a server says what is wrong with each field', async ({ page }) => {
@@ -34,7 +35,7 @@ test('the form of a server says what is wrong with each field', async ({ page })
 
   await form.getByRole('button', { name: 'Add the server' }).click()
   await expect(form.getByText('Write a name.')).toBeVisible()
-  await expect(form.getByText('Write a name or an IP address, as shop.example.com.')).toBeVisible()
+  await expect(form.getByText('Write a name or an IP address.')).toBeVisible()
 
   await form.getByLabel('Name').fill('Shop')
   await form.getByLabel('Address').fill('https://shop.example.com')
@@ -59,6 +60,106 @@ test('the form of a server says what is wrong with each field', async ({ page })
   await page.keyboard.press('Escape')
   await expect(form).toBeHidden()
   expect((await (await api(page).get('/api/v1/servers')).json()) as unknown[]).toHaveLength(1)
+})
+
+test('a server can have a password in the place of the key', async ({ page }) => {
+  const sent: { what: string; body: Record<string, unknown> }[] = []
+  const answer = { docker: 'ready', engine: 'docker', engineState: 'ready', engineVersion: '29.1.0', engines: ['docker'], fingerprint: 'SHA256:abc', rootless: false, system: 'Debian' }
+  await page.route('**/api/v1/servers/check', (route) => {
+    sent.push({ what: 'check', body: route.request().postDataJSON() as Record<string, unknown> })
+    return sent.length === 1 ? route.fulfill({ status: 502, json: { code: 'server.refused_password', title: 'Bad Gateway', status: 502, detail: '' } }) : route.fulfill({ json: answer })
+  })
+  let form = await openForm(page)
+  await form.getByLabel('Name').fill('Shop')
+  await form.getByLabel('Address').fill('192.0.2.1')
+  await form.getByLabel('How to enter').selectOption('With a password')
+  await expect(form.getByRole('group', { name: 'SSH key' })).toBeHidden()
+  // The panel says it: nobody is there to try it.
+  await form.getByRole('button', { name: 'Add the server' }).click()
+  await expect(form.getByText('Write the password of that user.')).toBeVisible()
+  const password = form.getByLabel('Password', { exact: true })
+  await password.fill('wrong')
+  await form.getByRole('button', { name: 'Test the connection' }).click()
+  await expect(form.getByRole('alert')).toContainText('The server does not accept the password of that user.')
+  await password.fill('right')
+  await form.getByRole('button', { name: 'Test the connection' }).click()
+  await expect(form.getByRole('status')).toContainText('The panel can enter this server')
+  expect(sent[1]?.body).toEqual({ address: '192.0.2.1', port: 22, username: 'root', access: 'password', password: 'right' })
+  await page.keyboard.press('Escape')
+
+  // One that is there keeps its password, unless it is another place.
+  await page.route('**/api/v1/servers/overview', async (route) => {
+    const response = await route.fetch()
+    const [own] = (await response.json()) as { server: object }[]
+    const shop = { ...own!.server, id: 77, name: 'Shop', address: '192.0.2.1', local: false, connection: { access: 'password', fingerprint: 'SHA256:abc', port: 22, username: 'root' } }
+    await route.fulfill({ response, json: [own, { counts: null, host: { ...own, cpu: null, memory: null, storage: null }, server: shop }] })
+  })
+  await page.route('**/api/v1/servers/77', (route) => {
+    sent.push({ what: 'save', body: route.request().postDataJSON() as Record<string, unknown> })
+    return route.fulfill({ status: 422, json: { code: 'request.invalid', title: '', status: 422, detail: '', errors: [{ field: 'password', code: 'required' }] } })
+  })
+  await page.goto('/servers')
+  await cardOf(page, 'Shop').getByRole('button', { name: 'Actions for Shop' }).click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  form = page.getByRole('dialog', { name: 'Edit Shop' })
+  await expect(form.getByLabel(/^Password/)).toHaveValue('')
+  await expect(form).toContainText('Leave it empty to keep the one that it has.')
+  await form.getByRole('button', { name: 'Test the connection' }).click()
+  await expect(form.getByRole('status')).toContainText('The panel can enter this server')
+  expect(sent.at(-1)).toEqual({ what: 'check', body: { address: '192.0.2.1', port: 22, username: 'root', access: 'password', server: 77, fingerprint: 'SHA256:abc' } })
+  await form.getByLabel('Address').fill('192.0.2.2')
+  await expect(form).not.toContainText('Leave it empty')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByText('Write the password of that user.')).toBeVisible()
+  expect(sent.at(-1)?.what).toBe('save')
+
+  // Deleting it leaves no line of a key.
+  await page.keyboard.press('Escape')
+  await cardOf(page, 'Shop').getByRole('button', { name: 'Actions for Shop' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(page.getByRole('dialog', { name: 'Delete Shop?' })).not.toContainText('authorized_keys')
+})
+
+test('an administrator opens a terminal of the server itself', async ({ page }) => {
+  // It never gets to the panel: the server of a run with Docker is a real one.
+  const sizes: string[] = []
+  let problem = false
+  await page.routeWebSocket(/\/api\/v1\/servers\/1\/terminal\?/, (socket) => {
+    sizes.push(new URL(socket.url()).search)
+    if (problem) {
+      socket.send(JSON.stringify({ type: 'problem', problem: { code: 'server.no_terminal', title: '', status: 409, detail: '' } }))
+      return
+    }
+    socket.send(JSON.stringify({ type: 'ready' }))
+    socket.send(Buffer.from('root@server:~# '))
+    socket.onMessage((message) => {
+      socket.send(typeof message === 'string' ? '' : message)
+      if (message.toString().endsWith('\r')) {
+        socket.send(JSON.stringify({ type: 'exit', exitCode: 0 }))
+      }
+    })
+  })
+  await page.goto('/')
+  await expect(sections(page).getByRole('link', { name: 'Containers' })).toBeVisible()
+  await expect(sections(page).getByRole('link', { name: 'Terminal' })).toHaveCount(0)
+  expect(sizes).toEqual([])
+  await page.getByRole('button', { name: 'Open the terminal' }).click()
+  await expect(page.getByRole('heading', { name: 'Terminal', level: 1 })).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('You enter as root. The audit log says who opened it.')
+  const status = page.getByRole('main').getByRole('status')
+  await expect(status).toHaveText('Open')
+  expect(sizes[0]).toMatch(/^\?cols=\d+&rows=\d+$/)
+  await expect(page.locator('.xterm-rows')).toContainText('root@server:~#')
+  await page.keyboard.type('uptime')
+  await expect(page.locator('.xterm-rows')).toContainText('uptime')
+  await page.keyboard.press('Enter')
+  await expect(status).toHaveText('The command ended with the code 0')
+  problem = true
+  await page.getByRole('button', { name: 'Open it again' }).click()
+  await expect(page.getByRole('alert')).toHaveText('The panel cannot open the terminal of its own server. It needs an engine that runs as root.')
+  expect(sizes).toHaveLength(2)
+  await page.getByRole('main').getByRole('link', { name: 'Dashboard' }).click()
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
 })
 
 test('an administrator can create another key', async ({ page }) => {
@@ -91,6 +192,57 @@ test('an administrator can go on while something changes on a server', async ({ 
   await dialog.getByRole('button', { name: 'Create it anyway' }).click()
   await expect(page.getByText('The panel has a new key. Add it to each server.')).toBeVisible()
   expect(sent).toEqual(['?force=false', '?force=true'])
+})
+
+test('an administrator can restart a server', async ({ page }) => {
+  // It never gets to the panel: the server of a run with Docker is a real one.
+  const sent: string[] = []
+  await page.route('**/api/v1/servers/*/restart?*', (route) => {
+    sent.push(new URL(route.request().url()).search)
+    const refuse = (code: string) => route.fulfill({ status: 409, json: { code, title: 'Conflict', status: 409, detail: '' } })
+    return sent.length === 1 ? refuse('server.restart_blocked') : sent.length === 2 ? refuse('server.busy') : route.fulfill({ status: 204 })
+  })
+  let rootless = false
+  await page.route('**/api/v1/servers', async (route) => {
+    const response = await route.fetch()
+    const servers = (await response.json()) as object[]
+    await route.fulfill({ response, json: servers.map((server) => ({ ...server, engineState: 'ready', rootless })) })
+  })
+  await page.route('**/api/v1/servers/overview', async (route) => {
+    const response = await route.fetch()
+    const all = (await response.json()) as { server: object }[]
+    await route.fulfill({ response, json: all.map((one) => ({ ...one, server: { ...one.server, engineState: 'ready', rootless } })) })
+  })
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Restart the server' }).click()
+  await page.getByRole('dialog', { name: 'Restart the server?' }).getByRole('button', { name: 'Cancel' }).click()
+  await page.goto('/servers')
+  await cardOf(page, 'This server').getByRole('button', { name: 'Actions for This server' }).click()
+  await page.getByRole('menuitem', { name: 'Restart the server' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Restart the server?' })
+  await expect(dialog).toContainText('Afterwards, only the containers with “Start again” in “Always” start.')
+  await expect(dialog).toContainText('The panel stops too')
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+  await dialog.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('The server asks to wait, as when it updates its system. Try again in a few minutes.')
+  await dialog.getByRole('button', { name: 'Restart', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('Something is changing on the server, as a stack or a container.')
+  await dialog.getByRole('button', { name: 'Restart anyway' }).click()
+  await expect(page.getByText('The server is restarting. It takes a few minutes.')).toBeVisible()
+  await expect(dialog).toBeHidden()
+  expect(sent).toEqual(['?force=false', '?force=false', '?force=true'])
+
+  // An engine without root has no power over its server.
+  rootless = true
+  await page.reload()
+  await cardOf(page, 'This server').getByRole('button', { name: 'Actions for This server' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Restart the server' })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Open the terminal' })).toHaveCount(0)
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('button', { name: /^(Restart the server|Open the terminal)$/ })).toHaveCount(0)
 })
 
 test.describe('with a second server', () => {
@@ -155,6 +307,15 @@ test.describe('with a second server', () => {
     // The server says how it is without Docker.
     await expect(page.getByRole('region', { name: 'Server', exact: true }).getByRole('group', { name: 'Memory' })).toContainText(/\d+% of/)
 
+    // A terminal of the server needs no engine.
+    await page.getByRole('button', { name: 'Open the terminal' }).click()
+    await expect(page.getByRole('main').getByRole('status')).toHaveText('Open')
+    await page.keyboard.type('echo "from $(hostname) as $(id -un)"; exit 5\n')
+    await expect(page.locator('.xterm-rows')).toContainText('from second as root')
+    await expect(page.getByRole('main').getByRole('status')).toHaveText('The command ended with the code 5')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await page.goto(`/servers/${id}`)
+
     await installDocker(second)
     await expect(async () => {
       const again = page.getByRole('button', { name: 'Look again' })
@@ -201,7 +362,7 @@ services:
     await expect(page.getByRole('log')).toContainText('hello from far-away')
     await page.getByRole('link', { name: 'Statistics' }).click()
     await expect(page.getByRole('main')).toContainText(/\d+(\.\d+)? (KiB|MiB)/)
-    await page.getByRole('link', { name: 'Terminal', exact: true }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Terminal', exact: true }).click()
     await page.getByRole('button', { name: 'Open the terminal' }).click()
     await expect(page.getByRole('main').getByRole('status')).toHaveText('Open')
     await page.keyboard.type('echo "from $(hostname)"\n')

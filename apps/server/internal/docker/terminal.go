@@ -31,9 +31,18 @@ func (c *Client) OpenTerminal(ctx context.Context, id string, options TerminalOp
 	if len(command) == 0 {
 		command = bestShell
 	}
-	size := client.ConsoleSize{Height: options.Rows, Width: options.Cols}
-	created, err := c.api.ExecCreate(ctx, target.ID, client.ExecCreateOptions{
-		User:         options.User,
+	opened, err := c.openExec(ctx, target.ID, command, options.User, options.Cols, options.Rows)
+	if err != nil {
+		return nil, err
+	}
+	return opened, nil
+}
+
+// openExec runs an interactive command inside a container.
+func (c *Client) openExec(ctx context.Context, id string, command []string, user string, cols, rows uint) (*terminal, error) {
+	size := client.ConsoleSize{Height: rows, Width: cols}
+	created, err := c.api.ExecCreate(ctx, id, client.ExecCreateOptions{
+		User:         user,
 		TTY:          true,
 		ConsoleSize:  size,
 		AttachStdin:  true,

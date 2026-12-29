@@ -500,6 +500,165 @@ func TestTheKey(t *testing.T) {
 	}
 }
 
+func TestAServerWithAPassword(t *testing.T) {
+	ctx := context.Background()
+	const secret = "correct horse battery"
+	dir := t.TempDir()
+	f := start(t, dir)
+	machine, draft := f.machine("ready")
+	machine.Accept()
+	machine.Password(secret, false)
+
+	_, err := f.Check(ctx, draft)
+	wantCode(t, err, "server.refused", "")
+	draft.Access = ByPassword
+	_, err = f.Check(ctx, draft)
+	wantCode(t, err, "request.invalid", "password.required")
+	draft.Password = "wrong"
+	_, err = f.Add(ctx, draft)
+	wantCode(t, err, "server.refused_password", "")
+	draft.Password = secret
+	server := f.add(draft)
+	view := until(t, server, "connected", connected)
+	if view.Access != ByPassword || view.Password != nil {
+		t.Errorf("it is %+v", view)
+	}
+
+	// Another key of the panel is not about this server.
+	if _, err := f.RenewKey(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := f.Get(server.ID); again != server || !connected(server.View()) {
+		t.Error("another key cut a server that does not use it")
+	}
+
+	// The test of a server that is there uses its password, and only there.
+	same := Draft{Of: server.ID, Address: draft.Address, Port: draft.Port, Username: draft.Username, Access: ByPassword}
+	if _, err := f.Check(ctx, same); err != nil {
+		t.Errorf("the test with the password that the panel has: %v", err)
+	}
+	other := same
+	other.Username = "ana"
+	_, err = f.Check(ctx, other)
+	wantCode(t, err, "request.invalid", "password.required")
+	user := "ana"
+	_, err = f.Update(ctx, server.ID, Change{Username: &user})
+	wantCode(t, err, "request.invalid", "password.required")
+	name := "Store"
+	if server, err = f.Update(ctx, server.ID, Change{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Nobody reads it in the disk or in the log, and the next start has it.
+	f.stop()
+	for _, file := range []string{"opendeploy.db", "opendeploy.db-wal"} {
+		text, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		if bytes.Contains(text, []byte(secret)) {
+			t.Errorf("the password is in clear in %s", file)
+		}
+	}
+	if strings.Contains(f.logs.String(), secret) {
+		t.Error("the password is in the log")
+	}
+	f = start(t, dir)
+	server, _ = f.Get(server.ID)
+	until(t, server, "connected", connected)
+
+	// Another machine in its place never hears it.
+	machine.Renew()
+	tried := len(machine.Tried())
+	machine.Cut()
+	until(t, server, "refused by the panel", func(v View) bool { return v.Status.Problem == remote.Changed })
+	_, err = f.Check(ctx, same)
+	wantCode(t, err, "server.changed", "")
+	now, err := f.FingerprintOf(ctx, server.ID)
+	if err != nil || !strings.HasPrefix(now, "SHA256:") || len(machine.Tried()) != tried {
+		t.Fatalf("its fingerprint is %q, %v, and it heard %d passwords", now, err, len(machine.Tried())-tried)
+	}
+	if server, err = f.Update(ctx, server.ID, Change{Fingerprint: now}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, server, "connected", connected)
+
+	// A password that changed there.
+	machine.Password("another one", false)
+	machine.Cut()
+	until(t, server, "refusing the password", func(v View) bool { return v.Status.Problem == remote.RefusedPassword })
+	if server, err = f.Update(ctx, server.ID, Change{Password: "another one"}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, server, "connected", connected)
+
+	// From then on, with the key.
+	key, err := f.Key(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine.Accept(key.Line)
+	if server, err = f.Update(ctx, server.ID, Change{Access: ByKey}); err != nil {
+		t.Fatal(err)
+	}
+	if view := until(t, server, "connected", connected); view.Access != ByKey {
+		t.Errorf("it is %+v", view)
+	}
+	if count, err := f.Store.CountServerSecrets(ctx); err != nil || count != 0 {
+		t.Errorf("the panel still has %d passwords, %v", count, err)
+	}
+	_, err = f.Update(ctx, store.LocalServer, Change{Password: "x"})
+	wantCode(t, err, "server.is_panel", "")
+	_, err = f.FingerprintOf(ctx, store.LocalServer)
+	wantCode(t, err, "server.is_panel", "")
+}
+
+func TestATerminalOfAServer(t *testing.T) {
+	ctx := context.Background()
+	f := start(t, t.TempDir())
+	// It does not need an engine.
+	machine, draft := f.machine("missing")
+	server := f.add(draft)
+	until(t, server, "connected", connected)
+	_, err := f.OpenTerminal(ctx, server, 80, 24)
+	wantCode(t, err, "server.no_shell", "")
+	machine.GiveShell(true)
+	shell, err := f.OpenTerminal(ctx, server, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(shell, "exit\r"); err != nil {
+		t.Fatal(err)
+	}
+	if said, err := io.ReadAll(shell); err != nil || string(said) != "exit\r" {
+		t.Errorf("it said %q, %v", said, err)
+	}
+	_ = shell.Close()
+	machine.Close()
+	until(t, server, "away", func(v View) bool { return !connected(v) })
+	limited, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if _, err := f.OpenTerminal(limited, server, 80, 24); err == nil {
+		t.Error("a server that is away gave a shell")
+	}
+
+	// The one of the panel goes through its engine, which keeps the image.
+	own, _ := f.Get(store.LocalServer)
+	engine := f.Engine.(*dockertest.Fake)
+	for _, known := range []string{"", "sha256:host"} {
+		if _, err := f.OpenTerminal(ctx, own, 100, 30); err != nil {
+			t.Fatal(err)
+		}
+		if last := engine.LastChange(); last.Method != "OpenServerTerminal" || last.Target != known {
+			t.Errorf("the engine received %+v, want the image %q", last, known)
+		}
+	}
+	engine.Set(func(e *dockertest.Fake) { e.HostErr = docker.ErrNoHost })
+	if _, err := f.OpenTerminal(ctx, own, 100, 30); !errors.Is(err, docker.ErrNoHost) {
+		t.Errorf("an engine without root: %v", err)
+	}
+}
+
 func TestDeletingAServer(t *testing.T) {
 	ctx := context.Background()
 	f := start(t, t.TempDir())
@@ -552,6 +711,45 @@ func TestDeletingAServer(t *testing.T) {
 }
 
 // What changes on a server ends there, and never goes on in another one.
+func TestRestart(t *testing.T) {
+	ctx := context.Background()
+	f := start(t, t.TempDir())
+	_, draft := f.machine("ready")
+	server := f.add(draft)
+	until(t, server, "connected", connected)
+
+	// It remembers the image, also when the server does not accept it.
+	f.away.RestartErr = docker.ErrNoRestart
+	if err := f.Restart(ctx, server.ID, false); !errors.Is(err, docker.ErrNoRestart) {
+		t.Errorf("a server that does not restart: %v", err)
+	}
+	f.away.RestartErr = nil
+	if err := f.Restart(ctx, server.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if change := f.away.LastChange(); change.Method != "RestartServer" || change.Target != "sha256:restarter" {
+		t.Errorf("%+v", change)
+	}
+
+	// Something changes there. It waits, unless somebody insists.
+	done, err := server.Change()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, f.Restart(ctx, server.ID, false), "server.busy", "")
+	if err := f.Restart(ctx, server.ID, true); err != nil {
+		t.Errorf("insisting: %v", err)
+	}
+	done()
+	// Afterwards it accepts changes as before.
+	if done, err := server.Change(); err != nil {
+		t.Errorf("a change after it: %v", err)
+	} else {
+		done()
+	}
+	wantCode(t, f.Restart(ctx, 99, false), "server.not_found", "")
+}
+
 func TestMovingAServerThatChanges(t *testing.T) {
 	ctx := context.Background()
 	f := start(t, t.TempDir())

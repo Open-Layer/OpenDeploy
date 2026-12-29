@@ -5,6 +5,9 @@
 #
 # First it looks at what the server has, and it stops before changing anything
 # when something is in the way. "--check" only looks. "--help" lists the options.
+# When another version does not start, it puts back the one of before.
+#
+# The panel runs this same script when somebody updates it with its button.
 #
 # What it changes:
 #   - /opt/opendeploy, with the settings of the panel.
@@ -284,6 +287,15 @@ get_image() {
   good "OpenDeploy $version" "OpenDeploy $version"
 }
 
+# keep saves the files of the version of before, to be able to go back.
+keep() {
+  rm -rf "$folder/before"
+  mkdir -p "$folder/before"
+  for file in "$folder/.env" "$folder/compose.yaml" "$units/opendeploy.container"; do
+    if [ -f "$file" ]; then cp "$file" "$folder/before/"; fi
+  done
+}
+
 write_settings() {
   hosts=$(setting OPENDEPLOY_TLS_HOSTS)
   here=$(local_address)
@@ -387,30 +399,78 @@ start_panel() {
     write_compose
     logs="docker compose -p opendeploy logs"
     restart="sudo docker compose -p opendeploy restart"
-    docker compose --project-directory "$folder" up --detach --wait >/dev/null 2>&1 || failed
   else
     write_unit
     logs="journalctl --no-pager --unit opendeploy"
     restart="sudo systemctl restart opendeploy"
     systemctl enable --quiet --now podman.socket
-    systemctl daemon-reload
-    systemctl restart opendeploy >/dev/null 2>&1 || failed
-    tries=0
-    until podman healthcheck run opendeploy >/dev/null 2>&1; do
-      tries=$((tries + 1))
-      [ "$tries" -lt 60 ] || failed
+  fi
+  up || failed
+}
+
+# up starts what the files say, and waits until the panel works.
+up() {
+  if [ "$engine" = docker ]; then
+    docker compose --project-directory "$folder" up --detach >/dev/null 2>&1 || return 1
+    tries=0 first=''
+    while :; do
+      # How many times it started again, and how it is. With --wait, Compose waits
+      # forever for one that starts again and again.
+      now=$(docker inspect --format '{{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' opendeploy-opendeploy-1 2>/dev/null) || return 1
+      [ "${now#* }" != healthy ] || return 0
+      first=${first:-${now%% *}} tries=$((tries + 1))
+      if [ "$((${now%% *} - first))" -ge 3 ] || [ "$tries" -ge 120 ]; then return 1; fi
       sleep 1
     done
   fi
+  systemctl daemon-reload
+  systemctl restart opendeploy >/dev/null 2>&1 || return 1
+  tries=0
+  until podman healthcheck run opendeploy >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || return 1
+    sleep 1
+  done
 }
 
 failed() {
   $logs 2>&1 | tail -n 15 >&2
-  if [ "$installed" = yes ]; then
-    stop "the panel does not start with the version $version. Its data is there. To go back to $before: $guide#go-back-to-the-previous-version" \
-      "el panel no arranca con la versión $version. Sus datos siguen ahí. Para volver a la $before: $guide#go-back-to-the-previous-version"
+  if [ "$installed" = no ]; then
+    stop "the panel does not start. Its log is above." "el panel no arranca. Su registro está arriba."
   fi
-  stop "the panel does not start. Its log is above." "el panel no arranca. Su registro está arriba."
+  if go_back; then
+    stop "OpenDeploy $version does not start here, and its log is above. $before is running again, with its data." \
+      "OpenDeploy $version no arranca aquí, y su registro está arriba. La $before está funcionando de nuevo, con sus datos."
+  fi
+  stop "the panel does not start with the version $version, nor with the one of before. Its data is there. To go back to $before: $guide#go-back-to-the-previous-version" \
+    "el panel no arranca con la versión $version, ni con la de antes. Sus datos siguen ahí. Para volver a la $before: $guide#go-back-to-the-previous-version"
+}
+
+# go_back starts the version of before, with the files and the database that it
+# had.
+go_back() {
+  [ -f "$folder/before/.env" ] || return 1
+  step "Going back to OpenDeploy $before" "Vuelvo a OpenDeploy $before"
+  if [ "$engine" = docker ]; then
+    docker compose --project-directory "$folder" stop >/dev/null 2>&1 || return 1
+  else
+    systemctl stop opendeploy >/dev/null 2>&1 || true
+  fi
+  data=$("$engine" volume inspect --format '{{.Mountpoint}}' opendeploy_data) || return 1
+  # The panel copies its database before a version changes it, and the version of
+  # before does not read the one that changed. The names have the time.
+  copy=$(find "$data/backups" -name 'opendeploy-*-before-*.db' -newer "$folder/before/.env" 2>/dev/null | sort | head -n 1)
+  if [ -n "$copy" ]; then
+    rm -f "$data/opendeploy.db-wal" "$data/opendeploy.db-shm"
+    cp -p "$copy" "$data/opendeploy.db" || return 1
+  fi
+  cp "$folder/before/.env" "$folder/.env" || return 1
+  if [ "$engine" = docker ]; then
+    cp "$folder/before/compose.yaml" "$folder/compose.yaml" || return 1
+  else
+    cp "$folder/before/opendeploy.container" "$units/opendeploy.container" || return 1
+  fi
+  up
 }
 
 # needs_setup says whether the panel waits for its first administrator.
@@ -524,6 +584,7 @@ main() {
   fi
   [ "$engine" != none ] || install_docker
   get_image
+  [ "$installed" = no ] || keep
   write_settings
   start_panel
   finish

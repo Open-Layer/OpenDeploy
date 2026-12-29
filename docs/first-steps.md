@@ -9,7 +9,7 @@ From an empty server to an application with its own domain and a copy of its dat
 5. **Keep a copy.** In **Backups**, add [a place](backups.md) that is not that server, and a plan for every day. Try a restoration before you need one.
 6. **Know when something fails.** The [alerts](monitoring.md) already work. Add a channel, as an email, so they reach you.
 7. **Protect the access.** Turn on [the second factor](access.md#second-factor) of the administrators, and give everybody else the role of operator or viewer. Whoever is an administrator has the power of root on the server.
-8. **Keep it up to date.** The panel says [which images are old](updates.md), and updates them when you say so.
+8. **Keep it up to date.** The panel says [which images are old](updates.md), and updates them when you say so. When there is a new version of OpenDeploy, **Update** appears next to its name.
 9. **Add the other servers.** [The panel enters them with SSH](servers.md), and nothing is installed on them.
 
 ## What each word means

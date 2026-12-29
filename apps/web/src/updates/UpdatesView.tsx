@@ -182,7 +182,6 @@ export function UpdatesView({ onPull }: { onPull: (image: string) => void }) {
           )}
         </>
       )}
-      <p className="mt-4 max-w-3xl text-[13px] text-muted">{t('updates.note')}</p>
       {updating.dialog}
     </>
   )

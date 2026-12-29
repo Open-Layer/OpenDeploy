@@ -26,6 +26,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/sandboxes"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/servers"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/updates"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/upgrade"
 )
 
 const (
@@ -38,7 +39,7 @@ const (
 	HooksPath = BasePath + "/hooks/git/"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "1.1.0"
+	ContractVersion = "1.2.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -104,6 +105,8 @@ type Dependencies struct {
 	Projects Projects
 	// Updates says which images are old.
 	Updates *updates.Service
+	// Upgrade changes the version of the panel.
+	Upgrade *upgrade.Service
 	// Sandboxes opens the places to try code.
 	Sandboxes *sandboxes.Service
 	// Log receives the security events of the operations.
@@ -193,6 +196,7 @@ func New(deps Dependencies) *spec.Registry {
 	spec.DeclareParam[int64](reg, auth.ServerParam, "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.")
 
 	registerMeta(reg, deps)
+	registerPanel(reg, deps)
 	registerAuth(reg, deps)
 	registerAccess(reg, deps)
 	registerUsers(reg, deps)

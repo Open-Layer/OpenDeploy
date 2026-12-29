@@ -145,7 +145,7 @@ test('the statistics and the terminal of a container work', async ({ page }) => 
   await expect(page.getByRole('group', { name: 'Memory' }).first()).toContainText(/\d+(\.\d+)? (KiB|MiB)/)
   await expect(page.getByRole('group', { name: 'Network' })).toContainText(/\d+(\.\d+)? (B|KiB)\/s/)
 
-  await page.getByRole('link', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Terminal', exact: true }).click()
   await page.getByRole('button', { name: 'Open the terminal' }).click()
   const status = page.getByRole('main').getByRole('status')
   await expect(status).toHaveText('Open')
@@ -261,8 +261,17 @@ test('a change makes a new container, and a wrong one brings the old one back', 
   await page.route(address, (route) => route.fulfill({ status: 404, json: { code: 'container.not_found', title: 'Not Found', status: 404, detail: '' } }))
   await page.waitForResponse((response) => response.url().endsWith(`/containers/${name}`) && response.status() === 404)
   await page.unroute(address)
+
+  // After a change that failed, the page has the container that is gone until it asks again. Saving at once works.
+  const shown = (await (await api(page).get(`/api/v1/servers/1/containers/${name}`)).json()) as object
+  const gone = 'f'.repeat(64)
+  await page.route(address, (route) => route.fulfill({ json: { ...shown, id: gone } }))
+  await page.waitForResponse(async (response) => response.url().endsWith(`/containers/${name}`) && (await response.text()).includes(gone))
   await form.getByLabel('Value', { exact: true }).fill('2')
+  const sent = page.waitForRequest((request) => request.method() === 'PUT')
   await form.getByRole('button', { name: 'Save' }).click()
+  await page.unroute(address)
+  expect((await (await sent).response())?.status()).toBe(200)
   await expect(form).toBeHidden({ timeout: 30_000 })
   await expect(page.getByText(`The container ${name} was updated with a new one.`)).toBeVisible()
   await expect(page.getByRole('group', { name: 'Configuration' })).toContainText('sleep 500')
@@ -371,7 +380,7 @@ test.describe('the other roles', () => {
     await page.goto(`/containers/${powerful}`)
     await expect(page.getByText('This container has access to the server: paths of the server.')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled()
-    await page.getByRole('link', { name: 'Terminal', exact: true }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Terminal', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Only for administrators' })).toBeVisible()
 
     // The form does not offer those options.

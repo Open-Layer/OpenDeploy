@@ -21,6 +21,7 @@ Last update: 2026-12-29.
 | v0.9.0 | Podman compatibility | Implemented |
 | v1.0.0 | First stable version | Implemented. It is the first version that is published |
 | v1.1.0 | What the maintainer asked for after using v1.0.0 | Implemented |
+| v1.2.0 | What the maintainer asked for after using v1.1.0 | Implemented |
 
 ## Done before v0.1.0
 
@@ -323,3 +324,18 @@ The maintainer asked for these changes on 2026-12-29.
 - [x] Every repository of an account of GitHub, also the ones of its organizations
 - [x] The pages do not lose what a person writes, and show the changes, on a server where a lot happens
 - [x] Shorter texts, and **Channels** instead of **Ways to notify**
+
+## v1.2.0 — After using v1.1.0
+
+The maintainer asked for these changes on 2026-12-29.
+
+- [x] Looking for newer images from the page of a container or a stack
+- [x] Restarting a whole server — [ADR 0030](adr/0030-restart-the-server.md). It was tried on Debian, on Ubuntu and with Podman, and not with SELinux enforcing
+- [x] The list of outdated images without its last text
+- [x] Saving a container again at once after a change that failed
+- [x] Entering a server with a password — [ADR 0031](adr/0031-password-of-ssh.md)
+- [x] A terminal of the server itself — [ADR 0032](adr/0032-terminal-of-the-server.md). It was tried with Docker and with Podman, and not with SELinux enforcing
+- [x] Updating the panel with a button, and going back when the new version does not start — [ADR 0033](adr/0033-update-the-panel.md)
+- [x] What a token of GitHub needs to see the private repositories, in the form and in the list of repositories
+- [x] Every repository of an account of Git, when somebody opens it
+- [x] Less text in the forms, a list of files that moves, and a line of cron that starts empty

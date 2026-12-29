@@ -67,6 +67,19 @@ test('a container and a stack are updated when their image has a newer one', asy
   await main.getByRole('link', { name: 'Updates' }).click()
   const row = main.getByRole('listitem').filter({ hasText: reference })
   await expect(row).toContainText('Not checked')
+
+  // The page of the container checks its image, and the one of the stack knows it too.
+  await page.goto(`/containers/${web}`)
+  await expect(main.getByText('Not checked')).toBeVisible()
+  await main.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(main.getByText('Update available')).toBeVisible({ timeout: 60_000 })
+  await expect(main.getByText(/^Last check: /)).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Update', exact: true })).toBeVisible()
+  await page.goto(`/stacks/${shop}`)
+  await expect(main.getByText('Update available')).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Check for updates' })).toBeVisible()
+
+  await page.goto('/images/updates')
   await main.getByRole('button', { name: 'Check now' }).click()
   await expect(row).toContainText('Update available', { timeout: 60_000 })
   await expect(row).toContainText(web)
@@ -95,6 +108,8 @@ test('a container and a stack are updated when their image has a newer one', asy
     expect(await versionOf(`${shop}-site-1`)).toBe('two')
   }).toPass({ timeout: 60_000 })
   await expect(main.getByText('Update available')).toBeHidden({ timeout: 30_000 })
+  // In the middle of the update it has no container for a moment.
+  await expect(main.getByText(/^Up to date · Last check: /)).toBeVisible({ timeout: 30_000 })
   await page.goto('/images/updates')
   // The container of before uses the old image until the new one was running for a
   // moment. The page finds out by itself.

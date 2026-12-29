@@ -7,6 +7,7 @@ The name of an image, as `postgres:18`, goes on to another one when its authors 
 Once a day, the panel asks the registries of the images which one has the name now. It downloads nothing.
 
 - In the lists of containers and stacks, the ones that use an old image have **Update available**.
+- The page of a container or a stack says when the panel asked. **Check for updates** asks again, only about its images.
 - In **Images**, **Updates** has all of them, with who uses each one and when the panel asked. **Check now** asks again.
 - An alert can say it too. It is off: an administrator turns it on in **Notifications**, **Alerts**.
 
@@ -21,7 +22,7 @@ Everybody who sees a server sees what is old there. Administrators and operators
 
 It stops for a moment. The panel never updates anything by itself. For an application with data, [make a copy](backups.md) before.
 
-The container of the panel itself says when it is old, and [this is how to update it](../deploy/README.md#upgrade).
+The container of the panel itself says when it is old, and [this is how to update it](../deploy/README.md#upgrade): with a button, in **Settings**.
 
 ## What is not here
 

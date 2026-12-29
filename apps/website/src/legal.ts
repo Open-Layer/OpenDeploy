@@ -27,7 +27,7 @@ export const legal = ['privacy', 'terms'] as const
 export type Legal = (typeof legal)[number]
 
 /** When somebody changed the texts for the last time. */
-export const updated = '2026-12-28'
+export const updated = '2026-12-29'
 
 const en: Record<Legal, Document> = {
   privacy: {
@@ -39,7 +39,7 @@ const en: Record<Legal, Document> = {
       { title: 'Information that we collect', text: 'We do not collect personal data through the software. This website uses no cookies, analytics or forms. We only receive the information that the user sends us when writing to us.' },
       { title: 'Use of the information', text: 'We use that information only to answer the user and to attend to the request.' },
       { title: 'Data in the software', text: 'OpenDeploy is installed on the servers of the user. The user controls the data that it holds, and is responsible for treating it according to the law.' },
-      { title: 'Services of third parties', text: 'This website is hosted on GitHub, which [may record the IP address of its visitors](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). The services that the user connects to the software have their own policies.' },
+      { title: 'Services of third parties', text: 'This website is hosted on GitHub, which [may record the IP address of its visitors](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). The software asks GitHub once a day whether there is a new version, which shows the address of the server to GitHub. The services that the user connects to the software have their own policies.' },
       { title: 'Sharing of information', text: 'We do not sell or share personal data with third parties, unless the law requires it.' },
       { title: 'Retention', text: 'We keep the information that we receive only for the time that is necessary to attend to the request, or that the law requires.' },
       { title: 'Rights of the user', text: 'The user can ask to access, correct or delete their personal data by writing to the address of contact.' },
@@ -77,7 +77,7 @@ const es: Record<Legal, Document> = {
       { title: 'Información que recopilamos', text: 'No recopilamos datos personales a través del software. Este sitio no usa cookies, analíticas ni formularios. Solo recibimos la información que el usuario nos envía al escribirnos.' },
       { title: 'Uso de la información', text: 'Usamos esa información únicamente para responder al usuario y atender su solicitud.' },
       { title: 'Datos en el software', text: 'OpenDeploy se instala en los servidores del usuario. El usuario controla los datos que contiene, y es responsable de tratarlos conforme a la ley.' },
-      { title: 'Servicios de terceros', text: 'Este sitio está alojado en GitHub, que [puede registrar la dirección IP de sus visitantes](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement). Los servicios que el usuario conecta al software tienen sus propias políticas.' },
+      { title: 'Servicios de terceros', text: 'Este sitio está alojado en GitHub, que [puede registrar la dirección IP de sus visitantes](https://docs.github.com/es/site-policy/privacy-policies/github-general-privacy-statement). El software pregunta a GitHub una vez al día si hay una versión nueva, y así GitHub ve la dirección del servidor. Los servicios que el usuario conecta al software tienen sus propias políticas.' },
       { title: 'Divulgación de la información', text: 'No vendemos ni compartimos datos personales con terceros, salvo que la ley lo exija.' },
       { title: 'Conservación', text: 'Conservamos la información que recibimos solo durante el tiempo necesario para atender la solicitud, o el que exija la ley.' },
       { title: 'Derechos del usuario', text: 'El usuario puede solicitar el acceso, la corrección o la eliminación de sus datos personales escribiendo a la dirección de contacto.' },

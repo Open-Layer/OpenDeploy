@@ -32,10 +32,10 @@ export function serverName({ address }: Pick<Place, 'address'>): string {
   return publicServers.find((server) => server.address === address)?.name ?? address.replace(/^https?:\/\//, '')
 }
 
-/** The page where a person creates an access token. */
+/** The page where a person creates an access token. GitHub fills in what the panel needs, and leaves to the person which repositories the token reaches. */
 export function tokenPage(kind: GitKind, address: string): string {
   const pages: Record<GitKind, string> = {
-    github: '/settings/personal-access-tokens/new',
+    github: '/settings/personal-access-tokens/new?name=OpenDeploy&contents=read&repository_hooks=write',
     gitlab: '/-/user_settings/personal_access_tokens',
     gitea: '/user/settings/applications',
   }
@@ -48,6 +48,11 @@ export function tokenPage(kind: GitKind, address: string): string {
  */
 export function wideTokenPage(kind: GitKind, address: string): string | undefined {
   return kind === 'github' ? `${address}/settings/tokens/new?scopes=repo&description=OpenDeploy` : undefined
+}
+
+/** The page of GitHub with the tokens of a person, to change which repositories one reaches. */
+export function tokensPage(kind: GitKind, address: string): string | undefined {
+  return kind === 'github' ? `${address}/settings/personal-access-tokens` : undefined
 }
 
 export function repositoryPage({ address, path }: Place): string {

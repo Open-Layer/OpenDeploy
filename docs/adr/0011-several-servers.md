@@ -85,7 +85,7 @@ Everything happens in one form of the panel:
 
 - **Test connection** says whether the panel enters, which system the server has, and whether it has Docker. **Add** does the same test, and only adds a server that the panel can enter.
 - The panel has one key for all the servers. It creates it the first time that somebody opens the form. So the same line works on every server, also when somebody prepares them before.
-- The panel never asks for a password of SSH or for a private key.
+- The panel never asks for a private key. Since v1.2.0 it can enter with a password instead of its key: see [ADR 0031](0031-password-of-ssh.md).
 - The server of the panel needs none of this. It stays on the list as the first server, with its socket.
 
 **Detecting Docker**
@@ -107,7 +107,7 @@ The backend never runs a shell or an external program ([ADR 0006](0006-security-
 - One detects the system and Docker.
 - One reads the processor, the memory, the load and the uptime from `/proc`, and the space of the disk of Docker.
 
-They only read, and nothing that a person writes in the panel becomes part of them. Everything else goes to the API of Docker through the official SDK. A test checks that no other command exists.
+They only read, and nothing that a person writes in the panel becomes part of them. Everything else goes to the API of Docker through the official SDK. A test checks that no other command exists. Since v1.2.0 an administrator can also open a shell, in which the panel writes nothing: see [ADR 0032](0032-terminal-of-the-server.md).
 
 **The key**
 

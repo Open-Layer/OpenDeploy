@@ -49,6 +49,7 @@ const NewStackPage = page(() => import('./pages/StackPage.tsx').then((file) => f
 const StackPage = page(() => import('./pages/StackPage.tsx').then((file) => file.StackPage))
 const StacksPage = page(() => import('./pages/StacksPage.tsx').then((file) => file.StacksPage))
 const SystemPage = page(() => import('./pages/SystemPage.tsx').then((file) => file.SystemPage))
+const TerminalPage = page(() => import('./pages/TerminalPage.tsx').then((file) => file.TerminalPage))
 const EditTemplatePage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.EditTemplatePage))
 const InstallPage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.InstallPage))
 const NewTemplatePage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.NewTemplatePage))
@@ -70,6 +71,7 @@ const serverPages: Record<string, () => ReactNode> = {
   '/volumes': () => <VolumesPage />,
   '/networks': () => <NetworksPage />,
   '/sandboxes': () => <SandboxesPage />,
+  '/terminal': () => <TerminalPage />,
   '/system': () => <SystemPage />,
 }
 
@@ -131,7 +133,7 @@ function ServerPages({ path }: { path: string }) {
           <span className="min-w-0 truncate">{name}</span>
         </p>
       )}
-      <ServerTrouble>
+      <ServerTrouble needsEngine={path !== '/terminal'}>
         <Routes path={path} routes={[...routesOf(serverSections, serverPages, can), ...innerRoutes]} fallback={<NotFoundPage />} />
       </ServerTrouble>
     </>

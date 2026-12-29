@@ -67,7 +67,13 @@ func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context
 type ServerConnection struct {
 	Port        int    `json:"port"`
 	Username    string `json:"username" doc:"The user of SSH."`
+	Access      string `json:"access" enum:"key,password" doc:"Whether the panel enters with its own key, or with the password of the user. Nothing returns the password."`
 	Fingerprint string `json:"fingerprint" example:"SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" doc:"The one of the key of the server, as ssh-keygen shows it."`
+}
+
+// ServerFingerprint is how people compare the key of a server.
+type ServerFingerprint struct {
+	Fingerprint string `json:"fingerprint" example:"SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8"`
 }
 
 // Server is a server that the panel manages.
@@ -81,7 +87,7 @@ type Server struct {
 	Tags    []string `json:"tags"`
 	State   string   `json:"state" enum:"connecting,connected,disconnected"`
 	// The values are the ones of remote.Problem that a connection can have.
-	Problem     string            `json:"problem" enum:",unreachable,not_ssh,refused,changed,lost" doc:"Why it is not connected. With \"refused\" and \"changed\" the panel does not try again until somebody asks for it."`
+	Problem     string            `json:"problem" enum:",unreachable,not_ssh,refused,refused_password,changed,lost" doc:"Why it is not connected. With \"refused\", \"refused_password\" and \"changed\" the panel does not try again until somebody asks for it."`
 	Since       time.Time         `json:"since" doc:"When it connected, or when it stopped being connected."`
 	Engine      string            `json:"engine" enum:",docker,podman" doc:"What runs its containers. Empty when the server has none, or nobody knows it yet."`
 	Rootless    bool              `json:"rootless" doc:"Whether the engine runs as a user that is not root."`
@@ -110,6 +116,9 @@ type ServerTarget struct {
 	Address     string `json:"address" minLength:"1" maxLength:"253" example:"shop.example.com" doc:"A name or an IP address."`
 	Port        int    `json:"port" minimum:"1" maximum:"65535" example:"22"`
 	Username    string `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user."`
+	Access      string `json:"access,omitempty" enum:"key,password" doc:"How to enter. Without it, it is with the password when there is one, and with the key of the panel when there is none."`
+	Password    string `json:"password,omitempty" maxLength:"1024" doc:"The one of the user of SSH."`
+	Server      int64  `json:"server,omitempty" minimum:"0" doc:"The server of the panel that this is about. For the same address, port and user, its password is the one of an empty one."`
 	Fingerprint string `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that the server has to have. Without it, any is good."`
 	Engine      string `json:"engine,omitempty" enum:"docker,podman" doc:"The engine to look for. Without it, it is the first one that the panel can use."`
 }
@@ -133,6 +142,8 @@ type NewServer struct {
 	Username    string   `json:"username" minLength:"1" maxLength:"64" example:"root" doc:"The user of SSH. For Docker, it is root or one of the group docker. For Podman, the containers are the ones of this user."`
 	Engine      string   `json:"engine,omitempty" enum:"docker,podman" doc:"The engine that the panel uses there. Without it, it is the first one that the panel can use."`
 	Tags        []string `json:"tags,omitempty" maxItems:"10" maxLength:"32"`
+	Access      string   `json:"access,omitempty" enum:"key,password" doc:"How the panel enters. Without it, it is with the password when there is one, and with the key of the panel when there is none."`
+	Password    string   `json:"password,omitempty" maxLength:"1024" doc:"The one of the user of SSH. The panel stores it encrypted, and nothing returns it."`
 	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that the server has to have, as servers.check returned it. Without it, any is good."`
 }
 
@@ -144,6 +155,8 @@ type ServerUpdate struct {
 	Port        *int     `json:"port,omitempty" minimum:"1" maximum:"65535"`
 	Username    *string  `json:"username,omitempty" minLength:"1" maxLength:"64"`
 	Engine      string   `json:"engine,omitempty" enum:"docker,podman" doc:"The engine that the panel uses there from now on. What the panel deployed in the other one stays there."`
+	Access      string   `json:"access,omitempty" enum:"key,password" doc:"Enters it in this way from now on. With \"key\", the panel forgets the password."`
+	Password    string   `json:"password,omitempty" maxLength:"1024" doc:"Another password. Another address, port or user needs it again."`
 	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"Accepts that the server has this fingerprint now, as after installing it again."`
 	Force       bool     `json:"force,omitempty" doc:"Moves it also while something changes on the server. What does not end in a few seconds is left in the middle."`
 }
@@ -167,7 +180,7 @@ func serverOf(server *servers.Server, principal *auth.Principal) Server {
 		out.Permissions = append(out.Permissions, string(permission))
 	}
 	if !view.Local && principal.Can(rbac.ServersManage) {
-		out.Connection = &ServerConnection{Port: view.Port, Username: view.Username, Fingerprint: view.Fingerprint}
+		out.Connection = &ServerConnection{Port: view.Port, Username: view.Username, Access: string(view.Access), Fingerprint: view.Fingerprint}
 	}
 	return out
 }
@@ -202,8 +215,12 @@ func checkOf(found servers.Found) ServerCheck {
 	return out
 }
 
-// serverTime is how long entering another server can take.
-const serverTime = time.Minute
+// serverTime is how long entering another server can take, and restartTime how
+// long one takes to accept that it restarts. The first time, it builds an image.
+const (
+	serverTime  = time.Minute
+	restartTime = 3 * time.Minute
+)
 
 func registerServers(reg *spec.Registry, deps Dependencies) {
 	manage := string(rbac.ServersManage)
@@ -276,9 +293,12 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 		ID: "servers.check", Method: http.MethodPost, Path: "/servers/check", Tag: tagServers, Permission: manage, Timeout: serverTime, ReadOnly: true,
 		Summary: "Tries to enter a server, and says whether it has Docker or Podman.",
 		Description: "It changes nothing, in the server or in the panel. When the panel cannot enter, the code says why: " +
-			"`server.unreachable`, `server.not_ssh`, `server.refused` when the server does not accept the key, or `server.changed` when it has another fingerprint.",
+			"`server.unreachable`, `server.not_ssh`, `server.refused` when the server does not accept the key, `server.refused_password` when it does not accept the password, or `server.changed` when it has another fingerprint.",
 	}, func(ctx context.Context, in *struct{ Body ServerTarget }) (ServerCheck, error) {
-		found, err := deps.Servers.Check(ctx, servers.Draft{Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Fingerprint: in.Body.Fingerprint, Engine: remote.Engine(in.Body.Engine)})
+		found, err := deps.Servers.Check(ctx, servers.Draft{
+			Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Access: servers.Access(in.Body.Access), Password: in.Body.Password, Of: in.Body.Server,
+			Fingerprint: in.Body.Fingerprint, Engine: remote.Engine(in.Body.Engine),
+		})
 		deps.audit(ctx, "server.check", "address", in.Body.Address, "port", in.Body.Port, "failed", err != nil)
 		if err != nil {
 			return ServerCheck{}, err
@@ -293,9 +313,10 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 			"then the panel shows how the server is, and looks again each time that it connects. Only the administrators see it, until they give somebody a role there.",
 	}, func(ctx context.Context, in *struct{ Body NewServer }) (Server, error) {
 		server, err := deps.Servers.Add(ctx, servers.Draft{
-			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint, Engine: remote.Engine(in.Body.Engine),
+			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags,
+			Access: servers.Access(in.Body.Access), Password: in.Body.Password, Fingerprint: in.Body.Fingerprint, Engine: remote.Engine(in.Body.Engine),
 		})
-		deps.audit(ctx, "server.create", "name", in.Body.Name, "address", in.Body.Address, "engine", in.Body.Engine, "failed", err != nil)
+		deps.audit(ctx, "server.create", "name", in.Body.Name, "address", in.Body.Address, "access", in.Body.Access, "engine", in.Body.Engine, "failed", err != nil)
 		if err != nil {
 			return Server{}, err
 		}
@@ -319,14 +340,24 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 			"While something changes on the server, the answer has the code `server.busy`.",
 	}, func(ctx context.Context, in *struct{ Body ServerUpdate }) (Server, error) {
 		server, err := deps.Servers.Update(ctx, on(ctx).ID, servers.Change{
-			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags, Fingerprint: in.Body.Fingerprint, Force: in.Body.Force, Engine: remote.Engine(in.Body.Engine),
+			Name: in.Body.Name, Address: in.Body.Address, Port: in.Body.Port, Username: in.Body.Username, Tags: in.Body.Tags,
+			Access: servers.Access(in.Body.Access), Password: in.Body.Password, Fingerprint: in.Body.Fingerprint, Force: in.Body.Force, Engine: remote.Engine(in.Body.Engine),
 		})
-		deps.audit(ctx, "server.update", "engine", in.Body.Engine, "fingerprint", in.Body.Fingerprint, "force", in.Body.Force, "failed", err != nil)
+		deps.audit(ctx, "server.update", "access", in.Body.Access, "engine", in.Body.Engine, "fingerprint", in.Body.Fingerprint, "force", in.Body.Force, "failed", err != nil)
 		if err != nil {
 			return Server{}, err
 		}
 		server.Settle(ctx)
 		return serverOf(server, auth.PrincipalFrom(ctx)), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.fingerprint", Method: http.MethodGet, Path: onServer + "/fingerprint", Tag: tagServers, Permission: manage, Timeout: serverTime,
+		Summary:     "Returns the fingerprint that a server has now.",
+		Description: "The panel asks for its key, and does not enter it. `servers.update` accepts another one.",
+	}, func(ctx context.Context, _ *struct{}) (ServerFingerprint, error) {
+		found, err := deps.Servers.FingerprintOf(ctx, on(ctx).ID)
+		return ServerFingerprint{Fingerprint: found}, err
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -336,6 +367,22 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 	}, func(ctx context.Context, _ *struct{}) (Server, error) {
 		on(ctx).Refresh(ctx)
 		return serverOf(on(ctx), auth.PrincipalFrom(ctx)), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.restart", Method: http.MethodPost, Path: onServer + "/restart", Tag: tagServers, Permission: manage, Timeout: restartTime,
+		Summary: "Restarts a whole server, and not only its containers.",
+		Description: "It asks the system of the server to stop everything in order and to start again, and answers when the system accepts it. " +
+			"The panel stops too when it is on that server. The containers whose restart policy is not to start always stay stopped. " +
+			"A server without systemd, or with an engine without root, answers with the code `server.no_restart`. " +
+			"When something there asks to wait, as an update of its system, the code is `server.restart_blocked`. " +
+			"While the panel changes something on the server, it is `server.busy`.",
+	}, func(ctx context.Context, in *struct {
+		Force bool `query:"force" doc:"Restarts it also while the panel changes something on it, which is left in the middle."`
+	}) (spec.None, error) {
+		err := deps.Servers.Restart(ctx, on(ctx).ID, in.Force)
+		deps.audit(ctx, "server.restart", "force", in.Force, "failed", err != nil)
+		return spec.None{}, dockerError(err, kindContainer)
 	})
 
 	spec.Handle(reg, spec.Operation{

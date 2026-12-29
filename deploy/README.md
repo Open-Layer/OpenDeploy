@@ -83,7 +83,7 @@ It needs also the Buildx plugin, and 2 GB of free disk for the build. Run these 
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=1.1.0\n' "$(stat -c %g /var/run/docker.sock)" > .env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=1.2.0\n' "$(stat -c %g /var/run/docker.sock)" > .env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -120,10 +120,10 @@ These are for the user that will have the containers, without root. For the ones
    systemctl --user enable --now podman.socket
    ```
 
-2. Download the image, and give it the name that the file has. To build it, run `podman build --build-arg VERSION=1.1.0 --file deploy/Dockerfile --tag opendeploy:1.1.0 .` in the root of the source code.
+2. Download the image, and give it the name that the file has. To build it, run `podman build --build-arg VERSION=1.2.0 --file deploy/Dockerfile --tag opendeploy:1.2.0 .` in the root of the source code.
 
    ```bash
-   podman pull ghcr.io/open-layer/opendeploy:1.1.0 && podman tag ghcr.io/open-layer/opendeploy:1.1.0 localhost/opendeploy:1.1.0
+   podman pull ghcr.io/open-layer/opendeploy:1.2.0 && podman tag ghcr.io/open-layer/opendeploy:1.2.0 localhost/opendeploy:1.2.0
    ```
 
 3. Give the file to systemd and start the panel. It starts with the server from then on.
@@ -157,13 +157,17 @@ What is written above about the backups is true here too: whoever has that file 
 
 ## Upgrade
 
-1. Make a [backup](#back-up). It is the way back to the previous version.
+Make a [backup](#back-up) before.
 
-2. Run the script again. It keeps the data and the settings:
+**With the button.** When there is a new version, **Update** appears next to the name of the panel. It opens **Settings**, where an administrator updates it. The panel stops for some seconds, and the applications go on. It works in a panel that the script installed, from v1.2.0 on. The panel asks GitHub once a day whether there is a new version.
 
-   ```bash
-   curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
-   ```
+**With the script.** Run it again. It keeps the data and the settings:
+
+```bash
+curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
+```
+
+The two ways do the same. If the new version does not start, the previous one comes back by itself with its data, and the log says why.
 
 With the source code, put the new one in place of the old one and keep `deploy/.env`. Write the new version in its `OPENDEPLOY_VERSION`, so the image of the previous version keeps its own name, and run:
 
@@ -173,7 +177,7 @@ docker compose up -d --build
 
 The panel changes its database by itself when the new version needs it. Before that, it copies the database to `/data/backups`, where the last 5 copies stay. An upgrade can end the sessions, and then everybody logs in again.
 
-If the new version does not work, [go back to the previous one](#go-back-to-the-previous-version).
+If the new version starts and does not work well, [go back to the previous one](#go-back-to-the-previous-version).
 
 ## Back up
 

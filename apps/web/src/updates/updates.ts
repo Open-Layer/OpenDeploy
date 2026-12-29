@@ -63,3 +63,29 @@ export function targetsOf(users: readonly ImageUser[], old: Old): Target[] {
 export function toDownload(containers: readonly OldContainer[]): string[] {
   return [...new Set(containers.filter((container) => !container.downloaded).map((container) => container.image))]
 }
+
+/** Whose images somebody checks: the ones of a container, by its identifier, or of a stack. */
+export type About = { container: string } | { stack: string }
+
+/** The states, from the one that needs somebody. */
+const byNeed = ['outdated', 'unknown', 'waiting', 'current'] as const
+
+/** What the panel knows about the images of a container or a stack, as one answer. Without images of a registry, nothing. */
+export function knownOf(images: readonly ImageUpdate[], about: About) {
+  const uses = (user: ImageUser) => ('container' in about ? user.id === about.container : user.stack === about.stack)
+  const own = images.filter((image) => image.containers.some(uses))
+  // An image can be old only for the containers of others.
+  const states = own.map((image) => (image.state === 'outdated' && !image.containers.some((user) => uses(user) && user.outdated) ? 'current' : image.state))
+  const state = byNeed.find((one) => states.includes(one))
+  if (!state) {
+    return undefined
+  }
+  return {
+    state,
+    /** The oldest answer. */
+    checkedAt: own.flatMap((image) => image.checkedAt ?? []).sort((a, b) => Date.parse(a) - Date.parse(b))[0],
+    problems: own.flatMap(({ image, problem }) => (problem === '' ? [] : [{ image, problem }])),
+    /** Whether it has one image, so nobody needs its name. */
+    single: own.length === 1,
+  }
+}
