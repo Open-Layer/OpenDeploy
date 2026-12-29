@@ -164,7 +164,7 @@ export function ContainersPage() {
         />
       </Modal>
       <Modal open={moving !== undefined} onClose={() => setMoving(undefined)} title={t('projects.move.title', { name: moving ?? '' })}>
-        {moving !== undefined && <MoveToProject kind="container" name={moving} projects={projects} onClose={() => setMoving(undefined)} />}
+        {moving !== undefined && <MoveToProject kind="container" name={moving} networks={list.data?.find((item) => item.name === moving)?.networks} projects={projects} onClose={() => setMoving(undefined)} />}
       </Modal>
       <Modal open={deleting !== undefined} onClose={() => setDeleting(undefined)} title={t('containers.delete.title', { name: deleting?.name ?? '' })}>
         {deleting && <DeleteContainer container={deleting} onClose={() => setDeleting(undefined)} onDone={list.reload} />}

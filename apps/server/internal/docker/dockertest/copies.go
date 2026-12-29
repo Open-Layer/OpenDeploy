@@ -53,7 +53,7 @@ func (f *Fake) OpenCopier(ctx context.Context, spec docker.CopierSpec, options d
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if spec.Volume != "" {
-		if spec.Folder != "" {
+		if spec.Folder != "" || spec.Network {
 			return nil, docker.ErrCopier
 		}
 		if reasons := access[spec.Volume]; !options.AllowHostAccess && len(reasons) > 0 {
@@ -177,6 +177,32 @@ func (c *Copier) Run(ctx context.Context, command []string, input string, line f
 		}
 	}
 	return code, problems, nil
+}
+
+// Stream does what CopierStream says. Without it, a program reads everything and
+// writes nothing.
+func (c *Copier) Stream(ctx context.Context, command []string, input io.Reader, output io.Writer) (int, string, error) {
+	c.engine.mu.Lock()
+	if c.Closed {
+		c.engine.mu.Unlock()
+		return 0, "", fmt.Errorf("%w: the container of the copy", docker.ErrNotFound)
+	}
+	c.Commands, c.Inputs = append(c.Commands, slices.Clone(command)), append(c.Inputs, "")
+	stream := c.engine.CopierStream
+	c.engine.mu.Unlock()
+	if stream != nil {
+		code, problems, err := stream(ctx, c, command, input, output)
+		if err == nil {
+			err = ctx.Err()
+		}
+		return code, problems, err
+	}
+	if input != nil {
+		if _, err := io.Copy(io.Discard, input); err != nil {
+			return 0, "", err
+		}
+	}
+	return 0, "", ctx.Err()
 }
 
 // Put keeps a file.

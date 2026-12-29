@@ -2,11 +2,13 @@ package git
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +20,8 @@ type Repository struct {
 	Path        string
 	Description string
 	Private     bool
+	// Archived says that nobody can push to it anymore.
+	Archived bool
 	// Branch is the main one.
 	Branch string
 	// Web is its page.
@@ -48,24 +52,24 @@ type repository struct {
 	HTMLURL  string    `json:"html_url"`
 	PushedAt time.Time `json:"pushed_at"`
 	Updated  time.Time `json:"updated_at"`
-	Archived bool      `json:"archived"`
 	// GitLab.
 	PathWithNamespace string    `json:"path_with_namespace"`
 	Visibility        string    `json:"visibility"`
 	WebURL            string    `json:"web_url"`
 	LastActivityAt    time.Time `json:"last_activity_at"`
 	// All of them. An empty repository has no branch.
+	Archived      bool    `json:"archived"`
 	Description   *string `json:"description"`
 	DefaultBranch *string `json:"default_branch"`
 }
 
 func (r repository) clean(host Host) Repository {
-	out := Repository{Path: r.FullName, Private: r.Private, Web: r.HTMLURL, ChangedAt: r.PushedAt}
+	out := Repository{Path: r.FullName, Private: r.Private, Archived: r.Archived, Web: r.HTMLURL, ChangedAt: r.PushedAt}
 	if out.ChangedAt.IsZero() {
 		out.ChangedAt = r.Updated
 	}
 	if host.Kind == GitLab {
-		out = Repository{Path: r.PathWithNamespace, Private: r.Visibility != "" && r.Visibility != "public", Web: r.WebURL, ChangedAt: r.LastActivityAt}
+		out = Repository{Path: r.PathWithNamespace, Private: r.Visibility != "" && r.Visibility != "public", Archived: r.Archived, Web: r.WebURL, ChangedAt: r.LastActivityAt}
 	}
 	if r.Description != nil {
 		out.Description = firstLine(*r.Description, 300)
@@ -121,8 +125,12 @@ func (c *Client) Alive(ctx context.Context, host Host) error {
 	return c.ask(ctx, host, call{path: "/version"}, &out)
 }
 
-// maxPages is how many pages of a list the panel reads.
-const maxPages = 6
+// maxPages is how many pages of a list the panel reads, and maxOrganizations how
+// many organizations of an account it asks.
+const (
+	maxPages         = 50
+	maxOrganizations = 50
+)
 
 // pages reads a list that comes in pages of a size.
 func pages[T any](ctx context.Context, c *Client, host Host, in call, size int) ([]T, error) {
@@ -138,36 +146,83 @@ func pages[T any](ctx context.Context, c *Client, host Host, in call, size int) 
 	for page := 1; page <= maxPages; page++ {
 		in.query.Set("page", strconv.Itoa(page))
 		var found []T
-		if err := c.ask(ctx, host, in, &found); err != nil {
+		header, err := c.answer(ctx, host, in, &found)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, found...)
-		if len(found) < size {
+		if !another(header, len(found) >= size) {
 			break
 		}
 	}
 	return out, nil
 }
 
+// another says whether a list has one more page. A page can have less than what
+// the panel asks for and not be the last one: GitHub takes out of each page what
+// the token does not reach, and Gitea can have a lower limit. full is only for a
+// server that does not say it.
+func another(header http.Header, full bool) bool {
+	if link := header.Get("Link"); link != "" {
+		return strings.Contains(link, `rel="next"`)
+	}
+	if next, found := header["X-Next-Page"]; found {
+		return next[0] != ""
+	}
+	return full
+}
+
 // Repositories lists the repositories of a token, from the one that changed
-// last. A token with more than some hundreds has the rest left out: a person
-// can write the path of one.
+// last. A person can also write the path of one that is not there.
 func (c *Client) Repositories(ctx context.Context, host Host) ([]Repository, error) {
 	in := call{path: "/user/repos", query: url.Values{"sort": {"pushed"}}}
 	if host.Kind == GitLab {
-		in = call{path: "/projects", query: url.Values{"membership": {"true"}, "archived": {"false"}, "order_by": {"last_activity_at"}}}
+		in = call{path: "/projects", query: url.Values{"membership": {"true"}, "order_by": {"last_activity_at"}}}
 	}
 	found, err := pages[repository](ctx, c, host, in, 100)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Repository, 0, len(found))
+	if host.Kind != GitLab {
+		found = append(found, c.ofOrganizations(ctx, host)...)
+	}
+	out, seen := make([]Repository, 0, len(found)), map[string]bool{}
 	for _, r := range found {
-		if clean := r.clean(host); !r.Archived && host.Kind.ValidRepository(clean.Path) {
+		clean := r.clean(host)
+		if name := strings.ToLower(clean.Path); !seen[name] && host.Kind.ValidRepository(clean.Path) {
+			seen[name] = true
 			out = append(out, clean)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b Repository) int { return b.ChangedAt.Compare(a.ChangedAt) })
 	return out, nil
+}
+
+// ofOrganizations lists the repositories of the organizations of an account. The
+// list of the account leaves out the ones that a person only reaches because the
+// organization lets all of its members read them. A token that cannot ask for
+// them has the others.
+func (c *Client) ofOrganizations(ctx context.Context, host Host) []repository {
+	organizations, err := pages[struct {
+		// GitHub says login, and Gitea username.
+		Login    string `json:"login"`
+		Username string `json:"username"`
+	}](ctx, c, host, call{path: "/user/orgs"}, 100)
+	if err != nil {
+		return nil
+	}
+	var out []repository
+	for _, one := range organizations[:min(len(organizations), maxOrganizations)] {
+		name := cmp.Or(one.Login, one.Username)
+		if !host.Kind.ValidRepository(name + "/x") {
+			continue
+		}
+		found, err := pages[repository](ctx, c, host, call{path: "/orgs/" + name + "/repos"}, 100)
+		if err == nil {
+			out = append(out, found...)
+		}
+	}
+	return out
 }
 
 // Repository describes a repository.

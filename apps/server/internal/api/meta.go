@@ -7,11 +7,17 @@ import (
 	"sync"
 
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/version"
 )
 
 // Health is the answer of a panel that works.
 type Health struct {
 	Status string `json:"status" enum:"ok" doc:"Always \"ok\". A panel that does not work answers with a problem."`
+}
+
+// Version says which OpenDeploy is running.
+type Version struct {
+	Version string `json:"version" example:"1.1.0" doc:"It is dev for a build that is not a release."`
 }
 
 func registerMeta(reg *spec.Registry, deps Dependencies) {
@@ -33,6 +39,17 @@ func registerMeta(reg *spec.Registry, deps Dependencies) {
 			}
 		}
 		return Health{Status: "ok"}, nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID:         "meta.version",
+		Method:     http.MethodGet,
+		Path:       "/version",
+		Tag:        tagMeta,
+		Summary:    "Returns the version of the panel.",
+		Permission: spec.Authenticated,
+	}, func(context.Context, *struct{}) (Version, error) {
+		return Version{Version: version.Version}, nil
 	})
 
 	// The contract is the same while the panel runs, so it is written once.

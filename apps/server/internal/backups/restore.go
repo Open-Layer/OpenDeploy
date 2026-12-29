@@ -1,8 +1,10 @@
 package backups
 
 import (
+	"archive/tar"
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 
@@ -123,7 +125,7 @@ func (s *Service) restore(ctx context.Context, run *store.BackupRun) error {
 	if err != nil {
 		return err
 	}
-	way, err := s.open(ctx, place, errand{volumes: len(want.Targets) > 0}, run.HostAccess)
+	way, err := s.open(ctx, place, errand{owners: len(want.Targets) > 0, volumes: len(want.Targets) > 0}, run.HostAccess)
 	if err != nil {
 		return err
 	}
@@ -141,7 +143,7 @@ func (s *Service) restore(ctx context.Context, run *store.BackupRun) error {
 		return err
 	}
 	if len(want.Targets) > 0 {
-		if err := s.bring(ctx, run, way, want, have.Volumes, sum); err != nil {
+		if err := s.bring(ctx, run, way, want, m, sum); err != nil {
 			return err
 		}
 	}
@@ -155,25 +157,54 @@ func (s *Service) restore(ctx context.Context, run *store.BackupRun) error {
 	return s.deploy(ctx, run, m, want.Stack, run.HostAccess && (source.Origin != "search" || want.StackAccess))
 }
 
+// wanted is a volume that comes back.
+type wanted struct {
+	Target
+	// had is what the copy says of it, and need its container.
+	had  Volume
+	need docker.CopierSpec
+}
+
 // bring writes the volumes of a copy. sum is the one of its file.
-func (s *Service) bring(ctx context.Context, run *store.BackupRun, way *opened, want Content, had []Volume, sum string) error {
+func (s *Service) bring(ctx context.Context, run *store.BackupRun, way *opened, want Content, m manifest, sum string) error {
 	var (
 		names []string
-		needs []docker.CopierSpec
-		parts []part
+		left  []wanted
+		sizes []int64
 	)
 	for _, t := range want.Targets {
-		need := docker.CopierSpec{Volume: t.name(), Write: true, Create: true}
-		if at := slices.IndexFunc(had, func(v Volume) bool { return v.Name == t.name() }); at >= 0 && t.name() == t.Volume {
-			// It is again of its stack.
-			need.Labels = had[at].Labels
+		w := wanted{Target: t, need: docker.CopierSpec{Volume: t.name(), Write: true, Create: true}}
+		at := slices.IndexFunc(m.Volumes, func(v Volume) bool { return v.Name == t.Volume })
+		if at < 0 {
+			return problem(problemNoVolume, t.Volume)
 		}
-		names, needs, parts = append(names, t.name()), append(needs, need), append(parts, volumePart(t.Volume))
+		if w.had = m.Volumes[at]; t.name() == t.Volume {
+			// It is again of its stack.
+			w.need.Labels = w.had.Labels
+		}
+		names, left, sizes = append(names, t.name()), append(left, w), append(sizes, w.had.Size)
 		// What cannot work fails before the applications stop.
-		if err := way.with(ctx, need, func(docker.Copier) error { return nil }); err != nil {
+		if err := way.with(ctx, w.need, func(docker.Copier) error { return nil }); err != nil {
 			return err
 		}
 	}
+	whole := newMeter(sizes, func(done int64, percent int) { s.report(Progress{Phase: phaseRestoring, Done: done, Percent: percent}) })
+	open := func() (io.ReadCloser, error) {
+		return way.archive(ctx, run.Folder, run.Stamp, func(done int64, percent int) { s.report(Progress{Phase: phaseSending, Done: done, Percent: percent}) })
+	}
+	var archive io.ReadCloser
+	if m.Version > 1 {
+		// Bringing it can take long, and the applications do not have to wait.
+		var err error
+		if archive, err = open(); err != nil {
+			return err
+		}
+	}
+	defer func() {
+		if archive != nil {
+			_ = archive.Close()
+		}
+	}()
 	ids, err := s.stop(ctx, run, names)
 	if err != nil {
 		return err
@@ -189,15 +220,102 @@ func (s *Service) bring(ctx context.Context, run *store.BackupRun, way *opened, 
 		s.start(ctx, run, ids)
 		return err
 	}
-	whole := newMeter(parts, func(done int64, percent int) { s.report(Progress{Phase: phaseRestoring, Done: done, Percent: percent}) })
-	for i, p := range parts {
-		progress := whole.part(p)
+	if m.Version == 1 {
+		err = s.fromFiles(ctx, run, way, left, sum, whole)
+	} else {
+		for left, err = s.fromArchive(ctx, run, way, archive, left, whole); err == nil && len(left) > 0; left, err = s.fromArchive(ctx, run, way, archive, left, whole) {
+			// The same volume comes back with two names, and the archive has it once.
+			_ = archive.Close()
+			if archive, err = open(); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		return err
+	}
+	want.Incomplete = false
+	run.Content, run.Stopped = want.text(), ids
+	s.save(ctx, run)
+	s.start(ctx, run, ids)
+	return nil
+}
+
+// fromArchive writes some volumes, in the order that the archive has them. It
+// returns the ones that are left at the end of the archive.
+func (s *Service) fromArchive(ctx context.Context, run *store.BackupRun, way *opened, archive io.Reader, left []wanted, whole *meter) ([]wanted, error) {
+	moved, before := &counter{from: archive}, len(left)
+	defer func() { run.Sent += moved.n }()
+	from, err := newUnpacker(moved)
+	if err != nil {
+		return left, err
+	}
+	for len(left) > 0 {
+		name, err := from.volume()
+		if err != nil {
+			return left, err
+		}
+		if name == "" {
+			if len(left) == before {
+				err = problem(problemChanged, "the archive does not have the volume "+left[0].Volume)
+			}
+			return left, err
+		}
+		at := slices.IndexFunc(left, func(w wanted) bool { return w.Volume == name })
+		if at < 0 {
+			if err := from.each(func(*tar.Header, io.Reader) error { return nil }); err != nil {
+				return left, err
+			}
+			continue
+		}
+		w := left[at]
+		progress := whole.part(w.had.Size)
 		progress(0, -1)
-		err := way.with(ctx, needs[i], func(worker docker.Copier) error {
-			done, err := way.fetch(ctx, run.Folder, run.Stamp, p, worker, docker.CopierVolume, progress)
-			run.Size, run.Sent = run.Size+done.size, run.Sent+done.moved
+		err = way.with(ctx, w.need, func(worker docker.Copier) error {
+			if err := empty(ctx, worker); err != nil {
+				return err
+			}
+			size, sum, err := from.write(ctx, worker, w.had.Size, progress)
+			if run.Size += size; err == nil && sum != w.had.Sum {
+				err = problem(problemChanged, "the archive has something else for the volume "+w.Volume)
+			}
 			return err
 		})
+		if err != nil {
+			return left, err
+		}
+		if err := s.Store.EndRestoring(ctx, s.Server, w.name()); err != nil {
+			return left, err
+		}
+		left = slices.Delete(left, at, at+1)
+	}
+	return left, nil
+}
+
+// fromFiles writes the volumes of a copy of v1.0.0, which does not have one
+// archive. sum is the one of its file.
+func (s *Service) fromFiles(ctx context.Context, run *store.BackupRun, way *opened, left []wanted, sum string, whole *meter) error {
+	for _, w := range left {
+		progress := whole.part(0)
+		progress(0, -1)
+		content, err := way.old(ctx, run.Folder, run.Stamp, w.Volume, progress)
+		if err != nil {
+			return err
+		}
+		moved := &counter{from: content, each: func(n int64) { progress(n, -1) }}
+		err = way.with(ctx, w.need, func(worker docker.Copier) error {
+			if err := empty(ctx, worker); err != nil {
+				return err
+			}
+			if err := extract(ctx, worker, moved); err != nil {
+				return err
+			}
+			// The sum of an archive is after its end.
+			_, err := io.Copy(io.Discard, moved)
+			return err
+		})
+		_ = content.Close()
+		run.Size, run.Sent = run.Size+moved.n, run.Sent+moved.n
 		if err != nil {
 			return err
 		}
@@ -209,14 +327,10 @@ func (s *Service) bring(ctx context.Context, run *store.BackupRun, way *opened, 
 		if sumOf(text) != sum {
 			return problem(problemChanged, "")
 		}
-		if err := s.Store.EndRestoring(ctx, s.Server, names[i]); err != nil {
+		if err := s.Store.EndRestoring(ctx, s.Server, w.name()); err != nil {
 			return err
 		}
 	}
-	want.Incomplete = false
-	run.Content, run.Stopped = want.text(), ids
-	s.save(ctx, run)
-	s.start(ctx, run, ids)
 	return nil
 }
 

@@ -123,6 +123,8 @@ export interface Updating {
   ofContainer: (container: string) => Action[]
   ofStack: (name: string) => Action[]
   open: (target: Target) => void
+  /** Says that the dialog is open. */
+  asking: boolean
   /** The dialog of the action, which the page has to show. */
   dialog: ReactNode
 }
@@ -157,6 +159,7 @@ export function useUpdating(onDone: () => void): Updating {
     ofContainer: (id) => actions(old.targetOf(id)),
     ofStack: (name) => actions(old.targetOfStack(name)),
     open: setTarget,
+    asking: target !== undefined,
     dialog: (
       <Modal open={target !== undefined} onClose={close} title={t('updates.updateTitle', { name: target?.name ?? '' })}>
         {target?.kind === 'stack' && <RenewStack name={target.name} onClose={close} />}

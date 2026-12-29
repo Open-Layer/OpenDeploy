@@ -42,6 +42,14 @@ export function tokenPage(kind: GitKind, address: string): string {
   return address + pages[kind]
 }
 
+/**
+ * The page of GitHub for a token that reaches the repositories of a person and
+ * of all of its organizations. The other one is only for one of them.
+ */
+export function wideTokenPage(kind: GitKind, address: string): string | undefined {
+  return kind === 'github' ? `${address}/settings/tokens/new?scopes=repo&description=OpenDeploy` : undefined
+}
+
 export function repositoryPage({ address, path }: Place): string {
   return `${address}/${path}`
 }

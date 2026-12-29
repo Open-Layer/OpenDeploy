@@ -1,6 +1,6 @@
 # Backups
 
-The panel copies the data of your applications to another place, by hand or with a schedule, and brings it back. It uses [rsync](https://rsync.samba.org), and it can also send the copies to a storage of S3. The decision and its reasons are in [ADR 0014](adr/0014-backups.md).
+The panel copies the data of your applications to another place, by hand or with a schedule, and brings it back. It uses [rsync](https://rsync.samba.org), and it can also send the copies to a storage of S3. Each copy is one compressed file. The decisions and their reasons are in [ADR 0014](adr/0014-backups.md) and [ADR 0028](adr/0028-one-file-backups.md).
 
 **The copies are not encrypted.** Whoever can read a destination reads the databases of your applications, and the variables of your stacks. With the copy of the panel, also its keys.
 
@@ -40,15 +40,19 @@ In **Backups**, **Destinations**, choose **New destination** and its type. The p
 
 **A storage of S3.** Amazon S3, Cloudflare R2, Backblaze B2 and others. Create the bucket and its keys there first. The address is the one of the storage, as `https://s3.eu-west-1.amazonaws.com`, without the bucket.
 
-### What a destination keeps of each file
+If your storage needs something more, write it in **Additional flags**, one in each line, with the names of rclone:
 
-The files of a database belong to the user of that database. If a copy loses the owner, the database cannot read its files after a restoration. The test says which one of these is yours:
-
-| Destination | Owners |
+| Flag | What it does |
 |---|---|
-| With the user root, a folder of the server with a format of Linux, or S3 | Each file keeps its owner |
-| With another user | That user cannot give files to others. rsync writes the owner next to each file, and reads it from there when you restore |
-| A disk with the format of Windows, and some NAS | **The owners are lost.** Use another destination for databases |
+| `--s3-storage-class STANDARD_IA` | The class of the new files |
+| `--s3-acl private` | Who can read them |
+| `--s3-server-side-encryption AES256`, and `--s3-sse-kms-key-id` | How the storage encrypts them |
+| `--s3-force-path-style` | Writes the bucket in the path of the address |
+| `--s3-requester-pays` | For a bucket where who asks pays |
+| `--s3-chunk-size 64M` | The size of each part, from 5 MB to 1 GB. The panel needs that much memory |
+| `--header "x-amz-…: value"`, `--header-upload` | A header of S3 in every request, or only in the new files |
+
+The panel does not run rclone, so a flag that is not here is an error.
 
 ## Create a plan
 
@@ -56,11 +60,21 @@ In **Plans**, choose **New plan**.
 
 - **What to copy.** A stack is the usual one: it has its volumes, its file and its variables, so it can come back also when the stack does not exist anymore. **The whole server** has every volume and every stack, also the ones that you create later.
 - **Destinations.** Each one gets its own copy. If one fails, the others go on.
-- **When.** Every hour, day, week or month, at the time of your time zone. If the panel was off at that time, it copies when it comes back.
-- **How many copies to keep.** With rsync, each copy is a complete folder, but a file that did not change is only once in the disk. In S3, each copy uses all its space.
-- **Stop the applications for a moment.** A database that writes while somebody copies it can give a copy that does not work. With rsync, the panel copies everything first while the applications run. Then it stops them, copies what changed, and starts them again: almost always it is some seconds. With S3 they stay stopped during the whole copy.
+- **Schedule.** A line of cron with five fields, always in UTC: minute, hour, day of the month, month and day of the week. The form says what it means and when the next copy is, and has a button for the usual ones. Without a line, the plan only runs by hand. If the panel was off at that time, it copies when it comes back.
 
-In **More options**, a plan can keep only the last copy, leave files out (`*.log`, or `/cache/` for the folder `cache` of the root of a volume), use less of the connection and compress what it sends.
+  | Line | When |
+  |---|---|
+  | `0 3 * * *` | Every day at 03:00 UTC |
+  | `30 4 * * 0` | Every Sunday at 04:30 UTC |
+  | `0 */6 * * *` | Every six hours |
+  | `0 3 1 * *` | The first day of each month |
+
+- **How many copies to keep.** Each one uses all its space, so look at the size of the first one.
+- **Stop the applications for a moment.** A database that writes while somebody copies it can give a copy that does not work. The panel stops them while it reads their data, and starts them again. With S3, it reads as fast as it sends.
+
+In **More options**, a plan can keep only the last copy, and leave files out (`*.log`, or `/cache/` for the folder `cache` of the root of a volume).
+
+To copy only what one container has, open the container and choose **Backup**: the plan starts with its volumes.
 
 A copy that fails does not delete the ones of before. The history says why it failed.
 
@@ -94,15 +108,17 @@ When a server is lost, another panel can use its copies:
 
 ## Restore the panel
 
-A plan of the type **This panel** copies its users, its settings, its stacks, and the keys that read its credentials. The panel cannot replace itself while it runs, so this is by hand. In the destination, each copy is a folder with the name of the plan and the date in UTC, as `panel-ab12cd34/20261228T030000Z`, and the files are in its folder `panel`.
+A plan of the type **This panel** copies its users, its settings, its stacks, and the keys that read its credentials. The panel cannot replace itself while it runs, so this is by hand. In the destination, each copy is a folder with the name of the plan and the date in UTC, as `panel-ab12cd34/20261228T030000Z`, and its file `backup.tar.gz` has the folder `panel`.
 
-1. Bring that folder `panel` to the server, in the folder of the source code of OpenDeploy. For example, from a server with SSH:
+1. Bring that file to the server, in the folder of the source code of OpenDeploy, and extract it. For example, from a server with SSH:
 
    ```bash
-   rsync -a copies@backups.example.com:/backups/panel-ab12cd34/20261228T030000Z/panel/ opendeploy-data/
+   rsync copies@backups.example.com:/backups/panel-ab12cd34/20261228T030000Z/backup.tar.gz .
    ```
 
-   From S3, download `panel.tar.gz` of that copy, and extract it: `mkdir opendeploy-data && tar -C opendeploy-data --strip-components 1 -xzf panel.tar.gz`.
+   ```bash
+   (umask 077 && mkdir opendeploy-data && tar -C opendeploy-data --strip-components 1 -xzf backup.tar.gz panel)
+   ```
 
 2. Check that it has `opendeploy.db` and `secret.key`:
 
@@ -116,20 +132,26 @@ A plan of the type **This panel** copies its users, its settings, its stacks, an
    (umask 077 && tar -C opendeploy-data -cf opendeploy-backup.tar .)
    ```
 
-4. Follow [Restore](../deploy/README.md#restore) in the guide of the installation, and then delete `opendeploy-data` and `opendeploy-backup.tar`.
+4. Follow [Restore](../deploy/README.md#restore) in the guide of the installation, and then delete `opendeploy-data`, `backup.tar.gz` and `opendeploy-backup.tar`.
 
 On a new server, the plans of the panel wait: a copy of empty volumes would take the place of the good ones. **Backups** says it. Restore the data of the applications first, and then choose **The data is here**.
 
 ## Read a copy without the panel
 
-With rsync, a copy is a normal folder:
+A copy is a folder with two files:
 
-| In the folder of a copy | What it is |
+| File | What it is |
 |---|---|
-| `volumes/NAME/` | The files of a volume |
+| `backup.tar.gz` | Everything. The files of each volume are in `volumes/NAME/`, with their owners |
 | `opendeploy.json` | What the copy has, with the files and the variables of its stacks. The panel writes it at the end: a copy without it is not complete |
 
-With a user that is not root, the owner of each file is in an attribute of the file. `rsync -aHAX --numeric-ids -M--fake-super`, from another server, brings them back. In S3, each volume is `volumes/NAME.tar.gz`, with the owners inside.
+To extract one volume, as root, so each file has its owner:
+
+```bash
+tar -xzpf backup.tar.gz --numeric-owner --xattrs volumes/NAME
+```
+
+**The copies of v1.0.0** have the files of each volume in `volumes/NAME/`, or `volumes/NAME.tar.gz` in S3, and the ones of the panel in `panel/`. The panel restores them as the others. In a destination with a user that is not root, the owner of each file is in an attribute of the file: `rsync -aHAX --numeric-ids -M--fake-super`, from another server, brings them back.
 
 ## When something does not work
 
@@ -140,6 +162,7 @@ With a user that is not root, the owner of each file is in an attribute of the f
 | The other server does not have rsync | Install it there |
 | The folder of the destination does not exist | The disk is not mounted, or somebody moved the folder. Copies do not create it. To create it again, edit the destination and save it |
 | The destination has no space left | Keep fewer copies, or use a larger disk |
+| The server has no space for the copy | Before it goes to another server, the file waits in the one that has the volumes. Make room there |
 | The panel cannot stop one of the applications | A container that Docker deletes when it stops uses the volume. Stop it, or create the plan without stopping the applications |
 | It has now data of who has access to the server | A volume of the plan is used now by an application with access to the server. An administrator has to open the plan and save it |
 | The stack needs access to the server, and nobody allowed it | The data came back, and the stack did not. Restore only the stack, and allow it if you trust its file |

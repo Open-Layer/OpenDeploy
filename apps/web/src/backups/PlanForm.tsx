@@ -9,14 +9,15 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
-import { hourFrom, ownZone, timeOf, weekdayName, type Period } from './schedule.ts'
+import { formatUtc, nextOf, parseCron, presets, scheduleText } from './schedule.ts'
 
-const fields = ['name', 'kind', 'stack', 'volumes', 'places', 'mode', 'keep', 'exclude', 'bandwidth', 'every', 'hour', 'minute', 'day', 'zone'] as const
-const periods: readonly Period[] = ['', 'hour', 'day', 'week', 'month']
+const fields = ['name', 'kind', 'stack', 'volumes', 'places', 'mode', 'keep', 'exclude', 'schedule'] as const
 
 interface FormProps {
   /** The plan to change. Without it, the form adds one. */
   plan?: Backup
+  /** What a new plan copies at first. */
+  start?: Pick<BackupFields, 'kind' | 'stack' | 'volumes'>
   onClose: () => void
   onDone: () => void
 }
@@ -42,6 +43,52 @@ interface ChecksProps<Value> {
   chosen: readonly Value[]
   onChange: (chosen: Value[]) => void
   error: string | undefined
+}
+
+/** When a plan runs, as a line of cron. It says what the line means while somebody writes it. */
+function ScheduleField({ value, onChange, error }: { value: string; onChange: (value: string) => void; error: string | undefined }) {
+  const { t, locale } = useI18n()
+  const cron = parseCron(value)
+  const next = cron && nextOf(cron, new Date())
+  const text = scheduleText(locale, value)
+  return (
+    <div className="flex flex-col gap-2">
+      <TextField
+        label={t('backups.form.schedule')}
+        name="schedule"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        error={error}
+        help={
+          !next ? (
+            t(value.trim() === '' ? 'backups.schedule.manual' : 'backups.form.scheduleHelp')
+          ) : (
+            <>
+              {'params' in text && text.key !== 'line' && `${t(`backups.schedule.${text.key}`, text.params)} · `}
+              {t('backups.nextAt', { when: formatUtc(locale, next) })}
+            </>
+          )
+        }
+        placeholder={presets.day}
+        maxLength={256}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        className="font-mono"
+        optional
+      />
+      <div role="group" aria-label={t('backups.form.presets')} className="flex flex-wrap gap-1.5">
+        {(['hour', 'day', 'week', 'month'] as const).map((name) => (
+          <Button key={name} size="sm" onClick={() => onChange(presets[name])}>
+            {t(`backups.form.periods.${name}`)}
+          </Button>
+        ))}
+        <Button size="sm" onClick={() => onChange('')}>
+          {t('backups.form.periods.never')}
+        </Button>
+      </div>
+    </div>
+  )
 }
 
 /** A list where several can be chosen. */
@@ -70,9 +117,9 @@ function Checks<Value extends string | number>({ label, options, chosen, onChang
   )
 }
 
-function Fields({ plan, stacks, volumes, places, onClose, onDone }: FormProps & { stacks: readonly StackSummary[]; volumes: readonly Volume[]; places: readonly BackupPlaceName[] }) {
+function Fields({ plan, start, stacks, volumes, places, onClose, onDone }: FormProps & { stacks: readonly StackSummary[]; volumes: readonly Volume[]; places: readonly BackupPlaceName[] }) {
   const i18n = useI18n()
-  const { t, locale } = i18n
+  const { t } = i18n
   const { call, can, server } = useServer()
   const toast = useToast()
   const access = can('host.access')
@@ -80,7 +127,7 @@ function Fields({ plan, stacks, volumes, places, onClose, onDone }: FormProps & 
   const managed = stacks.filter((stack) => stack.managed && !stack.self).map((stack) => stack.name)
   const useful = volumes.filter((volume) => !volume.internal && !volume.anonymous && (access || !volume.onHost)).map((volume) => volume.name)
   // What a plan has stays as a choice, also when it is not there now.
-  const names = [...new Set([...(plan?.volumes ?? []), ...useful])]
+  const names = [...new Set([...(plan?.volumes ?? start?.volumes ?? []), ...useful])]
   const stackNames = [...new Set([...(plan?.stack ? [plan.stack] : []), ...managed])]
   const kinds = [
     ...(stackNames.length > 0 ? (['stack'] as const) : []),
@@ -89,40 +136,28 @@ function Fields({ plan, stacks, volumes, places, onClose, onDone }: FormProps & 
     ...((access && server.local) || plan?.kind === 'panel' ? (['panel'] as const) : []),
   ]
 
-  const [kind, setKind] = useState<Backup['kind']>(plan?.kind ?? kinds[0] ?? 'volumes')
-  const [stack, setStack] = useState(plan?.stack || stackNames[0] || '')
-  const [chosen, setChosen] = useState<string[]>(plan?.volumes ?? [])
+  const [kind, setKind] = useState<Backup['kind']>(plan?.kind ?? start?.kind ?? kinds[0] ?? 'volumes')
+  const [stack, setStack] = useState(plan?.stack || start?.stack || stackNames[0] || '')
+  const [chosen, setChosen] = useState<string[]>(plan?.volumes ?? start?.volumes ?? [])
   const [where, setWhere] = useState<number[]>(plan?.places ?? (places.length === 1 && places[0] ? [places[0].id] : []))
-  const [every, setEvery] = useState<Period>(plan ? (plan.enabled ? (plan.every ?? '') : '') : 'day')
-  const [time, setTime] = useState(plan ? timeOf(plan) : '03:00')
-  const [minute, setMinute] = useState(String(plan?.minute ?? 0))
-  const [weekday, setWeekday] = useState(String(plan?.weekday ?? 0))
-  const [day, setDay] = useState(String(plan?.day || 1))
-  const [zone, setZone] = useState(plan?.zone || ownZone())
+  const [schedule, setSchedule] = useState<string>(plan ? (plan.enabled ? (plan.schedule ?? '') : '') : presets.day)
   const [mode, setMode] = useState<Backup['mode']>(plan?.mode ?? 'versions')
   const [keep, setKeep] = useState(String(plan?.keep || 7))
   const [stop, setStop] = useState(plan?.stop ?? true)
   const [exclude, setExclude] = useState((plan?.exclude ?? []).join('\n'))
-  const [bandwidth, setBandwidth] = useState(plan?.bandwidth ? String(plan.bandwidth) : '')
-  const [compress, setCompress] = useState(plan?.compress ?? false)
+  // From a container, what the person wants is a copy.
+  const [now, setNow] = useState(start !== undefined)
   // The name follows what the plan copies until somebody writes one.
   const [name, setName] = useState(plan?.name)
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
 
   const suggested = kind === 'stack' ? stack : kind === 'volumes' ? (chosen[0] ?? '') : t(`backups.what.${kind}`)
-  const picked = places.filter((place) => where.includes(place.id))
-  const lost = picked.filter((place) => place.owners === 'lost')
-  const onlyStorage = picked.length > 0 && picked.every((place) => place.kind === 's3')
   const missing = where.filter((id) => !places.some((place) => place.id === id))
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    const at = every === 'hour' ? { hour: 0, minute: Number(minute) } : hourFrom(time)
-    if (!at) {
-      setErrors({ form: undefined, fields: { time: t('backups.form.timeWrong') } })
-      return
-    }
+    const line = schedule.trim()
     const body: BackupFields = {
       name: (name ?? suggested).trim(),
       kind,
@@ -132,21 +167,19 @@ function Fields({ plan, stacks, volumes, places, onClose, onDone }: FormProps & 
       mode,
       ...(mode === 'versions' && { keep: /^\d+$/.test(keep.trim()) ? Number(keep) : 0 }),
       exclude: exclude.split('\n').map((line) => line.trim()).filter(Boolean),
-      bandwidth: /^\d+$/.test(bandwidth.trim()) ? Number(bandwidth) : 0,
-      compress,
       stop: kind !== 'panel' && stop,
-      enabled: every !== '',
-      every,
-      ...at,
-      weekday: Number(weekday),
-      day: every === 'month' ? Number(day) : 0,
-      zone,
+      enabled: line !== '',
+      ...(line !== '' && { every: 'cron', schedule: line }),
     }
     setBusy(true)
     setErrors(noErrors)
     try {
       const saved = plan ? await call('backupsUpdate', { path: { id: plan.id }, body }) : await call('backupsCreate', { body })
       toast.success(t(plan ? 'backups.updated' : 'backups.added', { name: saved.name }))
+      if (!plan && now) {
+        // The plan is there, also when its first copy cannot start.
+        await call('backupsRun', { path: { id: saved.id } }).catch((error: unknown) => toast.failure(error))
+      }
       onDone()
       onClose()
     } catch (error) {
@@ -182,35 +215,22 @@ function Fields({ plan, stacks, volumes, places, onClose, onDone }: FormProps & 
           onChange={setWhere}
           error={errors.fields.places}
         />
-        {lost.length > 0 && kind !== 'panel' && <p className="rounded-lg bg-warn-soft px-4 py-3 text-[13px] text-warn">{t('backups.form.lost', { names: lost.map((place) => place.name).join(', ') })}</p>}
-        <SelectField label={t('backups.form.when')} value={every} onChange={setEvery} options={periods.map((value) => ({ value, label: t(`backups.form.periods.${value || 'never'}`) }))} error={errors.fields.every} />
-        {every !== '' && (
-          <div className="grid grid-cols-2 items-start gap-3">
-            {every === 'week' && (
-              <SelectField label={t('backups.form.weekday')} value={weekday} onChange={setWeekday} options={[1, 2, 3, 4, 5, 6, 0].map((value) => ({ value: String(value), label: weekdayName(locale, value) }))} />
-            )}
-            {every === 'month' && (
-              <SelectField
-                label={t('backups.form.day')}
-                value={day}
-                onChange={setDay}
-                options={Array.from({ length: 31 }, (_, index) => ({ value: String(index + 1), label: index === 30 ? t('backups.form.lastDay') : String(index + 1) }))}
-                error={errors.fields.day}
-              />
-            )}
-            {every === 'hour' ? (
-              <TextField label={t('backups.form.minute')} name="minute" type="number" min={0} max={59} value={minute} onChange={(event) => setMinute(event.target.value)} error={errors.fields.minute} />
-            ) : (
-              <TextField label={t('backups.form.time')} name="time" type="time" value={time} onChange={(event) => setTime(event.target.value)} error={errors.fields.time ?? errors.fields.hour} help={zone} />
-            )}
-          </div>
-        )}
+        <ScheduleField
+          value={schedule}
+          onChange={(value) => {
+            setSchedule(value)
+            // What the new line means takes the place of what was wrong.
+            setErrors(({ fields: { schedule: _, ...rest }, ...before }) => ({ ...before, fields: rest }))
+          }}
+          error={errors.fields.schedule}
+        />
         {mode === 'versions' && (
-          <TextField label={t('backups.form.keep')} name="keep" type="number" min={1} max={1000} inputMode="numeric" value={keep} onChange={(event) => setKeep(event.target.value)} error={errors.fields.keep} help={t(onlyStorage ? 'backups.form.keepStorage' : 'backups.form.keepHelp')} />
+          <TextField label={t('backups.form.keep')} name="keep" type="number" min={1} max={1000} inputMode="numeric" value={keep} onChange={(event) => setKeep(event.target.value)} error={errors.fields.keep} help={t('backups.form.keepHelp')} />
         )}
-        {kind !== 'panel' && <CheckField label={t('backups.form.stop')} help={t(onlyStorage ? 'backups.form.stopStorage' : 'backups.form.stopHelp')} checked={stop} onChange={(event) => setStop(event.target.checked)} />}
+        {kind !== 'panel' && <CheckField label={t('backups.form.stop')} help={t('backups.form.stopHelp')} checked={stop} onChange={(event) => setStop(event.target.checked)} />}
+        {!plan && <CheckField label={t('backups.form.now')} checked={now} onChange={(event) => setNow(event.target.checked)} />}
         <TextField label={t('backups.form.name')} name="name" value={name ?? suggested} onChange={(event) => setName(event.target.value)} error={errors.fields.name} maxLength={64} autoComplete="off" />
-        <details open={Boolean(errors.fields.mode || errors.fields.exclude || errors.fields.bandwidth || errors.fields.zone) || undefined}>
+        <details open={Boolean(errors.fields.mode || errors.fields.exclude) || undefined}>
           <summary className="cursor-pointer rounded text-[13px] font-medium text-ink">{t('backups.form.advanced')}</summary>
           <div className="mt-4 flex flex-col gap-4">
             <SelectField
@@ -222,9 +242,6 @@ function Fields({ plan, stacks, volumes, places, onClose, onDone }: FormProps & 
               error={errors.fields.mode}
             />
             <TextAreaField label={t('backups.form.exclude')} name="exclude" rows={3} value={exclude} onChange={(event) => setExclude(event.target.value)} error={errors.fields.exclude} help={t('backups.form.excludeHelp')} placeholder={'*.log\ncache/'} optional />
-            <TextField label={t('backups.form.bandwidth')} name="bandwidth" type="number" min={0} inputMode="numeric" value={bandwidth} onChange={(event) => setBandwidth(event.target.value)} error={errors.fields.bandwidth} help={t('backups.form.bandwidthHelp')} optional />
-            {every !== '' && <TextField label={t('backups.form.zone')} name="zone" value={zone} onChange={(event) => setZone(event.target.value)} error={errors.fields.zone} placeholder="America/Mexico_City" autoComplete="off" autoCapitalize="none" spellCheck={false} />}
-            <CheckField label={t('backups.form.compress')} help={t('backups.form.compressHelp')} checked={compress} onChange={(event) => setCompress(event.target.checked)} />
           </div>
         </details>
       </ModalBody>

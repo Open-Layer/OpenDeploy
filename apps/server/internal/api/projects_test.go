@@ -42,6 +42,9 @@ func TestProjects(t *testing.T) {
 		}
 	}
 	p.do("POST", here+"/projects", ProjectFields{Name: "Blog"}, operator).decode(t, &blog)
+	if shop.Network != "shop" || blog.Network != "blog" {
+		t.Errorf("the networks: %q %q", shop.Network, blog.Network)
+	}
 	of := func(project Project, rest string) string {
 		return fmt.Sprintf("%s/projects/%d%s", here, project.ID, rest)
 	}
@@ -108,6 +111,67 @@ func TestProjects(t *testing.T) {
 	p.do("GET", here+"/projects", nil, viewer).decode(t, &list)
 	if len(list) != 1 || list[0].Name != "Store" {
 		t.Errorf("list: %+v", list)
+	}
+}
+
+func TestTheNetworkOfAProject(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	p.engine.Pulled = []string{"nginx:1"}
+	networks := func() []string {
+		var out []string
+		list, _ := p.engine.Networks(t.Context())
+		for _, n := range list {
+			out = append(out, n.Name)
+		}
+		return out
+	}
+	create := func(name string) Project {
+		t.Helper()
+		var out Project
+		got := p.do("POST", here+"/projects", ProjectFields{Name: name}, admin)
+		got.decode(t, &out)
+		if got.Code != http.StatusCreated {
+			t.Fatalf("%s: %d %s", name, got.Code, got.Body)
+		}
+		return out
+	}
+	shop := create("Tienda Ñandú, 2ª")
+	if shop.Network != "tienda-nandu-2" || !slices.Contains(networks(), shop.Network) {
+		t.Errorf("the network is %q, of %v", shop.Network, networks())
+	}
+	// A name that somebody has, and the ones of the engine.
+	for name, want := range map[string]string{"tienda nandu 2": "tienda-nandu-2-2", "Host": "project-host", "日本": "project"} {
+		if got := create(name); got.Network != want {
+			t.Errorf("the network of %s is %q, and not %q", name, got.Network, want)
+		}
+	}
+
+	// It goes with the project, but not while a container has it.
+	drop := func(project Project) {
+		t.Helper()
+		if got := p.do("DELETE", fmt.Sprintf("%s/projects/%d", here, project.ID), nil, admin); got.Code != http.StatusNoContent {
+			t.Fatalf("delete: %d %s", got.Code, got.Body)
+		}
+	}
+	drop(shop)
+	if slices.Contains(networks(), shop.Network) {
+		t.Error("the network of the project stays")
+	}
+	used := create("Used")
+	p.engine.Add(docker.Container{Name: "web", Spec: docker.ContainerSpec{Image: "nginx:1"}})
+	if err := p.engine.ConnectNetwork(t.Context(), used.Network, docker.NetworkConnection{Container: "web"}, docker.ChangeOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	drop(used)
+	if !slices.Contains(networks(), used.Network) {
+		t.Error("the network of a container is gone")
+	}
+
+	// Without Docker there is a project, and no network.
+	p.engine.Fail(docker.ErrUnavailable)
+	if got := create("Alone"); got.Network != "" {
+		t.Errorf("without Docker the network is %q", got.Network)
 	}
 }
 

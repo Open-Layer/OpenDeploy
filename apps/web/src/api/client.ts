@@ -16,6 +16,11 @@ export type CallName = {
   [Name in OperationName]: (typeof operations)[Name]['kind'] extends 'json' ? Name : never
 }[OperationName]
 
+/** The operations that answer with a file. */
+export type FileName = {
+  [Name in OperationName]: (typeof operations)[Name]['kind'] extends 'file' ? Name : never
+}[OperationName]
+
 type Empty = Record<string, never>
 
 /** What an operation needs. The parts that it does not use can be left out. */
@@ -120,15 +125,13 @@ export async function problemOf(response: Response): Promise<ApiError> {
   return new ApiError(response.status, 'unknown', response.statusText)
 }
 
-/** Calls an operation of the API and returns its result. */
-export async function call<Name extends CallName>(
-  name: Name,
-  ...[input]: Arguments<Name>
-): Promise<Operations[Name]['result']> {
-  const parts = (input ?? {}) as { path?: Values; query?: Values; body?: unknown }
+type Parts = { path?: Values; query?: Values; body?: unknown }
+
+/** Sends a request, and fails with the error of the API when it refuses. */
+async function send(name: OperationName, accept: string, parts: Parts): Promise<Response> {
   let response: Response
   try {
-    response = await fetch(urlOf(name, parts.path, parts.query), requestOf(name, 'application/json', parts.body))
+    response = await fetch(urlOf(name, parts.path, parts.query), requestOf(name, accept, parts.body))
   } catch {
     throw new ApiError(0, 'network', 'the panel does not answer')
   }
@@ -139,6 +142,26 @@ export async function call<Name extends CallName>(
     }
     throw error
   }
+  return response
+}
+
+/** Calls an operation of the API that answers with a file. */
+export async function callFile<Name extends FileName>(name: Name, input: Input<Name>): Promise<Blob> {
+  const response = await send(name, 'application/octet-stream, application/problem+json', input as Parts)
+  try {
+    return await response.blob()
+  } catch {
+    // The connection ended before the file did.
+    throw new ApiError(0, 'network', 'the file is not complete')
+  }
+}
+
+/** Calls an operation of the API and returns its result. */
+export async function call<Name extends CallName>(
+  name: Name,
+  ...[input]: Arguments<Name>
+): Promise<Operations[Name]['result']> {
+  const response = await send(name, 'application/json', (input ?? {}) as Parts)
   if (response.status === 204) {
     // The result of an operation without content is void.
     return undefined as unknown as Operations[Name]['result']

@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { ContainersUsage, ContainerSummary } from '../api/schema.ts'
 import { useStream } from '../api/useStream.ts'
-import { AlertIcon, ArrowLeftIcon, CloseIcon, MoreIcon, PencilIcon, PlusIcon, ProjectsIcon, TrashIcon } from '../components/icons.tsx'
+import { AlertIcon, ArrowLeftIcon, CloseIcon, MoreIcon, NetworksIcon, PencilIcon, PlusIcon, ProjectsIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
@@ -130,6 +130,14 @@ export function ProjectPage({ id }: { id: number }) {
             <h1 className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere text-ink">{project.name}</h1>
             {things.data && !nothing && <HealthBadges project={project} containers={things.data.containers} />}
           </div>
+          {project.network !== '' && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-muted">
+              <NetworksIcon className="size-4 shrink-0" />
+              <span>
+                {t('projects.network')} <span className="font-mono text-xs break-all text-ink">{project.network}</span>
+              </span>
+            </p>
+          )}
           {project.description !== '' && <p className="mt-1 max-w-3xl text-sm wrap-anywhere whitespace-pre-line text-muted">{project.description}</p>}
         </div>
         {write && (

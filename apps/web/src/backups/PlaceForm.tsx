@@ -5,7 +5,7 @@ import type { BackupPlace, BackupPlaceFields, BackupPlaceFound } from '../api/sc
 import { CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Code } from '../components/ui/Facts.tsx'
-import { CheckField, FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
+import { CheckField, FormError, PasswordField, SelectField, TextAreaField, TextField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -16,7 +16,7 @@ import { Line } from '../servers/Trouble.tsx'
 type Kind = BackupPlace['kind']
 
 const kinds: readonly Kind[] = ['ssh', 'rsync', 'folder', 's3']
-const fields = ['name', 'address', 'port', 'username', 'area', 'region', 'path', 'secret', 'key'] as const
+const fields = ['name', 'address', 'port', 'username', 'area', 'region', 'path', 'secret', 'key', 'flags'] as const
 
 interface FormProps {
   /** The place to change. Without it, the form adds one. */
@@ -58,6 +58,7 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
   const [region, setRegion] = useState(place?.region ?? '')
   const [path, setPath] = useState(place?.path ?? '')
   const [secret, setSecret] = useState('')
+  const [flags, setFlags] = useState((place?.flags ?? []).join('\n'))
   const [only, setOnly] = useState((place?.server ?? 0) !== 0)
   const [found, setFound] = useState<BackupPlaceFound>()
   const [busy, setBusy] = useState(false)
@@ -82,7 +83,7 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
     ...(kind !== 'folder' && { address: address.trim(), username: username.trim() }),
     ...(remote && { port: /^\d+$/.test(port.trim()) ? Number(port) : 0 }),
     ...((kind === 'rsync' || kind === 's3') && { area: area.trim(), secret }),
-    ...(kind === 's3' && { region: region.trim() }),
+    ...(kind === 's3' && { region: region.trim(), flags: flags.split('\n').map((line) => line.trim()).filter(Boolean) }),
     ...(needsKey && key.data && { key: key.data.key }),
     path: path.trim(),
   }
@@ -135,7 +136,6 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
               value={address}
               onChange={change(setAddress)}
               error={errors.fields.address}
-              help={kind === 's3' ? t('backups.places.storageHelp') : undefined}
               placeholder={kind === 's3' ? 'https://s3.eu-west-1.amazonaws.com' : 'backups.example.com'}
               inputMode="url"
               {...plain}
@@ -193,6 +193,19 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
           {...plain}
           optional={kind === 's3' || kind === 'rsync'}
         />
+        {kind === 's3' && (
+          <TextAreaField
+            label={t('backups.places.flags')}
+            name="flags"
+            rows={3}
+            value={flags}
+            onChange={change(setFlags)}
+            error={errors.fields.flags}
+            help={t('backups.places.flagsHelp')}
+            placeholder={'--s3-storage-class STANDARD_IA\n--s3-acl private'}
+            optional
+          />
+        )}
         {needsKey && <NewKey line={key.data?.line} failed={key.error?.code} />}
         {place?.kind === 'ssh' && (
           <div role="group" aria-label={t('backups.places.key')} className="flex flex-col gap-1.5">
@@ -209,14 +222,12 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
                 <CheckIcon className="size-4 shrink-0" />
                 {t('backups.places.works')}
               </p>
-              <p className="text-muted">{t(`backups.places.owners.${found.owners}`)}</p>
               <p className="text-muted">
                 {t('backups.places.fingerprint')} <Code>{found.fingerprint}</Code>
               </p>
             </div>
           )}
         </div>
-        <p className="rounded-lg bg-raised px-4 py-3 text-[13px] text-muted">{t('backups.places.plain')}</p>
       </ModalBody>
       <ModalFooter>
         {busy && (

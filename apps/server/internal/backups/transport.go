@@ -27,6 +27,7 @@ const (
 	problemNoFolder    = "no_folder"
 	problemReadOnly    = "not_writable"
 	problemFull        = "full"
+	problemNoRoom      = "no_room"
 	problemPartial     = "partial"
 	problemGone        = "gone"
 	problemChanged     = "changed"
@@ -53,7 +54,7 @@ const (
 
 // Problems lists every one of them.
 var Problems = []string{
-	problemDenied, problemFingerprint, problemUnreachable, problemNoRsync, problemNoModule, problemNoBucket, problemNoFolder, problemReadOnly, problemFull,
+	problemDenied, problemFingerprint, problemUnreachable, problemNoRsync, problemNoModule, problemNoBucket, problemNoFolder, problemReadOnly, problemFull, problemNoRoom,
 	problemPartial, problemGone, problemChanged, problemStrange, problemSecret, problemNoPlace, problemNoData, problemNoVolume, problemNoStack, problemStack, problemStackAccess,
 	problemAccess, problemStops, problemStart, problemPrune, problemImage, problemDocker, problemInterrupted, problemHalf, problemReplaced, problemMoved, problemOther,
 }
@@ -111,35 +112,15 @@ func problemOf(err error) *Problem {
 	return out
 }
 
-// part is something that a copy has, in a folder of its own.
-type part struct {
-	// path is that folder, inside of the one of the copy, as volumes/data.
-	path string
-	// size is how much it has, or zero when nobody knows.
-	size int64
-}
-
+// volumesFolder has the ones of a copy, each one in its folder.
 const volumesFolder = "volumes"
 
-func volumePart(name string) part { return part{path: volumesFolder + "/" + name} }
-
-// send is how something is copied.
+// send is where a copy goes.
 type send struct {
 	folder, stamp string
-	// previous is the copy that the files that did not change are taken from, or
-	// empty. mirror writes over the one that is there.
-	previous string
-	mirror   bool
-	// parts are all of them, also the ones that are not copied yet.
-	parts []part
-
-	exclude   []string
-	bandwidth int
-	compress  bool
+	// expected is how large it can be, or zero when nobody knows.
+	expected int64
 }
-
-// sent is what a copy moved.
-type sent struct{ size, moved int64 }
 
 // found is a copy that a place has.
 type found struct {
@@ -155,23 +136,16 @@ type reporter func(done int64, percent int)
 type transport interface {
 	// check writes something in the place, reads it and deletes it.
 	check(ctx context.Context) (Found, error)
-	// repeats says that copying again only takes what changed.
-	repeats() bool
-	// begin makes the folder of a copy ready. The file that makes it complete goes
-	// away, and also what is not one of its parts.
-	begin(ctx context.Context, s send) error
-	// needs is what the container of a volume has to be able to do, and ready
-	// lets it reach the place.
-	needs() docker.CopierSpec
-	ready(ctx context.Context, copier docker.Copier) error
-	// send copies a folder of a container.
-	send(ctx context.Context, s send, p part, from docker.Copier, folder string, progress reporter) (sent, error)
-	// finish writes the file that makes a copy complete.
-	finish(ctx context.Context, s send, manifest []byte) error
+	// store writes a copy: the archive that pack makes, and then the file that pack
+	// returns, which makes the copy complete. If there is another copy in the
+	// folder, it is good until this one is. progress says how the archive goes to
+	// the place, after pack ends. It returns how much the archive has.
+	store(ctx context.Context, s send, pack func(out io.Writer) (description []byte, err error), progress reporter) (int64, error)
+	// manifest returns that file, and archive the archive.
 	manifest(ctx context.Context, folder, stamp string) ([]byte, error)
-	// fetch brings a part of a copy to a folder of a container, and deletes what
-	// the folder has besides it.
-	fetch(ctx context.Context, folder, stamp string, p part, into docker.Copier, path string, progress reporter) (sent, error)
+	archive(ctx context.Context, folder, stamp string, progress reporter) (io.ReadCloser, error)
+	// old returns a volume of a copy of v1.0.0, as an archive without compression.
+	old(ctx context.Context, folder, stamp, volume string, progress reporter) (io.ReadCloser, error)
 	remove(ctx context.Context, folder string, stamps []string) error
 	// find goes through the copies of the place.
 	find(ctx context.Context, each func(found) error) error
@@ -191,8 +165,10 @@ const (
 	latest = "latest"
 	// stampFormat is the folder of the others.
 	stampFormat = "20060102T150405Z"
-	// version is the one of the format of the copies.
-	version = 1
+	// version is the one of the format of the copies. The first one, of v1.0.0,
+	// has the files of each volume, or an archive for each one, and the panel
+	// still restores it.
+	version = 2
 )
 
 var (

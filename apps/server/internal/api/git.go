@@ -52,6 +52,7 @@ type Repository struct {
 	Description string     `json:"description" doc:"It can be empty."`
 	Private     bool       `json:"private"`
 	Branch      string     `json:"branch" doc:"The main one. Empty for a repository without a commit."`
+	Archived    bool       `json:"archived" doc:"Whether nobody can push to it anymore."`
 	ChangedAt   *time.Time `json:"changedAt"`
 }
 
@@ -205,7 +206,7 @@ func registerGit(reg *spec.Registry, deps Dependencies) {
 		}
 		out := make([]Repository, 0, len(found))
 		for _, r := range found {
-			out = append(out, Repository{Path: r.Path, Description: r.Description, Private: r.Private, Branch: r.Branch, ChangedAt: moment(r.ChangedAt)})
+			out = append(out, Repository{Path: r.Path, Description: r.Description, Private: r.Private, Archived: r.Archived, Branch: r.Branch, ChangedAt: moment(r.ChangedAt)})
 		}
 		return out, nil
 	})

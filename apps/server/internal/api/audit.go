@@ -155,7 +155,7 @@ func (deps Dependencies) audit(ctx context.Context, event string, attrs ...any) 
 // auditActions lists what the entries of the audit log can be about, and their
 // areas.
 func auditActions(reg *spec.Registry) (actions, areas []string) {
-	actions = []string{audit.ActionRead, audit.ActionRecover, audit.ActionTerminal}
+	actions = []string{audit.ActionRead, audit.ActionRecover, audit.ActionTerminal, audit.ActionFile, audit.ActionDownload}
 	for _, op := range reg.Operations() {
 		if op.Changes() {
 			actions = append(actions, op.ID)

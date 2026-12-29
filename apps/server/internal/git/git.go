@@ -252,6 +252,12 @@ func failure(host Host, response *http.Response) error {
 
 // ask sends a request and reads its answer into out, when there is one.
 func (c *Client) ask(ctx context.Context, host Host, in call, out any) error {
+	_, err := c.answer(ctx, host, in, out)
+	return err
+}
+
+// answer is ask, and returns also the headers.
+func (c *Client) answer(ctx context.Context, host Host, in call, out any) (http.Header, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, requestTime, errSilent)
 	defer cancel()
 	if in.accept == "" {
@@ -259,23 +265,23 @@ func (c *Client) ask(ctx context.Context, host Host, in call, out any) error {
 	}
 	response, err := c.open(ctx, host, in)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = response.Body.Close() }()
 	if out == nil {
-		return nil
+		return response.Header, nil
 	}
 	content, err := io.ReadAll(io.LimitReader(response.Body, maxAnswer+1))
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnreachable, err)
+		return nil, fmt.Errorf("%w: %w", ErrUnreachable, err)
 	}
 	if len(content) > maxAnswer {
-		return fmt.Errorf("%w: the answer is too long", ErrStrange)
+		return nil, fmt.Errorf("%w: the answer is too long", ErrStrange)
 	}
 	if err := json.Unmarshal(content, out); err != nil {
-		return fmt.Errorf("%w: the answer is not the expected one", ErrStrange)
+		return nil, fmt.Errorf("%w: the answer is not the expected one", ErrStrange)
 	}
-	return nil
+	return response.Header, nil
 }
 
 // errSilent is the cause of a request that ends because nobody answers.

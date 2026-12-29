@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -473,6 +474,66 @@ func TestAClientThatDoesNotReadLosesItsStream(t *testing.T) {
 	case <-ended:
 	case <-time.After(10 * time.Second):
 		t.Error("the stream goes on with a client that does not read")
+	}
+}
+
+func TestDownload(t *testing.T) {
+	reg := NewRegistry(Info{}, "/api")
+	reg.Authorizer = func(*http.Request, *Operation) (context.Context, error) { return nil, nil }
+	var lock sync.Mutex
+	var ended []error
+	reg.Watch = func(r *http.Request, _ *Operation) (context.Context, func(error)) {
+		return r.Context(), func(err error) {
+			lock.Lock()
+			defer lock.Unlock()
+			ended = append(ended, err)
+		}
+	}
+	Download(reg, Operation{ID: "files.get", Method: http.MethodGet, Path: "/file", Tag: "t", Summary: "s", Permission: "p"}, func(_ context.Context, in *struct {
+		How string `query:"how"`
+	}, begin func(string, int64) io.Writer) error {
+		if in.How == "missing" {
+			return NotFound("file.missing", "no")
+		}
+		_, err := io.WriteString(begin("año \"1\".txt", 5), "hello"[:len("hello")-len(in.How)])
+		if in.How != "" {
+			err = errors.New("it ended")
+		}
+		return err
+	})
+	server := httptest.NewServer(reg.Handler())
+	defer server.Close()
+	get := func(how string) (*http.Response, string, error) {
+		t.Helper()
+		answer, err := http.Get(server.URL + "/api/file?how=" + how)
+		if err != nil {
+			return nil, "", err
+		}
+		defer func() { _ = answer.Body.Close() }()
+		content, err := io.ReadAll(answer.Body)
+		return answer, string(content), err
+	}
+	answer, content, err := get("")
+	if err != nil || content != "hello" || answer.Header.Get("Content-Disposition") != `attachment; filename*=utf-8''a%C3%B1o%20%221%22.txt` || answer.ContentLength != 5 {
+		t.Errorf("a file: %q %v %v", content, answer.Header, err)
+	}
+	if answer, content, err := get("missing"); err != nil || answer.StatusCode != http.StatusNotFound || !strings.Contains(content, "file.missing") {
+		t.Errorf("one that does not exist: %v %s %v", answer, content, err)
+	}
+	// The client sees that it is not complete.
+	if _, content, err := get("cut"); err == nil {
+		t.Errorf("a file that ends in the middle: %q", content)
+	}
+	// The client can have its answer before the request ends here. It can ask
+	// twice for the last one.
+	server.Close()
+	lock.Lock()
+	defer lock.Unlock()
+	if len(ended) < 3 || ended[0] != nil || ended[1] == nil || ended[2] == nil {
+		t.Errorf("the requests ended with %v", ended)
+	}
+	if text := string(reg.OpenAPI()); !strings.Contains(text, `"contentMediaType": "application/octet-stream"`) {
+		t.Errorf("the contract does not say that it is a file: %s", text)
 	}
 }
 

@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { anonymous, api, asAdmin, createUser, expect, logIn, test, type Credentials } from './support.ts'
+import { anonymous, api, asAdmin, createUser, expect, logIn, showVariables, test, type Credentials } from './support.ts'
 
 // The form of a stack: the editor of its Compose file, and what the panel
 // says about it. The panel reads the file before it asks Docker, so these
@@ -67,16 +67,21 @@ test('the keyboard undoes what the editor wrote', async ({ page }) => {
 
 test('a person with only a keyboard can leave the editor', async ({ page }) => {
   const { file, variables } = await openForm(page)
+  await expect(variables).toHaveCount(0)
+  await showVariables(page)
   await file.focus()
   await expect(file).toHaveAccessibleDescription(/press Escape and then Tab/)
   await page.keyboard.press('Tab')
   await expect(file).toBeFocused()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Tab')
+  const toggle = page.getByRole('button', { name: 'Hide the variables' })
+  await expect(toggle).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(variables).toBeFocused()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Shift+Tab')
-  await expect(file).toBeFocused()
+  await expect(toggle).toBeFocused()
 })
 
 test('the form says what is missing, and takes the person there', async ({ page }) => {
@@ -137,6 +142,7 @@ test('a mistake in the variables is explained under them', async ({ page }) => {
   const { name, file, variables } = await openForm(page)
   await name.fill('mistakes')
   await file.fill('services:\n  web:\n    image: "nginx:$TAG"\n')
+  await showVariables(page)
   await variables.fill('TAG=1\nnot a variable\n')
   await page.getByRole('button', { name: 'Review' }).click()
   await expect(variables).toHaveAttribute('aria-invalid', 'true')

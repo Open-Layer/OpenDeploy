@@ -1,11 +1,12 @@
-import { docker, image, needImage, removeContainers, runContainer, testLabels, testName } from './docker.ts'
-import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
+import { docker, forgetCopier, image, needImage, removeContainers, runContainer, testLabels, testName } from './docker.ts'
+import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test, textOf, type Credentials } from './support.ts'
 
 // The images, the volumes and the networks, against a real Docker.
 
 test.skip(!dockerHost, 'needs a Docker: ODTEST_DOCKER_HOST, on a disposable machine')
 
 const run = testName()
+const started = Math.floor(Date.now() / 1000)
 
 test.beforeAll(async () => {
   if (dockerHost) {
@@ -20,6 +21,8 @@ test.afterAll(async () => {
     await docker('DELETE', `/images/${run}:two`)
     await docker('DELETE', `/volumes/${run}-data?force=1`)
     await docker('DELETE', `/networks/${run}-net`)
+    await docker('DELETE', `/volumes/${run}-files?force=1`)
+    await forgetCopier(started)
   }
 })
 
@@ -105,6 +108,52 @@ test('a volume is created, used and deleted', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Delete the volume' }).click()
   await expect(dialog).toBeHidden()
   await expect(card).toBeHidden()
+})
+
+test('the files of a volume are explored, read and downloaded', async ({ page }) => {
+  // The first time, the server builds the image that reads them.
+  test.slow()
+  const name = `${run}-files`
+  const maker = `${run}-maker`
+  await docker('POST', '/volumes/create', { Name: name, Labels: testLabels })
+  await runContainer(maker, {
+    binds: [`${name}:/data`],
+    command: ['sh', '-c', 'mkdir -p "/data/my site/empty"; echo "<h1>hello</h1>" > "/data/my site/index.html"; head -c 3000 /dev/zero > /data/image; ln -s /etc/passwd /data/link; exec sleep 600'],
+  })
+  await page.goto('/volumes')
+  await page.getByRole('group', { name, exact: true }).getByRole('button', { name: `Actions for ${name}` }).click()
+  await page.getByRole('menuitem', { name: 'Browse the files' }).click()
+  const dialog = page.getByRole('dialog', { name })
+  const files = dialog.getByRole('list', { name: 'Files' }).getByRole('listitem')
+  await expect(files).toHaveText([/^my site/, /^image/, /^link → \/etc\/passwd/], { timeout: 90_000 })
+  // A link can go to anywhere, so it says where and does not open.
+  await expect(files.nth(2).getByRole('button')).toHaveCount(0)
+
+  await files.nth(0).getByRole('button', { name: 'my site' }).click()
+  await expect(files).toHaveText([/^empty/, /^index\.html/])
+  await files.nth(1).getByRole('button', { name: 'index.html', exact: true }).click()
+  await expect(dialog.getByText('<h1>hello</h1>')).toBeVisible()
+  const waiting = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click()
+  const file = await waiting
+  expect(file.suggestedFilename()).toBe('index.html')
+  expect(await textOf(file)).toBe('<h1>hello</h1>\n')
+
+  const where = dialog.getByRole('navigation', { name: 'Current folder' })
+  await where.getByRole('button', { name: 'my site' }).click()
+  await files.nth(0).getByRole('button', { name: 'empty' }).click()
+  await expect(dialog.getByText('This folder is empty.')).toBeVisible()
+  await where.getByRole('button', { name: 'Volume' }).click()
+  await files.nth(1).getByRole('button', { name: 'image', exact: true }).click()
+  await expect(dialog.getByText('This file is not text.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  // The audit log says who read each file.
+  const log = await (await api(page).get('/api/v1/audit?action=volumes.download')).text()
+  expect(log).toContain('/my site/index.html')
+  await removeContainers(maker)
+  await docker('DELETE', `/volumes/${name}?force=1`)
 })
 
 test('a network is created, and containers join it and leave it', async ({ page }) => {

@@ -2,7 +2,7 @@ import type { Backup, BackupPlaceName, BackupRun } from '../api/schema.ts'
 import { Badge, type Tone } from '../components/ui/Badge.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatPercent } from '../lib/format.ts'
-import { ownZone, scheduleText } from './schedule.ts'
+import { scheduleText } from './schedule.ts'
 
 /** The pages of the backups of a server. */
 export const backupsPath = '/backups'
@@ -24,6 +24,11 @@ export function isThere(run: BackupRun): boolean {
 /** Whether a copy can come back. The one of the panel only by hand. */
 export function isUseful(run: BackupRun): boolean {
   return isThere(run) && run.state === 'done'
+}
+
+/** How much a copy uses in its place. */
+export function spaceOf(run: BackupRun): number {
+  return run.action === 'copy' && run.sent > 0 ? run.sent : run.size
 }
 
 /** Why a complete copy cannot come back, or nothing. */
@@ -100,14 +105,8 @@ export function WhatOf({ plan }: { plan: Backup }) {
 /** When a plan runs, in one line. */
 export function WhenOf({ plan }: { plan: Backup }) {
   const { t, locale } = useI18n()
-  const text = plan.enabled ? scheduleText(locale, plan) : ({ key: 'manual' } as const)
-  const elsewhere = text.key !== 'manual' && plan.zone && plan.zone !== ownZone() ? ` (${plan.zone})` : ''
-  return (
-    <>
-      {'params' in text ? t(`backups.schedule.${text.key}`, text.params) : t('backups.schedule.manual')}
-      {elsewhere}
-    </>
-  )
+  const text = scheduleText(locale, plan.enabled ? (plan.schedule ?? '') : '')
+  return <>{'params' in text ? t(`backups.schedule.${text.key}`, text.params) : t('backups.schedule.manual')}</>
 }
 
 /** The names of the places of a plan. One that the person cannot see stays without a name. */

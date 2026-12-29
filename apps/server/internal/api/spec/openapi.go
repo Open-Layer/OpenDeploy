@@ -214,6 +214,13 @@ func (reg *Registry) operationDoc(op *Operation) map[string]any {
 			},
 		}
 		doc["x-event"] = reg.schemas.of(op.output, rules{})
+	case KindFile:
+		responses["200"] = map[string]any{
+			"description": "The content of the file. An answer that ends before its length is not complete.",
+			"content": map[string]any{
+				FileType: map[string]any{"schema": map[string]any{"type": "string", "contentMediaType": FileType}},
+			},
+		}
 	case KindRaw:
 		responses["101"] = map[string]any{"description": "The connection changes protocol. The description of the operation explains its messages."}
 	}

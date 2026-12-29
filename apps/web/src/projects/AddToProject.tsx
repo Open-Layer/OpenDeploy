@@ -7,7 +7,7 @@ import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
-import type { Item } from './projects.ts'
+import { canJoin, type Item } from './projects.ts'
 import type { ProjectsState } from './state.tsx'
 
 interface AddToProjectProps {
@@ -25,10 +25,13 @@ export function AddToProject({ project, projects, items, onClose, onDone }: AddT
   const { call } = useServer()
   const { t } = i18n
   const [chosen, setChosen] = useState<readonly Item[]>([])
+  const [join, setJoin] = useState(true)
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
   const same = (a: Item) => (b: Item) => a.kind === b.kind && a.name === b.name
+
+  const joining = chosen.filter((item) => canJoin(item.networks, project.network))
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -37,6 +40,9 @@ export function AddToProject({ project, projects, items, onClose, onDone }: AddT
     try {
       for (const item of chosen) {
         await call('projectsAdd', { path: { project: project.id, kind: item.kind, name: item.name } })
+      }
+      for (const item of join ? joining : []) {
+        await call('networksConnect', { path: { id: project.network }, body: { container: item.name } })
       }
       onDone()
     } catch (error) {
@@ -84,6 +90,7 @@ export function AddToProject({ project, projects, items, onClose, onDone }: AddT
             )
           )
         })}
+        {joining.length > 0 && <CheckField label={t('projects.join', { network: project.network })} help={t('projects.joinHelp')} checked={join} onChange={(event) => setJoin(event.target.checked)} />}
       </ModalBody>
       <ModalFooter>
         <Button onClick={onClose}>{t('common.cancel')}</Button>

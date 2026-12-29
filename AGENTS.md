@@ -70,6 +70,12 @@ intelligence, and code without Git. See docs/adr/0019 to
 other projects, a script that installs the panel, and a
 public website. See docs/adr/0025 to 0027.
 
+v1.1.0 is what the maintainer asks for after using v1.0.0:
+backups in one file, with a schedule of cron and more flags
+for S3, the files of the volumes, a network for each
+project, and a simpler interface. See docs/adr/0028 and
+0029, and docs/ROADMAP.md.
+
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
 done. Update docs/ROADMAP.md in the same change that
@@ -111,10 +117,17 @@ completes a feature.
 - A copy of a volume has its secrets. What a person
   writes is an argument of rsync or a file, and never a
   command. A container that copies has one volume at
-  most, and with it no key and no folder of the server.
+  most, and with it no key, no network and no folder of the
+  server.
   A copy only deletes the folders of its own plan, and a
   restoration that did not end leaves its applications
-  stopped. See docs/adr/0014-backups.md.
+  stopped. A copy is one archive, and the ones of v1.0.0 are
+  still restored. See docs/adr/0014-backups.md and
+  docs/adr/0028-one-file-backups.md.
+- apps/server/internal/files only reads a volume, with a
+  container that has nothing else. It never follows a link,
+  and what a person writes is only a path. See
+  docs/adr/0029-files-of-the-volumes.md.
 - An operation about a server has it in its path, and
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
@@ -245,7 +258,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v1.0.0 is
+Everything in the scope of v0.1.0 to v1.1.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. The image is in
 ghcr.io/open-layer/opendeploy, and the website in

@@ -149,7 +149,6 @@ export function UsageHistory({ container }: { container?: string }) {
               />
             )}
           </div>
-          <p className="mt-3 text-[13px] text-faint">{t('history.help')}</p>
         </>
       )}
     </section>

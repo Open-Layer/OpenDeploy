@@ -1,7 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { Volume } from '../api/schema.ts'
-import { EyeIcon, PlusIcon, TrashIcon, VolumesIcon } from '../components/icons.tsx'
+import { EyeIcon, PlusIcon, ProjectsIcon, TrashIcon, VolumesIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
@@ -23,6 +23,7 @@ import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
+import { VolumeFiles } from '../volumes/VolumeFiles.tsx'
 
 function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const i18n = useI18n()
@@ -96,7 +97,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
 }
 
 type Filter = 'all' | 'used' | 'unused'
-type Dialog = { kind: 'create' } | { kind: 'inspect' | 'delete'; volume: Volume }
+type Dialog = { kind: 'create' } | { kind: 'inspect' | 'files' | 'delete'; volume: Volume }
 
 /** The volumes, where the containers keep their data. */
 export function VolumesPage() {
@@ -120,6 +121,8 @@ export function VolumesPage() {
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   const write = can('resources.write')
+  // The panel keeps its own data for itself.
+  const explores = (volume: Volume) => can('containers.exec') && !volume.panel && !volume.internal && (!volume.onHost || can('host.access'))
 
   const all = list.data ?? []
   const found = all.filter((volume) => matches(search, volume.name, volume.stack, ...volume.usedBy))
@@ -190,6 +193,9 @@ export function VolumesPage() {
                 const actions: Action[] = [
                   { label: t('common.inspect'), icon: <EyeIcon className="size-4" />, onSelect: () => setDialog({ kind: 'inspect', volume }) },
                 ]
+                if (explores(volume)) {
+                  actions.unshift({ label: t('volumes.files.action'), icon: <ProjectsIcon className="size-4" />, onSelect: () => setDialog({ kind: 'files', volume }) })
+                }
                 if (write && !volume.panel) {
                   actions.push({ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDialog({ kind: 'delete', volume }) })
                 }
@@ -199,7 +205,7 @@ export function VolumesPage() {
                       name={nameOf(volume)}
                       detail={volume.driver}
                       actions={actions}
-                      onOpen={() => setDialog({ kind: 'inspect', volume })}
+                      onOpen={() => setDialog({ kind: explores(volume) ? 'files' : 'inspect', volume })}
                       badges={badges(volume)}
                     >
                       <p className="font-medium text-ink tabular-nums">{sizeOf(volume)}</p>
@@ -216,18 +222,19 @@ export function VolumesPage() {
       <Modal
         open={dialog !== undefined}
         onClose={close}
-        size={dialog?.kind === 'inspect' ? 'lg' : 'md'}
+        size={dialog?.kind === 'files' ? 'xl' : dialog?.kind === 'inspect' ? 'lg' : 'md'}
         title={
           dialog === undefined
             ? ''
             : dialog.kind === 'create'
               ? t('volumes.createTitle')
-              : dialog.kind === 'inspect'
+              : dialog.kind === 'inspect' || dialog.kind === 'files'
                 ? nameOf(dialog.volume)
                 : t('volumes.delete.title', { name: nameOf(dialog.volume) })
         }
       >
         {dialog?.kind === 'create' && <CreateDialog onClose={close} onDone={reload} />}
+        {dialog?.kind === 'files' && <VolumeFiles volume={dialog.volume.name} />}
         {dialog?.kind === 'inspect' && (
           <ModalBody>
             <Facts>

@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -12,7 +14,9 @@ import (
 	"time"
 
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/rbac"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/store"
 )
 
 func TestImages(t *testing.T) {
@@ -155,6 +159,72 @@ func TestVolumes(t *testing.T) {
 	}
 	if missing := p.do("GET", here+"/volumes/mine", nil, viewer); missing.Code != http.StatusNotFound || missing.code(t) != "volume.not_found" {
 		t.Errorf("a volume that does not exist: %d %s", missing.Code, missing.Body)
+	}
+}
+
+func TestTheFilesOfAVolume(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	_, viewer := p.member(admin, "viewer", rbac.Viewer)
+	p.engine.StoredVolumes = []docker.Volume{{Name: "data", Driver: "local"}, {Name: "root", Driver: "local", OnHost: true}}
+	content := "\x00the data"
+	p.engine.CopierStream = func(_ context.Context, _ *dockertest.Copier, command []string, _ io.Reader, output io.Writer) (int, string, error) {
+		kind, inside := "d", ""
+		switch {
+		case command[0] == "head":
+			_, err := io.WriteString(output, content)
+			return 0, "", err
+		case command[1] == "/volume/gone":
+			return 1, "find: No such file or directory", nil
+		case command[1] != "/volume":
+			kind = "f"
+		case command[3] == "1":
+			inside = "f\x009\x001798416000.5\x00640\x001\x002\x00a \"b\".bin\x00\x00"
+		}
+		_, err := io.WriteString(output, kind+"\x009\x001798416000.5\x00755\x000\x000\x00\x00\x00"+inside)
+		return 0, "", err
+	}
+	var folder VolumeFolder
+	p.do("GET", here+"/volumes/data/files?path=//", nil, operator).decode(t, &folder)
+	if folder.Path != "/" || len(folder.Entries) != 1 || folder.Entries[0].Name != `a "b".bin` || folder.Entries[0].Mode != "0640" || folder.Entries[0].Size != 9 {
+		t.Errorf("the folder is %+v", folder)
+	}
+	var file VolumeFile
+	p.do("GET", here+"/volumes/data/file?path=/a", nil, operator).decode(t, &file)
+	if !file.Binary || file.Text != "" || file.Size != 9 {
+		t.Errorf("the file is %+v", file)
+	}
+	got := p.do("GET", here+"/volumes/data/download?path="+url.QueryEscape(`/a "b".bin`), nil, operator)
+	if got.Code != http.StatusOK || got.Body.String() != content || got.Header().Get("Content-Length") != "9" || got.Header().Get("Content-Disposition") != `attachment; filename="a \"b\".bin"` || got.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("the download is %d %q %v", got.Code, got.Body, got.Header())
+	}
+	for path, code := range map[string]string{
+		"/volumes/data/files?path=/gone": "volume_file.not_found", "/volumes/data/download?path=/gone": "volume_file.not_found", "/volumes/data/files?path=/a": "volume_file.not_a_folder", "/volumes/data/file": "volume_file.not_a_file",
+		"/volumes/other/files": "volume.not_found", "/volumes/root/files": "container.host_access",
+	} {
+		if refused := p.do("GET", here+path, nil, operator); refused.Code < 400 || refused.code(t) != code {
+			t.Errorf("%s: %d %s, want %s", path, refused.Code, refused.Body, code)
+		}
+	}
+	if allowed := p.do("GET", here+"/volumes/root/files", nil, admin); allowed.Code != http.StatusOK {
+		t.Errorf("an administrator does not see a volume with access: %d %s", allowed.Code, allowed.Body)
+	}
+	for _, name := range []string{"files", "file", "download"} {
+		if refused := p.do("GET", here+"/volumes/data/"+name, nil, viewer); refused.Code != http.StatusForbidden {
+			t.Errorf("a viewer sees the %s of a volume: %d", name, refused.Code)
+		}
+	}
+	entries, err := p.store.Audit(t.Context(), store.AuditFilter{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, e := range entries {
+		seen[e.Action+" "+e.Outcome]++
+	}
+	if seen["volumes.file done"] != 1 || seen["volumes.download done"] != 1 || seen["volumes.file refused"] != 1 || seen["volumes.download refused"] != 1 {
+		t.Errorf("the audit log has %v", seen)
 	}
 }
 

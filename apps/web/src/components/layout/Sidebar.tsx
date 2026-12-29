@@ -1,4 +1,6 @@
-import { useId, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
+import { call } from '../../api/client.ts'
+import { useQuery } from '../../api/query.ts'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { cx } from '../../lib/cx.ts'
 import { readStored, writeStored } from '../../lib/storage.ts'
@@ -28,6 +30,19 @@ export function Brand({ inBar = false }: { inBar?: boolean }) {
       <Logo />
       <span className={cx(inBar && 'max-[23rem]:sr-only')}>{t('app.name')}</span>
     </Link>
+  )
+}
+
+/** The version of the panel, beside its name. */
+export function Version() {
+  const { t } = useI18n()
+  const { data } = useQuery(useCallback(() => call('metaVersion'), []))
+  return (
+    data && (
+      <span aria-label={t('app.version', { version: data.version })} role="note" className="min-w-0 truncate rounded-full border border-line px-2 py-0.5 text-xs text-muted tabular-nums">
+        {/^\d/.test(data.version) ? `v${data.version}` : data.version}
+      </span>
+    )
   )
 }
 
@@ -151,8 +166,9 @@ export function SectionMenu({ onNavigate }: { onNavigate?: () => void }) {
 export function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-dvh flex-col gap-6 overflow-y-auto border-r border-line bg-surface px-3 py-4 lg:flex">
-      <div className="px-2">
+      <div className="flex items-center justify-between gap-2 px-2">
         <Brand />
+        <Version />
       </div>
       <SectionMenu />
     </aside>

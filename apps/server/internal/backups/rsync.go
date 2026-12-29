@@ -10,35 +10,26 @@ import (
 	"io"
 	"net"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/remote"
 )
 
-// The files of a job in its container. None of them is a secret, because a
-// container that has a volume can be made to read any file: see
-// docker.CopierSpec. The key of SSH is in the memory of its agent, and rsync
-// reads the password from its input.
+// The files of a job in its container, which never has a volume. The key of SSH
+// is in the memory of its agent, and rsync reads the password from its input.
 const (
-	sshFolder    = docker.CopierJob + "/ssh"
-	sshConfig    = sshFolder + "/config"
-	sshHosts     = sshFolder + "/known_hosts"
-	sshAgent     = docker.CopierJob + "/agent"
-	serviceFile  = docker.CopierJob + "/service/rsyncd.conf"
-	serviceUsers = docker.CopierJob + "/service/users"
-	panelFolder  = docker.CopierJob + "/" + kindPanel
-	newFolder    = docker.CopierJob + "/new"
-	probeFolder  = docker.CopierJob + "/probe"
-	backFolder   = docker.CopierJob + "/back"
-	foundFolder  = docker.CopierJob + "/found"
-	foundNames   = docker.CopierJob + "/names"
-	emptyFolder  = docker.CopierEmpty + "/"
-	// servicePort is only for the containers of one copy.
-	servicePort = 8730
+	sshFolder   = docker.CopierJob + "/ssh"
+	sshConfig   = sshFolder + "/config"
+	sshHosts    = sshFolder + "/known_hosts"
+	sshAgent    = docker.CopierJob + "/agent"
+	newFolder   = docker.CopierJob + "/new"
+	probeFolder = docker.CopierJob + "/probe"
+	backFolder  = docker.CopierJob + "/back"
+	foundFolder = docker.CopierJob + "/found"
+	foundNames  = docker.CopierJob + "/names"
+	emptyFolder = docker.CopierEmpty + "/"
 	// probeOwner is a user that no server has.
 	probeOwner = 54321
 	probeText  = "OpenDeploy writes this file to test the place, and deletes it.\n"
@@ -47,8 +38,7 @@ const (
 // rsync is a place where rsync writes.
 type rsync struct {
 	place target
-	// desk is the container that has no volume. For a folder of the server, it is
-	// also the only one that has the folder.
+	// desk is the container that reaches the place, or that has its folder.
 	desk docker.Copier
 	// base is the folder of the place, as rsync writes it, and way are the
 	// options that reach it. password is what rsync reads, or empty.
@@ -58,8 +48,7 @@ type rsync struct {
 	keep     []string
 }
 
-func (r *rsync) repeats() bool { return true }
-func (r *rsync) close()        {}
+func (r *rsync) close() {}
 
 func openRsync(ctx context.Context, place target, desk docker.Copier) (*rsync, error) {
 	r := &rsync{place: place, desk: desk, keep: keepOptions(place.Keeps)}
@@ -72,80 +61,28 @@ func openRsync(ctx context.Context, place target, desk docker.Copier) (*rsync, e
 			user, r.password = place.Username+"@", place.secret
 		}
 		r.base = "rsync://" + user + net.JoinHostPort(place.Address, strconv.Itoa(place.Port)) + "/" + place.Area + "/" + strings.TrimPrefix(folderOf(place.Path), "/")
-	default:
-		r.base, r.password = fmt.Sprintf("rsync://copy@127.0.0.1:%d/place/", servicePort), rand.Text()
-		if err := r.serve(ctx); err != nil {
-			return nil, err
-		}
-	}
-	if place.Kind != KindSSH {
 		r.way = []string{"-s", "--contimeout=20"}
 		if r.password != "" {
 			r.way = append(r.way, "--password-file=-")
 		}
+	default:
+		r.base = docker.CopierFolder + "/"
 	}
-	return r, r.ready(ctx, desk)
+	return r, r.ready(ctx)
 }
 
-// serve starts the service of rsync that gives a folder of the server to the
-// containers of the volumes, which share the network of this one and have
-// nothing else of it.
-func (r *rsync) serve(ctx context.Context) error {
-	config := fmt.Sprintf(`uid = 0
-gid = 0
-use chroot = yes
-munge symlinks = no
-numeric ids = yes
-list = no
-reverse lookup = no
-[place]
-path = %s
-read only = no
-auth users = copy
-secrets file = %s
-`, docker.CopierFolder, serviceUsers)
-	for name, text := range map[string]string{serviceFile: config, serviceUsers: "copy:" + r.password + "\n"} {
-		if err := r.desk.Put(ctx, name, strings.NewReader(text), int64(len(text))); err != nil {
-			return err
-		}
-	}
-	if err := r.program(ctx, r.desk, "", "rsync", "--daemon", "--address=127.0.0.1", "--port="+strconv.Itoa(servicePort), "--config="+serviceFile); err != nil {
-		return err
-	}
-	// It takes a moment to answer.
-	var err error
-	for range 50 {
-		if err = r.program(ctx, r.desk, "", "rsync", "--contimeout=5", fmt.Sprintf("rsync://127.0.0.1:%d/", servicePort)); err == nil || ctx.Err() != nil {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-	return err
-}
-
-// program runs something that is not a copy.
-func (r *rsync) program(ctx context.Context, in docker.Copier, input string, command ...string) error {
-	code, said, err := in.Run(ctx, command, input, nil)
+// program runs something that is not rsync.
+func (r *rsync) program(ctx context.Context, input string, command ...string) error {
+	code, said, err := r.desk.Run(ctx, command, input, nil)
 	if err != nil {
 		return err
 	}
 	return explainRsync(code, said, false)
 }
 
-func (r *rsync) needs() docker.CopierSpec {
-	if r.place.Kind == KindFolder {
-		return docker.CopierSpec{Beside: r.desk.ID()}
-	}
-	return docker.CopierSpec{Network: true}
-}
-
-// ready gives the key of the place to a container. Only the memory of a program
-// has it.
-func (r *rsync) ready(ctx context.Context, copier docker.Copier) error {
+// ready gives the key of the place to the container. Only the memory of a
+// program has it.
+func (r *rsync) ready(ctx context.Context) error {
 	if r.place.Kind != KindSSH {
 		return nil
 	}
@@ -186,7 +123,7 @@ LogLevel INFO
 		{"", []string{"ssh-agent", "-a", sshAgent}},
 		{r.place.secret, []string{"env", "SSH_AUTH_SOCK=" + sshAgent, "ssh-add", "-q", "-"}},
 	} {
-		if err := r.program(ctx, copier, step.input, step.command...); err != nil {
+		if err := r.program(ctx, step.input, step.command...); err != nil {
 			return err
 		}
 	}
@@ -231,8 +168,8 @@ type how struct {
 	line  func(string)
 }
 
-// run runs rsync in a container.
-func (r *rsync) run(ctx context.Context, in docker.Copier, how how, args ...string) error {
+// run runs rsync in the container that reaches the place.
+func (r *rsync) run(ctx context.Context, how how, args ...string) error {
 	command := append([]string{"rsync", "--no-h", "--timeout=600"}, r.way...)
 	if how.files {
 		command = append(command, r.keep...)
@@ -241,7 +178,7 @@ func (r *rsync) run(ctx context.Context, in docker.Copier, how how, args ...stri
 	if r.password != "" {
 		input = r.password + "\n"
 	}
-	code, said, err := in.Run(ctx, append(command, args...), input, how.line)
+	code, said, err := r.desk.Run(ctx, append(command, args...), input, how.line)
 	if err != nil {
 		return err
 	}
@@ -297,87 +234,91 @@ func explainRsync(code int, said string, moves bool) error {
 	return problem(kind, strings.Join(lines[max(0, len(lines)-4):], "\n"))
 }
 
-// reader understands what rsync writes: its progress, and what it says at the
-// end.
-type reader struct {
-	sent     sent
-	progress reporter
-}
-
-func (o *reader) line(text string) {
-	number := func(text string) int64 {
-		text, _, _ = strings.Cut(strings.TrimSpace(text), " ")
-		value, _ := strconv.ParseInt(strings.ReplaceAll(text, ",", ""), 10, 64)
-		return value
-	}
-	if value, found := strings.CutPrefix(text, "Total file size: "); found {
-		o.sent.size = number(value)
-		return
-	}
-	if value, found := strings.CutPrefix(text, "Total transferred file size: "); found {
-		o.sent.moved = number(value)
-		return
-	}
-	fields := strings.Fields(text)
-	if o.progress == nil || len(fields) < 2 || !strings.HasSuffix(fields[1], "%") {
-		return
-	}
-	if percent, err := strconv.Atoi(strings.TrimSuffix(fields[1], "%")); err == nil {
-		o.progress(number(fields[0]), percent)
-	}
-}
-
-func (r *rsync) begin(ctx context.Context, s send) error {
-	// The folder has every part, empty, and only the user of the place enters it:
-	// the volumes can have files that nobody else should run.
-	folders := []string{newFolder}
-	args := []string{"-rp", "--delete-before"}
-	for _, p := range s.parts {
-		at := newFolder
-		for name := range strings.SplitSeq(p.path, "/") {
-			if at += "/" + name; !slices.Contains(folders, at) {
-				folders = append(folders, at)
-			}
+// progressOf reads the progress of rsync, as "1,234,567  45%  1.2MB/s  0:00:03".
+func progressOf(progress reporter) func(text string) {
+	return func(text string) {
+		fields := strings.Fields(text)
+		if len(fields) < 2 || !strings.HasSuffix(fields[1], "%") {
+			return
 		}
-		// What the part has stays for the one who copies it.
-		args = append(args, "--filter=P /"+p.path+"/**")
+		done, err := strconv.ParseInt(strings.ReplaceAll(fields[0], ",", ""), 10, 64)
+		if err != nil {
+			return
+		}
+		if percent, err := strconv.Atoi(strings.TrimSuffix(fields[1], "%")); err == nil {
+			progress(done, percent)
+		}
 	}
-	if err := r.program(ctx, r.desk, "", append([]string{"mkdir", "-p", "-m", "700"}, folders...)...); err != nil {
-		return err
-	}
-	if err := r.run(ctx, r.desk, how{}, "-rp", emptyFolder, r.base+s.folder+"/"); err != nil {
-		return err
-	}
-	return r.run(ctx, r.desk, how{}, append(args, newFolder+"/", r.base+s.folder+"/"+s.stamp+"/")...)
 }
 
-func (r *rsync) send(ctx context.Context, s send, p part, from docker.Copier, folder string, progress reporter) (sent, error) {
-	args := []string{"--stats", "--info=progress2", "--delete"}
-	for _, pattern := range s.exclude {
-		args = append(args, "--exclude="+pattern)
+func (r *rsync) store(ctx context.Context, s send, pack func(io.Writer) ([]byte, error), progress reporter) (int64, error) {
+	// A place that is not there says it here, before anything stops.
+	if err := r.run(ctx, how{}, "-rp", emptyFolder, r.base+s.folder+"/"); err != nil {
+		return 0, err
 	}
-	if s.bandwidth > 0 {
-		args = append(args, "--bwlimit="+strconv.Itoa(s.bandwidth))
+	// rsync needs the whole archive, so it waits in the disk of the server. In a
+	// folder of the server, it is written where it stays.
+	at := newFolder
+	if r.place.Kind == KindFolder {
+		at = r.base + s.folder + "/.new"
 	}
-	if s.compress && r.place.Kind != KindFolder {
-		args = append(args, "-z")
+	if err := r.program(ctx, "", "rm", "-rf", at); err != nil {
+		return 0, err
 	}
-	if s.previous != "" && !s.mirror {
-		// It starts from the folder of the part.
-		up := strings.Repeat("../", strings.Count(p.path, "/")+2)
-		args = append(args, "--link-dest="+up+s.previous+"/"+p.path+"/")
+	if err := r.program(ctx, "", "mkdir", "-m", "700", at); err != nil {
+		return 0, err
 	}
-	out := &reader{progress: progress}
-	err := r.run(ctx, from, how{files: true, moves: true, line: out.line}, append(args, folder+"/", r.base+s.folder+"/"+s.stamp+"/"+p.path+"/")...)
-	return out.sent, err
+	var description []byte
+	moved := &counter{}
+	err := passed(func(out io.Writer) (err error) {
+		description, err = pack(out)
+		return err
+	}, func(content io.Reader) error {
+		moved.from = content
+		return r.keepFile(ctx, at+"/"+archiveName, moved)
+	})
+	if err != nil {
+		if r.place.Kind == KindFolder {
+			_ = r.program(context.WithoutCancel(ctx), "", "rm", "-rf", at)
+		}
+		return moved.n, err
+	}
+	if err := r.keepFile(ctx, at+"/"+manifestName, bytes.NewReader(description)); err != nil {
+		return moved.n, err
+	}
+	if r.place.Kind == KindFolder {
+		return moved.n, r.replace(ctx, at, r.base+s.folder+"/"+s.stamp, r.base+s.folder+"/.old")
+	}
+	// The two files get their names at the end, one after the other.
+	return moved.n, r.run(ctx, how{line: progressOf(progress)}, "-rtpW", "--delay-updates", "--delete-after", "--info=progress2", at+"/", r.base+s.folder+"/"+s.stamp+"/")
 }
 
-func (r *rsync) finish(ctx context.Context, s send, content []byte) error {
-	file := docker.CopierJob + "/manifest/" + manifestName
-	if err := r.desk.Put(ctx, file, bytes.NewReader(content), int64(len(content))); err != nil {
+// keepFile writes a file of any size in the container.
+func (r *rsync) keepFile(ctx context.Context, name string, content io.Reader) error {
+	code, said, err := r.desk.Stream(ctx, []string{"dd", "of=" + name, "bs=1M", "conv=fsync"}, content, io.Discard)
+	if err != nil {
 		return err
 	}
-	return r.run(ctx, r.desk, how{files: true}, file, r.base+s.folder+"/"+s.stamp+"/")
+	err = explainRsync(code, said, false)
+	if known := problemOf(err); known != nil && known.Code == problemFull && r.place.Kind != KindFolder {
+		// It is not the disk of the place that is full.
+		known.Code = problemNoRoom
+	}
+	return err
+}
+
+// replace gives a folder its name. If there is another one with it, that one
+// goes away after it.
+func (r *rsync) replace(ctx context.Context, from, to, old string) error {
+	if err := r.program(ctx, "", "rm", "-rf", old); err != nil {
+		return err
+	}
+	// Usually there is none.
+	_ = r.program(ctx, "", "mv", "-T", to, old)
+	if err := r.program(ctx, "", "mv", "-T", from, to); err != nil {
+		return err
+	}
+	return r.program(ctx, "", "rm", "-rf", old)
 }
 
 // read returns the files that a folder of the desk has.
@@ -403,7 +344,7 @@ func (r *rsync) read(ctx context.Context, folder string, each func(name string, 
 }
 
 func (r *rsync) manifest(ctx context.Context, folder, stamp string) ([]byte, error) {
-	err := r.run(ctx, r.desk, how{}, "-r", "--max-size="+strconv.Itoa(maxManifest), r.base+folder+"/"+stamp+"/"+manifestName, backFolder+"/")
+	err := r.run(ctx, how{}, "-r", "--max-size="+strconv.Itoa(maxManifest), r.base+folder+"/"+stamp+"/"+manifestName, backFolder+"/")
 	if known := problemOf(err); known != nil {
 		if known.Code == problemNoFolder {
 			return nil, problem(problemGone, known.Detail)
@@ -423,10 +364,60 @@ func (r *rsync) manifest(ctx context.Context, folder, stamp string) ([]byte, err
 	return out, err
 }
 
-func (r *rsync) fetch(ctx context.Context, folder, stamp string, p part, into docker.Copier, path string, progress reporter) (sent, error) {
-	out := &reader{progress: progress}
-	err := r.run(ctx, into, how{files: true, line: out.line}, "--stats", "--info=progress2", "--delete", r.base+folder+"/"+stamp+"/"+p.path+"/", path+"/")
-	return out.sent, err
+// bring leaves something of the place in the container, and says where. A folder
+// of the server is already there.
+func (r *rsync) bring(ctx context.Context, name string, progress reporter) (string, error) {
+	if r.place.Kind == KindFolder {
+		return r.base + name, nil
+	}
+	to := backFolder + "/"
+	if strings.HasSuffix(name, "/") {
+		to += "files/"
+	}
+	// What the last one left takes room.
+	if err := r.program(ctx, "", "rm", "-rf", backFolder); err != nil {
+		return "", err
+	}
+	if err := r.program(ctx, "", "mkdir", "-m", "700", backFolder); err != nil {
+		return "", err
+	}
+	err := r.run(ctx, how{files: true, line: progressOf(progress)}, "--info=progress2", r.base+name, to)
+	if known := problemOf(err); known != nil {
+		switch known.Code {
+		case problemNoFolder:
+			return "", problem(problemGone, known.Detail)
+		case problemFull:
+			return "", problem(problemNoRoom, known.Detail)
+		}
+		return "", err
+	}
+	if strings.HasSuffix(name, "/") {
+		return to, nil
+	}
+	return to + path.Base(name), nil
+}
+
+func (r *rsync) archive(ctx context.Context, folder, stamp string, progress reporter) (io.ReadCloser, error) {
+	at, err := r.bring(ctx, folder+"/"+stamp+"/"+archiveName, progress)
+	if err != nil {
+		return nil, err
+	}
+	return readFrom(ctx, r.desk, []string{"cat", at}, func(code int, said string) error {
+		err := explainRsync(code, said, false)
+		if known := problemOf(err); known != nil && known.Code == problemNoFolder {
+			return problem(problemGone, known.Detail)
+		}
+		return err
+	}), nil
+}
+
+// old has the files of each volume.
+func (r *rsync) old(ctx context.Context, folder, stamp, volume string, progress reporter) (io.ReadCloser, error) {
+	at, err := r.bring(ctx, folder+"/"+stamp+"/"+volumesFolder+"/"+volume+"/", progress)
+	if err != nil {
+		return nil, err
+	}
+	return readFrom(ctx, r.desk, reads(at, nil), func(code int, said string) error { return explainTar(code, said, false) }), nil
 }
 
 // remove deletes some folders. rsync makes the folder of the copies equal to an
@@ -439,7 +430,7 @@ func (r *rsync) remove(ctx context.Context, folder string, stamps []string) erro
 	for _, stamp := range stamps {
 		args = append(args, "--include=/"+stamp+"/***")
 	}
-	err := r.run(ctx, r.desk, how{}, append(args, "--exclude=*", emptyFolder, r.base+folder+"/")...)
+	err := r.run(ctx, how{}, append(args, "--exclude=*", emptyFolder, r.base+folder+"/")...)
 	if known := problemOf(err); known != nil && known.Code == problemNoFolder {
 		return nil
 	}
@@ -466,14 +457,14 @@ func (r *rsync) find(ctx context.Context, each func(found) error) error {
 		count, size = count+1, size+n
 		names.WriteString(fields[4] + "\n")
 	}
-	err := r.run(ctx, r.desk, how{line: list}, "-rm", "--list-only", "--include=/*/", "--include=/*/*/", "--include=/*/*/"+manifestName, "--exclude=*", r.base)
+	err := r.run(ctx, how{line: list}, "-rm", "--list-only", "--include=/*/", "--include=/*/*/", "--include=/*/*/"+manifestName, "--exclude=*", r.base)
 	if err != nil || count == 0 {
 		return err
 	}
 	if err := r.desk.Put(ctx, foundNames, strings.NewReader(names.String()), int64(names.Len())); err != nil {
 		return err
 	}
-	if err := r.run(ctx, r.desk, how{moves: true}, "-r", "--max-size="+strconv.Itoa(maxManifest), "--files-from="+foundNames, r.base, foundFolder+"/"); err != nil {
+	if err := r.run(ctx, how{moves: true}, "-r", "--max-size="+strconv.Itoa(maxManifest), "--files-from="+foundNames, r.base, foundFolder+"/"); err != nil {
 		return err
 	}
 	return r.read(ctx, foundFolder, func(name string, _ *tar.Header, content []byte) error {
@@ -510,13 +501,13 @@ func (r *rsync) check(ctx context.Context) (Found, error) {
 		return Found{}, err
 	}
 	// This is the first time that it enters, so here it says why it cannot.
-	enter := func() error { return r.run(ctx, r.desk, how{}, "-rp", emptyFolder, r.base+name+"/") }
+	enter := func() error { return r.run(ctx, how{}, "-rp", emptyFolder, r.base+name+"/") }
 	err = enter()
 	// Sometimes rsync ends before it brings what the other side said.
 	if known := problemOf(err); known != nil && (known.Code == problemNoFolder || known.Code == problemOther) && r.place.Kind != KindFolder {
 		// Only here: when a copy does not find its folder, the disk that has it
 		// can be missing. An old rsync cannot create it.
-		if r.run(ctx, r.desk, how{}, "-r", "--mkpath", emptyFolder, r.base) == nil {
+		if r.run(ctx, how{}, "-r", "--mkpath", emptyFolder, r.base) == nil {
 			err = enter()
 		}
 	}
@@ -524,9 +515,9 @@ func (r *rsync) check(ctx context.Context) (Found, error) {
 		return Found{}, err
 	}
 	defer func() {
-		_ = r.run(context.WithoutCancel(ctx), r.desk, how{}, "-r", "--delete", "--include=/"+name+"/***", "--exclude=*", emptyFolder, r.base)
+		_ = r.run(context.WithoutCancel(ctx), how{}, "-r", "--delete", "--include=/"+name+"/***", "--exclude=*", emptyFolder, r.base)
 	}()
-	out := Found{Owners: ownersLost, keeps: ownersLost}
+	out, keeps := Found{}, ownersLost
 	if r.place.Kind == KindSSH {
 		if out.hostKey, err = r.hostKey(ctx); err != nil {
 			return Found{}, err
@@ -538,7 +529,7 @@ func (r *rsync) check(ctx context.Context) (Found, error) {
 	extras := ""
 	for _, try := range []string{" acl xattr", " xattr", " acl", ""} {
 		r.keep = keepOptions(ownersReal + try)
-		err = r.run(ctx, r.desk, how{files: true}, probeFolder+"/", r.base+name+"/a/")
+		err = r.run(ctx, how{files: true}, probeFolder+"/", r.base+name+"/a/")
 		if err == nil {
 			extras = try
 			break
@@ -558,10 +549,10 @@ func (r *rsync) check(ctx context.Context) (Found, error) {
 		copied := r.base + name + "/" + strconv.Itoa(i) + "/"
 		back := backFolder + strconv.Itoa(i)
 		r.keep = keepOptions(owners + extras)
-		if err := r.run(ctx, r.desk, how{files: true}, probeFolder+"/", copied); err != nil {
+		if err := r.run(ctx, how{files: true}, probeFolder+"/", copied); err != nil {
 			continue
 		}
-		if err := r.run(ctx, r.desk, how{files: true}, copied, back+"/"); err != nil {
+		if err := r.run(ctx, how{files: true}, copied, back+"/"); err != nil {
 			return Found{}, err
 		}
 		owner := -1
@@ -578,11 +569,11 @@ func (r *rsync) check(ctx context.Context) (Found, error) {
 			return Found{}, problem(problemStrange, "the file of the test did not come back")
 		}
 		if owner == probeOwner {
-			out.Owners = owners
+			keeps = owners
 			break
 		}
 	}
-	out.keeps = out.Owners + extras
+	out.keeps = keeps + extras
 	return out, nil
 }
 

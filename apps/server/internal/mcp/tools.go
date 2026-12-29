@@ -169,7 +169,7 @@ func prepare(reg *spec.Registry, tools []*tool) []*tool {
 		t.operations = map[string]*spec.Operation{}
 		find := func(choice, id string) {
 			op := reg.Operation(id)
-			if op == nil || op.SessionOnly || op.Permission == spec.Public || op.Kind() == spec.KindRaw || (op.Kind() == spec.KindStream) != (t.follows != nil) {
+			if op == nil || op.SessionOnly || op.Permission == spec.Public || op.Kind() == spec.KindRaw || op.Kind() == spec.KindFile || (op.Kind() == spec.KindStream) != (t.follows != nil) {
 				panic(fmt.Sprintf("mcp: the tool %q cannot use the operation %q", t.name, id))
 			}
 			if t.any != nil && t.any.Permission != op.Permission {

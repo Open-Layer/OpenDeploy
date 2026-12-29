@@ -38,12 +38,19 @@ export function healthOf(project: Project, containers: readonly ContainerSummary
 export interface Item {
   kind: ItemKind
   name: string
+  /** The networks of a container. */
+  networks?: readonly string[]
+}
+
+/** Whether a container can enter a network: it is not there, and it has a network of its own. */
+export function canJoin(networks: readonly string[] | undefined, network: string): boolean {
+  return network !== '' && networks !== undefined && networks.length > 0 && !networks.some((name) => name === network || name === 'host' || name === 'none')
 }
 
 /** What can go in a project: the stacks, and the containers that are of none. */
 export function itemsOf(stacks: readonly StackSummary[], containers: readonly ContainerSummary[]): Item[] {
   return [
     ...stacks.map((stack): Item => ({ kind: 'stack', name: stack.name })),
-    ...containers.filter((container) => container.stack === '').map((container): Item => ({ kind: 'container', name: container.name })),
+    ...containers.filter((container) => container.stack === '').map((container): Item => ({ kind: 'container', name: container.name, networks: container.networks })),
   ]
 }

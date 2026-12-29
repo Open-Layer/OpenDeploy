@@ -14,9 +14,9 @@ var ErrNoFolder = errors.New("docker: the server does not have the folder")
 // copy. Only who has access to the server can give it to another one.
 func IsCopier(name string) bool { return strings.HasPrefix(name, copierName) }
 
-// Copies is what the panel needs to copy the data of the volumes. rsync does
-// it, in a container that exists while a copy runs. See
-// docs/adr/0014-backups.md.
+// Copies is what the panel needs to reach the data of the volumes. rsync and tar
+// do it, in a container that exists while the panel needs it. See
+// docs/adr/0014-backups.md and docs/adr/0028-one-file-backups.md.
 type Copies interface {
 	// CopierImage returns the identifier of the image that has rsync. known is
 	// the one of the last time, or empty: without it, the engine builds the
@@ -60,10 +60,11 @@ const (
 
 // CopierSpec is what a copier can use.
 //
-// Whoever writes in a volume can change one of its folders for a link while
-// rsync goes through it, and rsync follows the link. So a copier has one volume
-// at most, and with it nothing that the people of that volume cannot see: not
-// the folder of the server, nor another volume, nor a key that stays there.
+// Whoever writes in a volume can change one of its folders for a link while a
+// program goes through it, and the program follows the link. So a copier has one
+// volume at most, and with it nothing that the people of that volume cannot see:
+// not the folder of the server, nor another volume, nor a key. It has no network
+// either: only the panel receives what it reads.
 type CopierSpec struct {
 	Image string
 	// Owner is the panel that opens it. Another one can use the same server, and
@@ -80,14 +81,13 @@ type CopierSpec struct {
 	// Folder is a path of the server, which has to exist, or empty. It is not for
 	// a copier with a volume.
 	Folder string
-	// Network lets it reach other servers. Beside is the identifier of another
-	// copier whose network it uses, or empty.
+	// Network lets it reach other servers. It is not for a copier with a volume.
 	Network bool
-	Beside  string
 }
 
-// ErrCopier says that a copier cannot have a volume and a folder.
-var ErrCopier = errors.New("docker: the container of a volume cannot have a folder of the server")
+// ErrCopier says that a copier has a volume, and something that it cannot have
+// with it.
+var ErrCopier = errors.New("docker: the container of a volume cannot have a folder of the server, nor a network")
 
 // Copier is a container with rsync.
 type Copier interface {
@@ -98,6 +98,9 @@ type Copier interface {
 	// line of the other output, and each time that the program writes over the
 	// same one.
 	Run(ctx context.Context, command []string, input string, line func(text string)) (code int, problems string, err error)
+	// Stream is Run for a program that reads or writes data of any size. Without
+	// an input, the program has none. It fails when it cannot read the input.
+	Stream(ctx context.Context, command []string, input io.Reader, output io.Writer) (code int, problems string, err error)
 	// Put writes a file that only root reads. It creates its folder. It is not
 	// for a copier with a volume.
 	Put(ctx context.Context, path string, content io.Reader, size int64) error

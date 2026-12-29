@@ -49,7 +49,8 @@ const (
 const (
 	// ownersReal is a place that gives each file to its owner. ownersSaved is
 	// one that writes the owner next to the file, and ownersLost one that
-	// forgets it.
+	// forgets it. It is only for the copies of v1.0.0, which have the files as they
+	// are: an archive keeps the owner of each one in every place.
 	ownersReal  = "real"
 	ownersSaved = "saved"
 	ownersLost  = "lost"
@@ -74,6 +75,9 @@ type PlaceDraft struct {
 	Area     string
 	Region   string
 	Path     string
+	// Flags change what the panel asks of a storage of S3, with the names that
+	// rclone gives them.
+	Flags []string
 	// Secret is the password, or empty for the one that the place has.
 	Secret string
 	// Key is the one that NewKey returned for a new place of SSH, or empty for
@@ -88,11 +92,10 @@ type PlaceDraft struct {
 type Found struct {
 	// Fingerprint is the one of the server of SSH.
 	Fingerprint string
-	// Owners is how it keeps the owner of each file.
-	Owners string
 
 	hostKey string
-	keeps   string
+	// keeps is how it keeps each file, for the copies of v1.0.0.
+	keeps string
 }
 
 // Places keeps where the copies go. All the servers share them.
@@ -254,6 +257,24 @@ func (p problems) err() error {
 	return &spec.Error{Status: http.StatusUnprocessableEntity, Code: "request.invalid", Detail: "the request is not valid", Fields: p}
 }
 
+// cleanFlags divides what somebody wrote, one or several in each line, in flags
+// with their values.
+func cleanFlags(lines []string) []string {
+	var out []string
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		for line != "" {
+			at := strings.Index(line, " --")
+			if at < 0 {
+				at = len(line)
+			}
+			out = append(out, strings.TrimSpace(line[:at]))
+			line = strings.TrimSpace(line[at:])
+		}
+	}
+	return out
+}
+
 // prepare checks a draft, and completes it with what the place already has. id
 // is zero for a new one. What a copy needs to be found never changes: the kind,
 // the area and the path.
@@ -261,6 +282,7 @@ func (p *Places) prepare(ctx context.Context, id int64, draft PlaceDraft) (targe
 	t := target{BackupPlace: store.BackupPlace{
 		ID: id, Name: strings.TrimSpace(draft.Name), Kind: draft.Kind, Server: draft.Server, Address: strings.TrimSpace(draft.Address), Port: draft.Port,
 		Username: strings.TrimSpace(draft.Username), Area: strings.TrimSpace(draft.Area), Region: strings.TrimSpace(draft.Region), Path: draft.Path,
+		Flags: cleanFlags(draft.Flags),
 	}}
 	var old store.BackupPlace
 	if id != 0 {
@@ -283,6 +305,9 @@ func (p *Places) prepare(ctx context.Context, id int64, draft PlaceDraft) (targe
 		wrong.add("path", "invalid_format", "it is a folder, without the characters that rsync uses for a pattern")
 	}
 	t.Path = clean
+	if t.Kind != KindS3 {
+		t.Flags = nil
+	}
 	switch t.Kind {
 	case KindSSH, KindRsync:
 		t.Address = strings.ToLower(strings.Trim(t.Address, "[]"))
@@ -316,6 +341,13 @@ func (p *Places) prepare(ctx context.Context, id int64, draft PlaceDraft) (targe
 			wrong.add("area", "invalid_format", "it is not the name of a bucket")
 		} else if _, err := s3.New(s3.Config{Endpoint: t.Address, Region: t.Region, Bucket: t.Area}); err != nil {
 			wrong.add("address", "invalid_format", "it is an address as https://s3.example.com")
+		} else if _, err := s3.New(s3.Config{Endpoint: t.Address, Region: t.Region, Bucket: t.Area, Flags: t.Flags}); err != nil {
+			var flag *s3.FlagError
+			code := "invalid_format"
+			if errors.As(err, &flag) && !flag.Value {
+				code = "not_found"
+			}
+			wrong.add("flags", code, err.Error())
 		}
 		if !regionPattern.MatchString(t.Region) {
 			wrong.add("region", "invalid_format", "it is not the name of a region")
@@ -434,12 +466,6 @@ func (p *Places) save(ctx context.Context, t target, draft PlaceDraft, found Fou
 	}
 	p.used(draft.Key)
 	return stored, nil
-}
-
-// Owners says how a place keeps the owner of each file.
-func Owners(place store.BackupPlace) string {
-	owners, _, _ := strings.Cut(place.Keeps, " ")
-	return owners
 }
 
 // Fingerprint is how people compare the key of the server of a place.

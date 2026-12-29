@@ -21,6 +21,7 @@ import (
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/api/spec"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/backups"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/files"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/hostinfo"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/proxy"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/registries"
@@ -109,7 +110,9 @@ type Server struct {
 	Proxy  *proxy.Service
 	// Backups are nil without places for them, as in some tests.
 	Backups *backups.Service
-	Host    *hostinfo.Sampler
+	// Files reads the volumes, with the image of the backups.
+	Files *files.Service
+	Host  *hostinfo.Sampler
 
 	log   *slog.Logger
 	store *store.Store
@@ -275,6 +278,7 @@ func (s *Service) start(stored store.Server) (*Server, error) {
 			options.Panel = s.PanelFiles
 		}
 		server.Backups = backups.New(server.ctx, options)
+		server.Files = files.New(server.Backups.Reader)
 	}
 	if server.link != nil {
 		server.jobs.Go(func() { server.link.Run(linked) })

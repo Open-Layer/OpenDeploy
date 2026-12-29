@@ -30,26 +30,29 @@ export function useQuery<T>(load: () => Promise<T>, { refreshMs }: Options = {})
     error: undefined,
     loading: true,
   })
-  const [attempt, setAttempt] = useState(0)
-  const latest = useRef(0)
+  const again = useRef<() => void>(undefined)
 
   useEffect(() => {
     let active = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    // The last question, and the one of the answer that is shown. An answer
+    // counts although there is a newer question: on a server where something
+    // happens all the time, there always is one.
+    let asked = 0
+    let shown = 0
 
     const run = async () => {
-      const id = ++latest.current
-      try {
-        const data = await load()
-        if (active && id === latest.current) {
-          setState({ data, error: undefined, loading: false })
-        }
-      } catch (error) {
-        if (active && id === latest.current) {
-          setState((previous) => ({ data: previous.data, error: asApiError(error), loading: false }))
-        }
+      const id = ++asked
+      const answer = await load().then(
+        (data) => ({ data }),
+        (error: unknown) => ({ error: asApiError(error) }),
+      )
+      if (!active || id < shown) {
+        return
       }
-      if (active && refreshMs !== undefined) {
+      shown = id
+      setState((previous) => ({ data: 'data' in answer ? answer.data : previous.data, error: 'error' in answer ? answer.error : undefined, loading: false }))
+      if (id === asked && refreshMs !== undefined) {
         timer = setTimeout(tick, refreshMs)
       }
     }
@@ -61,15 +64,22 @@ export function useQuery<T>(load: () => Promise<T>, { refreshMs }: Options = {})
         document.addEventListener('visibilitychange', tick, { once: true })
       }
     }
-
-    void run()
-    return () => {
-      active = false
+    const stop = () => {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', tick)
     }
-  }, [load, refreshMs, attempt])
 
-  const reload = useCallback(() => setAttempt((value) => value + 1), [])
+    again.current = () => {
+      stop()
+      void run()
+    }
+    void run()
+    return () => {
+      active = false
+      stop()
+    }
+  }, [load, refreshMs])
+
+  const reload = useCallback(() => again.current?.(), [])
   return { ...state, reload }
 }

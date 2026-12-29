@@ -3,6 +3,7 @@ package docker
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -42,9 +43,11 @@ const (
 	maxProgress = 4 << 10
 )
 
-// copierFile builds the image of rsync, with the client of SSH.
+// copierFile builds the image of rsync, with the client of SSH and two programs
+// of GNU: tar, which keeps the lists of access and the attributes of the files,
+// and find, which says what a folder has with any name.
 const copierFile = "FROM " + copierBase + `
-RUN apk add --no-cache rsync openssh-client-default && mkdir -m 700 ` + CopierVolume + " " + CopierFolder + " " + CopierJob + " " + CopierEmpty + `
+RUN apk add --no-cache rsync openssh-client-default tar findutils && mkdir -m 700 ` + CopierVolume + " " + CopierFolder + " " + CopierJob + " " + CopierEmpty + `
 `
 
 // copierVersion changes with that file, so a new version of the panel does not
@@ -140,10 +143,7 @@ func copierPlan(spec CopierSpec) blueprint {
 		CapDrop: []string{"ALL"}, CapAdd: []string{copierCapability}, SecurityOpt: []string{"no-new-privileges"},
 		LogConfig: container.LogConfig{Type: "none"},
 	}
-	switch {
-	case spec.Beside != "":
-		host.NetworkMode = container.NetworkMode("container:" + spec.Beside)
-	case spec.Network:
+	if spec.Network {
 		host.NetworkMode = copierNetwork
 	}
 	if spec.Write {
@@ -159,9 +159,6 @@ func copierPlan(spec CopierSpec) blueprint {
 		host.Tmpfs = map[string]string{CopierJob: "size=1m,mode=700"}
 	}
 	if spec.Folder != "" {
-		// The daemon of rsync only sees the folder, and changes to root, which it
-		// already is.
-		host.CapAdd = append(host.CapAdd, "SYS_CHROOT", "SETUID", "SETGID")
 		host.Mounts = append(host.Mounts, mount.Mount{
 			Type: mount.TypeBind, Source: spec.Folder, Target: CopierFolder, ReadOnly: !spec.Write,
 			// Otherwise a disk that is not there becomes a folder of the main one.
@@ -183,7 +180,7 @@ func ptr[T any](value T) *T { return &value }
 // OpenCopier starts the container of a copy.
 func (c *Client) OpenCopier(ctx context.Context, spec CopierSpec, options ChangeOptions) (Copier, error) {
 	if spec.Volume != "" {
-		if spec.Folder != "" {
+		if spec.Folder != "" || spec.Network {
 			return nil, ErrCopier
 		}
 		if err := c.copiable(ctx, spec, options); err != nil {
@@ -437,7 +434,19 @@ func (o *copier) ID() string { return o.id }
 
 // Run runs a program in the container.
 func (o *copier) Run(ctx context.Context, command []string, input string, line func(text string)) (int, string, error) {
-	created, err := o.c.api.ExecCreate(ctx, o.id, client.ExecCreateOptions{AttachStdin: input != "", AttachStdout: true, AttachStderr: true, Cmd: command})
+	var from io.Reader
+	if input != "" {
+		from = strings.NewReader(input)
+	}
+	said := &progressLines{line: line}
+	code, problems, err := o.Stream(ctx, command, from, said)
+	said.flush()
+	return code, problems, err
+}
+
+// Stream runs a program in the container, with data of any size.
+func (o *copier) Stream(ctx context.Context, command []string, input io.Reader, output io.Writer) (int, string, error) {
+	created, err := o.c.api.ExecCreate(ctx, o.id, client.ExecCreateOptions{AttachStdin: input != nil, AttachStdout: true, AttachStderr: true, Cmd: command})
 	if err != nil {
 		return 0, "", translate(err)
 	}
@@ -448,24 +457,49 @@ func (o *copier) Run(ctx context.Context, command []string, input string, line f
 	defer attached.Close()
 	stop := context.AfterFunc(ctx, attached.Close)
 	defer stop()
-	if input != "" {
-		// A program that ends before it reads everything says why by itself.
-		_, _ = io.WriteString(attached.Conn, input)
-		_ = attached.CloseWrite()
+	fed := make(chan error, 1)
+	if input == nil {
+		fed <- nil
+	} else {
+		go func() {
+			from := &onlyRead{from: input}
+			// A program that ends before it reads everything says why by itself.
+			_, _ = io.Copy(attached.Conn, from)
+			_ = attached.CloseWrite()
+			fed <- from.err
+		}()
 	}
-	said, problems := &progressLines{line: line}, &lastBytes{}
-	err = separate(said, problems, attached.Reader)
-	said.flush()
+	problems := &lastBytes{}
+	err = separate(output, problems, attached.Reader)
+	// What still writes to a program that ended stops here.
+	attached.Close()
+	unread := <-fed
 	if ctx.Err() != nil {
 		return 0, "", ctx.Err()
 	}
-	if err != nil {
-		return 0, problems.String(), translate(err)
+	// The program ended well with a part of its input, and does not know it.
+	if err = cmp.Or(unread, translate(err)); err != nil {
+		return 0, problems.String(), err
 	}
 	// The connection to the server can be lost, and then the program goes on:
 	// Docker still says that it runs.
 	code, err := (&terminal{client: o.c, id: created.ID}).ExitCode(ctx)
 	return code, problems.String(), err
+}
+
+// onlyRead remembers why a reader failed. The connection would hide it, because
+// it could also be the one that fails.
+type onlyRead struct {
+	from io.Reader
+	err  error
+}
+
+func (r *onlyRead) Read(p []byte) (int, error) {
+	n, err := r.from.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		r.err = err
+	}
+	return n, err
 }
 
 // progressLines divides what a program writes in lines. A program that draws

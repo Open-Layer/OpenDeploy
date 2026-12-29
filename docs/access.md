@@ -4,7 +4,7 @@ How people and programs enter the panel, and how to know what each one did. The 
 
 ## The email of a user
 
-People log in with their email and a password. The panel writes to that address only when an administrator chooses the user in [a way to notify](monitoring.md#email).
+People log in with their email and a password. The panel writes to that address only when an administrator chooses the user in [a channel](monitoring.md#email).
 
 - **Settings** changes your own email, with your current password. The panel does not check that the address exists: read it twice, because it is what you write the next time that you log in.
 - An administrator changes the one of another user in **Users**.
@@ -55,7 +55,7 @@ Treat a token as a password: do not write it in a repository. All of them start 
 
 **Audit log** says what each person did, when, from which address, on which server and with which token. It also has what the panel refused, and what failed. Only an administrator sees it.
 
-- It has every operation that changes something, the logins and the terminals. Seeing something is only there when the panel refused it.
+- It has every operation that changes something, the logins, the terminals, and the files of the volumes that somebody read or downloaded. Seeing something else is only there when the panel refused it.
 - It never has passwords, the values of variables, or files.
 - The same problem from the same place is one entry for each hour, with the number of times.
 - A login with an email that does not exist does not say which one it was: people write their password there by mistake.

@@ -25,27 +25,29 @@ type BackupPlace struct {
 	Area        string    `json:"area" doc:"The module of rsync, or the bucket."`
 	Region      string    `json:"region"`
 	Path        string    `json:"path"`
+	Flags       []string  `json:"flags" doc:"What the requests to a storage of S3 also have."`
 	PublicKey   string    `json:"publicKey" doc:"The line that the other server has in ~/.ssh/authorized_keys. Only for SSH."`
 	Fingerprint string    `json:"fingerprint" doc:"The one of the other server. Only for SSH."`
-	Owners      string    `json:"owners" enum:"real,saved,lost" doc:"How it keeps the owner of each file. With lost, a file that comes back is of another user."`
+	Owners      string    `json:"owners" enum:"real,saved,lost" doc:"Always real since v1.1.0: a copy is an archive, which keeps the owner of each file in every place."`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
 // BackupPlaceFields is a place that somebody writes.
 type BackupPlaceFields struct {
-	Name        string `json:"name" minLength:"1" maxLength:"64" example:"NAS"`
-	Kind        string `json:"kind" enum:"ssh,rsync,folder,s3" doc:"It cannot change later, nor the module, the bucket and the folder: the copies are there."`
-	Server      int64  `json:"server,omitempty" minimum:"0" doc:"The only server that can use it. Zero is every server. A folder needs one."`
-	Address     string `json:"address,omitempty" maxLength:"255" example:"backups.example.com" doc:"For S3, as https://s3.eu-west-1.amazonaws.com."`
-	Port        int    `json:"port,omitempty" minimum:"0" maximum:"65535" doc:"Without it, 22 for SSH and 873 for rsync."`
-	Username    string `json:"username,omitempty" maxLength:"256" doc:"The user, or the public one of the two keys of the storage."`
-	Area        string `json:"area,omitempty" maxLength:"64" doc:"The module of rsync, or the bucket."`
-	Region      string `json:"region,omitempty" maxLength:"64" example:"eu-west-1" doc:"Only for S3. Without it, us-east-1."`
-	Path        string `json:"path,omitempty" maxLength:"512" example:"/backups" doc:"The folder. In another server, one that does not start with / is inside of the one of the user."`
-	Secret      string `json:"secret,omitempty" maxLength:"1024" format:"password" doc:"The password of rsync, or the secret one of the two keys of the storage. Without it, a place that exists keeps its own, if it is for the same address and user."`
-	Key         string `json:"key,omitempty" maxLength:"64" doc:"The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key."`
-	Fingerprint string `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored."`
+	Name        string   `json:"name" minLength:"1" maxLength:"64" example:"NAS"`
+	Kind        string   `json:"kind" enum:"ssh,rsync,folder,s3" doc:"It cannot change later, nor the module, the bucket and the folder: the copies are there."`
+	Server      int64    `json:"server,omitempty" minimum:"0" doc:"The only server that can use it. Zero is every server. A folder needs one."`
+	Address     string   `json:"address,omitempty" maxLength:"255" example:"backups.example.com" doc:"For S3, as https://s3.eu-west-1.amazonaws.com."`
+	Port        int      `json:"port,omitempty" minimum:"0" maximum:"65535" doc:"Without it, 22 for SSH and 873 for rsync."`
+	Username    string   `json:"username,omitempty" maxLength:"256" doc:"The user, or the public one of the two keys of the storage."`
+	Area        string   `json:"area,omitempty" maxLength:"64" doc:"The module of rsync, or the bucket."`
+	Region      string   `json:"region,omitempty" maxLength:"64" example:"eu-west-1" doc:"Only for S3. Without it, us-east-1."`
+	Path        string   `json:"path,omitempty" maxLength:"512" example:"/backups" doc:"The folder. In another server, one that does not start with / is inside of the one of the user."`
+	Flags       []string `json:"flags,omitempty" maxItems:"20" example:"--s3-storage-class STANDARD_IA" doc:"Only for S3. Some flags of rclone, as people know them: --s3-storage-class, --s3-acl, --s3-server-side-encryption, --s3-sse-kms-key-id, --s3-force-path-style, --s3-requester-pays, --s3-chunk-size, --header and --header-upload. The panel does not run rclone."`
+	Secret      string   `json:"secret,omitempty" maxLength:"1024" format:"password" doc:"The password of rsync, or the secret one of the two keys of the storage. Without it, a place that exists keeps its own, if it is for the same address and user."`
+	Key         string   `json:"key,omitempty" maxLength:"64" doc:"The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key."`
+	Fingerprint string   `json:"fingerprint,omitempty" maxLength:"128" doc:"The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored."`
 }
 
 // BackupPlaceCheck is a place to try.
@@ -57,7 +59,7 @@ type BackupPlaceCheck struct {
 // BackupPlaceFound is what the test of a place says.
 type BackupPlaceFound struct {
 	Fingerprint string `json:"fingerprint" doc:"The one of the other server. Only for SSH."`
-	Owners      string `json:"owners" enum:"real,saved,lost"`
+	Owners      string `json:"owners" enum:"real,saved,lost" doc:"Always real since v1.1.0."`
 }
 
 // BackupPlaceKey is the key of a new place of SSH.
@@ -71,7 +73,7 @@ type BackupPlaceName struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
 	Kind   string `json:"kind" enum:"ssh,rsync,folder,s3"`
-	Owners string `json:"owners" enum:"real,saved,lost"`
+	Owners string `json:"owners" enum:"real,saved,lost" doc:"Always real since v1.1.0."`
 }
 
 // BackupFields is a backup that somebody writes.
@@ -81,14 +83,15 @@ type BackupFields struct {
 	Stack     string   `json:"stack,omitempty" maxLength:"63"`
 	Volumes   []string `json:"volumes,omitempty" maxItems:"200"`
 	Places    []int64  `json:"places" minItems:"1" maxItems:"10" doc:"Where the copies go. Each one has its own copy."`
-	Mode      string   `json:"mode" enum:"versions,mirror" doc:"With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one."`
+	Mode      string   `json:"mode" enum:"versions,mirror" doc:"With versions, the place has the last ones, and each one is complete. With mirror, it only has the last one."`
 	Keep      int      `json:"keep,omitempty" minimum:"0" maximum:"1000" doc:"How many copies stay. Only for versions."`
-	Exclude   []string `json:"exclude,omitempty" maxItems:"50" example:"*.log" doc:"What is not copied, with the patterns of rsync. Not for S3."`
-	Bandwidth int      `json:"bandwidth,omitempty" minimum:"0" maximum:"10485760" doc:"How fast it goes at most, in KiB each second. Zero is without a limit."`
-	Compress  bool     `json:"compress,omitempty" doc:"Compresses what goes through the network. The copies of S3 are always compressed."`
+	Exclude   []string `json:"exclude,omitempty" maxItems:"50" example:"*.log" doc:"What is not copied. With / at the start, a pattern is only for the main folder. With / at the end, it is what a folder has."`
+	Bandwidth int      `json:"bandwidth,omitempty" minimum:"0" maximum:"10485760" doc:"It does nothing since v1.1.0: there is no limit."`
+	Compress  bool     `json:"compress,omitempty" doc:"It does nothing since v1.1.0: each copy is an archive that is always compressed."`
 	Stop      bool     `json:"stop,omitempty" doc:"Stops the containers that use the volumes while the last part of the copy runs. A database needs it."`
 	Enabled   bool     `json:"enabled" doc:"Whether it runs alone."`
-	Every     string   `json:"every,omitempty" enum:",hour,day,week,month" doc:"Empty is only by hand."`
+	Schedule  string   `json:"schedule,omitempty" maxLength:"256" example:"0 3 * * *" doc:"When it runs, as a line of cron with five fields, in UTC. Without it, the fields after it say when, as in v1.0.0. In an answer, it is empty when it only runs by hand."`
+	Every     string   `json:"every,omitempty" enum:",hour,day,week,month,cron" doc:"Empty is only by hand, and cron is what schedule says."`
 	Minute    int      `json:"minute,omitempty" minimum:"0" maximum:"59"`
 	Hour      int      `json:"hour,omitempty" minimum:"0" maximum:"23"`
 	Weekday   int      `json:"weekday,omitempty" minimum:"0" maximum:"6" doc:"Zero is Sunday."`
@@ -110,7 +113,7 @@ type Backup struct {
 
 // BackupProgress is how a copy that runs goes.
 type BackupProgress struct {
-	Phase   string `json:"phase" enum:"preparing,copying,stopped,finishing,restoring,deploying" doc:"With stopped, the applications are stopped while it copies."`
+	Phase   string `json:"phase" enum:"preparing,copying,stopped,sending,finishing,restoring,deploying" doc:"With stopped, the applications are stopped while it copies. With sending, the archive goes to its place, or comes from it."`
 	Done    int64  `json:"done" doc:"The bytes that are ready."`
 	Percent int    `json:"percent" doc:"From 0 to 100, or -1 when nobody knows."`
 }
@@ -143,10 +146,10 @@ type BackupRun struct {
 	Kept       bool            `json:"kept" doc:"Whether the place still has it. It can be restored when it also ended well."`
 	Protected  bool            `json:"protected" doc:"Whether it needs the permission host.access."`
 	Problem    string          `json:"problem" doc:"Why it failed. A copy that ended well can also have one, about what came after it."`
-	Detail     string          `json:"detail" doc:"What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access."`
+	Detail     string          `json:"detail" doc:"What tar, rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access."`
 	Incomplete bool            `json:"incomplete" doc:"Whether a restoration ended in the middle. Its volumes have a part of the copy, and their applications stay stopped."`
 	Size       int64           `json:"size" doc:"The bytes of the data."`
-	Sent       int64           `json:"sent" doc:"The bytes that had to be copied."`
+	Sent       int64           `json:"sent" doc:"The bytes of its archive, which is what it uses in its place."`
 	Volumes    []BackupVolume  `json:"volumes" doc:"What the copy has."`
 	Stacks     []string        `json:"stacks" doc:"The stacks that the copy can create again."`
 	FromGit    []string        `json:"fromGit" doc:"The stacks whose code is in Git: they are created again from there."`
@@ -191,21 +194,24 @@ type backupPlaceInput struct {
 func backupPlaceOf(p store.BackupPlace) BackupPlace {
 	return BackupPlace{
 		ID: p.ID, Name: p.Name, Kind: p.Kind, Server: p.Server, Address: p.Address, Port: p.Port, Username: p.Username, Area: p.Area, Region: p.Region, Path: p.Path,
-		PublicKey: p.Public, Fingerprint: backups.Fingerprint(p), Owners: backups.Owners(p), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		Flags: list(p.Flags), PublicKey: p.Public, Fingerprint: backups.Fingerprint(p), Owners: ownersKept, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
+
+// ownersKept is how every place keeps the owner of each file.
+const ownersKept = "real"
 
 func placeDraftOf(in BackupPlaceFields) backups.PlaceDraft {
 	return backups.PlaceDraft{
 		Name: in.Name, Kind: in.Kind, Server: in.Server, Address: in.Address, Port: in.Port, Username: in.Username, Area: in.Area, Region: in.Region, Path: in.Path,
-		Secret: in.Secret, Key: in.Key, Fingerprint: in.Fingerprint,
+		Flags: in.Flags, Secret: in.Secret, Key: in.Key, Fingerprint: in.Fingerprint,
 	}
 }
 
 func planDraftOf(in BackupFields) backups.PlanDraft {
 	return backups.PlanDraft{
-		Name: in.Name, Kind: in.Kind, Stack: in.Stack, Volumes: in.Volumes, Places: in.Places, Mode: in.Mode, Keep: in.Keep, Exclude: in.Exclude, Bandwidth: in.Bandwidth,
-		Compress: in.Compress, Stop: in.Stop, Enabled: in.Enabled, Every: in.Every, Minute: in.Minute, Hour: in.Hour, Weekday: in.Weekday, Day: in.Day, Zone: in.Zone,
+		Name: in.Name, Kind: in.Kind, Stack: in.Stack, Volumes: in.Volumes, Places: in.Places, Mode: in.Mode, Keep: in.Keep, Exclude: in.Exclude,
+		Stop: in.Stop, Enabled: in.Enabled, Schedule: in.Schedule, Every: in.Every, Minute: in.Minute, Hour: in.Hour, Weekday: in.Weekday, Day: in.Day, Zone: in.Zone,
 	}
 }
 
@@ -213,8 +219,8 @@ func backupOf(ctx context.Context, p store.BackupPlan, last *backups.Run) Backup
 	out := Backup{
 		ID: p.ID, Folder: p.Folder, Protected: p.HostAccess, NextAt: moment(p.Due), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 		BackupFields: BackupFields{
-			Name: p.Name, Kind: p.Kind, Stack: p.Stack, Volumes: list(p.Volumes), Places: append([]int64{}, p.Places...), Mode: p.Mode, Keep: p.Keep, Exclude: list(p.Exclude), Bandwidth: p.Bandwidth,
-			Compress: p.Compress, Stop: p.Stop, Enabled: p.Enabled, Every: p.Every, Minute: p.Minute, Hour: p.Hour, Weekday: p.Weekday, Day: p.Day, Zone: p.Zone,
+			Name: p.Name, Kind: p.Kind, Stack: p.Stack, Volumes: list(p.Volumes), Places: append([]int64{}, p.Places...), Mode: p.Mode, Keep: p.Keep, Exclude: list(p.Exclude),
+			Compress: true, Stop: p.Stop, Enabled: p.Enabled, Schedule: backups.Schedule(p, time.Now()), Every: backups.Every(p), Minute: p.Minute, Hour: p.Hour, Weekday: p.Weekday, Day: p.Day, Zone: p.Zone,
 		},
 	}
 	if last != nil {
@@ -315,7 +321,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 			return BackupPlaceFound{}, err
 		}
 		found, err := server.Backups.Check(ctx, in.Body.ID, placeDraftOf(in.Body.BackupPlaceFields))
-		return BackupPlaceFound{Fingerprint: found.Fingerprint, Owners: found.Owners}, err
+		return BackupPlaceFound{Fingerprint: found.Fingerprint, Owners: ownersKept}, err
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -382,7 +388,7 @@ func registerBackups(reg *spec.Registry, deps Dependencies) {
 		out := []BackupPlaceName{}
 		for _, p := range found {
 			if p.Server == 0 || p.Server == on(ctx).ID {
-				out = append(out, BackupPlaceName{ID: p.ID, Name: p.Name, Kind: p.Kind, Owners: backups.Owners(p)})
+				out = append(out, BackupPlaceName{ID: p.ID, Name: p.Name, Kind: p.Kind, Owners: ownersKept})
 			}
 		}
 		return out, nil

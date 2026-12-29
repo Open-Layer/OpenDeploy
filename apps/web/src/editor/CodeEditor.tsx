@@ -45,6 +45,8 @@ interface CodeEditorProps {
   placeholder?: string
   /** What goes at the end of the header, as a button. */
   aside?: ReactNode
+  /** Keeps the label only for a screen reader, when the page already shows it. */
+  hideLabel?: boolean
   /** Gives the label the height of one with buttons, to stand beside it. */
   level?: boolean
   help?: ReactNode
@@ -88,7 +90,7 @@ function write(field: HTMLTextAreaElement, edit: Edit): void {
  * history. Its letters are transparent, and the same text with colors is over
  * them. Both have the same size, and what scrolls is what contains them.
  */
-export function CodeEditor({ label, language, value, onChange, marked, describedBy, invalid = false, className, placeholder, aside, level = false, help, handle }: CodeEditorProps) {
+export function CodeEditor({ label, language, value, onChange, marked, describedBy, invalid = false, className, placeholder, aside, hideLabel = false, level = false, help, handle }: CodeEditorProps) {
   const { t } = useI18n()
   const id = useId()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -141,7 +143,7 @@ export function CodeEditor({ label, language, value, onChange, marked, described
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <div className={cx('flex flex-wrap items-center justify-between gap-2', (level || Boolean(aside)) && 'min-h-8')}>
+      <div className={cx('flex flex-wrap items-center justify-between gap-2', hideLabel && 'sr-only', (level || Boolean(aside)) && 'min-h-8')}>
         <label htmlFor={id} className="text-[13px] font-medium text-ink">
           {label}
         </label>
@@ -150,7 +152,7 @@ export function CodeEditor({ label, language, value, onChange, marked, described
       <div
         ref={scroller}
         className={cx(
-          'overflow-auto overscroll-contain rounded-lg border bg-surface font-mono text-[13px] leading-5 text-ink',
+          'isolate overflow-auto overscroll-contain rounded-lg border bg-surface font-mono text-[13px] leading-5 text-ink',
           'has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-accent',
           invalid ? 'border-danger' : 'border-line-strong',
           className,

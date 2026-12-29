@@ -117,7 +117,7 @@ function answersIn(locale: Locale, real: Server): Record<string, unknown> {
   })
   const runs = [run(41, 1, t.stack, 'stack', 3, 0, 1.8 * gib, t.nas), run(40, 2, t.daily, 'volumes', 2, 0, 640 * 1024 ** 2, t.cloud), run(39, 3, t.weekly, 'server', 4, sunday, 14.2 * gib, t.nas)]
   const place = (id: number, name: string, kind: BackupPlace['kind'], address: string): BackupPlace => ({
-    id, name, kind, address, area: '', createdAt: ago(60 * days), updatedAt: ago(60 * days), fingerprint: '', owners: 'saved', path: '/copies', port: 22, publicKey: '', region: '', server: 0, username: 'copies',
+    id, name, kind, address, area: '', createdAt: ago(60 * days), updatedAt: ago(60 * days), fingerprint: '', owners: 'saved', path: '/copies', port: 22, publicKey: '', region: '', server: 0, username: 'copies', flags: [],
   })
   const places = [place(1, t.nas, 'ssh', 'nas.example.com'), place(2, t.cloud, 's3', 'https://s3.example.com')]
 

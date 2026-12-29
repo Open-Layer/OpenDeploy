@@ -109,6 +109,11 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
       setErrors({ form: undefined, fields: { kinds: i18n.fieldProblem('channelKinds', 'required') } })
       return
     }
+    // Without its user, nobody would use the password.
+    if (kind === 'email' && secret !== '' && username.trim() === '') {
+      setErrors({ form: undefined, fields: { username: i18n.fieldProblem('channelUsername', 'required') } })
+      return
+    }
     setBusy(what)
     try {
       await action()
@@ -180,18 +185,16 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
               help={security === 'none' ? t('notifications.form.notSecure') : undefined}
             />
             <TextField label={t('notifications.form.username')} name="username" value={username} onChange={(event) => setUsername(event.target.value)} error={errors.fields.username} placeholder="panel@example.com" {...plain} optional />
-            {username.trim() !== '' && (
-              <PasswordField
-                label={t('notifications.form.password')}
-                name="secret"
-                value={secret}
-                onChange={(event) => setSecret(event.target.value)}
-                error={errors.fields.secret}
-                help={t(keeps ? 'notifications.form.keep' : 'notifications.form.passwordHelp')}
-                autoComplete="new-password"
-                optional={keeps}
-              />
-            )}
+            <PasswordField
+              label={t('notifications.form.password')}
+              name="secret"
+              value={secret}
+              onChange={(event) => setSecret(event.target.value)}
+              error={errors.fields.secret}
+              help={t(keeps ? 'notifications.form.keep' : 'notifications.form.passwordHelp')}
+              autoComplete="new-password"
+              optional={keeps || username.trim() === ''}
+            />
             <TextField label={t('notifications.form.from')} name="from" value={sender} onChange={(event) => setFrom(event.target.value)} error={errors.fields.from} placeholder="panel@example.com" inputMode="email" {...plain} />
             {people.length > 0 && (
               <fieldset className="flex flex-col gap-2">

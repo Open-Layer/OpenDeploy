@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { docker, image, needImage, removeBuilt, removeStacks, testName } from './docker.ts'
 import { FakeGitea } from './gitea.ts'
-import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, origin, test, type Credentials } from './support.ts'
+import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, origin, showVariables, test, type Credentials } from './support.ts'
 
 const run = testName()
 const gitea = new FakeGitea()
@@ -128,6 +128,7 @@ test.describe('an application of a repository', () => {
     await expect(application.getByLabel('Port of the application')).toHaveValue('3000')
     await application.getByLabel('Name').fill(name)
     await application.getByLabel('Who can open it').selectOption({ label: 'Only the server itself' })
+    await showVariables(page)
     await application.getByRole('textbox', { name: 'Variables' }).fill('COLOR=blue\n')
     await application.getByRole('button', { name: 'Deploy' }).click()
 
@@ -222,6 +223,7 @@ test.describe('an application of a repository', () => {
     await page.getByRole('link', { name: 'File' }).click()
     await expect(page.getByText('This file is compose.yaml of the code, and it changes there.')).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Compose file' })).toBeHidden()
+    await showVariables(page)
     await page.getByRole('textbox', { name: 'Variables' }).fill('COLOR=green\n')
     await page.getByRole('button', { name: 'Deploy', exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/stacks/${name}$`))
