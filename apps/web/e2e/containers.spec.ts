@@ -129,7 +129,8 @@ test('the statistics and the terminal of a container work', async ({ page }) => 
 
   await page.goto(`/containers/${name}/stats`)
   await expect(page.getByText('Live', { exact: true })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Memory' })).toContainText(/\d+(\.\d+)? (KiB|MiB)/)
+  // The first one is of now. The one of the history comes after a minute.
+  await expect(page.getByRole('group', { name: 'Memory' }).first()).toContainText(/\d+(\.\d+)? (KiB|MiB)/)
   await expect(page.getByRole('group', { name: 'Network' })).toContainText(/\d+(\.\d+)? (B|KiB)\/s/)
 
   await page.getByRole('link', { name: 'Terminal', exact: true }).click()

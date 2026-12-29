@@ -75,7 +75,8 @@ volumes: {data: {}}
     await page.goto(`/servers/${id}/containers/${stack}-web-1/logs`)
     await expect(page.getByRole('log')).toContainText('hello from podman')
     await page.goto(`/servers/${id}/containers/${stack}-web-1/stats`)
-    await expect(groupOf(page, 'Memory')).toContainText(/\d+(\.\d+)? [KMG]iB/, { timeout: 20_000 })
+    // The first one is of now. The one of the history comes after a minute.
+    await expect(groupOf(page, 'Memory').first()).toContainText(/\d+(\.\d+)? [KMG]iB/, { timeout: 20_000 })
   })
 
   test('shows a pod that somebody created there, and controls it', async ({ page }) => {
