@@ -210,6 +210,25 @@ func (d *buildDaemon) client(t *testing.T) *Client {
 	return c
 }
 
+// Some versions of Docker only keep a part of the image that comes second, and
+// the exporter needs the one where the application runs.
+func TestTheImageOfTheApplicationComesBeforeItsBuilder(t *testing.T) {
+	for builder, want := range map[string][]string{
+		"":              {"docker.io/heroku/heroku:24", "docker.io/heroku/builder:24"},
+		"a/builder:1.0": {"docker.io/a/builder:1.0"},
+	} {
+		d := &buildDaemon{}
+		// This builder says nothing about itself, so the build ends there.
+		spec := BuildSpec{Name: "opendeploy/shop/web:1", Stack: "shop", Service: "web", Builder: builder, Fresh: true}
+		if err := d.client(t).buildWithBuildpacks(t.Context(), spec, ChangeOptions{}, func(string) {}); !errors.Is(err, ErrBuild) {
+			t.Errorf("with the builder %q: %v", builder, err)
+		}
+		if !slices.Equal(d.pulled, want) {
+			t.Errorf("with the builder %q, it downloads %q", builder, d.pulled)
+		}
+	}
+}
+
 func TestBuildWithADockerfile(t *testing.T) {
 	d := &buildDaemon{answer: strings.Join(aBuild(), "")}
 	c := d.client(t)

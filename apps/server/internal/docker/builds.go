@@ -68,6 +68,9 @@ type BuildSpec struct {
 // DefaultBuilder is the image that builds without a Dockerfile.
 const DefaultBuilder = "heroku/builder:24"
 
+// defaultRunImage is where the applications of DefaultBuilder run, as it says.
+const defaultRunImage = "docker.io/heroku/heroku:24"
+
 // buildLabel marks what a build creates and deletes when it ends. Its value is
 // the stack.
 const buildLabel = "io.opendeploy.build"

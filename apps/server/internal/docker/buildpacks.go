@@ -120,16 +120,30 @@ func (c *Client) have(ctx context.Context, spec BuildSpec, image string, options
 	return c.fetch(ctx, spec, image, options, write)
 }
 
+// firstImages are the ones to download before reading what the builder says. Some
+// versions of Docker, as 29.4, only keep a part of an image when another one
+// already has the same layers, and the exporter needs the whole image where the
+// application runs. So that one goes before its builder, if its name is known.
+func firstImages(builder string) []string {
+	if builder == DefaultBuilder {
+		return []string{defaultRunImage, builder}
+	}
+	return []string{builder}
+}
+
 func (c *Client) buildWithBuildpacks(ctx context.Context, spec BuildSpec, options ChangeOptions, write func(string)) error {
 	builder := cmp.Or(spec.Builder, DefaultBuilder)
+	first := firstImages(builder)
 	if spec.Fresh {
-		defer c.ReserveImages([]string{builder})()
+		defer c.ReserveImages(first)()
 		options.AllowHostAccess = true
 		// Anybody who builds in the server could have made it.
 		spec.Previous = ""
 	}
-	if err := c.have(ctx, spec, builder, options, write); err != nil {
-		return err
+	for _, name := range first {
+		if err := c.have(ctx, spec, name, options, write); err != nil {
+			return err
+		}
 	}
 	image, err := c.api.ImageInspect(ctx, builder)
 	if err != nil {
@@ -147,6 +161,9 @@ func (c *Client) buildWithBuildpacks(ctx context.Context, spec BuildSpec, option
 		defer c.ReserveImages([]string{facts.runImage})()
 	}
 	for _, name := range []string{lifecycleImage, facts.runImage} {
+		if slices.Contains(first, name) {
+			continue
+		}
 		if err := c.have(ctx, spec, name, options, write); err != nil {
 			return err
 		}

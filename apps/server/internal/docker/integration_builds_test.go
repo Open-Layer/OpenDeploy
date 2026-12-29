@@ -329,6 +329,14 @@ func TestIntegrationBuildWithBuildpacks(t *testing.T) {
 	if got := outputOf(ctx, t, c, id); !strings.Contains(got, "I am built 1") {
 		t.Errorf("the application writes %q", got)
 	}
+	// The panel knows it before it has the builder.
+	builder, err := c.api.ImageInspect(ctx, DefaultBuilder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if facts, err := readBuilder(builder.Config.Env, builder.Config.Labels); err != nil || facts.runImage != defaultRunImage {
+		t.Errorf("the builder says %+v, %v", facts, err)
+	}
 
 	// Another build uses what the first one kept.
 	files["index.js"] = "console.log('another')\n"
