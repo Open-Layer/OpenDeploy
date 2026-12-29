@@ -54,7 +54,9 @@ test('a user turns on a second factor, and enters with it', async ({ browser, pa
     await dialog.getByLabel('Code of the application').fill(codeOf(secret))
     await dialog.getByRole('button', { name: 'Turn it on' }).click()
 
-    codes = await dialog.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').allTextContents()
+    const list = dialog.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem')
+    await expect(list).toHaveCount(10)
+    codes = await list.allTextContents()
     expect(new Set(codes).size).toBe(10)
     const [file] = await Promise.all([theirs.waitForEvent('download'), dialog.getByRole('button', { name: 'Download them' }).click()])
     expect(await textOf(file)).toContain(codes.join('\n'))

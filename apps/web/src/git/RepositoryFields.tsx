@@ -109,6 +109,7 @@ function RepositoryList({ account, busy, onChoose }: { account: number; busy: st
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-sm font-medium text-ink">{repository.path}</span>
                     {repository.private && <Badge>{t('git.fields.private')}</Badge>}
+                    {repository.archived && <Badge>{t('git.fields.archived')}</Badge>}
                   </span>
                   {repository.description !== '' && <span className="block truncate text-xs text-muted">{repository.description}</span>}
                 </span>

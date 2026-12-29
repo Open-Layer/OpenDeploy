@@ -38,8 +38,8 @@ func TestCopierPlanOnlyHasWhatItsCopyNeeds(t *testing.T) {
 		t.Errorf("the volumes are %+v", got)
 	}
 
-	writes := copierPlan(CopierSpec{Image: "sha256:rsync", Volume: "data", Write: true, Network: true})
-	if host := writes.host; host.NetworkMode != copierNetwork || slices.Contains(host.CapAdd, "SYS_ADMIN") || host.Mounts[0].ReadOnly {
+	writes := copierPlan(CopierSpec{Image: "sha256:rsync", Volume: "data", Write: true})
+	if host := writes.host; host.NetworkMode != "none" || slices.Contains(host.CapAdd, "SYS_ADMIN") || host.Mounts[0].ReadOnly {
 		t.Errorf("the container that writes is %+v", host)
 	}
 	for _, plan := range []blueprint{reads, writes} {
@@ -48,8 +48,8 @@ func TestCopierPlanOnlyHasWhatItsCopyNeeds(t *testing.T) {
 			t.Errorf("the container of a volume is %+v", plan.host)
 		}
 	}
-	if beside := copierPlan(CopierSpec{Image: "sha256:rsync", Volume: "data", Beside: "abc"}); beside.host.NetworkMode != "container:abc" {
-		t.Errorf("the container beside another one is in %q", beside.host.NetworkMode)
+	if reaches := copierPlan(CopierSpec{Image: "sha256:rsync", Network: true}); reaches.host.NetworkMode != copierNetwork || len(reaches.host.Mounts) != 0 {
+		t.Errorf("the container that reaches a place is %+v", reaches.host)
 	}
 
 	folder := copierPlan(CopierSpec{Image: "sha256:rsync", Folder: "/srv/copies", Write: true})
@@ -66,8 +66,10 @@ func TestCopierPlanOnlyHasWhatItsCopyNeeds(t *testing.T) {
 			t.Errorf("the container is %q, %+v", plan.name, plan.config)
 		}
 	}
-	if _, err := newDaemon(t).client("").OpenCopier(t.Context(), CopierSpec{Image: "x", Volume: "data", Folder: "/srv"}, ChangeOptions{AllowHostAccess: true}); !errors.Is(err, ErrCopier) {
-		t.Errorf("a volume next to a folder of the server answered %v", err)
+	for _, spec := range []CopierSpec{{Image: "x", Volume: "data", Folder: "/srv"}, {Image: "x", Volume: "data", Network: true}} {
+		if _, err := newDaemon(t).client("").OpenCopier(t.Context(), spec, ChangeOptions{AllowHostAccess: true}); !errors.Is(err, ErrCopier) {
+			t.Errorf("%+v answered %v", spec, err)
+		}
 	}
 }
 

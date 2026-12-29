@@ -73,3 +73,5 @@ Link related ADRs when applicable.
 | [0025](0025-repository-layout.md) | Layout of the repository | Accepted, with details that wait for a review |
 | [0026](0026-installer.md) | A script installs the panel, and its registry | Accepted, with details that wait for a review |
 | [0027](0027-website.md) | The website of the project | Accepted, with details that wait for a review |
+| [0028](0028-one-file-backups.md) | One file for each backup | Accepted, with details that wait for a review |
+| [0029](0029-files-of-the-volumes.md) | Files of the volumes | Accepted, with details that wait for a review |

@@ -11,6 +11,7 @@ const run = testName()
 test.afterAll(async () => {
   if (dockerHost) {
     await removeContainers(run)
+    await docker('DELETE', `/networks/${run}-new-net`)
   }
 })
 
@@ -52,6 +53,17 @@ test('a container is created with an image that the server does not have', async
   await form.getByRole('button', { name: 'Remove' }).last().click()
   await form.getByLabel('Container port').fill('8080')
   await form.getByLabel('Server address').fill('127.0.0.1')
+
+  // A network without leaving the form. It takes the place of the usual one.
+  await form.getByRole('button', { name: 'Networks' }).click()
+  await form.getByRole('button', { name: 'Create a network' }).click()
+  await form.getByLabel('Name of the network').fill('not a name')
+  await page.keyboard.press('Enter')
+  await expect(form.getByLabel('Name of the network')).toHaveAttribute('aria-invalid', 'true')
+  await form.getByLabel('Name of the network').fill(`${name}-net`)
+  await page.keyboard.press('Enter')
+  await expect(form.getByLabel('Network', { exact: true })).toHaveValue(`${name}-net`)
+  await expect(form.getByLabel('Network', { exact: true })).toHaveCount(1)
 
   await form.getByRole('button', { name: 'Limits' }).click()
   await form.getByLabel('Memory, in MiB').fill('32')
@@ -192,6 +204,35 @@ test('the list says which container uses more', async ({ page }) => {
   await expect(use.getByRole('meter')).toHaveCount(0)
 })
 
+test('a page shows the changes of a server where something happens all the time', async ({ page }) => {
+  const name = `${run}-busy`
+  await needImage()
+  await runContainer(name)
+  await page.goto(`/containers/${name}`)
+  await expect(page.getByRole('main').getByText('Running', { exact: true })).toBeVisible()
+
+  // Each answer takes longer than the time between two events.
+  await page.route(`**/api/v1/servers/1/containers/${name}`, async (route) => {
+    await new Promise((wait) => setTimeout(wait, 1_000))
+    await route.continue()
+  })
+  await runContainer(`${run}-noise`)
+  let noise = true
+  const loop = (async () => {
+    while (noise) {
+      await docker('POST', `/containers/${run}-noise/pause`)
+      await docker('POST', `/containers/${run}-noise/unpause`)
+    }
+  })()
+  try {
+    await docker('POST', `/containers/${name}/pause`)
+    await expect(page.getByRole('main').getByText('Paused', { exact: true })).toBeVisible({ timeout: 8_000 })
+  } finally {
+    noise = false
+    await loop
+  }
+})
+
 test('a change makes a new container, and a wrong one brings the old one back', async ({ page }) => {
   test.slow()
   const name = `${run}-edit`
@@ -214,6 +255,12 @@ test('a change makes a new container, and a wrong one brings the old one back', 
   // The form keeps what the person wrote. Correct it, and change a variable.
   await form.getByLabel('Command').fill('sleep 500')
   await form.getByRole('button', { name: 'Variables' }).click()
+
+  // While the panel changes a container, nobody has its name for a moment. The form stays.
+  const address = `**/api/v1/servers/1/containers/${name}`
+  await page.route(address, (route) => route.fulfill({ status: 404, json: { code: 'container.not_found', title: 'Not Found', status: 404, detail: '' } }))
+  await page.waitForResponse((response) => response.url().endsWith(`/containers/${name}`) && response.status() === 404)
+  await page.unroute(address)
   await form.getByLabel('Value', { exact: true }).fill('2')
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(form).toBeHidden({ timeout: 30_000 })
@@ -297,7 +344,7 @@ test.describe('the other roles', () => {
 
     await card.getByRole('link', { name: plain }).click()
     const parts = page.getByRole('navigation', { name: `Parts of ${plain}` })
-    await expect(parts.getByRole('link')).toHaveText(['Overview', 'Logs', 'Statistics'])
+    await expect(parts.getByRole('link')).toHaveText(['Overview', 'Logs', 'Statistics', 'Backup'])
     const variables = page.getByRole('group', { name: 'Environment variables' })
     await expect(variables.getByText('TOKEN')).toBeVisible()
     await expect(variables.getByRole('button', { name: 'Show the values' })).toHaveCount(0)

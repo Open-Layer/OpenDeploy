@@ -1,9 +1,10 @@
 // Package backups copies the data of the applications of a server to other
-// places, and brings it back. rsync does it, in a container that exists while
-// a copy runs. For the storages that speak S3, the panel sends the archives
-// itself.
+// places, and brings it back. Each copy is one archive: tar reads each volume in
+// a container that exists while the copy runs, and the panel puts them together.
+// rsync takes the archive to its place, in another container, and the panel
+// itself sends the ones of the storages that speak S3.
 //
-// See docs/adr/0014-backups.md.
+// See docs/adr/0014-backups.md and docs/adr/0028-one-file-backups.md.
 package backups
 
 import (
@@ -104,8 +105,8 @@ type Service struct {
 
 // Progress is how the run that works now goes.
 type Progress struct {
-	// Phase is "preparing", "copying", "stopping", "finishing", "restoring" or
-	// "deploying".
+	// Phase is "preparing", "copying", "stopped", "sending", "finishing",
+	// "restoring" or "deploying".
 	Phase string
 	Done  int64
 	// Percent is -1 when nobody knows.
@@ -117,6 +118,7 @@ const (
 	phasePreparing = "preparing"
 	phaseCopying   = "copying"
 	phaseStopped   = "stopped"
+	phaseSending   = "sending"
 	phaseFinishing = "finishing"
 	phaseRestoring = "restoring"
 	phaseDeploying = "deploying"
@@ -129,6 +131,10 @@ type Volume struct {
 	// Access says that only who has access to the server could copy it, and can
 	// restore it.
 	Access bool `json:"access,omitempty"`
+	// Size is how much its files have, and Sum is the one of all of them. A copy of
+	// v1.0.0 has none.
+	Size int64  `json:"size,omitempty"`
+	Sum  string `json:"sum,omitempty"`
 }
 
 // Target is a volume that comes back. As is its new name, or empty.
@@ -620,7 +626,8 @@ func (s *Service) visible(err error) error {
 type opened struct {
 	transport
 	engine docker.Engine
-	// desk has no volume. It is nil when only the panel reaches the place.
+	// desk reaches the place, and has no volume. It is nil when only the panel
+	// reaches it.
 	desk         docker.Copier
 	image, owner string
 	// access says that the volumes can be the ones of who has access to the
@@ -630,7 +637,7 @@ type opened struct {
 }
 
 // maxWorkers is how many containers of the volumes stay open until the end, as
-// between the two parts of a copy.
+// between the start of a restoration and its volume.
 const maxWorkers = 8
 
 // with opens the container of a volume, which only has that one.
@@ -638,14 +645,9 @@ func (o *opened) with(ctx context.Context, want docker.CopierSpec, use func(work
 	if worker, found := o.workers[want.Volume]; found {
 		return use(worker)
 	}
-	needs := o.needs()
-	want.Image, want.Owner, want.Network, want.Beside = o.image, o.owner, needs.Network, needs.Beside
+	want.Image, want.Owner = o.image, o.owner
 	worker, err := o.engine.OpenCopier(ctx, want, docker.ChangeOptions{AllowHostAccess: o.access})
 	if err != nil {
-		return err
-	}
-	if err := o.ready(ctx, worker); err != nil {
-		worker.Close()
 		return err
 	}
 	if len(o.workers) < maxWorkers {
@@ -696,14 +698,27 @@ func (s *Service) owner(ctx context.Context) (string, error) {
 	return owner, s.Store.SetSetting(ctx, key, owner)
 }
 
+// Reader starts a container that only reads a volume, with the image of the
+// copies. Somebody has to close it.
+func (s *Service) Reader(ctx context.Context, volume string, access bool) (docker.Copier, error) {
+	image, err := s.image(ctx)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := s.owner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.Engine.OpenCopier(ctx, docker.CopierSpec{Image: image, Owner: owner, Volume: volume}, docker.ChangeOptions{AllowHostAccess: access})
+}
+
 // errand is why somebody opens a place.
 type errand struct {
-	// writes says that the place changes, and tries that it has to create a file
-	// of another user.
-	writes, tries bool
-	// panel says that the desk has the files of the panel, and volumes that it
-	// also needs the containers of some volumes.
-	panel, volumes bool
+	// writes says that the place changes. owners says that the desk writes files
+	// of any user, as the ones of a copy of v1.0.0.
+	writes, owners bool
+	// volumes says that it also needs the containers of some volumes.
+	volumes bool
 }
 
 // open prepares the way to a place. access says that the volumes can be the
@@ -714,7 +729,7 @@ func (s *Service) open(ctx context.Context, t target, why errand, access bool) (
 	}
 	out := &opened{engine: s.Engine, access: access, workers: map[string]docker.Copier{}}
 	var err error
-	if t.Kind != KindS3 || why.panel || why.volumes {
+	if t.Kind != KindS3 || why.volumes {
 		if out.image, err = s.image(ctx); err != nil {
 			return nil, err
 		}
@@ -722,8 +737,8 @@ func (s *Service) open(ctx context.Context, t target, why errand, access bool) (
 			return nil, err
 		}
 	}
-	if t.Kind != KindS3 || why.panel {
-		desk := docker.CopierSpec{Image: out.image, Owner: out.owner, Write: why.tries}
+	if t.Kind != KindS3 {
+		desk := docker.CopierSpec{Image: out.image, Owner: out.owner, Write: why.owners}
 		switch t.Kind {
 		case KindFolder:
 			desk.Folder, desk.Write = t.Path, why.writes
@@ -814,7 +829,7 @@ func (s *Service) try(ctx context.Context, id int64, draft PlaceDraft) (target, 
 	// It can have another key now, and the person sees it.
 	tested := t
 	tested.HostKey, tested.Keeps = "", ""
-	way, err := s.open(ctx, tested, errand{writes: true, tries: true}, false)
+	way, err := s.open(ctx, tested, errand{writes: true, owners: true}, false)
 	if err != nil {
 		return target{}, Found{}, s.visible(err)
 	}

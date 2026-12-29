@@ -40,7 +40,9 @@ type BackupPlace struct {
 	Public  string
 	HostKey string
 	// Keeps is what it can keep of each file.
-	Keeps     string
+	Keeps string
+	// Flags are what the requests to a storage of S3 also have.
+	Flags     []string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -70,20 +72,24 @@ func found(result sql.Result) error {
 	return nil
 }
 
-const placeColumns = `id, name, kind, server_id, address, port, username, area, region, path, secret, public, host_key, keeps, created_at, updated_at`
+const placeColumns = `id, name, kind, server_id, address, port, username, area, region, path, secret, public, host_key, keeps, flags, created_at, updated_at`
 
 func scanPlace(row scanner) (BackupPlace, error) {
 	var (
 		p                BackupPlace
 		server           sql.NullInt64
+		flags            string
 		created, updated string
 	)
-	err := row.Scan(&p.ID, &p.Name, &p.Kind, &server, &p.Address, &p.Port, &p.Username, &p.Area, &p.Region, &p.Path, &p.Secret, &p.Public, &p.HostKey, &p.Keeps, &created, &updated)
+	err := row.Scan(&p.ID, &p.Name, &p.Kind, &server, &p.Address, &p.Port, &p.Username, &p.Area, &p.Region, &p.Path, &p.Secret, &p.Public, &p.HostKey, &p.Keeps, &flags, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return BackupPlace{}, ErrNotFound
 	}
 	if err != nil {
 		return BackupPlace{}, fmt.Errorf("store: read a place of the backups: %w", err)
+	}
+	if err := json.Unmarshal([]byte(flags), &p.Flags); err != nil {
+		return BackupPlace{}, fmt.Errorf("store: the place %d cannot be read: %w", p.ID, err)
 	}
 	p.Server = server.Int64
 	return p, parseTimes([]string{created, updated}, &p.CreatedAt, &p.UpdatedAt)
@@ -105,15 +111,19 @@ func (s *Store) BackupPlace(ctx context.Context, id int64) (BackupPlace, error) 
 
 // SetBackupPlace adds a place, or changes the one with its ID.
 func (s *Store) SetBackupPlace(ctx context.Context, p BackupPlace) (BackupPlace, error) {
+	flags, err := json.Marshal(append([]string{}, p.Flags...))
+	if err != nil {
+		return BackupPlace{}, err
+	}
 	now := formatTime(s.now())
 	stored, err := scanPlace(s.db.QueryRowContext(ctx, `
-		INSERT INTO backup_places (id, name, kind, server_id, address, port, username, area, region, path, secret, public, host_key, keeps, created_at, updated_at)
-		VALUES (NULLIF(?, 0), ?, ?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO backup_places (id, name, kind, server_id, address, port, username, area, region, path, secret, public, host_key, keeps, flags, created_at, updated_at)
+		VALUES (NULLIF(?, 0), ?, ?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET name = excluded.name, server_id = excluded.server_id, address = excluded.address, port = excluded.port,
 			username = excluded.username, region = excluded.region, secret = excluded.secret, public = excluded.public, host_key = excluded.host_key,
-			keeps = excluded.keeps, updated_at = excluded.updated_at
+			keeps = excluded.keeps, flags = excluded.flags, updated_at = excluded.updated_at
 		RETURNING `+placeColumns,
-		p.ID, p.Name, p.Kind, p.Server, p.Address, p.Port, p.Username, p.Area, p.Region, p.Path, p.Secret, p.Public, p.HostKey, p.Keeps, now, now))
+		p.ID, p.Name, p.Kind, p.Server, p.Address, p.Port, p.Username, p.Area, p.Region, p.Path, p.Secret, p.Public, p.HostKey, p.Keeps, string(flags), now, now))
 	switch {
 	case isUnique(err):
 		return BackupPlace{}, ErrBackupName
@@ -158,13 +168,13 @@ type BackupPlan struct {
 	// Mode is "versions" or "mirror".
 	Mode string
 	Keep int
-	// Exclude is what rsync does not copy. Bandwidth is how fast it goes, in KiB
-	// each second, or zero.
-	Exclude   []string
-	Bandwidth int
-	Compress  bool
-	Stop      bool
-	Enabled   bool
+	// Exclude is what the copies do not have.
+	Exclude []string
+	Stop    bool
+	Enabled bool
+	// Schedule is a line of cron, in UTC. The fields after it are only for a plan
+	// that somebody wrote with v1.0.0, which does not have it.
+	Schedule string
 	// Every is "", "hour", "day", "week" or "month".
 	Every   string
 	Minute  int
@@ -181,7 +191,7 @@ type BackupPlan struct {
 	UpdatedAt  time.Time
 }
 
-const planColumns = `id, server_id, name, folder, kind, stack, volumes, mode, keep, exclude, bandwidth, compress, stop, enabled, every, minute, hour, weekday, day, zone, due_at, host_access, created_at, updated_at,
+const planColumns = `id, server_id, name, folder, kind, stack, volumes, mode, keep, exclude, stop, enabled, schedule, every, minute, hour, weekday, day, zone, due_at, host_access, created_at, updated_at,
 	(SELECT json_group_array(place_id) FROM (SELECT place_id FROM backup_plan_places WHERE plan_id = backup_plans.id ORDER BY place_id))`
 
 func scanPlan(row scanner) (BackupPlan, error) {
@@ -190,7 +200,7 @@ func scanPlan(row scanner) (BackupPlan, error) {
 		volumes, exclude, places, created, updated string
 		due                                        sql.NullString
 	)
-	err := row.Scan(&p.ID, &p.Server, &p.Name, &p.Folder, &p.Kind, &p.Stack, &volumes, &p.Mode, &p.Keep, &exclude, &p.Bandwidth, &p.Compress, &p.Stop, &p.Enabled, &p.Every, &p.Minute, &p.Hour, &p.Weekday, &p.Day,
+	err := row.Scan(&p.ID, &p.Server, &p.Name, &p.Folder, &p.Kind, &p.Stack, &volumes, &p.Mode, &p.Keep, &exclude, &p.Stop, &p.Enabled, &p.Schedule, &p.Every, &p.Minute, &p.Hour, &p.Weekday, &p.Day,
 		&p.Zone, &due, &p.HostAccess, &created, &updated, &places)
 	if errors.Is(err, sql.ErrNoRows) {
 		return BackupPlan{}, ErrNotFound
@@ -237,14 +247,14 @@ func (s *Store) SetBackupPlan(ctx context.Context, p BackupPlan) (BackupPlan, er
 	now := formatTime(s.now())
 	var id int64
 	err = tx.QueryRowContext(ctx, `
-			INSERT INTO backup_plans (id, server_id, name, folder, kind, stack, volumes, mode, keep, exclude, bandwidth, compress, stop, enabled, every, minute, hour, weekday, day, zone, due_at, host_access, created_at, updated_at)
-			VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			INSERT INTO backup_plans (id, server_id, name, folder, kind, stack, volumes, mode, keep, exclude, stop, enabled, schedule, every, minute, hour, weekday, day, zone, due_at, host_access, created_at, updated_at)
+			VALUES (NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET name = excluded.name, kind = excluded.kind, stack = excluded.stack, volumes = excluded.volumes, mode = excluded.mode,
-				keep = excluded.keep, exclude = excluded.exclude, bandwidth = excluded.bandwidth, compress = excluded.compress, stop = excluded.stop, enabled = excluded.enabled, every = excluded.every, minute = excluded.minute, hour = excluded.hour,
+				keep = excluded.keep, exclude = excluded.exclude, stop = excluded.stop, enabled = excluded.enabled, schedule = excluded.schedule, every = excluded.every, minute = excluded.minute, hour = excluded.hour,
 				weekday = excluded.weekday, day = excluded.day, zone = excluded.zone, due_at = excluded.due_at, host_access = excluded.host_access, updated_at = excluded.updated_at
 			WHERE server_id = excluded.server_id
 			RETURNING id`,
-		p.ID, p.Server, p.Name, p.Folder, p.Kind, p.Stack, string(volumes), p.Mode, p.Keep, string(exclude), p.Bandwidth, p.Compress, p.Stop, p.Enabled, p.Every, p.Minute, p.Hour, p.Weekday, p.Day, p.Zone,
+		p.ID, p.Server, p.Name, p.Folder, p.Kind, p.Stack, string(volumes), p.Mode, p.Keep, string(exclude), p.Stop, p.Enabled, p.Schedule, p.Every, p.Minute, p.Hour, p.Weekday, p.Day, p.Zone,
 		nullTime(p.Due), p.HostAccess, now, now).Scan(&id)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):

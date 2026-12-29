@@ -54,6 +54,9 @@ const (
 	// ActionTerminal is opening a terminal, whose method is GET because it is a
 	// WebSocket.
 	ActionTerminal = "containers.terminal"
+	// ActionFile and ActionDownload are seeing a file of a volume, and taking it.
+	ActionFile     = "volumes.file"
+	ActionDownload = "volumes.download"
 )
 
 // FactOperation is what an ActionRead asked for.
@@ -65,7 +68,7 @@ var Facts = []string{
 	FactOperation, "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days",
 	"address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template",
 	"stack", "release", "import", "commit", "code", "enabled",
-	"container", "container_user", "pod", "image", "recreated", "volume", "network",
+	"container", "container_user", "pod", "image", "recreated", "volume", "file", "network",
 	"containers", "images", "volumes", "networks", "build_cache",
 	"domain", "domains", "kind", "names", "http", "https", "authority",
 	"backup", "copy", "place", "found",

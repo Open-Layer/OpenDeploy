@@ -36,6 +36,8 @@ const (
 	KindJSON Kind = "json"
 	// KindStream answers with a stream of server-sent events.
 	KindStream Kind = "stream"
+	// KindFile answers with the content of a file.
+	KindFile Kind = "file"
 	// KindRaw takes over the connection, as a WebSocket does.
 	KindRaw Kind = "raw"
 )
@@ -266,8 +268,8 @@ func (reg *Registry) add(op Operation, kind Kind, in, out reflect.Type) *Operati
 	if kind == KindStream && op.Method != http.MethodGet && op.Method != http.MethodPost {
 		fail("a stream must use GET or POST")
 	}
-	if kind == KindRaw && op.Method != http.MethodGet {
-		fail("a raw operation must use GET")
+	if (kind == KindRaw || kind == KindFile) && op.Method != http.MethodGet {
+		fail("an operation that answers with a file, or a raw one, must use GET")
 	}
 	if op.Timeout != 0 && kind != KindJSON {
 		fail("only an operation that answers once can have a timeout")

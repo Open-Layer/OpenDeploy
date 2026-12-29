@@ -7,13 +7,41 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+What was missing after using v1.0.0.
+
 ### Added
 
+- Volumes: explore their folders, read their text files and download any file. It needs the permission of the terminal, and the audit log says it.
+- Containers: a tab **Backup**, with the copies of the container and a new plan for its volumes.
+- Containers: a network can be created from the form.
+- Projects: a new project has its own network, and the containers that enter the project can connect to it.
+- Backups: a storage of S3 accepts additional flags, with the names of rclone.
+- The version of OpenDeploy is next to its name, and at `GET /api/v1/version`.
 - Website: requirements and compatibility, pages of support, privacy and terms, more images of the panel, and a button with the stars of the project.
 - The end-to-end tests can run with the engines of Firefox and Safari.
 
+### Changed
+
+- Backups: each copy is one compressed file, `backup.tar.gz`, in every destination. The copies of v1.0.0 can still be restored. A copy uses all its space now, because it does not share files with the one of before.
+- Backups: the schedule is a line of cron, in UTC. The plans of v1.0.0 go on at their time until somebody saves them.
+- Stacks: the variables are hidden until somebody shows them, in a large editor.
+- Ports in use: the columns have another order.
+- **Ways to notify** are **Channels**.
+- Shorter texts in many forms.
+
+### Removed
+
+- Backups: the limit of speed and the choice of compression. The API still accepts their fields, and they do nothing.
+
 ### Fixed
 
+- Git: an account of GitHub shows every repository that its token reads, also the ones of its organizations. Only the first ones were there.
+- Notifications: the form of the email has the password of the server.
+- Containers: the form to edit one closed by itself, sometimes, while the panel made the change.
+- The forms to install an application, to deploy a repository and to create a container always take the person to the field that the server refused. Sometimes they did not.
+- The pages show the changes also on a server where something happens all the time. They waited for a quiet moment.
 - A domain said for a moment that its certificate failed when somebody added or changed another one: the proxy starts again what it was asking for.
 
 ## [1.0.0] - 2026-12-28

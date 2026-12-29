@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ContainerSummary, Project, StackSummary } from '../api/schema.ts'
-import { finderOf, healthOf, isIn, itemsOf } from './projects.ts'
+import { canJoin, finderOf, healthOf, isIn, itemsOf } from './projects.ts'
 
-const project = (more: Partial<Project>): Project => ({ id: 1, name: 'Shop', description: '', stacks: [], containers: [], createdAt: '', updatedAt: '', ...more })
+const project = (more: Partial<Project>): Project => ({ id: 1, name: 'Shop', description: '', network: 'shop', stacks: [], containers: [], createdAt: '', updatedAt: '', ...more })
 const container = (name: string, more: Partial<ContainerSummary> = {}): ContainerSummary => ({
   createdAt: '', health: '', id: name, image: 'nginx', imageId: '', name, networks: [], ports: [], pod: '', stack: '', self: false, service: '', state: 'running', status: '', ...more,
 })
@@ -42,6 +42,15 @@ test('itemsOf leaves out the containers of the stacks', () => {
   const stack = { name: 'web' } as StackSummary
   assert.deepEqual(itemsOf([stack], [container('web-1', { stack: 'web' }), container('cache')]), [
     { kind: 'stack', name: 'web' },
-    { kind: 'container', name: 'cache' },
+    { kind: 'container', name: 'cache', networks: [] },
   ])
+})
+
+test('canJoin leaves out the containers without a network of their own', () => {
+  assert.equal(canJoin(['bridge'], 'shop'), true)
+  assert.equal(canJoin(['bridge', 'shop'], 'shop'), false)
+  assert.equal(canJoin(['host'], 'shop'), false)
+  assert.equal(canJoin([], 'shop'), false)
+  assert.equal(canJoin(undefined, 'shop'), false)
+  assert.equal(canJoin(['bridge'], ''), false)
 })

@@ -55,9 +55,9 @@ test('a webhook receives the alert of a site that fails', async ({ page }) => {
   try {
     await test.step('an administrator adds the webhook, and tries it first', async () => {
       await page.goto('/notifications')
-      await page.getByRole('button', { name: 'Add a way to notify' }).click()
-      const dialog = page.getByRole('dialog', { name: 'Add a way to notify' })
-      await dialog.getByLabel('How').selectOption('webhook')
+      await page.getByRole('button', { name: 'Add a channel' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Add a channel' })
+      await dialog.getByLabel('How', { exact: true }).selectOption('webhook')
       await dialog.getByLabel('Address').fill('nothing')
       await dialog.getByRole('button', { name: 'Add', exact: true }).click()
       await expect(dialog.getByText('Write an address, as https://example.com/alerts.')).toBeVisible()
@@ -206,9 +206,9 @@ test('the form of Telegram finds the chat of the bot', async ({ page }) => {
     route.fulfill({ json: { bot: 'opendeploy_bot', chats: [{ id: '-1001', title: 'Operations', kind: 'supergroup' }, { id: '42', title: 'Ana', kind: 'private' }] } }),
   )
   await page.goto('/notifications')
-  await page.getByRole('button', { name: 'Add a way to notify' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add a way to notify' })
-  await dialog.getByLabel('How').selectOption('telegram')
+  await page.getByRole('button', { name: 'Add a channel' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add a channel' })
+  await dialog.getByLabel('How', { exact: true }).selectOption('telegram')
   await expect(dialog.getByRole('button', { name: 'Look for the chat' })).toBeDisabled()
   await dialog.getByLabel('Token of the bot').fill('not a token of telegram')
   await dialog.getByRole('button', { name: 'Look for the chat' }).click()

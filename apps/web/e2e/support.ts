@@ -117,6 +117,11 @@ export async function asAdmin<T>(browser: Browser, run: (request: APIRequestCont
   }
 }
 
+/** Shows the variables of the form of a stack, which are hidden at first. */
+export async function showVariables(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Show the variables' }).click()
+}
+
 /** Opens another browser without a session, as another person would. */
 export function newVisitor(browser: Browser): Promise<BrowserContext> {
   return browser.newContext({ storageState: anonymous, baseURL: origin, locale: 'en-US', colorScheme: 'light' })

@@ -26,6 +26,7 @@ import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { hiddenValue, Pairs } from '../components/ui/Resource.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
+import { ContainerBackups } from '../containers/ContainerBackups.tsx'
 import { containerPath } from '../containers/ContainerCard.tsx'
 import { ContainerForm } from '../containers/ContainerForm.tsx'
 import { controlsFor, DeleteContainer, portText, StateBadges, useControls, type Control } from '../containers/controls.tsx'
@@ -287,7 +288,7 @@ function Inspect({ id }: { id: string }) {
   )
 }
 
-const tabs = ['overview', 'logs', 'stats', 'terminal', 'inspect'] as const
+const tabs = ['overview', 'logs', 'stats', 'terminal', 'backup', 'inspect'] as const
 type Tab = (typeof tabs)[number]
 
 /** A container, with its log, its statistics and a terminal. */
@@ -305,6 +306,9 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
   const [dialog, setDialog] = useState<'edit' | 'delete'>()
   const updating = useUpdating(query.reload)
   const container = query.data
+  // While the panel puts a new container in the place of this one, its name is
+  // of nobody for a moment. What the person is doing stays.
+  const gone = query.error?.code === 'container.not_found' && dialog !== 'edit' && !updating.asking
 
   const back = (
     <Link to={to('/containers')} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
@@ -312,7 +316,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
       {t('containers.title')}
     </Link>
   )
-  if (!container || query.error?.code === 'container.not_found') {
+  if (!container || gone) {
     return (
       <>
         {back}
@@ -334,6 +338,8 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
     (item) =>
       (item !== 'terminal' || (can('containers.exec') && !own)) &&
       (item !== 'inspect' || can('secrets.read')) &&
+      // The panel copies itself from the section of the copies.
+      (item !== 'backup' || !own) &&
       // The log of the panel says who logs in.
       (item !== 'logs' || !own || can('users.manage')),
   )
@@ -438,6 +444,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
         ) : (
           <Notice icon={<StopIcon />} title={t('containers.stopped.title')} body={t('containers.stopped.terminal')} />
         ))}
+      {current === 'backup' && <ContainerBackups container={container} />}
       {current === 'inspect' && <Inspect id={container.id} />}
 
       {updating.dialog}

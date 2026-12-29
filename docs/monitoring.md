@@ -6,7 +6,7 @@ The panel looks at each server every minute. It keeps how much it used, visits t
 
 | Action | Administrator | Operator | Viewer |
 |---|---|---|---|
-| Add ways to notify, and choose which alerts there are | Yes | No | No |
+| Add channels, and choose which alerts there are | Yes | No | No |
 | Add, change and delete health checks | Yes | Yes | No |
 | Add a health check of an address of a private network | Yes | No | No |
 | Silence an alert | Yes | Yes | No |

@@ -42,13 +42,7 @@ function Row({ port, server }: { port: Port; server: number }) {
   )
   return (
     <tr className="border-t border-line align-top">
-      <th scope="row" className={cx(cell, 'font-mono font-medium text-ink tabular-nums')}>
-        {port.port}
-        <span className="block font-sans text-xs font-normal text-muted uppercase md:hidden">{port.protocol}</span>
-      </th>
-      <td className={cx(wide, 'uppercase')}>{port.protocol}</td>
-      <td className={cx(wide, port.address !== '' && 'font-mono text-[13px]')}>{address}</td>
-      <td className={cx(cell, 'min-w-0')}>
+      <th scope="row" className={cx(cell, 'min-w-0 font-normal')}>
         <Link to={to(buildPath('/containers/:name', { name: port.container }))} className="rounded font-medium wrap-anywhere text-ink hover:text-accent">
           {port.container}
         </Link>
@@ -59,9 +53,15 @@ function Row({ port, server }: { port: Port; server: number }) {
           {stack && <span className="block wrap-anywhere">{stack}</span>}
         </span>
         {port.clashesWith.length > 0 && <span className="mt-0.5 block text-xs wrap-anywhere text-warn">{t('ports.clashesWith', { names: port.clashesWith.join(', ') })}</span>}
-      </td>
-      <td className={cx(wide, 'font-mono tabular-nums')}>{port.containerPort}</td>
+      </th>
       <td className={cx(wide, 'wrap-anywhere')}>{stack || <span className="text-faint">—</span>}</td>
+      <td className={cx(wide, 'font-mono tabular-nums')}>{port.containerPort}</td>
+      <td className={cx(wide, port.address !== '' && 'font-mono text-[13px]')}>{address}</td>
+      <td className={cx(cell, 'font-mono font-medium text-ink tabular-nums')}>
+        {port.port}
+        <span className="block font-sans text-xs font-normal text-muted uppercase md:hidden">{port.protocol}</span>
+      </td>
+      <td className={cx(wide, 'uppercase')}>{port.protocol}</td>
       <td className={cx(cell, 'text-right whitespace-nowrap md:text-left')}>
         <Badge tone={port.clashesWith.length > 0 ? 'warn' : port.state === 'in_use' ? 'ok' : 'neutral'} dot>
           {t(port.state === 'in_use' ? 'ports.inUse' : 'ports.reserved')}
@@ -79,22 +79,22 @@ function PortsTable({ ports, server }: { ports: readonly Port[]; server: PortsOf
         <thead className="bg-raised text-[13px]">
           <tr className="border-t border-line">
             <th scope="col" className={cx(cell, 'font-medium')}>
-              {t('ports.port')}
-            </th>
-            <th scope="col" className={cx(wide, 'font-medium')}>
-              {t('ports.protocol')}
-            </th>
-            <th scope="col" className={cx(wide, 'font-medium')}>
-              {t('ports.address')}
-            </th>
-            <th scope="col" className={cx(cell, 'font-medium')}>
               {t('ports.container')}
+            </th>
+            <th scope="col" className={cx(wide, 'font-medium')}>
+              {t('ports.stack')}
             </th>
             <th scope="col" className={cx(wide, 'font-medium')}>
               {t('ports.containerPort')}
             </th>
             <th scope="col" className={cx(wide, 'font-medium')}>
-              {t('ports.stack')}
+              {t('ports.address')}
+            </th>
+            <th scope="col" className={cx(cell, 'font-medium')}>
+              {t('ports.port')}
+            </th>
+            <th scope="col" className={cx(wide, 'font-medium')}>
+              {t('ports.protocol')}
             </th>
             <th scope="col" className={cx(cell, 'text-right font-medium md:text-left')}>
               {t('ports.state')}
@@ -204,7 +204,6 @@ export function PortsView() {
           ))}
         </div>
       )}
-      <p className="mt-4 max-w-3xl text-[13px] text-muted">{t('ports.note')}</p>
     </>
   )
 }

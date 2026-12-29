@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerChange, ContainerConfig, FieldError } from '../api/schema.ts'
@@ -12,6 +13,7 @@ import type { MessageKey } from '../i18n/messages.ts'
 import { cx } from '../lib/cx.ts'
 import { dockerWords, withExitCode } from '../lib/dockerWords.ts'
 import { parseEnvText } from '../lib/envText.ts'
+import { QuickNetwork } from '../networks/QuickNetwork.tsx'
 import { mainNetwork } from '../servers/engine.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
 import {
@@ -95,12 +97,16 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
 
   /** Shows what is wrong, in the part of the form where the first problem is. */
   const showProblems = (found: FieldError[]) => {
-    setProblems(found)
     const first = found[0]
-    if (first) {
-      setSection(sectionOf(first.field))
-      requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
-    }
+    // The page has to show it, with its fields enabled, before the focus goes there.
+    flushSync(() => {
+      setBusy(false)
+      setProblems(found)
+      if (first) {
+        setSection(sectionOf(first.field))
+      }
+    })
+    requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
   }
 
   const send = async (config: ContainerConfig): Promise<ContainerChange> =>
@@ -155,13 +161,13 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
       if (controller.signal.aborted) {
         return
       }
-      setBusy(false)
       const fields = error instanceof ApiError ? (error.problem?.errors ?? []) : []
       if (fields.length > 0) {
         showProblems(fields)
       } else if (error instanceof ApiError && error.code === 'container.name_taken') {
         showProblems([{ field: 'name', code: 'taken' }])
       } else {
+        setBusy(false)
         setFailure({ message: problem(error instanceof ApiError ? error.code : 'unknown'), detail: withExitCode(dockerWords(error) ?? '', t) || undefined })
       }
     }
@@ -236,7 +242,6 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
             value={draft.image}
             onChange={(event) => change({ image: event.target.value })}
             error={errorOf('image')}
-            help={t('containers.form.imageHelp')}
             list={`${ids}-images`}
             placeholder="nginx:alpine"
             autoComplete="off"
@@ -431,6 +436,16 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
             </>
           )}
         </Rows>
+        {can('resources.write') && (
+          <QuickNetwork
+            onDone={(name) => {
+              networks.reload()
+              // The new one takes the place of the one that nobody chose.
+              const kept = !target && draft.networks.length === 1 && draft.networks[0]?.name === main ? [] : draft.networks
+              change({ networks: [...kept, { key: newKey(), name }] })
+            }}
+          />
+        )}
         {errorOf('networks') && (
           <p role="alert" className="text-[13px] text-danger">
             {errorOf('networks')}
@@ -630,7 +645,7 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
       </datalist>
       <ModalFooter>
         <p className="mr-auto self-center text-[13px] text-muted">
-          {asksForHostAccess(draft) ? <span className="text-warn">{t('containers.form.hostWarning')}</span> : target && t('containers.form.updateHelp')}
+          {asksForHostAccess(draft) && <span className="text-warn">{t('containers.form.hostWarning')}</span>}
         </p>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button type="submit" variant="primary" disabled={busy}>

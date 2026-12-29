@@ -56,6 +56,8 @@ type Config struct {
 	Bucket    string
 	AccessKey string
 	SecretKey string
+	// Flags change some things of the requests, as "--s3-storage-class GLACIER".
+	Flags []string
 }
 
 // Client enters a bucket.
@@ -65,6 +67,7 @@ type Client struct {
 	base *url.URL
 	// folder is the start of the paths: "/", or the bucket.
 	folder string
+	flags  flags
 	http   *http.Client
 	// part and pause are only for the tests, which cannot wait as much.
 	part  int
@@ -84,11 +87,15 @@ func New(cfg Config) (*Client, error) {
 	if err != nil || base.Scheme != "https" && base.Scheme != "http" || base.Host == "" || base.Path != "" || base.RawQuery != "" || base.Fragment != "" || base.User != nil {
 		return nil, fmt.Errorf("s3: %q is not the address of a storage", cfg.Endpoint)
 	}
+	flags, err := parseFlags(cfg.Flags)
+	if err != nil {
+		return nil, err
+	}
 	cfg.Region = cmp.Or(cfg.Region, "us-east-1")
-	c := &Client{Config: cfg, folder: "/" + escape(cfg.Bucket, false) + "/", part: minPart, pause: time.Second, now: time.Now}
+	c := &Client{Config: cfg, flags: flags, folder: "/" + escape(cfg.Bucket, false) + "/", part: cmp.Or(flags.part, minPart), pause: time.Second, now: time.Now}
 	// Amazon wants the bucket in the name of the server. Its certificate is
 	// only for one more level, so a bucket with a point goes in the path.
-	if strings.HasSuffix(base.Hostname(), ".amazonaws.com") && !strings.Contains(cfg.Bucket, ".") {
+	if !flags.path && strings.HasSuffix(base.Hostname(), ".amazonaws.com") && !strings.Contains(cfg.Bucket, ".") {
 		base.Host = cfg.Bucket + "." + base.Host
 		c.folder = "/"
 	}
@@ -129,6 +136,11 @@ func (c *Client) request(ctx context.Context, method, key string, query []parame
 		return nil, err
 	}
 	r.URL.RawPath = encoded
+	with(r, c.flags.always)
+	// A file starts with one of these. Its parts, and what ends it, are of it.
+	if key != "" && (method == http.MethodPut && len(query) == 0 || method == http.MethodPost && queryOf(query) == "uploads=") {
+		with(r, c.flags.stored)
+	}
 	c.sign(r, content, c.now())
 	return r, nil
 }

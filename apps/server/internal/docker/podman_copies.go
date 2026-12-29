@@ -62,7 +62,7 @@ func (o *copier) pack(ctx context.Context, folder string) (io.ReadCloser, error)
 	}); err != nil {
 		return nil, err
 	}
-	command := []string{"tar", "-c", "-f", "-", "-C", folder}
+	command := []string{"busybox", "tar", "-c", "-f", "-", "-C", folder}
 	if sockets.Len() > 0 {
 		if err := o.Put(ctx, socketsFile, strings.NewReader(sockets.String()), int64(sockets.Len())); err != nil {
 			return nil, err

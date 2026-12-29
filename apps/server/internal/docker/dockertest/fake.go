@@ -4,6 +4,7 @@ package dockertest
 
 import (
 	"context"
+	"io"
 	"sync"
 	"time"
 
@@ -84,9 +85,11 @@ type Fake struct {
 	// Copiers are the containers of the copies that somebody opened. CopierRun
 	// says what one of their programs writes, and how it ends. CopierOwner is
 	// the owner of the files that they archive.
-	Copiers     []*Copier
-	CopierRun   func(ctx context.Context, c *Copier, command []string) (lines []string, code int, problems string)
-	CopierOwner int
+	Copiers   []*Copier
+	CopierRun func(ctx context.Context, c *Copier, command []string) (lines []string, code int, problems string)
+	// CopierStream is CopierRun for a program that reads or writes data.
+	CopierStream func(ctx context.Context, c *Copier, command []string, input io.Reader, output io.Writer) (code int, problems string, err error)
+	CopierOwner  int
 	// Terminals are the terminals that somebody opened.
 	Terminals []*Terminal
 

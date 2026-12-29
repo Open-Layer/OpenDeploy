@@ -7,7 +7,7 @@ From an empty server to an application with its own domain and a copy of its dat
 3. **Install an application.** In **Catalog**, choose **Install** in [one of them](catalog.md). The form is already filled. The panel says how the installation goes, and has a button to open the application. Yours can be [a Compose file](stacks.md), or [a repository of Git or a `.zip` with your code](git.md).
 4. **Give it a name.** Create a record in your DNS with the address of the server, and add [the domain](domains.md) to the application. The certificate arrives by itself.
 5. **Keep a copy.** In **Backups**, add [a place](backups.md) that is not that server, and a plan for every day. Try a restoration before you need one.
-6. **Know when something fails.** The [alerts](monitoring.md) already work. Add a way to notify, as an email, so they reach you.
+6. **Know when something fails.** The [alerts](monitoring.md) already work. Add a channel, as an email, so they reach you.
 7. **Protect the access.** Turn on [the second factor](access.md#second-factor) of the administrators, and give everybody else the role of operator or viewer. Whoever is an administrator has the power of root on the server.
 8. **Keep it up to date.** The panel says [which images are old](updates.md), and updates them when you say so.
 9. **Add the other servers.** [The panel enters them with SSH](servers.md), and nothing is installed on them.

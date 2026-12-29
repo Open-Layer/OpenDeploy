@@ -1,6 +1,6 @@
 # 0014 — Backups
 
-- Status: Accepted
+- Status: Accepted. [ADR 0028](0028-one-file-backups.md) changes what a copy is, its schedule, and what the containers have
 - Date: 2026-12-28
 - Approval: On 2026-12-28 the maintainer chose directly, without a decision issue, that the backups are not encrypted, and that they use rsync, to have more options and to be able to add several places and several types of backups. The same day the maintainer asked to go on until v1.0.0 without a review between versions. **The rest of this document was decided under that instruction, and waits for the review of the maintainer.**
 

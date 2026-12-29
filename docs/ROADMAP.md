@@ -4,7 +4,7 @@ This page tracks what OpenDeploy includes, version by version, and what is done.
 
 A box is checked only when the feature is implemented and verified. Update this page in the same change that completes a feature.
 
-Last update: 2026-12-28.
+Last update: 2026-12-29.
 
 ## Summary
 
@@ -20,6 +20,7 @@ Last update: 2026-12-28.
 | v0.8.0 | Monitoring and advanced security | Implemented |
 | v0.9.0 | Podman compatibility | Implemented |
 | v1.0.0 | First stable version | Implemented. It is the first version that is published |
+| v1.1.0 | What the maintainer asked for after using v1.0.0 | Implemented |
 
 ## Done before v0.1.0
 
@@ -294,3 +295,31 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] The first configuration from the Internet, which closes by itself after one hour
 - [x] A website in English and Spanish, with the command that installs the panel
 - [x] Its requirements and compatibility, its pages of support, privacy and terms, more images, and the stars of the project. The texts wait for a review
+
+## v1.1.0 — After using v1.0.0
+
+The maintainer asked for these changes on 2026-12-29.
+
+**Backups**
+
+- [x] Each copy is one compressed file, `backup.tar.gz`. The ones of v1.0.0 are still restored
+- [x] The schedule is a line of cron, in UTC, which the form explains
+- [x] Additional flags for a storage of S3
+- [x] The tab **Backup** of a container, which creates a plan for its volumes
+- [x] The limit of speed and the choice of compression are not there anymore
+
+**Containers, volumes and networks**
+
+- [x] The files of a volume: its folders, the text of a file, and its download
+- [x] A network created from the form of a container
+- [x] A network for each new project
+- [x] The table of the ports in use, in another order
+
+**Interface**
+
+- [x] The variables of a stack are hidden until somebody shows them, in a large editor
+- [x] The version of OpenDeploy, next to its name
+- [x] The password of the server of email, which was not in the form
+- [x] Every repository of an account of GitHub, also the ones of its organizations
+- [x] The pages do not lose what a person writes, and show the changes, on a server where a lot happens
+- [x] Shorter texts, and **Channels** instead of **Ways to notify**

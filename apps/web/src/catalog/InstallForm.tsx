@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { ContainerSummary, StackAccess, StackSummary, TemplateDetail, TemplateQuestion } from '../api/schema.ts'
 import { AlertIcon } from '../components/icons.tsx'
 import { Button, LinkButton } from '../components/ui/Button.tsx'
@@ -164,9 +165,12 @@ export function InstallForm({ template, stacks, containers }: InstallFormProps) 
       toast.success(t('stacks.form.started', { name }))
       go(stackPath(name))
     } catch (error) {
-      setAccess([])
-      setErrors(stackErrors(error, texts, i18n))
-      setBusy(false)
+      // The page has to show it before the focus goes there.
+      flushSync(() => {
+        setAccess([])
+        setErrors(stackErrors(error, texts, i18n))
+        setBusy(false)
+      })
       lead()
     }
   }

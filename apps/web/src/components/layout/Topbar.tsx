@@ -7,7 +7,7 @@ import { Avatar } from '../ui/Avatar.tsx'
 import { IconButton } from '../ui/Button.tsx'
 import { ActionMenu } from '../ui/Menu.tsx'
 import { Preferences } from './Preferences.tsx'
-import { Brand, SectionMenu } from './Sidebar.tsx'
+import { Brand, SectionMenu, Version } from './Sidebar.tsx'
 
 /**
  * The menu of the sections on a narrow screen: a drawer that covers the page.
@@ -42,7 +42,10 @@ function Drawer() {
       >
         <div className="flex h-full flex-col gap-6 overflow-y-auto px-3 py-4">
           <div className="flex items-center justify-between pl-2">
-            <Brand />
+            <div className="flex min-w-0 items-center gap-3">
+              <Brand />
+              <Version />
+            </div>
             <IconButton label={t('nav.close')} onClick={() => dialog.current?.close()}>
               <CloseIcon />
             </IconButton>

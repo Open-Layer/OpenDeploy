@@ -38,7 +38,7 @@ const (
 	HooksPath = BasePath + "/hooks/git/"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "1.0.0"
+	ContractVersion = "1.1.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -203,6 +203,7 @@ func New(deps Dependencies) *spec.Registry {
 	registerContainers(reg, deps)
 	registerImages(reg, deps)
 	registerVolumes(reg, deps)
+	registerFiles(reg, deps)
 	registerPods(reg, deps)
 	registerNetworks(reg, deps)
 	registerPorts(reg)

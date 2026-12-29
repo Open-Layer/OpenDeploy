@@ -24,6 +24,7 @@ test('an operation says what it needs and what it answers', () => {
   assert.equal(logs?.parameters[3]?.type, 'date-time')
   assert.equal(logs?.answer.kind, 'stream')
   assert.equal(byId.get('containersTerminal')?.answer.kind, 'socket')
+  assert.equal(byId.get('volumesDownload')?.answer.kind, 'file')
   assert.equal(byId.get('containersDelete')?.answer.kind, 'empty')
   assert.equal(byId.get('containersList')?.answer.type, 'object[]')
 })

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { docker, image, removeContainers, testName } from './docker.ts'
 import { connections, containersOf, installDocker, renewServer, serverAddress, serverPort, startServer } from './server.ts'
-import { anonymous, api, asAdmin, dockerHost, expect, logIn, newPassword, test } from './support.ts'
+import { anonymous, api, asAdmin, dockerHost, expect, logIn, newPassword, showVariables, test } from './support.ts'
 
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Sections' })
 const cardOf = (page: Page, name: string) => page.getByRole('main').getByRole('group', { name, exact: true })
@@ -172,6 +172,7 @@ test.describe('with a second server', () => {
   test('has its own stacks and containers', async ({ page }) => {
     await page.goto(`/servers/${id}/stacks/_new`)
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(stack)
+    await showVariables(page)
     await page.getByRole('textbox', { name: 'Variables' }).fill('PORT=8080\n')
     await page.getByRole('textbox', { name: 'Compose file' }).fill(`x-opendeploy:
   title: Shop site

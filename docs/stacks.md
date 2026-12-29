@@ -22,7 +22,7 @@ A file has access to the server when it mounts a complete path of the server, us
 
 1. In **Stacks**, choose **New stack**, and write a name. It cannot change later.
 2. Write the Compose file, paste it or open it from your computer.
-3. Write the variables, if the file uses them, with the format of a `.env` file. The file uses them as `${NAME}`, with the forms of Docker Compose, as `${NAME:-default}`. To give all of them to a service, write `env_file: .env` in it.
+3. **Show** the variables and write them, if the file uses them, with the format of a `.env` file. The file uses them as `${NAME}`, with the forms of Docker Compose, as `${NAME:-default}`. To give all of them to a service, write `env_file: .env` in it.
 4. **Review** says what the deployment does, and changes nothing. If something in the file is wrong, the panel says in which field.
 5. **Deploy**.
 
@@ -58,7 +58,7 @@ If a container that is not of the stack uses one of its networks, nothing is del
 
 A project is a group with a name, for the stacks and the containers of the same application, client or team. In **Projects**, create one and add what belongs to it. It says how everything in it is, and the lists of stacks and containers can show only one project.
 
-A project changes nothing in Docker: its containers do not restart, and deleting it deletes nothing of what it has. Each one is of one server, and a stack or a container is in one project at most.
+A new project has its own network, and the panel offers to connect each container that you add. Its containers do not restart, and deleting a project deletes nothing of what it has. Its network goes with it if nobody uses it. Each one is of one server, and a stack or a container is in one project at most.
 
 ## Find a free port
 

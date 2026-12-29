@@ -259,3 +259,46 @@ func TestPushed(t *testing.T) {
 		t.Errorf("without a secret: %v", err)
 	}
 }
+
+// The pages of a list can come with less than what the panel asks for, and an
+// organization can have repositories that the list of the account does not.
+func TestEveryRepositoryOfAToken(t *testing.T) {
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page := r.URL.Query().Get("page")
+		where := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/api/v3"), "/api/v1")
+		asked = append(asked, where+" "+page)
+		switch where + " " + page {
+		case "/user/repos 1":
+			w.Header().Set("Link", `<https://api.example.com/user/repos?page=2>; rel="next", <https://api.example.com/user/repos?page=3>; rel="last"`)
+			_, _ = w.Write([]byte(`[{"full_name": "ana/old", "pushed_at": "2020-01-01T00:00:00Z", "archived": true}]`))
+		case "/user/repos 2":
+			w.Header().Set("Link", `<https://api.example.com/user/repos?page=3>; rel="next"`)
+			_, _ = w.Write([]byte(`[]`))
+		case "/user/repos 3":
+			w.Header().Set("Link", `<https://api.example.com/user/repos?page=1>; rel="first"`)
+			_, _ = w.Write([]byte(`[{"full_name": "Shop/.github", "pushed_at": "2025-01-01T00:00:00Z"}]`))
+		case "/user/orgs 1":
+			_, _ = w.Write([]byte(`[{"login": "Shop"}, {"username": "Closed"}, {"login": "../x"}]`))
+		case "/orgs/Shop/repos 1":
+			_, _ = w.Write([]byte(`[{"full_name": "shop/.GitHub", "pushed_at": "2025-01-01T00:00:00Z"}, {"full_name": "Shop/web", "pushed_at": "2026-01-01T00:00:00Z"}]`))
+		default:
+			http.Error(w, "no", http.StatusForbidden)
+		}
+	}))
+	defer server.Close()
+	for _, kind := range []git.Kind{git.GitHub, git.Gitea} {
+		asked = nil
+		found, err := git.NewClient(nil).Repositories(t.Context(), git.Host{Kind: kind, Address: server.URL, Token: "x"})
+		var names []string
+		for _, one := range found {
+			names = append(names, one.Path)
+		}
+		if err != nil || !slices.Equal(names, []string{"Shop/web", "Shop/.github", "ana/old"}) || !found[2].Archived || found[0].Archived {
+			t.Errorf("%s: the repositories are %+v, %v", kind, found, err)
+		}
+		if want := []string{"/user/repos 1", "/user/repos 2", "/user/repos 3", "/user/orgs 1", "/orgs/Shop/repos 1", "/orgs/Closed/repos 1"}; !slices.Equal(asked, want) {
+			t.Errorf("%s: the panel asked for %q", kind, asked)
+		}
+	}
+}

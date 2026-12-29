@@ -57,7 +57,7 @@ function OperationRow({ operation }: { operation: Operation }) {
       : operation.permission === 'authenticated'
         ? t('apiDocs.authenticated')
         : permission(operation.permission)
-  const notes = { json: answer.type, empty: t('apiDocs.empty'), stream: t('apiDocs.stream'), socket: t('apiDocs.socket') }
+  const notes = { json: answer.type, empty: t('apiDocs.empty'), stream: t('apiDocs.stream'), socket: t('apiDocs.socket'), file: t('apiDocs.file') }
   return (
     <li>
       <details onToggle={(event) => setOpen(event.currentTarget.open)} className="group">

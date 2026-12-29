@@ -1,8 +1,8 @@
 import { createProject, docker, needImage, removeContainers, removeStacks, runContainer, testName } from './docker.ts'
 import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test } from './support.ts'
 
-// The projects group what a server has. They change nothing in Docker, so
-// these tests look at Docker only for what comes and goes.
+// The projects group what a server has. The only thing that they have in Docker
+// is a network.
 
 test.skip(!dockerHost, 'needs a Docker: ODTEST_DOCKER_HOST, on a disposable machine')
 
@@ -18,8 +18,16 @@ test.beforeAll(async () => {
   }
 })
 
-test.afterAll(async () => {
+test.afterAll(async ({ browser }) => {
   if (dockerHost) {
+    // A project goes with its network when nobody uses it.
+    await removeContainers(run)
+    await asAdmin(browser, async (request) => {
+      const list = (await (await request.get('/api/v1/servers/1/projects')).json()) as { id: number }[]
+      for (const { id } of list) {
+        await request.delete(`/api/v1/servers/1/projects/${id}`)
+      }
+    })
     await removeContainers(run)
     await removeStacks(run)
   }
@@ -37,11 +45,17 @@ test('a project groups a stack and a container', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Create the project' }).click()
   await expect(main.getByRole('heading', { name: 'Shop', level: 1 })).toBeVisible()
   await expect(main.getByText('This project is empty')).toBeVisible()
+  // It has its own network. Another one can have the name already.
+  const network = (await main.getByText(/^shop(-\d+)?$/).textContent()) ?? ''
+  const members = async () => Object.values((await docker<{ Containers: Record<string, { Name: string }> }>('GET', `/networks/${network}`)).body.Containers).map((one) => one.Name)
+  expect(await members()).toEqual([])
 
   await main.getByRole('button', { name: 'Add', exact: true }).click()
   dialog = page.getByRole('dialog', { name: 'Add to Shop' })
   await dialog.getByLabel(stack, { exact: true }).check()
+  await expect(dialog.getByLabel(`Connect to the network ${network}`)).toHaveCount(0)
   await dialog.getByLabel(cache, { exact: true }).check()
+  await expect(dialog.getByLabel(`Connect to the network ${network}`)).toBeChecked()
   // The containers of a stack go with it.
   await expect(dialog.getByLabel(`${stack}-web-1`)).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Add', exact: true }).click()
@@ -49,6 +63,7 @@ test('a project groups a stack and a container', async ({ page }) => {
   await expect(main.getByRole('group', { name: stack, exact: true })).toBeVisible()
   await expect(main.getByRole('group', { name: cache, exact: true })).toBeVisible()
   await expect(main.getByText('3 of 3 running')).toBeVisible()
+  expect(await members()).toEqual([cache])
 
   // The lists say it, and can show only what is in the project.
   await page.goto('/containers')
@@ -63,6 +78,7 @@ test('a project groups a stack and a container', async ({ page }) => {
   dialog = page.getByRole('dialog', { name: `Project of ${cache}` })
   await dialog.getByLabel('Project', { exact: true }).selectOption('New project')
   await dialog.getByLabel('Name', { exact: true }).fill('Tools')
+  await dialog.getByLabel('Connect to the network of the project').uncheck()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
   await expect(main.getByRole('group', { name: cache, exact: true })).toBeHidden()

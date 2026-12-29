@@ -1,7 +1,9 @@
 package api
 
 import (
+	"archive/tar"
 	"context"
+	"io"
 	"net/http"
 	"path"
 	"slices"
@@ -15,42 +17,70 @@ import (
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/rbac"
 )
 
-// disk answers the commands of rsync as a folder that keeps everything. It
-// only remembers the file that describes each copy.
+// disk answers the commands of a copy as a folder that keeps its files.
 type disk struct {
-	mu        sync.Mutex
-	manifests map[string][]byte
-	refuse    string
+	mu     sync.Mutex
+	files  map[string][]byte
+	refuse string
 }
 
 func (d *disk) run(_ context.Context, c *dockertest.Copier, command []string) ([]string, int, string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if command[0] != "rsync" || slices.Contains(command, "--daemon") {
+	if len(command) < 3 {
 		return nil, 0, ""
 	}
 	from, to := command[len(command)-2], command[len(command)-1]
 	switch {
+	case command[0] == "mv":
+		for name, content := range d.files {
+			if rest, found := strings.CutPrefix(name, from+"/"); found {
+				d.files[to+"/"+rest] = content
+				delete(d.files, name)
+			}
+		}
+	case command[0] != "rsync":
 	case slices.Contains(command, "--list-only"):
 		return []string{"-rw-------            200 2026/12/28 01:00:00 old-abcd2345/20260102T030405Z/opendeploy.json"}, 0, ""
 	case strings.HasPrefix(to, docker.CopierJob+"/found"):
 		c.Files[path.Clean(to)+"/old-abcd2345/20260102T030405Z/opendeploy.json"] = []byte(`{"version":1,"name":"Of another panel","kind":"volumes","server":"x","created":"2026-01-02T03:04:05Z","volumes":[{"name":"private"}]}`)
-	case strings.HasPrefix(from, docker.CopierVolume+"/"):
-		if d.refuse != "" {
-			return nil, 11, d.refuse
-		}
-	case strings.HasPrefix(from, docker.CopierJob+"/manifest/"):
-		d.manifests[path.Clean(to)] = slices.Clone(c.Files[from])
 	case strings.HasPrefix(to, docker.CopierJob+"/back") && strings.Contains(from, "opendeploy-test-"):
 		c.Files[path.Clean(to)+"/probe"] = []byte("OpenDeploy writes this file to test the place, and deletes it.\n")
 	case strings.HasPrefix(to, docker.CopierJob+"/back"):
-		text, found := d.manifests[path.Dir(from)]
+		content, found := d.files[from]
 		if !found {
 			return nil, 23, `rsync: [sender] link_stat "x" failed: No such file or directory (2)`
 		}
-		c.Files[path.Clean(to)+"/"+path.Base(from)] = text
+		c.Files[path.Clean(to)+"/"+path.Base(from)] = content
 	}
-	return []string{"Total file size: 2048 bytes", "Total transferred file size: 100 bytes"}, 0, ""
+	return nil, 0, ""
+}
+
+func (d *disk) stream(_ context.Context, _ *dockertest.Copier, command []string, input io.Reader, output io.Writer) (int, string, error) {
+	switch {
+	case slices.Contains(command, "--create"):
+		w := tar.NewWriter(output)
+		_ = w.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "./", Mode: 0o755})
+		_ = w.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: "./file", Mode: 0o644, Size: 2048})
+		_, _ = w.Write(make([]byte, 2048))
+		return 0, "", w.Close()
+	case command[0] == "cat":
+		d.mu.Lock()
+		content := d.files[command[1]]
+		d.mu.Unlock()
+		_, err := output.Write(content)
+		return 0, "", err
+	}
+	content, err := io.ReadAll(input)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if command[0] == "dd" {
+		if d.refuse != "" {
+			return 1, d.refuse, nil
+		}
+		d.files[strings.TrimPrefix(command[1], "of=")] = content
+	}
+	return 0, "", err
 }
 
 // ended waits for the end of a copy or of a restoration.
@@ -72,9 +102,9 @@ func TestBackups(t *testing.T) {
 	admin := p.setup()
 	_, operator := p.member(admin, "oscar", rbac.Operator)
 	_, viewer := p.member(admin, "vera", rbac.Viewer)
-	there := &disk{manifests: map[string][]byte{}}
+	there := &disk{files: map[string][]byte{}}
 	p.engine.InfoValue.ID = "first"
-	p.engine.CopierRun = there.run
+	p.engine.CopierRun, p.engine.CopierStream = there.run, there.stream
 	p.engine.StoredVolumes = []docker.Volume{{Name: "data", Driver: "local"}, {Name: "strong", Driver: "local", OnHost: true}}
 
 	folder := BackupPlaceFields{Name: "Disk", Kind: "folder", Server: 1, Path: "/srv/copies"}
@@ -95,14 +125,14 @@ func TestBackups(t *testing.T) {
 		t.Fatalf("a place: %d %s", got.Code, got.Body)
 	}
 
-	wanted := BackupFields{Name: "Night", Kind: "volumes", Volumes: []string{"data"}, Places: []int64{place.ID}, Mode: "versions", Keep: 2}
+	wanted := BackupFields{Name: "Night", Kind: "volumes", Volumes: []string{"data"}, Places: []int64{place.ID}, Mode: "versions", Keep: 2, Schedule: "0 3 * * *", Enabled: true}
 	if got := p.do("POST", here+"/backups", wanted, viewer); got.Code != http.StatusForbidden {
 		t.Errorf("a viewer created a backup: %d %s", got.Code, got.Body)
 	}
 	var plan Backup
 	got = p.do("POST", here+"/backups", wanted, operator)
 	got.decode(t, &plan)
-	if got.Code != http.StatusCreated || plan.Protected || plan.Last != nil || plan.NextAt != nil {
+	if got.Code != http.StatusCreated || plan.Protected || plan.Last != nil || plan.NextAt == nil || plan.NextAt.Hour() != 3 || plan.Every != "cron" || plan.Schedule != "0 3 * * *" {
 		t.Fatalf("a backup: %d %s", got.Code, got.Body)
 	}
 
@@ -228,8 +258,8 @@ func TestAnOperatorDoesNotTouchTheBackupsOfAnAdministrator(t *testing.T) {
 	p := newPanel(t)
 	admin := p.setup()
 	_, operator := p.member(admin, "oscar", rbac.Operator)
-	there := &disk{manifests: map[string][]byte{}}
-	p.engine.CopierRun = there.run
+	there := &disk{files: map[string][]byte{}}
+	p.engine.CopierRun, p.engine.CopierStream = there.run, there.stream
 	p.engine.StoredVolumes = []docker.Volume{{Name: "data", Driver: "local"}, {Name: "strong", Driver: "local", OnHost: true}}
 	var place BackupPlace
 	p.do("POST", "/backup-places", BackupPlaceFields{Name: "Disk", Kind: "folder", Server: 1, Path: "/srv/copies"}, admin).decode(t, &place)
@@ -248,7 +278,7 @@ func TestAnOperatorDoesNotTouchTheBackupsOfAnAdministrator(t *testing.T) {
 		t.Fatalf("the copy ended as %+v", done)
 	}
 	there.mu.Lock()
-	there.refuse = "rsync: a file of the server: No space left on device (28)"
+	there.refuse = "dd: error writing 'a file of the server': No space left on device"
 	there.mu.Unlock()
 	p.do("POST", here+"/backups/"+itoa(plan.ID)+"/run", nil, admin).decode(t, &runs)
 	if failed := p.ended(t, runs[0].ID, admin); !strings.Contains(failed.Detail, "a file of the server") {

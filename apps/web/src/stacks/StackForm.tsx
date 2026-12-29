@@ -20,6 +20,7 @@ import { stackPath } from './controls.tsx'
 import { useDraft, type StackDraft } from './drafts.tsx'
 import { noStackErrors, stackErrors, stackName, type StackErrors } from './problems.ts'
 import { linesOf, Spots } from './Spots.tsx'
+import { Variables } from './Variables.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 
 const example = `services:
@@ -353,6 +354,9 @@ export function StackForm({ mode, name = '', source, state, repository, release 
   const importing = mode === 'import' || warnings.some((warning) => warning.kind === 'import')
   const removes = warnings.some((warning) => warning.kind === 'removed')
 
+  // A new stack has nothing beside its file until the server reviews it.
+  const beside = mode === 'edit' || versions.length > 1 || errors.form !== undefined || reviewed !== undefined
+
   const notices: ReactNode = restored && dirty && (
     <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-info-soft px-4 py-3 text-sm text-info">
       {t('stacks.form.restoredDraft')}
@@ -373,7 +377,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
   return (
     <>
       {notices}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className={cx('grid grid-cols-1 items-start gap-6', beside && 'lg:grid-cols-[minmax(0,1fr)_21rem]')}>
         <div className="flex min-w-0 flex-col gap-5">
           {mode === 'new' && (
             <div className="max-w-md">
@@ -417,7 +421,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
                 invalid={errors.file.length > 0}
                 describedBy={errors.file.length > 0 ? `${id}-file` : undefined}
                 // The rest of the page and the buttons fit in the screen with it.
-                className={cx('min-h-72', mode === 'new' ? 'h-[calc(100dvh-28.5rem)]' : 'h-[calc(100dvh-26rem)]')}
+                className={cx('min-h-72', mode === 'new' ? 'h-[calc(100dvh-32rem)]' : 'h-[calc(100dvh-29.5rem)]')}
                 handle={fileEditor}
                 aside={
                   <>
@@ -436,25 +440,17 @@ export function StackForm({ mode, name = '', source, state, repository, release 
             )}
             <Spots id={`${id}-file`} spots={errors.file} editor={fileEditor} />
           </div>
+          <Variables
+            id={`${id}-variables`}
+            value={draft.variables}
+            onChange={(variables) => edit({ variables })}
+            spots={errors.variables}
+            help={t('stacks.form.variablesHelp')}
+            placeholder="TAG=1.29"
+            editor={variablesEditor}
+          />
         </div>
         <div className="flex min-w-0 flex-col gap-5">
-          <div className="flex flex-col gap-2">
-            <CodeEditor
-              label={t('stacks.form.variables')}
-              language="env"
-              value={draft.variables}
-              onChange={(variables) => edit({ variables })}
-              marked={linesOf(errors.variables)}
-              invalid={errors.variables.length > 0}
-              describedBy={errors.variables.length > 0 ? `${id}-variables` : undefined}
-              className="h-40"
-              placeholder="TAG=1.29"
-              help={t('stacks.form.variablesHelp')}
-              handle={variablesEditor}
-              level={mode !== 'new'}
-            />
-            <Spots id={`${id}-variables`} spots={errors.variables} editor={variablesEditor} />
-          </div>
           {mode === 'edit' && (
             <div className="flex flex-col gap-3">
               <CheckField label={t('stacks.form.pull')} help={t('stacks.form.pullHelp')} checked={pull} onChange={(event) => setPull(event.target.checked)} />

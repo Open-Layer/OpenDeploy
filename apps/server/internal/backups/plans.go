@@ -37,9 +37,9 @@ const (
 	maxVolumes  = 200
 	maxExclude  = 50
 	maxPattern  = 256
+	maxSchedule = 256
 	maxPlaces   = 10
 	maxKeep     = 1000
-	maxBandwith = 10 << 20
 )
 
 func isKind(kind string) bool {
@@ -48,24 +48,25 @@ func isKind(kind string) bool {
 
 // PlanDraft is a backup that somebody writes.
 type PlanDraft struct {
-	Name      string
-	Kind      string
-	Stack     string
-	Volumes   []string
-	Places    []int64
-	Mode      string
-	Keep      int
-	Exclude   []string
-	Bandwidth int
-	Compress  bool
-	Stop      bool
-	Enabled   bool
-	Every     string
-	Minute    int
-	Hour      int
-	Weekday   int
-	Day       int
-	Zone      string
+	Name    string
+	Kind    string
+	Stack   string
+	Volumes []string
+	Places  []int64
+	Mode    string
+	Keep    int
+	Exclude []string
+	Stop    bool
+	Enabled bool
+	// Schedule is a line of cron, in UTC. Without it, the fields after it say when
+	// the plan runs, as in v1.0.0.
+	Schedule string
+	Every    string
+	Minute   int
+	Hour     int
+	Weekday  int
+	Day      int
+	Zone     string
 }
 
 // Plan is a backup as people see it.
@@ -118,8 +119,8 @@ func (s *Service) plan(ctx context.Context, id int64) (store.BackupPlan, error) 
 func (s *Service) SetPlan(ctx context.Context, id int64, draft PlanDraft, access bool) (store.BackupPlan, error) {
 	plan := store.BackupPlan{
 		ID: id, Server: s.Server, Name: strings.TrimSpace(draft.Name), Kind: draft.Kind, Stack: draft.Stack, Volumes: draft.Volumes, Places: draft.Places,
-		Mode: draft.Mode, Keep: draft.Keep, Exclude: draft.Exclude, Bandwidth: draft.Bandwidth, Compress: draft.Compress, Stop: draft.Stop, Enabled: draft.Enabled,
-		Every: draft.Every, Minute: draft.Minute, Hour: draft.Hour, Weekday: draft.Weekday, Day: cmp.Or(draft.Day, 1), Zone: cmp.Or(draft.Zone, "UTC"),
+		Mode: draft.Mode, Keep: draft.Keep, Exclude: draft.Exclude, Stop: draft.Stop, Enabled: draft.Enabled,
+		Schedule: strings.Join(strings.Fields(draft.Schedule), " "), Every: draft.Every, Minute: draft.Minute, Hour: draft.Hour, Weekday: draft.Weekday, Day: cmp.Or(draft.Day, 1), Zone: cmp.Or(draft.Zone, "UTC"),
 	}
 	if id == 0 {
 		plan.Folder = folderName(plan.Name)
@@ -224,8 +225,16 @@ func (s *Service) checkPlan(ctx context.Context, plan *store.BackupPlan) error {
 	default:
 		wrong.add("mode", "not_allowed", "there is no such way to keep the copies")
 	}
+	if plan.Schedule != "" {
+		if _, err := parseCron(plan.Schedule); err != nil || len(plan.Schedule) > maxSchedule {
+			wrong.add("schedule", "invalid_format", "it is a line of cron with five fields, as 0 3 * * *")
+		}
+		plan.Every, plan.Minute, plan.Hour, plan.Weekday, plan.Day, plan.Zone = "", 0, 0, 0, 1, "UTC"
+	}
 	switch plan.Every {
 	case "", everyHour, everyDay, everyWeek, everyMonth:
+	case everyCron:
+		wrong.add("schedule", "required", "it needs a line of cron")
 	default:
 		wrong.add("every", "not_allowed", "it runs each hour, day, week or month")
 	}
@@ -233,11 +242,9 @@ func (s *Service) checkPlan(ctx context.Context, plan *store.BackupPlan) error {
 	between("hour", plan.Hour, 0, 23)
 	between("weekday", plan.Weekday, 0, 6)
 	between("day", plan.Day, 1, 31)
-	between("bandwidth", plan.Bandwidth, 0, maxBandwith)
 	if _, err := time.LoadLocation(plan.Zone); err != nil || plan.Zone == "Local" {
 		wrong.add("zone", "invalid_format", "it is not a time zone, as America/Mexico_City")
 	}
-	s3 := false
 	plan.Places = slices.Compact(slices.Sorted(slices.Values(plan.Places)))
 	if len(plan.Places) == 0 {
 		wrong.add("places", "required", "it needs a place")
@@ -253,14 +260,13 @@ func (s *Service) checkPlan(ctx context.Context, plan *store.BackupPlan) error {
 		if err != nil {
 			return err
 		}
-		s3 = s3 || place.Kind == KindS3
 	}
 	var patterns []string
 	for _, pattern := range plan.Exclude {
 		if pattern = strings.TrimSpace(pattern); pattern == "" {
 			continue
 		}
-		// rsync also accepts these ones as other rules.
+		// rsync read these ones as other rules, in v1.0.0.
 		if !printable(pattern, maxPattern) || strings.HasPrefix(pattern, "!") || strings.HasPrefix(pattern, "+ ") || strings.HasPrefix(pattern, "- ") {
 			wrong.add("exclude", "invalid_format", "it is a name or a pattern, as *.log or cache/")
 			break
@@ -269,9 +275,6 @@ func (s *Service) checkPlan(ctx context.Context, plan *store.BackupPlan) error {
 	}
 	if plan.Exclude = patterns; len(patterns) > maxExclude {
 		wrong.add("exclude", "too_many", fmt.Sprintf("a backup accepts at most %d patterns", maxExclude))
-	}
-	if s3 && len(patterns) > 0 {
-		wrong.add("exclude", "not_with_s3", "the copies of a storage of S3 have everything")
 	}
 	return wrong.err()
 }

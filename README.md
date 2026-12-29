@@ -31,7 +31,7 @@ curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
 - **Monitoring:** [the history of each server and container, alerts, and health checks](docs/monitoring.md) of your applications, with messages by email, Telegram or a webhook.
 - **Several servers:** [add them with SSH](docs/servers.md), without installing anything on them, and see how all of them are in one page.
 - **Podman:** [servers with Podman in the place of Docker](docs/podman.md), with root or without it, and their pods.
-- **Images, volumes and networks:** manage them, see which ports are in use, and public and private registries.
+- **Images, volumes and networks:** manage them, look at the files of a volume, see which ports are in use, and public and private registries.
 - **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
 - **Access:** native authentication, users, and three roles: administrator, operator and viewer. The last two are for each server. With a [second factor, access tokens and an audit log](docs/access.md).
 - **Interface:** English and Spanish, light and dark themes, on a computer or a phone.

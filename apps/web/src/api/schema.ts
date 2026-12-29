@@ -105,18 +105,18 @@ export interface AuditPeople {
 }
 
 export interface Backup {
-  /** How fast it goes at most, in KiB each second. Zero is without a limit. */
+  /** It does nothing since v1.1.0: there is no limit. */
   bandwidth?: number;
-  /** Compresses what goes through the network. The copies of S3 are always compressed. */
+  /** It does nothing since v1.1.0: each copy is an archive that is always compressed. */
   compress?: boolean;
   createdAt: string;
   /** The one of the month. A month without it uses its last one. */
   day?: number;
   /** Whether it runs alone. */
   enabled: boolean;
-  /** Empty is only by hand. */
-  every?: "" | "hour" | "day" | "week" | "month";
-  /** What is not copied, with the patterns of rsync. Not for S3. */
+  /** Empty is only by hand, and cron is what schedule says. */
+  every?: "" | "hour" | "day" | "week" | "month" | "cron";
+  /** What is not copied. With / at the start, a pattern is only for the main folder. With / at the end, it is what a folder has. */
   exclude?: string[];
   /** The one of its copies, in every place. */
   folder: string;
@@ -129,7 +129,7 @@ export interface Backup {
   /** Its last copy, or nothing. */
   last: BackupRun | null;
   minute?: number;
-  /** With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one. */
+  /** With versions, the place has the last ones, and each one is complete. With mirror, it only has the last one. */
   mode: "versions" | "mirror";
   name: string;
   nextAt: string | null;
@@ -137,6 +137,8 @@ export interface Backup {
   places: number[];
   /** Whether it has something of who has access to the server. Then it needs the permission host.access. */
   protected: boolean;
+  /** When it runs, as a line of cron with five fields, in UTC. Without it, the fields after it say when, as in v1.0.0. In an answer, it is empty when it only runs by hand. */
+  schedule?: string;
   stack?: string;
   /** Stops the containers that use the volumes while the last part of the copy runs. A database needs it. */
   stop?: boolean;
@@ -149,17 +151,17 @@ export interface Backup {
 }
 
 export interface BackupFields {
-  /** How fast it goes at most, in KiB each second. Zero is without a limit. */
+  /** It does nothing since v1.1.0: there is no limit. */
   bandwidth?: number;
-  /** Compresses what goes through the network. The copies of S3 are always compressed. */
+  /** It does nothing since v1.1.0: each copy is an archive that is always compressed. */
   compress?: boolean;
   /** The one of the month. A month without it uses its last one. */
   day?: number;
   /** Whether it runs alone. */
   enabled: boolean;
-  /** Empty is only by hand. */
-  every?: "" | "hour" | "day" | "week" | "month";
-  /** What is not copied, with the patterns of rsync. Not for S3. */
+  /** Empty is only by hand, and cron is what schedule says. */
+  every?: "" | "hour" | "day" | "week" | "month" | "cron";
+  /** What is not copied. With / at the start, a pattern is only for the main folder. With / at the end, it is what a folder has. */
   exclude?: string[];
   hour?: number;
   /** How many copies stay. Only for versions. */
@@ -167,11 +169,13 @@ export interface BackupFields {
   /** Some volumes, a stack with its volumes and its file, everything that the server has, or the panel itself. The last two need the permission host.access. */
   kind: "volumes" | "stack" | "server" | "panel";
   minute?: number;
-  /** With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one. */
+  /** With versions, the place has the last ones, and each one is complete. With mirror, it only has the last one. */
   mode: "versions" | "mirror";
   name: string;
   /** Where the copies go. Each one has its own copy. */
   places: number[];
+  /** When it runs, as a line of cron with five fields, in UTC. Without it, the fields after it say when, as in v1.0.0. In an answer, it is empty when it only runs by hand. */
+  schedule?: string;
   stack?: string;
   /** Stops the containers that use the volumes while the last part of the copy runs. A database needs it. */
   stop?: boolean;
@@ -190,11 +194,13 @@ export interface BackupPlace {
   createdAt: string;
   /** The one of the other server. Only for SSH. */
   fingerprint: string;
+  /** What the requests to a storage of S3 also have. */
+  flags: string[];
   id: number;
   /** Another server over SSH, a service of rsync, a folder of the server, or a storage that speaks S3. */
   kind: "ssh" | "rsync" | "folder" | "s3";
   name: string;
-  /** How it keeps the owner of each file. With lost, a file that comes back is of another user. */
+  /** Always real since v1.1.0: a copy is an archive, which keeps the owner of each file in every place. */
   owners: "real" | "saved" | "lost";
   path: string;
   port: number;
@@ -215,6 +221,8 @@ export interface BackupPlaceCheck {
   area?: string;
   /** The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored. */
   fingerprint?: string;
+  /** Only for S3. Some flags of rclone, as people know them: --s3-storage-class, --s3-acl, --s3-server-side-encryption, --s3-sse-kms-key-id, --s3-force-path-style, --s3-requester-pays, --s3-chunk-size, --header and --header-upload. The panel does not run rclone. */
+  flags?: string[];
   /** A stored place, to try it with these changes. */
   id?: number;
   /** The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key. */
@@ -243,6 +251,8 @@ export interface BackupPlaceFields {
   area?: string;
   /** The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored. */
   fingerprint?: string;
+  /** Only for S3. Some flags of rclone, as people know them: --s3-storage-class, --s3-acl, --s3-server-side-encryption, --s3-sse-kms-key-id, --s3-force-path-style, --s3-requester-pays, --s3-chunk-size, --header and --header-upload. The panel does not run rclone. */
+  flags?: string[];
   /** The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key. */
   key?: string;
   /** It cannot change later, nor the module, the bucket and the folder: the copies are there. */
@@ -265,6 +275,7 @@ export interface BackupPlaceFields {
 export interface BackupPlaceFound {
   /** The one of the other server. Only for SSH. */
   fingerprint: string;
+  /** Always real since v1.1.0. */
   owners: "real" | "saved" | "lost";
 }
 
@@ -279,6 +290,7 @@ export interface BackupPlaceName {
   id: number;
   kind: "ssh" | "rsync" | "folder" | "s3";
   name: string;
+  /** Always real since v1.1.0. */
   owners: "real" | "saved" | "lost";
 }
 
@@ -287,8 +299,8 @@ export interface BackupProgress {
   done: number;
   /** From 0 to 100, or -1 when nobody knows. */
   percent: number;
-  /** With stopped, the applications are stopped while it copies. */
-  phase: "preparing" | "copying" | "stopped" | "finishing" | "restoring" | "deploying";
+  /** With stopped, the applications are stopped while it copies. With sending, the archive goes to its place, or comes from it. */
+  phase: "preparing" | "copying" | "stopped" | "sending" | "finishing" | "restoring" | "deploying";
 }
 
 export interface BackupRestore {
@@ -306,7 +318,7 @@ export interface BackupRun {
   backup: number;
   backupName: string;
   createdAt: string;
-  /** What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access. */
+  /** What tar, rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access. */
   detail: string;
   finishedAt: string | null;
   /** Where the place has it: the folder of the backup, and the one of the copy. */
@@ -329,7 +341,7 @@ export interface BackupRun {
   progress: BackupProgress | null;
   /** Whether it needs the permission host.access. */
   protected: boolean;
-  /** The bytes that had to be copied. */
+  /** The bytes of its archive, which is what it uses in its place. */
   sent: number;
   /** The bytes of the data. */
   size: number;
@@ -1418,6 +1430,8 @@ export interface Project {
   description: string;
   id: number;
   name: string;
+  /** The name of the network that the panel created for it. It is empty for a project of before v1.1.0, and for one that was created while Docker did not answer. */
+  network: string;
   /** The names of its stacks. Their containers are in the project with them. */
   stacks: string[];
   updatedAt: string;
@@ -1555,6 +1569,8 @@ export interface RegistryUpdate {
 }
 
 export interface Repository {
+  /** Whether nobody can push to it anymore. */
+  archived: boolean;
   /** The main one. Empty for a repository without a commit. */
   branch: string;
   changedAt: string | null;
@@ -2333,6 +2349,11 @@ export interface UserUpdate {
   roles?: ServerRole[];
 }
 
+export interface Version {
+  /** It is dev for a build that is not a release. */
+  version: string;
+}
+
 export interface Volume {
   /** Whether nobody gave it a name. Then its name is a long number. */
   anonymous: boolean;
@@ -2357,6 +2378,42 @@ export interface Volume {
   stack: string;
   /** The names of the containers that use it. */
   usedBy: string[];
+}
+
+export interface VolumeEntry {
+  changedAt: string;
+  group: number;
+  kind: "folder" | "file" | "link" | "other";
+  /** Its permissions, in octal. */
+  mode: string;
+  name: string;
+  /** In bytes. Only for a file. */
+  size: number;
+  /** Where a link goes. The panel does not follow it. */
+  target: string;
+  /** The number of its owner. */
+  user: number;
+}
+
+export interface VolumeFile {
+  /** Whether it is not text. Then text is empty. */
+  binary: boolean;
+  changedAt: string;
+  /** Whether the file has more than the answer. */
+  cut: boolean;
+  path: string;
+  /** In bytes. */
+  size: number;
+  /** At most its first 512 KiB. */
+  text: string;
+}
+
+export interface VolumeFolder {
+  /** First the folders, and each group by its names. */
+  entries: VolumeEntry[];
+  /** Whether the folder has more than what an answer can have. */
+  more: boolean;
+  path: string;
 }
 
 export interface VolumeSizes {
@@ -3222,6 +3279,13 @@ export interface Operations {
     body: undefined;
     result: Status;
   };
+  /** Returns the version of the panel. */
+  metaVersion: {
+    path: Record<string, never>;
+    query: Record<string, never>;
+    body: undefined;
+    result: Version;
+  };
   /** Puts a container in a network. */
   networksConnect: {
     path: {
@@ -3447,7 +3511,7 @@ export interface Operations {
     body: undefined;
     result: Project;
   };
-  /** Creates a project without anything in it. */
+  /** Creates a project without anything in it, and a network for it. */
   projectsCreate: {
     path: {
       /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
@@ -4366,6 +4430,51 @@ export interface Operations {
     body: undefined;
     result: void;
   };
+  /** Downloads a file of a volume. */
+  volumesDownload: {
+    path: {
+      /** The name of the volume. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** From the main folder of the volume, which is /. */
+      path?: string;
+    };
+    body: undefined;
+    result: void;
+  };
+  /** Reads a file of a volume, when it is text. */
+  volumesFile: {
+    path: {
+      /** The name of the volume. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** From the main folder of the volume, which is /. */
+      path?: string;
+    };
+    body: undefined;
+    result: VolumeFile;
+  };
+  /** Lists what a folder of a volume has. */
+  volumesFiles: {
+    path: {
+      /** The name of the volume. */
+      name: string;
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: {
+      /** From the main folder of the volume, which is /. */
+      path?: string;
+    };
+    body: undefined;
+    result: VolumeFolder;
+  };
   /** Describes a volume. */
   volumesGet: {
     path: {
@@ -4418,7 +4527,7 @@ export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "code.upload", "code.write", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "code.upload", "code.write", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "volumes.download", "volumes.file", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
@@ -4426,7 +4535,7 @@ export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces"
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "file", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
@@ -4518,6 +4627,7 @@ export const operations = {
   metaContract: { id: "meta.contract", method: "GET", path: "/openapi.json", permission: "authenticated", kind: "json" },
   metaHealth: { id: "meta.health", method: "GET", path: "/health", permission: "public", kind: "json" },
   metaStatus: { id: "meta.status", method: "GET", path: "/status", permission: "public", kind: "json" },
+  metaVersion: { id: "meta.version", method: "GET", path: "/version", permission: "authenticated", kind: "json" },
   networksConnect: { id: "networks.connect", method: "POST", path: "/servers/{server}/networks/{id}/containers", permission: "resources.write", kind: "json" },
   networksCreate: { id: "networks.create", method: "POST", path: "/servers/{server}/networks", permission: "resources.write", kind: "json" },
   networksDelete: { id: "networks.delete", method: "DELETE", path: "/servers/{server}/networks/{id}", permission: "resources.write", kind: "json" },
@@ -4629,6 +4739,9 @@ export const operations = {
   usersUpdate: { id: "users.update", method: "PATCH", path: "/users/{id}", permission: "users.manage", kind: "json" },
   volumesCreate: { id: "volumes.create", method: "POST", path: "/servers/{server}/volumes", permission: "resources.write", kind: "json" },
   volumesDelete: { id: "volumes.delete", method: "DELETE", path: "/servers/{server}/volumes/{name}", permission: "resources.write", kind: "json" },
+  volumesDownload: { id: "volumes.download", method: "GET", path: "/servers/{server}/volumes/{name}/download", permission: "containers.exec", kind: "file" },
+  volumesFile: { id: "volumes.file", method: "GET", path: "/servers/{server}/volumes/{name}/file", permission: "containers.exec", kind: "json" },
+  volumesFiles: { id: "volumes.files", method: "GET", path: "/servers/{server}/volumes/{name}/files", permission: "containers.exec", kind: "json" },
   volumesGet: { id: "volumes.get", method: "GET", path: "/servers/{server}/volumes/{name}", permission: "resources.read", kind: "json" },
   volumesList: { id: "volumes.list", method: "GET", path: "/servers/{server}/volumes", permission: "resources.read", kind: "json" },
   volumesSizes: { id: "volumes.sizes", method: "GET", path: "/servers/{server}/system/volume-sizes", permission: "resources.read", kind: "json" },

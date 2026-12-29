@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { createProject, docker, forgetImage, image, needImage, removeStacks, testName } from './docker.ts'
-import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test, type Credentials } from './support.ts'
+import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, showVariables, test, type Credentials } from './support.ts'
 
 // The stacks, against a real Docker: a person writes one, deploys it, changes
 // it, imports one that exists and deletes them. The editor and the messages
@@ -104,6 +104,7 @@ test('a person writes a stack, reviews it and follows its deployment', async ({ 
 volumes: {data: {${marked}}}
 networks: {default: {${marked}}}
 `)
+  await showVariables(page)
   await variables.fill('PASSWORD=s3cret\n')
 
   await page.getByRole('button', { name: 'Review' }).click()
@@ -158,6 +159,7 @@ networks: {default: {${marked}}}
   expect(await attempt.json()).toMatchObject({ code: 'container.in_stack' })
   await page.getByRole('button', { name: 'Edit the stack' }).click()
   await expect(page).toHaveURL(new RegExp(`/stacks/${name}/file$`))
+  await showVariables(page)
   await expect(formOf(page).variables).toHaveValue('PASSWORD=s3cret\nGREETING="to all"\n')
 })
 
@@ -171,6 +173,7 @@ test('a change that does not start brings the previous container back', async ({
   await page.goto(`/stacks/${name}/file`)
   const { file, variables, deploy, versions } = formOf(page)
   await file.fill(small.replace('exec sleep 600', 'echo there is no configuration; exit 4'))
+  await showVariables(page)
   await variables.fill('VERSION=2\n')
   await deploy.click()
 
@@ -186,6 +189,7 @@ test('a change that does not start brings the previous container back', async ({
 
   // The text that failed is still there, and the one in use is a click away.
   await deployment.getByRole('button', { name: 'Edit the file' }).click()
+  await showVariables(page)
   await expect(variables).toHaveValue('VERSION=2\n')
   await expect(versions.getByRole('listitem').filter({ hasText: 'Last one written' })).toContainText('Its deployment did not work.')
   await versions.getByRole('button', { name: 'Load the version: In use' }).click()
@@ -204,6 +208,7 @@ test('a change that does not start brings the previous container back', async ({
 
   // The panel asks before a version takes the place of something that is not saved.
   await page.getByRole('navigation', { name: `Parts of the stack ${name}` }).getByRole('link', { name: 'File' }).click()
+  await showVariables(page)
   await variables.fill('VERSION=4\n')
   await versions.getByRole('button', { name: 'Load the version: Previous' }).click()
   const dialog = page.getByRole('dialog', { name: 'Replace what you wrote?' })
@@ -370,6 +375,7 @@ test.describe('the other roles', () => {
     await page.goto('/stacks/_new')
     const { file, variables, deploy } = formOf(page)
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+    await showVariables(page)
     await variables.fill('VERSION=s3cret\n')
     await file.fill(small.replace('      - data:/data', '      - data:/data\n      - /etc:/host:ro'))
     await deploy.click()

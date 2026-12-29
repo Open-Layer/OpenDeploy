@@ -62,7 +62,7 @@ export interface Operation {
   parameters: Field[]
   body: Field[]
   /** What it answers with. */
-  answer: { kind: 'json' | 'empty' | 'stream' | 'socket'; type: string; fields: Field[] }
+  answer: { kind: 'json' | 'empty' | 'stream' | 'socket' | 'file'; type: string; fields: Field[] }
 }
 
 export interface Group {
@@ -149,6 +149,9 @@ export function fieldsOf(contract: Contract, original: Schema, prefix = '', dept
   })
 }
 
+/** The type of the body of an operation that receives or returns a file. */
+const fileType = 'application/octet-stream'
+
 function answerOf(contract: Contract, operation: OperationDoc): Operation['answer'] {
   if (operation['x-event']) {
     const event = operation['x-event']
@@ -158,12 +161,12 @@ function answerOf(contract: Contract, operation: OperationDoc): Operation['answe
     return { kind: 'socket', type: '', fields: [] }
   }
   const success = Object.entries(operation.responses).find(([status]) => status.startsWith('2'))?.[1]
+  if (success?.content?.[fileType]) {
+    return { kind: 'file', type: '', fields: [] }
+  }
   const schema = success?.content?.['application/json']?.schema
   return schema ? { kind: 'json', type: typeOf(contract, schema), fields: fieldsOf(contract, schema) } : { kind: 'empty', type: '', fields: [] }
 }
-
-/** The type of the body of an operation that receives a file. */
-const fileType = 'application/octet-stream'
 
 const methodOrder = ['get', 'post', 'put', 'patch', 'delete']
 

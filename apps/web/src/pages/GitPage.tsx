@@ -12,7 +12,7 @@ import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { ResourceCard } from '../components/ui/Resource.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
-import { kindNames, publicServers, tokenPage, type GitKind } from '../git/providers.ts'
+import { kindNames, publicServers, tokenPage, wideTokenPage, type GitKind } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
@@ -46,7 +46,9 @@ function AccountForm({ account, onClose, onDone }: FormProps) {
   const where = account?.address ?? known?.address ?? address.trim().replace(/\/+$/, '')
   const suggested = known?.name ?? where.replace(/^https?:\/\//, '')
   // The person has a complete address only at the end of writing it.
-  const page = /^https?:\/\/[^\s/]+/.test(where) ? tokenPage(kind, where) : undefined
+  const complete = /^https?:\/\/[^\s/]+/.test(where)
+  const page = complete ? tokenPage(kind, where) : undefined
+  const widePage = complete ? wideTokenPage(kind, where) : undefined
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -115,12 +117,19 @@ function AccountForm({ account, onClose, onDone }: FormProps) {
           autoComplete="new-password"
           optional={account !== undefined}
         />
-        <div className="flex flex-col gap-2 rounded-lg bg-raised px-4 py-3 text-[13px] text-muted">
-          <p>{t(`git.accounts.needs.${kind}`)}</p>
+        <div className="flex flex-col gap-2 rounded-lg bg-raised px-4 py-3 text-[13px] text-muted empty:hidden">
+          {kind !== 'github' && <p>{t(`git.accounts.needs.${kind}`)}</p>}
           {page && (
             <p>
               <a href={page} target="_blank" rel="noreferrer" className="rounded font-medium text-accent hover:underline">
                 {t('git.accounts.create')}
+              </a>
+            </p>
+          )}
+          {widePage && (
+            <p>
+              <a href={widePage} target="_blank" rel="noreferrer" className="rounded font-medium text-accent hover:underline">
+                {t('git.accounts.createWide')}
               </a>
             </p>
           )}

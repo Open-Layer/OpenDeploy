@@ -147,7 +147,9 @@ test('the images of the website', async ({ browser }) => {
 
       await page.goto(`${at}/stacks/_new`)
       await page.getByRole('textbox', { name: words.name, exact: true }).fill('shop')
+      await page.getByRole('button', { name: words.showVariablesLabel }).click()
       await page.getByRole('textbox', { name: words.variables, exact: true }).fill(variables)
+      await page.getByRole('button', { name: words.hideVariablesLabel }).click()
       await page.getByRole('textbox', { name: words.file }).fill(file)
       await page.getByRole('heading', { level: 1 }).click()
       await page.waitForTimeout(1_500)

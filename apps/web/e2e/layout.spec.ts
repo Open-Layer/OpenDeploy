@@ -248,12 +248,12 @@ test('the ports of several servers say which containers ask for the same one', a
 
   await page.goto('/servers/2/networks/ports')
   await expect(main.getByText('There are no port conflicts')).toBeVisible()
-  await expect(main.getByRole('group', { name: 'berlin' }).getByRole('row', { name: /53.*dns/ })).toContainText('In use')
+  await expect(main.getByRole('group', { name: 'berlin' }).getByRole('row', { name: /dns.*53/ })).toContainText('In use')
 
   await main.getByRole('button', { name: 'All of them' }).click()
   await expect(main.getByText('1 port with a conflict')).toBeVisible()
   await expect(main.getByRole('group', { name: 'paris' })).toContainText('The panel is not connected to this server.')
-  const reserved = main.getByRole('row', { name: /8080.*old/ }).filter({ hasText: 'Reserved' })
+  const reserved = main.getByRole('row', { name: /old.*8080/ }).filter({ hasText: 'Reserved' })
   await expect(reserved).toContainText(`Conflict with ${long}`)
   await expect(reserved.getByText('127.0.0.1').filter({ visible: true })).toBeVisible()
   if (!isMobile) {
@@ -271,7 +271,7 @@ test('the ports of several servers say which containers ask for the same one', a
 test('a project with long names stays inside the screen', async ({ page }) => {
   const name = `shop-${'of-the-team-'.repeat(8)}x`
   const at = '2026-12-28T10:00:00Z'
-  const project = { id: 7, name: name.slice(0, 64), description: name.repeat(4), stacks: [name], containers: [`gone-${name}`], createdAt: at, updatedAt: at }
+  const project = { id: 7, name: name.slice(0, 64), description: name.repeat(4), network: name.toLowerCase(), stacks: [name], containers: [`gone-${name}`], createdAt: at, updatedAt: at }
   const summary = { name, managed: true, self: false, state: 'deployed', containers: 1, running: 1, unhealthy: 0, updatedAt: at, deployedAt: at, about: null }
   await page.route('**/api/v1/servers/1/projects', (route) => route.fulfill({ json: [project] }))
   await page.route('**/api/v1/servers/1/stacks', (route) => route.fulfill({ json: [summary] }))

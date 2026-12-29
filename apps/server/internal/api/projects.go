@@ -21,6 +21,7 @@ type Projects interface {
 	Projects(ctx context.Context, server int64) ([]store.Project, error)
 	Project(ctx context.Context, server, id int64) (store.Project, error)
 	SetProject(ctx context.Context, p store.Project) (store.Project, error)
+	SetProjectNetwork(ctx context.Context, server, id int64, network string) error
 	DeleteProject(ctx context.Context, server, id int64) error
 	PutInProject(ctx context.Context, server, id int64, kind, name string) error
 	TakeFromProject(ctx context.Context, server, id int64, kind, name string) error
@@ -33,6 +34,7 @@ type Project struct {
 	ID          int64     `json:"id"`
 	Name        string    `json:"name" example:"Shop"`
 	Description string    `json:"description"`
+	Network     string    `json:"network" doc:"The name of the network that the panel created for it. It is empty for a project of before v1.1.0, and for one that was created while Docker did not answer."`
 	Stacks      []string  `json:"stacks" doc:"The names of its stacks. Their containers are in the project with them."`
 	Containers  []string  `json:"containers" doc:"The names of its containers that are of no stack. One that somebody deleted outside of the panel stays here."`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -47,7 +49,7 @@ type ProjectFields struct {
 
 func projectFrom(p store.Project) Project {
 	return Project{
-		ID: p.ID, Name: p.Name, Description: p.Description, Stacks: list(p.Stacks), Containers: list(p.Containers), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		ID: p.ID, Name: p.Name, Description: p.Description, Network: p.Network, Stacks: list(p.Stacks), Containers: list(p.Containers), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
 
@@ -61,6 +63,67 @@ func projectError(err error) error {
 		return spec.NotFound("server.not_found", "there is no such server")
 	}
 	return err
+}
+
+// plain writes the letters of a name without what they have on top.
+var plain = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u", "ñ", "n", "ç", "c", "à", "a", "è", "e", "ò", "o", "â", "a", "ê", "e", "ô", "o", "ã", "a", "õ", "o")
+
+// networkName returns the name for the network of a project: the one of the
+// project, as Docker accepts it, and with a number when somebody has it.
+func networkName(p store.Project, taken func(string) bool) string {
+	name := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '-'
+	}, plain.Replace(strings.ToLower(p.Name)))
+	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool { return r == '-' }), "-")
+	// The names that Docker and Podman keep for themselves.
+	if name == "" || slices.Contains([]string{"bridge", "host", "none", "default", "container", "podman", "slirp4netns", "pasta", "private", "ns"}, name) {
+		name = strings.TrimSuffix("project-"+name, "-")
+	}
+	out := name
+	for i := 2; taken(out); i++ {
+		out = name + "-" + strconv.Itoa(i)
+	}
+	return out
+}
+
+// giveNetwork creates the network of a new project. A project without it is
+// still a project, so a problem only leaves it without one.
+func (d Dependencies) giveNetwork(ctx context.Context, p store.Project) store.Project {
+	engine := on(ctx).Engine
+	there, err := engine.Networks(ctx)
+	if err != nil {
+		return p
+	}
+	name := networkName(p, func(name string) bool {
+		return slices.ContainsFunc(there, func(n docker.Network) bool { return n.Name == name })
+	})
+	_, err = engine.CreateNetwork(ctx, docker.NetworkSpec{Name: name}, docker.ChangeOptions{})
+	d.audit(ctx, "network.create", "network", name, "project", p.Name, "failed", err != nil)
+	if err != nil {
+		return p
+	}
+	if err := d.Projects.SetProjectNetwork(ctx, p.Server, p.ID, name); err != nil {
+		return p
+	}
+	p.Network = name
+	return p
+}
+
+// dropNetwork deletes the network of a project that is gone, when nobody uses
+// it.
+func (d Dependencies) dropNetwork(ctx context.Context, p store.Project) {
+	if p.Network == "" {
+		return
+	}
+	n, err := on(ctx).Engine.Network(ctx, p.Network)
+	if err != nil || n.Name != p.Network || len(n.UsedBy) > 0 {
+		return
+	}
+	err = on(ctx).Engine.RemoveNetwork(ctx, n.ID)
+	d.audit(ctx, "network.delete", "network", p.Network, "project", p.Name, "failed", err != nil)
 }
 
 // projectOf checks what a person wrote.
@@ -147,7 +210,8 @@ func registerProjects(reg *spec.Registry, deps Dependencies) {
 
 	spec.Handle(reg, spec.Operation{
 		ID: "projects.create", Method: http.MethodPost, Path: base, Tag: tagProjects, Permission: write, Status: http.StatusCreated,
-		Summary: "Creates a project without anything in it.",
+		Summary:     "Creates a project without anything in it, and a network for it.",
+		Description: "The network has the name of the project, for the containers that go in it. When Docker does not answer, the project has no network.",
 	}, func(ctx context.Context, in *struct{ Body ProjectFields }) (Project, error) {
 		p, err := projectOf(in.Body)
 		if err != nil {
@@ -156,7 +220,10 @@ func registerProjects(reg *spec.Registry, deps Dependencies) {
 		p.Server = on(ctx).ID
 		stored, err := deps.Projects.SetProject(ctx, p)
 		deps.audit(ctx, "project.create", "project", p.Name, "failed", err != nil)
-		return projectFrom(stored), projectError(err)
+		if err != nil {
+			return Project{}, projectError(err)
+		}
+		return projectFrom(deps.giveNetwork(ctx, stored)), nil
 	})
 
 	spec.Handle(reg, spec.Operation{
@@ -183,11 +250,17 @@ func registerProjects(reg *spec.Registry, deps Dependencies) {
 	spec.Handle(reg, spec.Operation{
 		ID: "projects.delete", Method: http.MethodDelete, Path: base + "/{project}", Tag: tagProjects, Permission: write,
 		Summary:     "Deletes a project, and nothing of what it has.",
-		Description: "Its stacks and its containers go on as they are, without a project.",
+		Description: "Its stacks and its containers go on as they are, without a project. The network that the panel created for it goes with it when no container uses it.",
 	}, func(ctx context.Context, in *projectInput) (spec.None, error) {
 		name := noteProject(ctx, in.Project)
-		err := deps.Projects.DeleteProject(ctx, on(ctx).ID, in.Project)
+		p, err := deps.Projects.Project(ctx, on(ctx).ID, in.Project)
+		if err == nil {
+			err = deps.Projects.DeleteProject(ctx, on(ctx).ID, in.Project)
+		}
 		deps.audit(ctx, "project.delete", "project", name, "failed", err != nil)
+		if err == nil {
+			deps.dropNetwork(ctx, p)
+		}
 		return spec.None{}, projectError(err)
 	})
 

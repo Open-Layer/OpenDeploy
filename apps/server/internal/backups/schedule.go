@@ -1,6 +1,7 @@
 package backups
 
 import (
+	"fmt"
 	"time"
 	// The image of the panel has no files besides the panel, so the time zones
 	// are inside of it.
@@ -9,7 +10,8 @@ import (
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/store"
 )
 
-// How often a backup runs. Empty is only by hand.
+// How often a backup of v1.0.0 runs. Empty is only by hand. The new ones have a
+// line of cron.
 const (
 	everyHour  = "hour"
 	everyDay   = "day"
@@ -20,8 +22,15 @@ const (
 // next is the first time that a plan runs after a moment, or zero when nobody
 // wants it to run alone.
 func next(plan store.BackupPlan, after time.Time) time.Time {
-	if !plan.Enabled || plan.Every == "" {
+	if !plan.Enabled {
 		return time.Time{}
+	}
+	if plan.Schedule != "" {
+		line, err := parseCron(plan.Schedule)
+		if err != nil {
+			return time.Time{}
+		}
+		return line.next(after)
 	}
 	zone, err := time.LoadLocation(plan.Zone)
 	if err != nil {
@@ -63,4 +72,32 @@ func next(plan store.BackupPlan, after time.Time) time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+// Every says how often a plan runs, as the API writes it.
+func Every(plan store.BackupPlan) string {
+	if plan.Schedule != "" {
+		return everyCron
+	}
+	return plan.Every
+}
+
+// Schedule is the line of cron of a plan, or empty when it only runs by hand.
+// For one of v1.0.0, it is what its next time looks like in UTC: a zone can have
+// another hour in another part of the year.
+func Schedule(plan store.BackupPlan, now time.Time) string {
+	if plan.Schedule != "" || plan.Every == "" {
+		return plan.Schedule
+	}
+	plan.Enabled = true
+	at := next(plan, now)
+	switch plan.Every {
+	case everyHour:
+		return fmt.Sprintf("%d * * * *", at.Minute())
+	case everyDay:
+		return fmt.Sprintf("%d %d * * *", at.Minute(), at.Hour())
+	case everyWeek:
+		return fmt.Sprintf("%d %d * * %d", at.Minute(), at.Hour(), at.Weekday())
+	}
+	return fmt.Sprintf("%d %d %d * *", at.Minute(), at.Hour(), at.Day())
 }

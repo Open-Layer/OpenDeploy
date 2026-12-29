@@ -1,13 +1,10 @@
 package backups
 
 import (
-	"archive/tar"
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/xml"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,9 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/remote"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/store"
@@ -38,7 +33,7 @@ func TestAPlaceOfSSH(t *testing.T) {
 
 	draft.Key = key
 	found, err := f.Check(t.Context(), 0, draft)
-	if err != nil || found.Fingerprint != remote.Fingerprint(hostKey) || found.Owners != ownersReal {
+	if err != nil || found.Fingerprint != remote.Fingerprint(hostKey) {
 		t.Fatalf("the test of the place: %+v %v", found, err)
 	}
 	c := f.engine.Copiers[len(f.engine.Copiers)-1]
@@ -64,27 +59,38 @@ func TestAPlaceOfSSH(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if place.Public != line || place.HostKey != hostKey || place.Port != 22 || bytes.Contains(place.Secret, []byte("PRIVATE")) || Owners(place) != ownersReal || Fingerprint(place) != found.Fingerprint {
+	if place.Public != line || place.HostKey != hostKey || place.Port != 22 || bytes.Contains(place.Secret, []byte("PRIVATE")) || place.Keeps != "real acl xattr" || Fingerprint(place) != found.Fingerprint {
 		t.Errorf("the place: %+v", place)
 	}
 	_, err = f.SavePlace(t.Context(), 0, draft)
 	refusedWith(t, "with the key of another place", err, "backup.key_gone")
 
 	// A copy goes only to that server.
-	run := f.copied(t, f.plan(t, func(d *PlanDraft) { d.Places, d.Compress = []int64{place.ID}, true }))
+	run := f.copied(t, f.plan(t, func(d *PlanDraft) { d.Places = []int64{place.ID} }))
 	if run.State != store.BackupDone {
 		t.Fatalf("the copy: %+v", run)
 	}
-	c = f.engine.Copiers[len(f.engine.Copiers)-1]
+	// The one that goes there is before the one of the volume.
+	c = f.engine.Copiers[len(f.engine.Copiers)-2]
 	if got := string(c.Files[sshHosts]); got != "place "+hostKey+"\n" || !strings.Contains(string(c.Files[sshConfig]), "StrictHostKeyChecking yes\n") {
 		t.Errorf("the copy trusts %q", got)
 	}
 	line = strings.Join(f.other.sent[0], "|")
-	for _, want := range []string{"|-s|-e|ssh -F /job/ssh/config|", "|-z|", "|place:/backups/" + run.Folder + "/" + run.Stamp + "/volumes/shop_data/"} {
+	for _, want := range []string{"|-s|-e|ssh -F /job/ssh/config|", "|--delay-updates|", "|/job/new/|place:/backups/" + run.Folder + "/" + run.Stamp + "/"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the copy runs %q, without %q", line, want)
 		}
 	}
+	f.other.volumes["shop_data"] = "something newer"
+	if back := f.restored(t, run.ID, RestoreRequest{Targets: []Target{{Volume: "shop_data"}}}); back.State != store.BackupDone || f.other.has("shop_data") != "the data of shop_data" {
+		t.Errorf("the restoration: %+v, and the volume has %q", back, f.other.has("shop_data"))
+	}
+	// The disk of the server is not the one of the place.
+	f.other.fails(archiveName, 1, "dd: error writing '/job/new/backup.tar.gz': No space left on device")
+	if run := f.copied(t, f.plan(t, func(d *PlanDraft) { d.Name, d.Places = "Full", []int64{place.ID} })); run.Problem != problemNoRoom {
+		t.Errorf("without room in the server: %+v", run)
+	}
+	f.other.fails("", 0, "")
 
 	// The kind and the folder stay, because the copies are there.
 	changed, err := f.SavePlace(t.Context(), place.ID, PlaceDraft{Name: "Other", Kind: KindFolder, Address: "10.0.0.2", Port: 2222, Username: "eva", Path: "/x", Fingerprint: found.Fingerprint})
@@ -172,7 +178,7 @@ func TestWhatAPlaceKeeps(t *testing.T) {
 	})
 	draft := PlaceDraft{Name: "NAS", Kind: KindRsync, Address: "nas", Area: "copies"}
 	place, err := f.SavePlace(t.Context(), 0, draft)
-	if err != nil || Owners(place) != ownersLost || place.Keeps != "lost xattr" {
+	if err != nil || place.Keeps != "lost xattr" {
 		t.Errorf("a place that forgets the owners: %+v %v", place, err)
 	}
 	if got := keepOptions(place.Keeps); !slices.Equal(got, []string{"-aHX", "--numeric-ids"}) {
@@ -298,12 +304,7 @@ func TestAStorageOfS3(t *testing.T) {
 	if len(f.engine.Copiers) != 1 || !slices.Equal(s.names(), []string{"apps/mine.txt"}) {
 		t.Errorf("the test of the place left %v and %d containers", s.names(), len(f.engine.Copiers))
 	}
-	// What the volume has, in the container of the copy.
-	open := f.other.run
-	f.engine.Set(func(e *dockertest.Fake) {
-		e.CopierRun = open
-		e.Sizes = map[string]int64{"shop_data": 2048}
-	})
+	f.engine.Set(func(e *dockertest.Fake) { e.Sizes = map[string]int64{"shop_data": 2048} })
 	plan := f.plan(t, func(d *PlanDraft) { d.Places, d.Stop = []int64{place.ID}, true })
 	first, second, third := f.copied(t, plan), f.copied(t, plan), f.copied(t, plan)
 	if third.State != store.BackupDone || third.Size == 0 || f.state("shop-db-1") != "running" {
@@ -311,7 +312,7 @@ func TestAStorageOfS3(t *testing.T) {
 	}
 	want := []string{"apps/mine.txt"}
 	for _, run := range []Run{second, third} {
-		want = append(want, "apps/"+run.Folder+"/"+run.Stamp+"/"+manifestName, "apps/"+run.Folder+"/"+run.Stamp+"/volumes/shop_data.tar.gz")
+		want = append(want, "apps/"+run.Folder+"/"+run.Stamp+"/"+manifestName, "apps/"+run.Folder+"/"+run.Stamp+"/"+archiveName)
 	}
 	slices.Sort(want)
 	if got := s.names(); !slices.Equal(got, want) {
@@ -326,21 +327,17 @@ func TestAStorageOfS3(t *testing.T) {
 		t.Fatalf("the restoration: %+v", back)
 	}
 	c := f.engine.Copiers[len(f.engine.Copiers)-1]
-	content, found := c.Extracted[docker.CopierVolume]
-	if !found || c.Spec.Network || c.Spec.Volume != "again" {
-		t.Errorf("the container of the restoration: %+v", c)
-	}
-	if _, err := tar.NewReader(bytes.NewReader(content)).Next(); err != nil && err != io.EOF {
-		t.Error(err)
+	if f.other.has("again") != "the data of shop_data" || c.Spec.Network || c.Spec.Volume != "again" {
+		t.Errorf("the volume has %q, and its container is %+v", f.other.has("again"), c.Spec)
 	}
 	if line := strings.Join(c.Commands[0], " "); !strings.HasSuffix(line, "-r --delete /empty/ /volume/") {
 		t.Errorf("before it writes, it runs %q", line)
 	}
 
 	// An archive that is cut is not a good copy.
-	name := "apps/" + third.Folder + "/" + third.Stamp + "/volumes/shop_data.tar.gz"
+	name := "apps/" + third.Folder + "/" + third.Stamp + "/" + archiveName
 	s.mu.Lock()
-	s.files[name] = s.files[name][:len(s.files[name])-6]
+	s.files[name] = s.files[name][:len(s.files[name])/2]
 	s.mu.Unlock()
 	if back = f.restored(t, third.ID, RestoreRequest{Targets: []Target{{Volume: "shop_data"}}}); back.State != store.BackupFailed || !back.Content.Incomplete {
 		t.Errorf("an archive that is cut: %+v", back)
@@ -362,53 +359,87 @@ func TestAStorageOfS3(t *testing.T) {
 	}
 }
 
-func TestPackedPassesTheFailures(t *testing.T) {
-	r := packed(io.MultiReader(strings.NewReader("hello"), &failing{}))
-	if _, err := io.ReadAll(r); !errors.Is(err, io.ErrUnexpectedEOF) {
-		t.Errorf("a volume that cannot be read ends with %v", err)
-	}
-	z, err := gzip.NewReader(packed(strings.NewReader("hello")))
+// v1.0.0 had an archive of each volume in a storage of S3.
+func TestAStorageOfS3WithACopyOfTheFirstVersion(t *testing.T) {
+	f := newFixture(t)
+	var old bytes.Buffer
+	z := gzip.NewWriter(&old)
+	_, _ = z.Write(packed(map[string][]byte{"data": []byte("the old data")}))
+	_ = z.Close()
+	s := &storage{files: map[string][]byte{
+		"old-abcd2345/20260102T030405Z/" + manifestName:          []byte(`{"version":1,"name":"Old","kind":"volumes","server":"here","created":"2026-01-02T03:04:05Z","volumes":[{"name":"shop_data"}]}`),
+		"old-abcd2345/20260102T030405Z/volumes/shop_data.tar.gz": old.Bytes(),
+	}}
+	server := httptest.NewServer(s)
+	defer server.Close()
+	place, err := f.SavePlace(t.Context(), 0, PlaceDraft{Name: "Bucket", Kind: KindS3, Address: server.URL, Area: "bucket", Username: "key", Secret: "hidden"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text, err := io.ReadAll(z); err != nil || string(text) != "hello" {
-		t.Errorf("%q %v", text, err)
+	if n, err := f.Search(t.Context(), place.ID); err != nil || n != 1 {
+		t.Fatalf("the panel found %d: %v", n, err)
+	}
+	runs, _ := f.Runs(t.Context())
+	request := RestoreRequest{Targets: []Target{{Volume: "shop_data"}}, Access: true}
+	if back := f.restored(t, runs[0].ID, request); back.State != store.BackupDone || f.other.has("shop_data") != "the old data" {
+		t.Errorf("the restoration: %+v, and the volume has %q", back, f.other.has("shop_data"))
+	}
+	// Its sum is at the end.
+	name := "old-abcd2345/20260102T030405Z/volumes/shop_data.tar.gz"
+	s.mu.Lock()
+	s.files[name] = s.files[name][:len(s.files[name])-6]
+	s.mu.Unlock()
+	if back := f.restored(t, runs[0].ID, request); back.State != store.BackupFailed || !back.Content.Incomplete {
+		t.Errorf("an archive that is cut: %+v", back)
 	}
 }
 
-type failing struct{}
+func TestTheFlagsOfAStorage(t *testing.T) {
+	f := newFixture(t)
+	s := &storage{files: map[string][]byte{}}
+	server := httptest.NewServer(s)
+	defer server.Close()
+	draft := PlaceDraft{Name: "Bucket", Kind: KindS3, Address: server.URL, Area: "bucket", Username: "key", Secret: "hidden", Flags: []string{" --s3-storage-class STANDARD_IA --s3-acl=private", "", "--s3-no-check-bucket"}}
+	place, err := f.SavePlace(t.Context(), 0, draft)
+	if err != nil || !slices.Equal(place.Flags, []string{"--s3-storage-class STANDARD_IA", "--s3-acl=private", "--s3-no-check-bucket"}) {
+		t.Errorf("the flags are %q: %v", place.Flags, err)
+	}
+	draft.Name = "Other"
+	draft.Flags = []string{"--rc-addr :5572"}
+	_, err = f.SavePlace(t.Context(), 0, draft)
+	refusedWith(t, "a flag that does not exist", err, "flags.not_found")
+	draft.Flags = []string{"--s3-chunk-size 1K"}
+	_, err = f.SavePlace(t.Context(), 0, draft)
+	refusedWith(t, "a value that is not good", err, "flags.invalid_format")
+	// The other places do not have any.
+	folder, err := f.SavePlace(t.Context(), f.place, PlaceDraft{Name: "Disk", Server: store.LocalServer, Flags: []string{"--s3-acl private"}})
+	if err != nil || len(folder.Flags) != 0 {
+		t.Errorf("a folder has the flags %q: %v", folder.Flags, err)
+	}
+}
 
-func (*failing) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
-
-// Docker does not write the owner and the mode of the main folder of an archive,
-// so the panel reads them.
-func TestTheMainFolderOfAnArchive(t *testing.T) {
-	archive := func(headers ...tar.Header) *bufio.Reader {
-		var out bytes.Buffer
-		w := tar.NewWriter(&out)
-		for _, h := range headers {
-			if err := w.WriteHeader(&h); err != nil {
-				t.Fatal(err)
-			}
+func TestExplainTar(t *testing.T) {
+	for _, test := range []struct {
+		code  int
+		said  string
+		reads bool
+		want  string
+	}{
+		{0, "tar: ./socket: socket ignored", true, ""},
+		{1, "tar: ./a: file changed as we read it", true, ""},
+		{1, "tar: x", false, problemPartial},
+		{2, "tar: ./a: Cannot open: Input/output error\ntar: Exiting with failure status due to previous errors", true, problemPartial},
+		{2, "tar: ./a: Wrote only 512 of 10240 bytes: No space left on device", false, problemNoRoom},
+		{2, "tar: ./a: Cannot open: Read-only file system", false, problemReadOnly},
+		{137, "", true, problemPartial},
+	} {
+		known := problemOf(explainTar(test.code, test.said, test.reads))
+		got := ""
+		if known != nil {
+			got = known.Code
 		}
-		_ = w.Close()
-		return bufio.NewReaderSize(&out, topSize)
-	}
-	// A moment with a part of a second makes the description longer.
-	folder := tar.Header{Typeflag: tar.TypeDir, Name: "./", Uid: 999, Gid: 998, Mode: 0o2751, ModTime: time.Unix(1, 5), Format: tar.FormatPAX}
-	file := tar.Header{Typeflag: tar.TypeReg, Name: "a"}
-	whole := archive(folder, file)
-	if top := topOf(whole); top == nil || top.Uid != 999 || top.Gid != 998 || top.Mode != 0o2751 {
-		t.Errorf("%+v", top)
-	}
-	if first, err := tar.NewReader(whole).Next(); err != nil || first.Name != "./" {
-		t.Errorf("the archive lost its start: %+v, %v", first, err)
-	}
-	inside := folder
-	inside.Name = "a/"
-	for name, other := range map[string]*bufio.Reader{"a folder inside": archive(inside), "a file": archive(file), "nothing": archive(), "another thing": bufio.NewReader(strings.NewReader("no"))} {
-		if top := topOf(other); top != nil {
-			t.Errorf("%s: %+v", name, top)
+		if got != test.want || known != nil && (known.Detail == "" || strings.Contains(known.Detail, "Exiting")) {
+			t.Errorf("%d %q is %v, want %q", test.code, test.said, known, test.want)
 		}
 	}
 }

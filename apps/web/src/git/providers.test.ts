@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { commitPage, inRepository, repositoryPage, serverName, short, tokenPage, uploadName, webhookPage } from './providers.ts'
+import { commitPage, inRepository, repositoryPage, serverName, short, tokenPage, uploadName, webhookPage, wideTokenPage } from './providers.ts'
 
 test('the pages of each provider', () => {
   const github = { kind: 'github', address: 'https://github.com', path: 'acme/shop' } as const
@@ -13,6 +13,8 @@ test('the pages of each provider', () => {
   assert.equal(webhookPage(github), 'https://github.com/acme/shop/settings/hooks/new')
   assert.equal(webhookPage(gitlab), 'https://git.example.com/acme/web/shop/-/hooks')
   assert.equal(webhookPage(gitea), 'https://codeberg.org/acme/shop/settings/hooks/gitea/new')
+  assert.equal(wideTokenPage('github', github.address), 'https://github.com/settings/tokens/new?scopes=repo&description=OpenDeploy')
+  assert.equal(wideTokenPage('gitea', gitea.address), undefined)
   assert.equal(tokenPage('gitlab', gitlab.address), 'https://git.example.com/-/user_settings/personal_access_tokens')
 })
 

@@ -96,7 +96,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | See the values of environment variables, and the others that can be secrets | Yes | Yes | No |
 | Create, edit and delete containers, images, volumes and networks | Yes | Yes | No |
 | Start, stop, restart and pause containers | Yes | Yes | No |
-| Interactive terminal | Yes | Yes | No |
+| Interactive terminal, and the files of the volumes ([ADR 0029](0029-files-of-the-volumes.md)) | Yes | Yes | No |
 | Sandboxes | Yes | Yes | No |
 | Domains and certificates of the applications | Yes | Yes | No |
 | The proxy of a server, and a domain for the panel or for an application with access to the host | Yes | No | No |
@@ -170,7 +170,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 
 - The backend never runs a shell or an external program. It reaches Docker only through the official SDK. With Podman, seven requests to its own API are the exception ([ADR 0017](0017-podman.md)).
 - On the other servers it runs two commands with a fixed text, which only read: one says what the system is and whether it has Docker, and the other one how much processor, memory and disk it uses. Nothing that a person writes is part of them. One package has them, and a test fails if another one uses SSH or runs programs.
-- The interactive terminal is the only way to run commands. It runs them inside a container that already exists, and it needs its permission. The log records who opened each terminal and in which container.
+- The interactive terminal is the only way to run commands that a person writes. It runs them inside a container that already exists, and it needs its permission. The log records who opened each terminal and in which container.
 
 **The other servers**
 

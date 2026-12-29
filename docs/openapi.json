@@ -377,13 +377,13 @@
       "Backup": {
         "properties": {
           "bandwidth": {
-            "description": "How fast it goes at most, in KiB each second. Zero is without a limit.",
+            "description": "It does nothing since v1.1.0: there is no limit.",
             "maximum": 10485760,
             "minimum": 0,
             "type": "integer"
           },
           "compress": {
-            "description": "Compresses what goes through the network. The copies of S3 are always compressed.",
+            "description": "It does nothing since v1.1.0: each copy is an archive that is always compressed.",
             "type": "boolean"
           },
           "createdAt": {
@@ -401,18 +401,19 @@
             "type": "boolean"
           },
           "every": {
-            "description": "Empty is only by hand.",
+            "description": "Empty is only by hand, and cron is what schedule says.",
             "enum": [
               "",
               "hour",
               "day",
               "week",
-              "month"
+              "month",
+              "cron"
             ],
             "type": "string"
           },
           "exclude": {
-            "description": "What is not copied, with the patterns of rsync. Not for S3.",
+            "description": "What is not copied. With / at the start, a pattern is only for the main folder. With / at the end, it is what a folder has.",
             "examples": [
               "*.log"
             ],
@@ -468,7 +469,7 @@
             "type": "integer"
           },
           "mode": {
-            "description": "With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one.",
+            "description": "With versions, the place has the last ones, and each one is complete. With mirror, it only has the last one.",
             "enum": [
               "versions",
               "mirror"
@@ -503,6 +504,14 @@
           "protected": {
             "description": "Whether it has something of who has access to the server. Then it needs the permission host.access.",
             "type": "boolean"
+          },
+          "schedule": {
+            "description": "When it runs, as a line of cron with five fields, in UTC. Without it, the fields after it say when, as in v1.0.0. In an answer, it is empty when it only runs by hand.",
+            "examples": [
+              "0 3 * * *"
+            ],
+            "maxLength": 256,
+            "type": "string"
           },
           "stack": {
             "maxLength": 63,
@@ -558,13 +567,13 @@
         "additionalProperties": false,
         "properties": {
           "bandwidth": {
-            "description": "How fast it goes at most, in KiB each second. Zero is without a limit.",
+            "description": "It does nothing since v1.1.0: there is no limit.",
             "maximum": 10485760,
             "minimum": 0,
             "type": "integer"
           },
           "compress": {
-            "description": "Compresses what goes through the network. The copies of S3 are always compressed.",
+            "description": "It does nothing since v1.1.0: each copy is an archive that is always compressed.",
             "type": "boolean"
           },
           "day": {
@@ -578,18 +587,19 @@
             "type": "boolean"
           },
           "every": {
-            "description": "Empty is only by hand.",
+            "description": "Empty is only by hand, and cron is what schedule says.",
             "enum": [
               "",
               "hour",
               "day",
               "week",
-              "month"
+              "month",
+              "cron"
             ],
             "type": "string"
           },
           "exclude": {
-            "description": "What is not copied, with the patterns of rsync. Not for S3.",
+            "description": "What is not copied. With / at the start, a pattern is only for the main folder. With / at the end, it is what a folder has.",
             "examples": [
               "*.log"
             ],
@@ -626,7 +636,7 @@
             "type": "integer"
           },
           "mode": {
-            "description": "With versions, the place has the last ones, and each one is complete: what did not change uses no more space. With mirror, it only has the last one.",
+            "description": "With versions, the place has the last ones, and each one is complete. With mirror, it only has the last one.",
             "enum": [
               "versions",
               "mirror"
@@ -650,6 +660,14 @@
             "maxItems": 10,
             "minItems": 1,
             "type": "array"
+          },
+          "schedule": {
+            "description": "When it runs, as a line of cron with five fields, in UTC. Without it, the fields after it say when, as in v1.0.0. In an answer, it is empty when it only runs by hand.",
+            "examples": [
+              "0 3 * * *"
+            ],
+            "maxLength": 256,
+            "type": "string"
           },
           "stack": {
             "maxLength": 63,
@@ -708,6 +726,13 @@
             "description": "The one of the other server. Only for SSH.",
             "type": "string"
           },
+          "flags": {
+            "description": "What the requests to a storage of S3 also have.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -726,7 +751,7 @@
             "type": "string"
           },
           "owners": {
-            "description": "How it keeps the owner of each file. With lost, a file that comes back is of another user.",
+            "description": "Always real since v1.1.0: a copy is an archive, which keeps the owner of each file in every place.",
             "enum": [
               "real",
               "saved",
@@ -766,6 +791,7 @@
           "area",
           "createdAt",
           "fingerprint",
+          "flags",
           "id",
           "kind",
           "name",
@@ -800,6 +826,17 @@
             "description": "The one that backupPlaces.check returned. Without it, or with another one, a place of SSH is not stored.",
             "maxLength": 128,
             "type": "string"
+          },
+          "flags": {
+            "description": "Only for S3. Some flags of rclone, as people know them: --s3-storage-class, --s3-acl, --s3-server-side-encryption, --s3-sse-kms-key-id, --s3-force-path-style, --s3-requester-pays, --s3-chunk-size, --header and --header-upload. The panel does not run rclone.",
+            "examples": [
+              "--s3-storage-class STANDARD_IA"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
           },
           "id": {
             "description": "A stored place, to try it with these changes.",
@@ -897,6 +934,17 @@
             "maxLength": 128,
             "type": "string"
           },
+          "flags": {
+            "description": "Only for S3. Some flags of rclone, as people know them: --s3-storage-class, --s3-acl, --s3-server-side-encryption, --s3-sse-kms-key-id, --s3-force-path-style, --s3-requester-pays, --s3-chunk-size, --header and --header-upload. The panel does not run rclone.",
+            "examples": [
+              "--s3-storage-class STANDARD_IA"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
           "key": {
             "description": "The key that backupPlaces.createKey returned. Only for a new place of SSH, or to change its key.",
             "maxLength": 64,
@@ -973,6 +1021,7 @@
             "type": "string"
           },
           "owners": {
+            "description": "Always real since v1.1.0.",
             "enum": [
               "real",
               "saved",
@@ -1023,6 +1072,7 @@
             "type": "string"
           },
           "owners": {
+            "description": "Always real since v1.1.0.",
             "enum": [
               "real",
               "saved",
@@ -1051,11 +1101,12 @@
             "type": "integer"
           },
           "phase": {
-            "description": "With stopped, the applications are stopped while it copies.",
+            "description": "With stopped, the applications are stopped while it copies. With sending, the archive goes to its place, or comes from it.",
             "enum": [
               "preparing",
               "copying",
               "stopped",
+              "sending",
               "finishing",
               "restoring",
               "deploying"
@@ -1115,7 +1166,7 @@
             "type": "string"
           },
           "detail": {
-            "description": "What rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access.",
+            "description": "What tar, rsync or the storage said. Only for who has the permission backups.manage, and for a protected one also host.access.",
             "type": "string"
           },
           "finishedAt": {
@@ -1193,7 +1244,7 @@
             "type": "boolean"
           },
           "sent": {
-            "description": "The bytes that had to be copied.",
+            "description": "The bytes of its archive, which is what it uses in its place.",
             "format": "int64",
             "type": "integer"
           },
@@ -5126,6 +5177,10 @@
             ],
             "type": "string"
           },
+          "network": {
+            "description": "The name of the network that the panel created for it. It is empty for a project of before v1.1.0, and for one that was created while Docker did not answer.",
+            "type": "string"
+          },
           "stacks": {
             "description": "The names of its stacks. Their containers are in the project with them.",
             "items": {
@@ -5144,6 +5199,7 @@
           "description",
           "id",
           "name",
+          "network",
           "stacks",
           "updatedAt"
         ],
@@ -5561,6 +5617,10 @@
       },
       "Repository": {
         "properties": {
+          "archived": {
+            "description": "Whether nobody can push to it anymore.",
+            "type": "boolean"
+          },
           "branch": {
             "description": "The main one. Empty for a repository without a commit.",
             "type": "string"
@@ -5587,6 +5647,7 @@
           }
         },
         "required": [
+          "archived",
           "branch",
           "changedAt",
           "description",
@@ -8172,6 +8233,21 @@
         },
         "type": "object"
       },
+      "Version": {
+        "properties": {
+          "version": {
+            "description": "It is dev for a build that is not a release.",
+            "examples": [
+              "1.1.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
       "Volume": {
         "properties": {
           "anonymous": {
@@ -8254,6 +8330,123 @@
         ],
         "type": "object"
       },
+      "VolumeEntry": {
+        "properties": {
+          "changedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "group": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "folder",
+              "file",
+              "link",
+              "other"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "Its permissions, in octal.",
+            "examples": [
+              "0644"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "description": "In bytes. Only for a file.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "target": {
+            "description": "Where a link goes. The panel does not follow it.",
+            "type": "string"
+          },
+          "user": {
+            "description": "The number of its owner.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changedAt",
+          "group",
+          "kind",
+          "mode",
+          "name",
+          "size",
+          "target",
+          "user"
+        ],
+        "type": "object"
+      },
+      "VolumeFile": {
+        "properties": {
+          "binary": {
+            "description": "Whether it is not text. Then text is empty.",
+            "type": "boolean"
+          },
+          "changedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cut": {
+            "description": "Whether the file has more than the answer.",
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "description": "In bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "At most its first 512 KiB.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "binary",
+          "changedAt",
+          "cut",
+          "path",
+          "size",
+          "text"
+        ],
+        "type": "object"
+      },
+      "VolumeFolder": {
+        "properties": {
+          "entries": {
+            "description": "First the folders, and each group by its names.",
+            "items": {
+              "$ref": "#/components/schemas/VolumeEntry"
+            },
+            "type": "array"
+          },
+          "more": {
+            "description": "Whether the folder has more than what an answer can have.",
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entries",
+          "more",
+          "path"
+        ],
+        "type": "object"
+      },
       "VolumeSizes": {
         "properties": {
           "sizes": {
@@ -8294,7 +8487,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nA program uses a token instead, in the header `Authorization: Bearer`. A user creates it in the settings of the panel. It does what its user can, or less, and never the operations about who enters the panel: those have no `token` in their security, and answer `auth.session_only`.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nA program that works with v1.0.0 works with every later version that has the same address. An answer can have new fields, a list of values can have new ones, and an operation can have new optional parameters: ignore what you do not know.",
     "title": "OpenDeploy API",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -13414,6 +13607,7 @@
         "x-permission": "resources.read"
       },
       "post": {
+        "description": "The network has the name of the project, for the containers that go in it. When Docker does not answer, the project has no network.",
         "operationId": "projectsCreate",
         "parameters": [
           {
@@ -13452,7 +13646,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Creates a project without anything in it.",
+        "summary": "Creates a project without anything in it, and a network for it.",
         "tags": [
           "Projects"
         ],
@@ -13461,7 +13655,7 @@
     },
     "/servers/{server}/projects/{project}": {
       "delete": {
-        "description": "Its stacks and its containers go on as they are, without a project.",
+        "description": "Its stacks and its containers go on as they are, without a project. The network that the panel created for it goes with it when no container uses it.",
         "operationId": "projectsDelete",
         "parameters": [
           {
@@ -15993,6 +16187,187 @@
         "x-permission": "resources.read"
       }
     },
+    "/servers/{server}/volumes/{name}/download": {
+      "get": {
+        "description": "The audit log says who did it. A container without a network reads it, and nothing can change in the volume. A volume with access to the server needs the permission `host.access` too, and nobody reads the ones of the panel.",
+        "operationId": "volumesDownload",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the volume.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "From the main folder of the volume, which is /.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "examples": [
+                "/config/app.conf"
+              ],
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The content of the file. An answer that ends before its length is not complete."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Downloads a file of a volume.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "containers.exec"
+      }
+    },
+    "/servers/{server}/volumes/{name}/file": {
+      "get": {
+        "description": "The audit log says who did it. A container without a network reads it, and nothing can change in the volume. A volume with access to the server needs the permission `host.access` too, and nobody reads the ones of the panel.",
+        "operationId": "volumesFile",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the volume.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "From the main folder of the volume, which is /.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "examples": [
+                "/config/app.conf"
+              ],
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolumeFile"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Reads a file of a volume, when it is text.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "containers.exec"
+      }
+    },
+    "/servers/{server}/volumes/{name}/files": {
+      "get": {
+        "description": "The first time, the server builds the image that reads. A container without a network reads it, and nothing can change in the volume. A volume with access to the server needs the permission `host.access` too, and nobody reads the ones of the panel.",
+        "operationId": "volumesFiles",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The name of the volume.",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "From the main folder of the volume, which is /.",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "examples": [
+                "/config/app.conf"
+              ],
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolumeFolder"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Lists what a folder of a volume has.",
+        "tags": [
+          "Volumes"
+        ],
+        "x-permission": "containers.exec"
+      }
+    },
     "/setup": {
       "post": {
         "description": "It only works while the panel has no users, and during the first hour after it starts. The answer starts the session of the new administrator, as a login does.",
@@ -16593,6 +16968,31 @@
           "Users"
         ],
         "x-permission": "users.manage"
+      }
+    },
+    "/version": {
+      "get": {
+        "operationId": "metaVersion",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Returns the version of the panel.",
+        "tags": [
+          "Meta"
+        ],
+        "x-permission": "authenticated"
       }
     }
   },

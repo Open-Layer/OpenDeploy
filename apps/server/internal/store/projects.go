@@ -23,21 +23,23 @@ type Project struct {
 	Server      int64
 	Name        string
 	Description string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// Network is the name of the network that the panel made for it, or empty.
+	Network   string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 	// Stacks and Containers are the names of what it has, in order.
 	Stacks     []string
 	Containers []string
 }
 
-const projectColumns = `id, server_id, name, description, created_at, updated_at`
+const projectColumns = `id, server_id, name, description, network, created_at, updated_at`
 
 func scanProject(row scanner) (Project, error) {
 	var (
 		p                Project
 		created, updated string
 	)
-	err := row.Scan(&p.ID, &p.Server, &p.Name, &p.Description, &created, &updated)
+	err := row.Scan(&p.ID, &p.Server, &p.Name, &p.Description, &p.Network, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -132,6 +134,11 @@ func (s *Store) SetProject(ctx context.Context, p Project) (Project, error) {
 		return Project{}, fmt.Errorf("store: store the project: %w", err)
 	}
 	return s.Project(ctx, p.Server, stored.ID)
+}
+
+// SetProjectNetwork stores the name of the network of a project.
+func (s *Store) SetProjectNetwork(ctx context.Context, server, id int64, network string) error {
+	return s.changeOne(ctx, "store the network of the project", `UPDATE projects SET network = ? WHERE server_id = ? AND id = ?`, network, server, id)
 }
 
 // DeleteProject forgets a project of a server, and nothing of what it has.

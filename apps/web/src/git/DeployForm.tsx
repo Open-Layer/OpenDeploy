@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { StackAccess, StackCheck } from '../api/schema.ts'
 import { everybody, stackNameFrom } from '../catalog/install.ts'
 import { Reach } from '../catalog/Reach.tsx'
@@ -8,13 +9,13 @@ import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
-import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
+import type { EditorHandle } from '../editor/CodeEditor.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { Access } from '../stacks/Access.tsx'
 import { stackPath } from '../stacks/controls.tsx'
 import { noStackErrors, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
-import { linesOf, Spots } from '../stacks/Spots.tsx'
+import { Variables } from '../stacks/Variables.tsx'
 import { acceptance } from './Approval.tsx'
 import { composeFor, firstPort, freePort, languageNames, methodsOf, readPort, type Method } from './application.ts'
 import type { Taken } from './controls.tsx'
@@ -125,9 +126,12 @@ export function DeployForm({ taken }: { taken: Taken }) {
       toast.success(t('stacks.form.started', { name }))
       go(stackPath(name, 'deployments'))
     } catch (error) {
-      setAsked(undefined)
-      setErrors(stackErrors(error, { file, variables }, i18n))
-      setBusy(false)
+      // The page has to show it before the focus goes there.
+      flushSync(() => {
+        setAsked(undefined)
+        setErrors(stackErrors(error, { file, variables }, i18n))
+        setBusy(false)
+      })
       lead()
     }
   }
@@ -219,25 +223,18 @@ export function DeployForm({ taken }: { taken: Taken }) {
                   {opens && <Reach label={t('git.deploy.reach')} help="" value={hostIp} onChange={(next) => answer({ hostIp: next })} error={problems.hostIp} />}
                 </>
               )}
-              <div className="flex flex-col gap-2">
-                <CodeEditor
-                  label={t('stacks.form.variables')}
-                  language="env"
-                  value={variables}
-                  onChange={(next) => {
-                    setVariables(next)
-                    setErrors(noStackErrors)
-                  }}
-                  marked={linesOf(errors.variables)}
-                  invalid={errors.variables.length > 0}
-                  describedBy={errors.variables.length > 0 ? 'git-variables' : undefined}
-                  className="h-32"
-                  placeholder="DATABASE_URL=postgres://…"
-                  help={t(ownFile ? 'stacks.form.variablesHelp' : 'git.deploy.variablesHelp')}
-                  handle={editor}
-                />
-                <Spots id="git-variables" spots={errors.variables} editor={editor} />
-              </div>
+              <Variables
+                id="git-variables"
+                value={variables}
+                onChange={(next) => {
+                  setVariables(next)
+                  setErrors(noStackErrors)
+                }}
+                spots={errors.variables}
+                help={t(ownFile ? 'stacks.form.variablesHelp' : 'git.deploy.variablesHelp')}
+                placeholder="DATABASE_URL=postgres://…"
+                editor={editor}
+              />
               <div className="flex justify-end border-t border-line pt-4">
                 <Button type="submit" variant="primary" disabled={busy}>
                   {t(busy ? 'stacks.form.deploying' : 'stacks.form.deploy')}

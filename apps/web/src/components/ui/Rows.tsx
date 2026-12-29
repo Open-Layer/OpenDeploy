@@ -20,11 +20,12 @@ interface CellProps {
   mono?: boolean
   /** Leaves out the name above the field. An empty field shows its placeholder or, without one, its name. */
   bare?: boolean
+  autoFocus?: boolean
   onPaste?: (event: ClipboardEvent<HTMLInputElement>) => void
 }
 
 /** A field in a line of a list. */
-export function Cell({ label, value, onChange, error, placeholder, list, className, mono, bare, onPaste }: CellProps) {
+export function Cell({ label, value, onChange, error, placeholder, list, className, mono, bare, autoFocus, onPaste }: CellProps) {
   const id = useId()
   return (
     <div className={cx('min-w-0', className)}>
@@ -43,6 +44,7 @@ export function Cell({ label, value, onChange, error, placeholder, list, classNa
         onPaste={onPaste}
         placeholder={placeholder ?? (bare ? label : undefined)}
         list={list}
+        autoFocus={autoFocus}
         spellCheck={false}
         autoCapitalize="none"
         autoComplete="off"
