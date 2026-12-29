@@ -112,7 +112,7 @@ function answersIn(locale: Locale, real: Server): Record<string, unknown> {
     folder: '', fromGit: [], incomplete: false, kept: true, place: 1, placeName: place, protected: false, sent: size / 40, size, stack: kind === 'stack' ? 'shop' : '', stacks: [], targets: [], volumes: [],
   })
   const plan = (id: number, name: string, kind: Backup['kind'], every: 'day' | 'week', hour: number, places: number[], last: BackupRun): Backup => ({
-    id, name, kind, enabled: true, every, hour, minute: 0, weekday: 0, day: 1, keep: 14, mode: 'versions', places, folder: '', stack: kind === 'stack' ? 'shop' : '', stop: false, volumes: kind === 'volumes' ? ['blog_data', 'blog_files'] : [],
+    id, name, kind, enabled: true, every, schedule: `0 ${hour} * * ${every === 'week' ? 0 : '*'}`, hour, minute: 0, weekday: 0, day: 1, keep: 14, mode: 'versions', places, folder: '', stack: kind === 'stack' ? 'shop' : '', stop: false, volumes: kind === 'volumes' ? ['blog_data', 'blog_files'] : [],
     exclude: [], compress: true, bandwidth: 0, zone: 'UTC', protected: false, nextAt: at(hour, every === 'week' ? sunday - 7 : -1), last, createdAt: ago(60 * days), updatedAt: ago(60 * days),
   })
   const runs = [run(41, 1, t.stack, 'stack', 3, 0, 1.8 * gib, t.nas), run(40, 2, t.daily, 'volumes', 2, 0, 640 * 1024 ** 2, t.cloud), run(39, 3, t.weekly, 'server', 4, sunday, 14.2 * gib, t.nas)]
