@@ -7,6 +7,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A domain said for a moment that its certificate failed when somebody added or changed another one: the proxy starts again what it was asking for.
+
 ## [1.0.0] - 2026-12-28
 
 The first version that is published. The ones before only existed as source code.
