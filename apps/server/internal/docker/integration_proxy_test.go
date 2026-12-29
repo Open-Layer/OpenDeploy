@@ -92,8 +92,8 @@ func TestIntegrationProxy(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, err := c.Proxy(ctx)
-	if err != nil || second.ID != first.ID || !slices.Equal(second.Networks, []string{name + "-b"}) || ask() != "this is -b" {
-		t.Errorf("the proxy is %+v, %v, and says %q", second, err, ask())
+	if got := ask(); err != nil || second.ID != first.ID || !slices.Equal(second.Networks, []string{name + "-b"}) || got != "this is -b" {
+		t.Errorf("the proxy is %+v, %v, and says %q", second, err, got)
 	}
 	// One that Caddy does not accept.
 	wrong := spec
