@@ -121,6 +121,7 @@ const es: Messages = {
       title: 'La configuración se cerró',
       body: 'Nadie creó el primer administrador en la primera hora, así que el panel dejó de ofrecerlo. Así un desconocido no puede quedarse con él.',
       how: 'Reinicia el panel en el servidor y tendrás otra hora:',
+      podman: 'O, si el servidor usa Podman:',
     },
   },
   session: {

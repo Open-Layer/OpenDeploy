@@ -15,6 +15,7 @@
 - Added on 2026-12-28 with the second factor, the access tokens and the audit log of [ADR 0016](0016-second-factor-tokens-and-audit.md): how each one works, and the permission to read the audit log. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with the monitoring of [ADR 0015](0015-monitoring-and-notifications.md): the addresses that the panel visits, the secrets of the ways to notify, and the permissions to manage both. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with [the audit of v1.0.0](../security-audit.md): the network shared with a container that has access to the host, the images and the labels of a new container, the volumes of the panel, the log of a build, the limit of the current password from any address, the streams that end when a permission does, and what a build can ask the server for. **This part waits for the review of the maintainer.**
+- Changed on 2026-12-28 with the installer of [ADR 0026](0026-installer.md): a new panel can be on the Internet, as the maintainer asked, and the first administrator can only be created during the first hour. **That limit waits for the review of the maintainer.**
 
 ## Context
 
@@ -58,7 +59,7 @@ The audit log, two-factor authentication and API keys arrived with v0.8.0 ([ADR 
 **Authentication**
 
 - Accounts are local: a user name and a password. There are no external identity providers.
-- There are no default credentials. While the panel has no users, its first page creates the first administrator. The database accepts only one, also when several requests arrive together, and from then on the setup is closed. The log warns on each start while the panel has no users.
+- There are no default credentials. While the panel has no users, its first page creates the first administrator. The database accepts only one, also when several requests arrive together, and from then on the setup is closed. It also closes one hour after the panel starts, and starting it again opens it for another hour ([ADR 0026](0026-installer.md)). The log warns on each start while the panel has no users.
 - Passwords are stored with Argon2id, with the second cost that RFC 9106 recommends: 64 MiB of memory, 3 passes and 4 threads. They have 12 to 128 characters and no composition rules.
 - After 5 failed logins of an account from an address, the next ones have to wait, from 30 seconds up to 15 minutes. An address and an account have higher limits of their own. For IPv6, an address is its network of 64 bits, because whoever has one address of it has them all. The answer does not say whether the user exists. The operations of a session that ask for the current password have one limit for each user, from any address.
 - The panel checks one password at a time. Otherwise many logins at once would try more passwords than these limits, before the first failure counts.
@@ -204,7 +205,7 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 - An operator can make the engine ask for an address from the server itself, with the instruction `ADD` of a Dockerfile, or of an image that it starts from. What listens only at `127.0.0.1` without a password is not protected from who can build. [The audit of v1.0.0](../security-audit.md#what-the-panel-accepts) explains why the panel does not try to prevent it.
 - An operator can connect containers to any network. A container that offers the API of Docker in a network, without asking who calls, gives the host to all the containers of that network. The panel cannot see that. Such a proxy needs an administrator that trusts every operator.
 - The browser shows a warning until the operator installs a trusted certificate. Automatic certificates arrive with the reverse proxy in v0.6.0.
-- Until the first administrator exists, whoever reaches the panel can become it, and has the power of root on the server. So the installation guide publishes the panel only on the server itself, and asks to create the administrator as soon as the panel starts.
+- Until the first administrator exists, whoever reaches the panel can become it, and has the power of root on the server. The installer, the guide and the website ask to create the administrator as soon as the panel starts, and that page closes in one hour. `--bind 127.0.0.1` installs a panel that only answers on the server itself.
 - Who can read the data directory of the panel, or one of its backups, can take control of it and enter all its servers. It is as sensitive as the Docker socket of all of them.
 - The panel only sees the address of who connects to it. Behind a proxy or a tunnel every login comes from the same address, so the failures of one person can make the others wait. The panel does not trust the headers in which a proxy says another address, because anybody can write them.
 - Whoever has a token has what it can do, until it ends or somebody deletes it. The one of an administrator without a limit has the power of root on every server.

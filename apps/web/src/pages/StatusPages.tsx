@@ -50,6 +50,8 @@ export function SetupClosedPage() {
         <div className="flex flex-col gap-1.5">
           <p className="text-[13px] text-muted">{t('setup.closed.how')}</p>
           <Line text="sudo docker compose -p opendeploy restart" label={t('servers.copyCommand')} />
+          <p className="mt-1 text-[13px] text-muted">{t('setup.closed.podman')}</p>
+          <Line text="sudo systemctl restart opendeploy" label={t('servers.copyCommand')} />
         </div>
         <Button variant="primary" onClick={retry}>
           {t('common.retry')}

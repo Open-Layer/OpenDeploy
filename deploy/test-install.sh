@@ -1,0 +1,180 @@
+#!/bin/sh
+# Tests install.sh on servers that it starts and deletes: one of Debian and one of
+# Ubuntu without anything, and one with Podman. Each one is a container with its
+# own systemd, so it needs privileges: run it only on a disposable machine or on a
+# CI runner.
+#
+#   deploy/test-install.sh IMAGE [debian|ubuntu|podman]...
+#
+# IMAGE is one of the panel in that Docker, as "make image" builds it. The Docker is
+# the one of DOCKER_HOST. "make install-test" does both.
+
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+panel=$1
+shift
+[ $# -gt 0 ] || set -- debian ubuntu podman
+run=opendeploy-test-install-$$
+work=$(mktemp -d)
+
+cleanup() {
+  docker ps --all --quiet --filter "label=io.opendeploy.run=$run" | xargs docker rm --force --volumes >/dev/null 2>&1 || true
+  docker network rm "$run" >/dev/null 2>&1 || true
+  docker image rm "localhost:$port/opendeploy" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+port=0
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+fail() {
+  echo "FAIL $server: $1" >&2
+  exit 1
+}
+
+# on runs a command in the server of this test, and leaves what it says in "out".
+on() { docker exec "$run-$server" sh -c "$1" >"$out" 2>&1; }
+must() { on "$1" || { cat "$out" >&2; fail "$1"; }; }
+must_not() { if on "$1"; then cat "$out" >&2; fail "it worked, and it should not: $1"; fi; }
+says() { grep -q -- "$1" "$out" || { cat "$out" >&2; fail "it does not say: $1"; }; }
+
+# outside asks the panel from another machine of the network, as the Internet does.
+outside() { docker exec "$run-client" curl -fsk --max-time 20 "$@"; }
+status() { outside "https://$run-$server:${1:-9700}/api/v1/status"; }
+
+recipe() {
+  cat <<RECIPE
+FROM $1
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl dbus iproute2 openssl procps systemd systemd-sysv && $2 && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /etc/docker /etc/containers/registries.conf.d \
+  && echo '{"insecure-registries": ["registry.test:5000"]}' > /etc/docker/daemon.json \
+  && printf '[[registry]]\nlocation = "registry.test:5000"\ninsecure = true\n' > /etc/containers/registries.conf.d/test.conf
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
+RECIPE
+}
+
+start_server() {
+  case "$server" in
+  debian) base=debian:13 more='true' ;;
+  ubuntu) base=ubuntu:24.04 more='true' ;;
+  podman) base=debian:13 more='apt-get install -y podman' ;;
+  *) fail "there is no such server" ;;
+  esac
+  recipe "$base" "$more" | docker build --quiet --label io.opendeploy.test=1 --tag "opendeploy-test-server:$server" - >/dev/null
+  docker run --detach --rm --privileged --cgroupns private --name "$run-$server" --hostname "$server" --network "$run" \
+    --label io.opendeploy.test=1 --label "io.opendeploy.run=$run" \
+    --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+    --volume /var/lib/docker --volume /var/lib/containerd --volume /var/lib/containers \
+    "opendeploy-test-server:$server" >/dev/null
+  tries=0
+  until on 'systemctl is-active dbus'; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || fail "it does not start"
+    sleep 0.2
+  done
+  # If nobody deletes it, it ends by itself.
+  must 'systemd-run --quiet --on-active=1h systemctl poweroff'
+  # Podman waits for the network, and nothing in this server says that it is there.
+  must 'systemctl start network-online.target'
+  docker cp --quiet "$here/install.sh" "$run-$server:/root/install.sh"
+}
+
+test_server() {
+  server=$1
+  out=$work/$server.out
+  start_server
+  install='sh /root/install.sh --image registry.test:5000/opendeploy'
+
+  # What it refuses, without changing anything.
+  must_not 'setpriv --reuid=1000 --clear-groups sh /root/install.sh < /root/install.sh'
+  says 'can.t open\|Permission denied\|needs root'
+  must_not "$install --port 0"
+  must_not "$install --wrong"
+  says 'does not exist'
+  must 'systemd-run --quiet --unit=other systemd-socket-activate --listen=9700 cat && sleep 1'
+  must_not "$install"
+  says 'uses the port 9700'
+  must 'systemctl stop other'
+  must 'mkdir -p /etc/kubernetes/manifests'
+  if [ "$server" = podman ]; then
+    must "$install --check"
+    says 'also runs Kubernetes'
+  else
+    must_not "$install"
+    says 'could break the cluster'
+  fi
+  must 'rm -r /etc/kubernetes'
+  must "$install --check --lang es"
+  says 'Nada cambió'
+  must 'test ! -e /opt/opendeploy'
+  [ "$server" = podman ] || must '! command -v docker'
+
+  # A new installation is on the Internet, and waits for its administrator.
+  must "$install"
+  says 'is running'
+  says 'create the first administrator'
+  says "https://[0-9.]*:9700"
+  says 'Its fingerprint is [0-9A-F:]*$'
+  status | grep -q '"setupRequired":true' || fail "it does not ask for its first administrator"
+  outside -o /dev/null -X POST -H 'Content-Type: application/json' -H "Origin: https://$run-$server:9700" \
+    -d '{"email": "ana@example.com", "password": "only for this test, and then it is gone"}' "https://$run-$server:9700/api/v1/setup" || fail "nobody can create the first administrator"
+  must "grep -q '^OPENDEPLOY_TLS_HOSTS=[0-9]' /opt/opendeploy/.env"
+
+  # Again, with another port and a name that somebody wrote: it keeps the data.
+  must "sed -i 's/^OPENDEPLOY_TLS_HOSTS=/&panel.example.com,/' /opt/opendeploy/.env"
+  must "$install --port 9800"
+  says 'the version before was'
+  if grep -q 'first administrator' "$out"; then fail "it asks again for the first administrator"; fi
+  status 9800 | grep -q '"setupRequired":false' || fail "the update lost the administrator"
+  must 'grep -q "^OPENDEPLOY_TLS_HOSTS=panel.example.com,[0-9]" /opt/opendeploy/.env'
+  must 'openssl s_client -connect 127.0.0.1:9800 </dev/null 2>/dev/null | openssl x509 -noout -ext subjectAltName'
+  says 'panel.example.com'
+  must "$install"
+  status 9800 >/dev/null || fail "another update did not keep the port"
+
+  # What the panel says to do when nobody created the administrator in time.
+  if [ "$server" = podman ]; then
+    must 'systemctl restart opendeploy'
+  else
+    must 'cd / && docker compose -p opendeploy restart'
+  fi
+  # It comes back with the server.
+  docker restart "$run-$server" >/dev/null
+  tries=0
+  until status 9800 >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 90 ] || fail "it does not come back after a restart of the server"
+    sleep 1
+  done
+
+  # One that somebody installed in another way is not of the script.
+  must 'mv /opt/opendeploy /opt/other'
+  must_not "$install --port 9900"
+  says 'did not install'
+  echo "ok $server"
+  finished=yes
+}
+
+docker network create --label io.opendeploy.test=1 "$run" >/dev/null
+docker run --detach --rm --name "$run-registry" --network "$run" --network-alias registry.test --publish 127.0.0.1::5000 \
+  --label io.opendeploy.test=1 --label "io.opendeploy.run=$run" registry:3 >/dev/null
+port=$(docker port "$run-registry" 5000/tcp | sed -n '1s/.*://p')
+docker run --detach --rm --name "$run-client" --network "$run" --entrypoint sleep \
+  --label io.opendeploy.test=1 --label "io.opendeploy.run=$run" curlimages/curl:8.17.0 3600 >/dev/null
+docker tag "$panel" "localhost:$port/opendeploy:latest"
+docker push --quiet "localhost:$port/opendeploy:latest" >/dev/null
+
+# Each server is apart from the others, so they go at the same time.
+pids=''
+for name in "$@"; do
+  # A command that fails without a word must not look like a test that passed.
+  (finished=no; trap '[ "$finished" = yes ] || echo "FAIL $name" >&2' EXIT; test_server "$name") &
+  pids="$pids $!"
+done
+result=0
+for pid in $pids; do
+  wait "$pid" || result=1
+done
+exit "$result"

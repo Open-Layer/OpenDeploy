@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-26
 - Approval: The maintainer chose the container directly on 2026-12-26, without a decision issue.
+- Completed by [ADR 0026](0026-installer.md) on 2026-12-28: the registry is `ghcr.io/open-layer/opendeploy`, the release workflow publishes the image there, and a script installs it. The `Dockerfile` is in `deploy/` since [ADR 0025](0025-repository-layout.md).
 
 ## Context
 

@@ -125,6 +125,7 @@ export const en = {
       title: 'The setup is closed',
       body: 'Nobody created the first administrator in the first hour, so the panel stopped offering it. This way a stranger cannot take it.',
       how: 'Restart the panel on the server, and you have another hour:',
+      podman: 'Or, if the server uses Podman:',
     },
   },
   session: {
