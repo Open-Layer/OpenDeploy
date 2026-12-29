@@ -90,6 +90,18 @@ templates: ## Install every template of the catalog on a disposable machine (3 G
 e2e: build ## Run the end-to-end tests in a browser, against a panel started for them
 	cd $(WEB) && npx playwright test
 
+.PHONY: shots
+shots: build ## Take the images of the website, on a disposable machine
+	cd $(WEB) && ODTEST_SHOTS=1 npx playwright test --project=website
+
+.PHONY: website
+website: $(WEB)/node_modules ## Check the website, and write it in apps/website/dist
+	cd apps/website && npm run check && npm test && npm run build
+
+.PHONY: install-test
+install-test: image ## Test the script that installs the panel, on servers that it starts in a disposable machine
+	deploy/test-install.sh $(IMAGE)
+
 .PHONY: audit
 audit: $(WEB)/node_modules ## Look for known vulnerabilities in the dependencies
 	$(GO) run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

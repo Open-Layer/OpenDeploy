@@ -22,6 +22,8 @@ import { adminState, dataDir, dockerHost, noDockerHost, origin, port } from './e
 //                        builds it. It runs also the test that installs the
 //                        panel on a server with Podman.
 //   ODTEST_PORT          the port of the panel of the run. The default is 19800.
+//   ODTEST_SHOTS         "1" adds the project "website", which takes the images of
+//                        the website instead of testing: "make shots".
 //   ODTEST_BINARY        the binary of the panel. The default is the one that
 //                        "make build" leaves in bin.
 //
@@ -82,5 +84,15 @@ export default defineConfig({
       dependencies: ['setup'],
       testMatch: /layout\.spec\.ts/,
     },
+    ...(process.env.ODTEST_SHOTS === '1'
+      ? [
+          {
+            name: 'website',
+            testMatch: /website\.shots\.ts/,
+            use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 },
+            dependencies: ['setup'],
+          },
+        ]
+      : []),
   ],
 })

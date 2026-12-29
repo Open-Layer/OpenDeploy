@@ -24,6 +24,7 @@ node_modules/
 /apps/server/internal/webui/dist/*
 !/apps/server/internal/webui/dist/.gitkeep
 /bin/
+/apps/website/dist/
 
 # Local data of the panel
 *.db

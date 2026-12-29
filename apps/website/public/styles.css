@@ -1,0 +1,492 @@
+/* The colors are the ones of the panel, in apps/web/src/index.css. The theme is
+   the one of the system of the visitor. */
+:root {
+  color-scheme: light dark;
+  --canvas: oklch(0.984 0.003 255);
+  --surface: oklch(1 0 0);
+  --line: oklch(0.915 0.006 255);
+  --ink: oklch(0.23 0.02 262);
+  --muted: oklch(0.48 0.018 260);
+  --accent: oklch(0.5 0.2 277);
+  --accent-strong: oklch(0.44 0.2 277);
+  --accent-soft: oklch(0.955 0.025 277);
+  --on-accent: oklch(1 0 0);
+  --shadow: oklch(0.2 0.02 260 / 0.12);
+  --term: #10131a;
+  --term-ink: #e3e6ee;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: oklch(0.165 0.012 262);
+    --surface: oklch(0.205 0.014 262);
+    --line: oklch(0.285 0.016 262);
+    --ink: oklch(0.95 0.006 255);
+    --muted: oklch(0.74 0.016 258);
+    --accent: oklch(0.74 0.14 277);
+    --accent-strong: oklch(0.8 0.12 277);
+    --accent-soft: oklch(0.3 0.07 277);
+    --on-accent: oklch(0.18 0.03 277);
+    --shadow: transparent;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font: 1rem/1.6 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  color: var(--accent-strong);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.25rem, 6vw, 4rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+
+h2 {
+  font-size: clamp(1.6rem, 3.5vw, 2.25rem);
+  font-weight: 650;
+}
+
+h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+.wide {
+  width: min(100% - 2.5rem, 70rem);
+  margin-inline: auto;
+}
+
+.lead {
+  max-width: 42rem;
+  margin-top: 0.9rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.skip {
+  position: absolute;
+  top: -4rem;
+  left: 1rem;
+  z-index: 2;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.skip:focus {
+  top: 0.75rem;
+  color: var(--on-accent);
+}
+
+/* --- The bar at the top --- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.top .wide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 4rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--ink);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.logo {
+  width: 1.75rem;
+}
+
+.logo rect {
+  fill: var(--accent);
+}
+
+.logo path {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+nav {
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.925rem;
+}
+
+nav a {
+  padding-block: 0.35rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 46rem) {
+  nav .section {
+    display: none;
+  }
+}
+
+/* --- The sections --- */
+
+section {
+  padding-block: clamp(3rem, 8vw, 5.5rem);
+}
+
+.hero {
+  padding-top: clamp(3rem, 9vw, 6rem);
+  text-align: center;
+}
+
+.hero .lead {
+  margin: 1.25rem auto 0;
+  font-size: clamp(1.1rem, 2vw, 1.3rem);
+}
+
+.hero .command {
+  max-width: 47rem;
+  margin: 2.25rem auto 0;
+}
+
+.under {
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 1.1rem;
+  border-radius: 0.75rem;
+  background: var(--term);
+  color: var(--term-ink);
+  text-align: left;
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  padding-block: 0.4rem;
+  font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.command button {
+  flex: none;
+  min-width: 5rem;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: oklch(1 0 0 / 0.12);
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.command button:hover {
+  background: oklch(1 0 0 / 0.2);
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  box-shadow: 0 1.5rem 4rem -1.5rem var(--shadow);
+}
+
+.hero .shot {
+  margin-top: clamp(2.5rem, 6vw, 4rem);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  margin-top: 2.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.cards li {
+  padding: 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface);
+}
+
+.cards svg {
+  width: 2.5rem;
+  margin-bottom: 1rem;
+  padding: 0.55rem;
+  border-radius: 0.65rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cards p {
+  margin-top: 0.45rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.links li {
+  position: relative;
+}
+
+.links li:hover {
+  border-color: var(--accent);
+}
+
+/* The whole card is its link. */
+.links h3 a {
+  text-decoration: none;
+}
+
+.links h3 a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.look {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 3rem;
+}
+
+.look h3 {
+  font-size: 1.3rem;
+}
+
+.look p {
+  margin-top: 0.6rem;
+  color: var(--muted);
+}
+
+@media (min-width: 56rem) {
+  .look {
+    grid-template-columns: 1fr 2fr;
+    align-items: center;
+    gap: 3.5rem;
+    margin-top: 4rem;
+  }
+
+  .look:nth-of-type(even) > :first-child {
+    order: 1;
+  }
+
+  .look:nth-of-type(even) {
+    grid-template-columns: 2fr 1fr;
+  }
+}
+
+.band {
+  border-block: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.steps {
+  display: grid;
+  gap: 2rem;
+  margin-top: 2.5rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  padding-left: 3.25rem;
+  counter-increment: step;
+}
+
+.steps li::before {
+  position: absolute;
+  top: -0.3rem;
+  left: 0;
+  width: 2.1rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  line-height: 2.1rem;
+  text-align: center;
+  content: counter(step);
+}
+
+.steps p {
+  max-width: 44rem;
+  margin-top: 0.5rem;
+  color: var(--muted);
+}
+
+.steps .command {
+  max-width: 47rem;
+  margin: 0.9rem 0;
+}
+
+.halves {
+  display: grid;
+  gap: 3rem;
+  margin-top: 3.5rem;
+  padding-top: 3rem;
+  border-top: 1px solid var(--line);
+}
+
+.halves > * {
+  min-width: 0;
+}
+
+.halves p,
+.halves dd,
+.plain {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.975rem;
+}
+
+.halves dl {
+  margin-block: 1.25rem;
+}
+
+.halves dt {
+  margin-top: 1rem;
+  font-weight: 550;
+}
+
+.halves dd {
+  margin: 0.1rem 0 0;
+}
+
+.halves .command {
+  margin-top: 0.75rem;
+}
+
+.plain {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+  padding-left: 1.1rem;
+}
+
+.know {
+  margin-top: 2rem;
+  padding: 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--canvas);
+}
+
+@media (min-width: 56rem) {
+  .halves {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.missing + .missing {
+  padding-top: 0;
+}
+
+.missing p {
+  margin-top: 1rem;
+}
+
+footer {
+  padding-block: 2.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.925rem;
+}
+
+footer .wide {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+}
+
+footer p + p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}

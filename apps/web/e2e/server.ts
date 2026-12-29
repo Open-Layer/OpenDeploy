@@ -30,14 +30,14 @@ ${startSSH}
 exec sleep 3600`
 
 /** Starts the second server, which lets the key of the panel in. It has no Docker until installDocker. */
-export async function startServer(name: string, publicKey: string): Promise<void> {
+export async function startServer(name: string, publicKey: string, hostname = 'second'): Promise<void> {
   if ((await docker('GET', `/images/${image}/json`)).status !== 200) {
     const [from, tag] = image.split(':')
     await docker('POST', `/images/create?fromImage=${from}&tag=${tag}`)
   }
   const created = await docker<{ Id: string }>('POST', `/containers/create?name=${name}`, {
     Image: image,
-    Hostname: 'second',
+    Hostname: hostname,
     Entrypoint: ['sh', '-c', start],
     Env: [`PANEL_KEY=${publicKey}`],
     Labels: testLabels,
