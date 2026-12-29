@@ -158,7 +158,11 @@ completes a feature.
   hour after the panel starts, without a code. See
   docs/adr/0026-installer.md.
 - apps/website has no dependencies, and asks nothing from
-  other places. Its two languages have the same texts. See
+  other places. Its two languages have the same texts. Its
+  pages of privacy and terms are generic contracts, and have
+  to stay true: when the panel sends something to the
+  project or the website keeps something, change
+  apps/website/src/legal.ts. See
   docs/adr/0027-website.md.
 - Every operation of the API declares its permission.
   The server enforces the roles, not the interface. See

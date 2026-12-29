@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { admin, anonymous, api, expect, logIn, origin, test } from './support.ts'
+import { admin, anonymous, api, expect, logIn, origin, secure, test } from './support.ts'
 
 // These tests start without a session, and log in with one of their own.
 // The session that the other tests share is never ended here.
@@ -107,6 +107,11 @@ test('the cookie of the session does nothing without its key', async ({ page, co
   const visitor = await context.newPage()
   try {
     await visitor.goto(`http://localhost:${(other.address() as AddressInfo).port}/`)
+    if (secure) {
+      // Safari keeps the cookie away from what has no HTTPS. Somebody can have it in another way.
+      expect(received).toBe('')
+      received = (await context.cookies(origin)).map(({ name, value }) => `${name}=${value}`).join('; ')
+    }
     expect(received).toContain('__Host-opendeploy_session=')
     expect(await visitor.evaluate(() => localStorage.length)).toBe(0)
   } finally {

@@ -3,9 +3,13 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
-import { build, installScript } from './build.ts'
-import { base, command, site } from './page.ts'
-import { texts } from './texts.ts'
+import { build, installScript, starsOf } from './build.ts'
+import { base, command, site } from './html.ts'
+import { documents } from './legal.ts'
+import { homePage } from './page.ts'
+import { requirements } from './requirements.ts'
+import { support } from './support.ts'
+import { texts, type Locale } from './texts.ts'
 
 const root = path.join(import.meta.dirname, '..', '..', '..')
 const folder = mkdtempSync(path.join(tmpdir(), 'opendeploy-website-'))
@@ -15,22 +19,65 @@ after(() => rmSync(folder, { recursive: true, force: true }))
 const files = readdirSync(folder, { recursive: true, encoding: 'utf8' })
 const pages = files.filter((name) => name.endsWith('.html')).map((name) => ({ name, html: readFileSync(path.join(folder, name), 'utf8') }))
 
-test('the website has a page for each language, and one for what does not exist', () => {
-  assert.deepEqual(pages.map(({ name }) => name).sort(), ['404.html', 'es/index.html', 'index.html'])
+test('the website has the same pages in each language, and one for what does not exist', () => {
+  const each = ['index.html', 'privacy/index.html', 'support/index.html', 'terms/index.html']
+  assert.deepEqual(pages.map(({ name }) => name).sort(), ['404.html', ...each.map((name) => `es/${name}`), ...each].sort())
+})
+
+test('each page has its own address and title, and goes to the same page in the other language', () => {
+  const titles = new Set<string>()
+  for (const { name, html } of pages.filter((page) => page.name !== '404.html')) {
+    const at = name.replace(/^es\//, '').replace('index.html', '')
+    const locale = name.startsWith('es/') ? 'es' : 'en'
+    const [here, there] = locale === 'es' ? [`es/${at}`, at] : [at, `es/${at}`]
+    assert.ok(html.includes(`<link rel="canonical" href="${site}${base}${here}">`), name)
+    assert.ok(html.includes(`<a class="language" href="${base}${there}"`), name)
+    assert.match(html, new RegExp(`<html lang="${locale}">`), name)
+    assert.equal(html.match(/<h1>/g)?.length, 1, name)
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1])
+    assert.equal(new Set(ids).size, ids.length, `${name}: two parts with the same name`)
+    titles.add(/<title>(.*)<\/title>/.exec(html)?.[1] ?? '')
+  }
+  assert.equal(titles.size, pages.length - 1)
+})
+
+test('the button of GitHub has the stars, when the build knows them', () => {
+  const button = (locale: Locale, stars?: number) => /<a class="stars".*<\/a>/.exec(homePage(locale, { stars }))?.[0] ?? ''
+  assert.match(button('en', 1), /aria-label="OpenDeploy in GitHub: 1 star".*<span class="count">1<\/span>/)
+  assert.match(button('es', 0), /aria-label="OpenDeploy en GitHub: 0 estrellas".*<span class="count">0<\/span>/)
+  assert.match(button('en', 1234), /: 1,234 stars".*<span class="count">1\.2K<\/span>/)
+  assert.match(button('es'), /aria-label="OpenDeploy en GitHub"/)
+  assert.doesNotMatch(button('es'), /count/)
+  // What is not a number, as the answer of a GitHub that fails, is no number at all.
+  assert.deepEqual(['12', '0', '', undefined, 'null', '-1', '<b>'].map(starsOf), [12, 0, undefined, undefined, undefined, undefined, undefined])
 })
 
 test('no text is empty, and none is the same in the two languages by mistake', () => {
   const leaves = (value: unknown, at: string): [string, string][] =>
     typeof value === 'string' ? [[at, value]] : Object.entries(value as object).flatMap(([key, part]) => leaves(part, `${at}.${key}`))
-  const spanish = new Map(leaves(texts.es, ''))
-  // Names that are the same word, and the first word of each feature, which is its icon.
-  const same = new Set(['Docker Compose', 'API'])
-  for (const [at, text] of leaves(texts.en, '')) {
+  const all = (locale: Locale) => leaves({ home: texts[locale], legal: documents[locale], support: support[locale], requirements: requirements[locale] }, '')
+  const spanish = new Map(all('es'))
+  // What the code uses, as the name of an image or an address, has to be the same one.
+  const isCode = /^\.home\.(?:features|inside|inside\.phone|docs)\.(?:items|gallery)\.\d+\.0$|^\.(?:legal|support)\..*\.(?:id|icon|to|command)$/
+  // Names that are the same word.
+  const same = new Set(['Docker Compose', 'API', 'admin@grupoefe.net', 'Docker'])
+  for (const [at, text] of all('en')) {
     assert.ok(text.trim(), at)
-    const isName = /\.items\.\d+\.0$/.test(at)
-    assert.ok(isName || same.has(text) || spanish.get(at) !== text, `${at}: ${text}`)
+    assert.ok(isCode.test(at) ? spanish.get(at) === text : same.has(text) || spanish.get(at) !== text, `${at}: ${text}`)
   }
-  assert.equal(spanish.size, leaves(texts.en, '').length)
+  assert.equal(spanish.size, all('en').length)
+})
+
+/** The names that GitHub gives to the titles of a guide. */
+const titlesOf = (file: string) =>
+  [...readFileSync(file, 'utf8').matchAll(/^#+ (.+)$/gm)].map((match) => (match[1] ?? '').toLowerCase().replace(/[^\w\- ]/g, '').replaceAll(' ', '-'))
+
+test('every image is in the two themes, and none is there for nothing', () => {
+  const used = new Set(pages.flatMap(({ html }) => [...html.matchAll(/shots\/([\w-]+\.\w+)/g)].map((match) => match[1])))
+  assert.deepEqual(readdirSync(path.join(folder, 'shots')).filter((name) => !used.has(name)), [])
+  for (const name of used) {
+    assert.ok(!name?.endsWith('-light.webp') || used.has(name.replace('-light.', '-dark.')), name)
+  }
 })
 
 test('every address of the website and of the repository exists', () => {
@@ -45,7 +92,9 @@ test('every address of the website and of the repository exists', () => {
         assert.ok(existsSync(file), `${name}: ${address}`)
         assert.ok(!id || readFileSync(file, 'utf8').includes(`id="${id}"`), `${name}: ${address}`)
       } else if (target.startsWith('https://github.com/Open-Layer/OpenDeploy/blob/main/')) {
-        assert.ok(existsSync(path.join(root, target.split('/blob/main/')[1] ?? '')), `${name}: ${address}`)
+        const file = path.join(root, target.split('/blob/main/')[1] ?? '')
+        assert.ok(existsSync(file), `${name}: ${address}`)
+        assert.ok(!id || titlesOf(file).includes(id), `${name}: ${address}`)
       } else {
         // An address without the folder of GitHub Pages works here and not there.
         assert.ok(!target.startsWith('/'), `${name}: ${address}`)
@@ -69,6 +118,22 @@ test('each language gives its command, and the installer that it downloads speak
   const spanish = readFileSync(path.join(folder, 'es/install.sh'), 'utf8')
   assert.equal(spanish, original.replace('\nlanguage=en\n', '\nlanguage=es\n'))
   assert.notEqual(spanish, original)
+})
+
+test('the requirements are the ones that the installer checks and the guide says', () => {
+  const script = readFileSync(installScript, 'utf8')
+  const guide = readFileSync(path.join(root, 'deploy/README.md'), 'utf8')
+  // What the script stops for, or warns about.
+  assert.match(script, /"\$\{api#1\.\}" -ge 40 .*needs 19\.03 or later/)
+  assert.match(script, /OpenDeploy needs 4\.4 or later/)
+  assert.match(script, /"\$memory" -lt 256/)
+  assert.match(script, /port=\$\{port:-9700\}/)
+  for (const fact of ['19.03', '4.4', '256 MB', '50 MB', '20 MB', '1 GB', 'amd64', 'arm64', 'Chrome or Edge 114, Safari 17, Firefox 128']) {
+    assert.ok(guide.includes(fact), `deploy/README.md does not say ${fact}`)
+    for (const locale of ['en', 'es'] as const) {
+      assert.ok(JSON.stringify(requirements[locale].needs).includes(locale === 'es' ? fact.replace(' or ', ' o ') : fact), `${locale}: ${fact}`)
+    }
+  }
 })
 
 test('the logo is the same file everywhere', () => {
