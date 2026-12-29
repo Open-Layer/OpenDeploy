@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { ContainerChange, ContainerConfig, FieldError } from '../api/schema.ts'
@@ -96,12 +97,16 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
 
   /** Shows what is wrong, in the part of the form where the first problem is. */
   const showProblems = (found: FieldError[]) => {
-    setProblems(found)
     const first = found[0]
-    if (first) {
-      setSection(sectionOf(first.field))
-      requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
-    }
+    // The page has to show it, with its fields enabled, before the focus goes there.
+    flushSync(() => {
+      setBusy(false)
+      setProblems(found)
+      if (first) {
+        setSection(sectionOf(first.field))
+      }
+    })
+    requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
   }
 
   const send = async (config: ContainerConfig): Promise<ContainerChange> =>
@@ -156,13 +161,13 @@ export function ContainerForm({ target, onClose, onDone }: ContainerFormProps) {
       if (controller.signal.aborted) {
         return
       }
-      setBusy(false)
       const fields = error instanceof ApiError ? (error.problem?.errors ?? []) : []
       if (fields.length > 0) {
         showProblems(fields)
       } else if (error instanceof ApiError && error.code === 'container.name_taken') {
         showProblems([{ field: 'name', code: 'taken' }])
       } else {
+        setBusy(false)
         setFailure({ message: problem(error instanceof ApiError ? error.code : 'unknown'), detail: withExitCode(dockerWords(error) ?? '', t) || undefined })
       }
     }

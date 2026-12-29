@@ -40,6 +40,7 @@ What was missing after using v1.0.0.
 - Git: an account of GitHub shows every repository that its token reads, also the ones of its organizations. Only the first ones were there.
 - Notifications: the form of the email has the password of the server.
 - Containers: the form to edit one closed by itself, sometimes, while the panel made the change.
+- The forms to install an application, to deploy a repository and to create a container always take the person to the field that the server refused. Sometimes they did not.
 - The pages show the changes also on a server where something happens all the time. They waited for a quiet moment.
 - A domain said for a moment that its certificate failed when somebody added or changed another one: the proxy starts again what it was asking for.
 

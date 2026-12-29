@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import type { StackAccess, StackCheck } from '../api/schema.ts'
 import { everybody, stackNameFrom } from '../catalog/install.ts'
 import { Reach } from '../catalog/Reach.tsx'
@@ -125,9 +126,12 @@ export function DeployForm({ taken }: { taken: Taken }) {
       toast.success(t('stacks.form.started', { name }))
       go(stackPath(name, 'deployments'))
     } catch (error) {
-      setAsked(undefined)
-      setErrors(stackErrors(error, { file, variables }, i18n))
-      setBusy(false)
+      // The page has to show it before the focus goes there.
+      flushSync(() => {
+        setAsked(undefined)
+        setErrors(stackErrors(error, { file, variables }, i18n))
+        setBusy(false)
+      })
       lead()
     }
   }
