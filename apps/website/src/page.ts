@@ -256,29 +256,15 @@ ${t.install.looks.items.map(([title = '', text = '']) => `              <dt>${es
 
 /** The page of privacy, or the one of terms. */
 export function legalPage(locale: Locale, name: Legal, facts: Facts = {}): string {
-  const { title, description, lead, short, sections } = documents[locale][name]
-  const { legal: words } = texts[locale]
+  const { title, description, lead, clauses } = documents[locale][name]
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(updated))
   const main = `    <article class="wide document">
-      <header>
-        <h1>${escape(title)}</h1>
-        <p class="lead">${escape(lead)}</p>
-        <p class="date">${escape(words.updated)} <time datetime="${updated}">${escape(date)}</time></p>
-      </header>
-      <nav class="contents" aria-label="${escape(words.contents)}">
-        <ol>
-${sections.map((section) => `          <li><a href="#${section.id}">${escape(section.title)}</a></li>`).join('\n')}
-        </ol>
-      </nav>
+      <h1>${escape(title)}</h1>
+      <p class="lead">${escape(lead)}</p>
+      <p class="date">${escape(texts[locale].updated)} <time datetime="${updated}">${escape(date)}</time></p>
       <div class="prose">
-        <div class="short">
-          <h2>${escape(words.short)}</h2>
-          <ul>${short.map((text) => `<li>${escape(text)}</li>`).join('')}</ul>
-        </div>
-${sections.map((section) => `        <section id="${section.id}">
-          <h2>${escape(section.title)}</h2>
-          ${blocks(locale, section.body)}
-        </section>`).join('\n')}
+${clauses.map((clause, at) => `        <h2>${at + 1}. ${escape(clause.title)}</h2>
+        <p>${rich(locale, clause.text)}</p>`).join('\n')}
       </div>
     </article>`
   return frame(locale, facts, { title: `${title} · OpenDeploy`, description, at: `${name}/`, main })

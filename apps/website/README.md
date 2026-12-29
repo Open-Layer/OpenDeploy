@@ -25,7 +25,7 @@ npm --prefix apps/website run preview
 | `src/build.ts` | What writes them, with a copy of `deploy/install.sh` in each language |
 | `public/` | The style, the images and the only script |
 
-When the panel keeps something new, or connects to another place, change `src/legal.ts` and its date.
+The pages of privacy and terms are generic contracts, and have to stay true: when the panel sends something to the project, or the website keeps something, change `src/legal.ts` and its date.
 
 The images show a panel with an invented server. `make shots` takes them again, on a disposable machine, with `ODTEST_DOCKER_HOST`.
 

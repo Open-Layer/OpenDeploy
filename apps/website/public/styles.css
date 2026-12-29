@@ -882,8 +882,7 @@ details .command {
 }
 
 details ul,
-.tell ul,
-.prose ul {
+.tell ul {
   display: grid;
   gap: 0.5rem;
   padding-left: 1.15rem;
@@ -948,77 +947,14 @@ details .command + p {
   font-size: 0.925rem;
 }
 
-.contents {
-  display: none;
-}
-
 .prose {
   max-width: 44rem;
   margin-top: 2.5rem;
 }
 
-.prose section {
-  padding-block: 2rem 0;
-  scroll-margin-top: 3.5rem;
-}
-
 .prose h2 {
-  margin-bottom: 0.75rem;
-  font-size: 1.3rem;
-}
-
-.prose p + p,
-.prose p + ul,
-.prose ul + p {
-  margin-top: 0.9rem;
-}
-
-.short {
-  padding: 1.4rem;
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: var(--surface);
-}
-
-.short h2 {
-  font-size: 1.05rem;
-}
-
-@media (min-width: 56rem) {
-  .document {
-    display: grid;
-    grid-template-columns: 15rem 1fr;
-    gap: 0 4rem;
-  }
-
-  .document > header {
-    grid-column: 1 / -1;
-  }
-
-  .contents {
-    position: sticky;
-    top: 6rem;
-    display: block;
-    align-self: start;
-    margin-top: 2.5rem;
-    font-size: 0.925rem;
-  }
-
-  .contents ol {
-    display: grid;
-    gap: 0.55rem;
-    padding: 0;
-    list-style: none;
-  }
-
-  .contents a {
-    color: var(--muted);
-    text-decoration: none;
-  }
-
-  .contents a:hover {
-    color: var(--accent);
-  }
+  margin: 1.75rem 0 0.5rem;
+  font-size: 1.15rem;
 }
 
 .missing + .missing {

@@ -129,7 +129,7 @@ const en = {
     changes: 'Changes',
   },
   help: { title: 'Do you need help?', lead: 'Most problems have a short solution. If yours does not, tell us.' },
-  legal: { updated: 'Last change:', contents: 'On this page', short: 'In short' },
+  updated: 'Last change:',
   missing: { title: 'This page does not exist', back: 'Go to the start' },
 }
 
@@ -261,7 +261,7 @@ const es: Texts = {
     changes: 'Cambios',
   },
   help: { title: '¿Necesitas ayuda?', lead: 'Casi todos los problemas tienen una solución corta. Si el tuyo no, cuéntanos.' },
-  legal: { updated: 'Último cambio:', contents: 'En esta página', short: 'En pocas palabras' },
+  updated: 'Último cambio:',
   missing: { title: 'Esta página no existe', back: 'Ir al inicio' },
 }
 

@@ -31,8 +31,8 @@ The maintainer asked for pages of privacy and terms, more images, a button with 
 
 - There are four pages in each language, with the same address: the start, `support/`, `privacy/` and `terms/`. A link of the menu goes to the same page in the other language.
 - **The number of stars is written when the website is published.** The browser could ask GitHub for it, and then GitHub would know who reads each page, and the policy of the page would have to let it. The workflow asks for it, and publishes the website again each day. Without an answer, the button has no number.
-- The privacy page says what the code does: what the panel keeps, for how long, and where it connects. A change of one of those things changes the page too.
-- The terms explain the license and add no condition to it.
+- The pages of privacy and terms are generic contracts, as the maintainer asked: numbered clauses without technical details, which are in the guides. They change when something of them stops being true.
+- When the terms and the license of the software say different things, the license prevails. The terms name no country: the applicable law is the one of the registered address of Grupo EFE, S.A.
 - What the support page says about each problem comes from the guides. It sends the problems to the issues of GitHub, and the ones of security to the address of the policy of the organization.
 - The images of the gallery show the real panel with invented answers, so they need no Docker. The ones that open larger are links to their file, and the script opens them over the page.
 
