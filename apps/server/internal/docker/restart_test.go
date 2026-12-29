@@ -55,13 +55,19 @@ type system struct {
 	line, problem string
 	code          int
 	err           error
-	asked         []string
+	// hangs says that nobody tells how the program ended.
+	hangs bool
+	asked []string
 }
 
-func (s *system) Run(_ context.Context, command []string, _ string, line func(text string)) (int, string, error) {
+func (s *system) Run(ctx context.Context, command []string, _ string, line func(text string)) (int, string, error) {
 	s.asked = command
 	for text := range strings.Lines(s.line) {
 		line(strings.TrimSuffix(text, "\n"))
+	}
+	if s.hangs {
+		<-ctx.Done()
+		return 0, "", ctx.Err()
 	}
 	return s.code, s.problem, s.err
 }
@@ -74,6 +80,11 @@ func TestWhatTheSystemAnswers(t *testing.T) {
 	}
 	if got := yes.asked; got[0] != "dbus-send" || !slices.Equal(got[len(got)-2:], []string{loginManager + ".Reboot", "boolean:false"}) {
 		t.Errorf("it asked %q", got)
+	}
+	// The server is ending, so the panel does not wait for the program.
+	ending := &system{line: "method return time=1.2", hangs: true}
+	if err := askRestart(t.Context(), ending); err != nil || ending.asked[len(ending.asked)-2] != loginManager+".Reboot" {
+		t.Errorf("a server that is ending: %v, after %q", err, ending.asked)
 	}
 	// The engine can stop before it says how the program ended.
 	if _, err := askSystem(t.Context(), &system{line: "method return time=1.2", err: ErrUnavailable}, "Reboot"); err != nil {

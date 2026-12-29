@@ -98,7 +98,15 @@ func (c *Client) RestartServer(ctx context.Context, known string) (string, error
 		return image, noSystem(noFolder(err))
 	}
 	restarter := &copier{c: c, id: created.ID}
-	defer restarter.Close()
+	accepted := false
+	defer func() {
+		if accepted {
+			// The server is ending, and whoever asked has to know it before.
+			go restarter.Close()
+		} else {
+			restarter.Close()
+		}
+	}()
 	if _, err := c.api.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
 		return image, noSystem(noFolder(translate(err)))
 	}
@@ -110,8 +118,33 @@ func (c *Client) RestartServer(ctx context.Context, known string) (string, error
 	if strings.Contains(blocks, "shutdown") {
 		return image, ErrRestartBlocked
 	}
-	_, err = askSystem(ctx, restarter, loginManager+".Reboot", "boolean:false")
+	err = askRestart(ctx, restarter)
+	accepted = err == nil
 	return image, err
+}
+
+// askRestart asks the systemd of the server to restart it, and returns as soon as
+// it accepts. The program that asked can end after the engine that says it.
+func askRestart(ctx context.Context, from Copier) error {
+	ctx, heard := context.WithCancel(ctx)
+	defer heard()
+	_, err := askSystem(ctx, hearing{from, heard}, loginManager+".Reboot", "boolean:false")
+	return err
+}
+
+// hearing is a container whose program is over when the system answers.
+type hearing struct {
+	Copier
+	heard func()
+}
+
+func (h hearing) Run(ctx context.Context, command []string, input string, line func(text string)) (int, string, error) {
+	return h.Copier.Run(ctx, command, input, func(text string) {
+		line(text)
+		if strings.HasPrefix(text, "method return") {
+			h.heard()
+		}
+	})
 }
 
 // noSystem says that a server without the socket has no systemd.
