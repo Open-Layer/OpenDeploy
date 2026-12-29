@@ -53,9 +53,12 @@ test('somebody opens a sandbox, runs a command and deletes it', async ({ page })
   await expect(card).toContainText('left')
   await card.getByRole('button', { name: `Actions for ${name}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
-  await page.getByRole('dialog', { name: `Delete the sandbox ${name}?` }).getByRole('button', { name: 'Delete' }).click()
+  const dialog = page.getByRole('dialog', { name: `Delete the sandbox ${name}?` })
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await expect(dialog).toBeHidden()
   await expect(card).toBeHidden()
-  expect((await docker('GET', `/containers/opendeploy-sandbox-${name}/json`)).status).toBe(404)
+  // The card goes when the container stops, and Docker deletes it a moment later.
+  await expect.poll(async () => (await docker('GET', `/containers/opendeploy-sandbox-${name}/json`)).status).toBe(404)
 })
 
 test('an agent with its token works in a sandbox, and sees nothing else', async ({ page, playwright, baseURL }) => {

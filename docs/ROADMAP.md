@@ -87,7 +87,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Unit tests
 - [x] Integration tests
 - [x] End-to-end tests
-- [ ] GitHub Actions for CI/CD (the checks run on each pull request; the release workflow has not run yet)
+- [x] GitHub Actions for CI/CD: the checks run on each pull request, and a maintainer starts the release workflow
 - [x] Conventional Commits
 
 ## v0.1.0 — Complete Docker administration (MVP)
@@ -99,7 +99,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] CI jobs for the backend, the interface and the image, which run on each pull request
 - [x] Installation, upgrade, backup, restoration and rollback, documented and verified on a clean server
 - [x] Third-party licenses in the image
-- [ ] Release workflow and its guide (written; it has not run on GitHub yet)
+- [x] Release workflow and its guide. It published the image of v1.0.0
 
 **Dashboard**
 
@@ -285,7 +285,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Security audit by the project itself, in [docs/security-audit.md](security-audit.md)
 - [ ] Security audit by somebody outside of the project
 - [x] Complete documentation, with [the first steps](first-steps.md) and [the guide of the API](api.md)
-- [ ] The release: the workflow publishes the image when a maintainer starts it, after the pull request
+- [x] [The release](https://github.com/Open-Layer/OpenDeploy/releases/tag/v1.0.0), with a public image. The command of the website installs it on Debian, on Ubuntu and on a server with Podman
 
 **Installation and website**
 
