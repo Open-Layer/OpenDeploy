@@ -116,6 +116,15 @@ func (c *Client) buildWithDockerfile(ctx context.Context, spec BuildSpec, option
 	case cache != "":
 		args["BUILDKIT_CACHE_MOUNT_NS"] = &cache
 	}
+	// Only some versions of Docker need the session, so a build goes on without
+	// it, and Docker says what is wrong.
+	session := ""
+	if engine != remote.EnginePodman {
+		if id, end, err := c.openSession(ctx); err == nil {
+			defer end()
+			session = id
+		}
+	}
 	reader, writer := io.Pipe()
 	written := make(chan error, 1)
 	reading, stop := context.WithCancel(ctx)
@@ -133,7 +142,7 @@ func (c *Client) buildWithDockerfile(ctx context.Context, spec BuildSpec, option
 	ctx, again := perMessage(ctx)
 	result, err := c.api.ImageBuild(ctx, reader, client.ImageBuildOptions{
 		Version: build.BuilderBuildKit, Tags: []string{spec.Name}, Dockerfile: spec.Dockerfile, Target: spec.Target, BuildArgs: args,
-		Remove: true, PullParent: spec.Fresh && !private, NoCache: spec.Fresh,
+		Remove: true, PullParent: spec.Fresh && !private, NoCache: spec.Fresh, SessionID: session,
 	})
 	if err != nil {
 		stop()
