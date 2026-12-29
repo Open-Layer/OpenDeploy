@@ -3,6 +3,7 @@
 
 import { addressOf, base, blocks, command, commandBox, escape, folderOf, icon, repository, rich, site } from './html.ts'
 import { documents, updated, type Legal } from './legal.ts'
+import { degrees, requirements } from './requirements.ts'
 import { commands, support, type Problem } from './support.ts'
 import { texts, type Locale } from './texts.ts'
 
@@ -72,8 +73,17 @@ function frame(locale: Locale, facts: Facts, { title, description = texts[locale
   <meta property="og:url" content="${site}${home}${at}">
   <meta property="og:image" content="${site}${base}shots/social-${locale}.png">
   <meta name="twitter:card" content="summary_large_image">`
-  const link = (page: string, words: string, className = '') =>
-    `<a${className && ` class="${className}"`} href="${home}${page}"${at !== undefined && page === at ? ' aria-current="page"' : ''}>${escape(words)}</a>`
+  const link = (page: string, words: string) =>
+    `<a href="${home}${page}"${at !== undefined && page === at ? ' aria-current="page"' : ''}>${escape(words)}</a>`
+  const sections = [
+    link('#features', t.nav.features),
+    link('#requirements', t.nav.requirements),
+    link('#compatibility', t.nav.compatibility),
+    link('#install', t.nav.install),
+    link('#docs', t.nav.docs),
+    link('support/', t.nav.support),
+  ].join('')
+  const language = `<a class="language" href="${base}${folderOf(other)}${at ?? ''}" hreflang="${other}" lang="${other}" aria-label="${escape(t.nav.languageLabel)}">${escape(t.nav.language)}</a>`
   return `<!doctype html>
 <html lang="${locale}">
 <head>
@@ -94,12 +104,13 @@ function frame(locale: Locale, facts: Facts, { title, description = texts[locale
     <div class="wide">
       <a class="brand" href="${home}">${logo}OpenDeploy</a>
       <nav aria-label="${escape(t.nav.label)}">
-        ${link('#features', t.nav.features, 'section')}
-        ${link('#install', t.nav.install, 'section')}
-        ${link('#docs', t.nav.docs, 'section')}
-        ${link('support/', t.nav.support, 'section')}
-        <a class="language" href="${base}${folderOf(other)}${at ?? ''}" hreflang="${other}" lang="${other}" aria-label="${escape(t.nav.languageLabel)}">${escape(t.nav.language)}</a>
+        <div class="sections">${sections}</div>
+        ${language}
         ${starButton(locale, facts)}
+        <details class="menu">
+          <summary aria-label="${escape(t.nav.menu)}">${icon('menu')}</summary>
+          <div>${sections}${language}</div>
+        </details>
       </nav>
     </div>
   </header>
@@ -109,7 +120,7 @@ ${main}
   <footer>
     <div class="wide">
       <p>${escape(t.footer.license)} <a href="https://github.com/Open-Layer">${escape(t.footer.by)}</a>.</p>
-      <p>${link('support/', t.nav.support)} ${link('privacy/', documents[locale].privacy.title)} ${link('terms/', documents[locale].terms.title)} <a href="${repository}">${escape(t.footer.code)}</a> <a href="${repository}/blob/main/CHANGELOG.md">${escape(t.footer.changes)}</a></p>
+      <p>${link('#requirements', t.nav.requirements)} ${link('#compatibility', t.nav.compatibility)} ${link('support/', t.nav.support)} ${link('privacy/', documents[locale].privacy.title)} ${link('terms/', documents[locale].terms.title)} <a href="${repository}">${escape(t.footer.code)}</a> <a href="${repository}/blob/main/CHANGELOG.md">${escape(t.footer.changes)}</a></p>
     </div>
   </footer>
 </body>
@@ -126,6 +137,38 @@ const guideCards = (locale: Locale) => `<ul class="cards links">
 ${texts[locale].docs.items.map(([path = '', title = '', text = '']) => `        <li><h3><a href="${repository}/blob/main/${path}">${escape(title)}</a></h3><p>${escape(text)}</p></li>`).join('\n')}
       </ul>`
 
+/** What the panel needs, and what it works with. */
+function needsAndFits(locale: Locale): string {
+  const { needs, fits } = requirements[locale]
+  return `    <section id="requirements" class="band">
+      <div class="wide">
+        <h2>${escape(needs.title)}</h2>
+        <p class="lead">${escape(needs.lead)}</p>
+        <div class="lists">
+${[needs.always, needs.sometimes].map((list) => `          <div>
+            <h3>${escape(list.title)}</h3>
+            <ul>
+${list.items.map(({ title, text }) => `              <li><b>${escape(title)}:</b> ${rich(locale, text)}</li>`).join('\n')}
+            </ul>
+          </div>`).join('\n')}
+        </div>
+      </div>
+    </section>
+
+    <section id="compatibility" class="wide">
+      <h2>${escape(fits.title)}</h2>
+      <p class="lead">${rich(locale, fits.lead)}</p>
+      <div class="lists">
+${degrees.map((name) => `        <div class="${name}">
+          <h3>${icon(name)}${escape(fits[name].title)}</h3>
+          <ul>
+${fits[name].items.map((text) => `            <li>${escape(text)}</li>`).join('\n')}
+          </ul>
+        </div>`).join('\n')}
+      </div>
+    </section>`
+}
+
 export function homePage(locale: Locale, facts: Facts = {}): string {
   const t = texts[locale]
   const main = `    <section class="hero wide">
@@ -133,7 +176,7 @@ export function homePage(locale: Locale, facts: Facts = {}): string {
       <p class="lead">${escape(t.hero.lead)}</p>
       <p class="hidden" id="command-label">${escape(t.hero.command)}</p>
       ${commandBox(locale, command(locale), 'command')}
-      <p class="under">${escape(t.hero.under)} <a href="#install">${escape(t.hero.how)}</a>.</p>
+      <p class="under">${escape(t.hero.under)} <a href="#install">${escape(t.hero.how)}</a> ${escape(t.hero.and)} <a href="#requirements">${escape(t.hero.needs)}</a>.</p>
       <div class="shot">${shot(locale, { name: 'dashboard', alt: t.hero.image, size: large }, true)}</div>
     </section>
 
@@ -166,6 +209,8 @@ ${t.inside.phone.items.map(([name = '', alt = '']) => `        ${largerShot(loca
       </dialog>
     </section>
 
+${needsAndFits(locale)}
+
     <section id="install" class="band">
       <div class="wide">
         <h2>${escape(t.install.title)}</h2>
@@ -182,11 +227,7 @@ ${t.install.looks.items.map(([title = '', text = '']) => `              <dt>${es
             <p>${escape(t.install.looks.never)} <a href="${base}${folderOf(locale)}install.sh">${escape(t.install.looks.read)}</a>.</p>
           </div>
           <div>
-            <h3>${escape(t.install.needs.title)}</h3>
-            <ul class="plain">
-${t.install.needs.items.map((text) => `              <li>${escape(text)}</li>`).join('\n')}
-            </ul>
-            <p>${escape(t.install.looks.only)}</p>
+            <h3>${escape(t.install.looks.only)}</h3>
             ${commandBox(locale, `${command(locale)} -s -- --check`, 'command-check')}
             <div class="know">
               <h3>${escape(t.security.title)}</h3>

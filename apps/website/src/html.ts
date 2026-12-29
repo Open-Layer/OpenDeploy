@@ -34,6 +34,10 @@ const icons: Record<string, string> = {
   podman: '<path d="M12 3.5 19.5 7.75v8.5L12 20.5l-7.5-4.25v-8.5L12 3.5Z"/><circle cx="9.25" cy="12" r="1.5"/><circle cx="14.75" cy="12" r="1.5"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.9 2.4c-.9.5-1.3 1-1.3 2"/><path d="M12 16.7v.1"/>',
   report: '<path d="M5.5 4.5h13A1.75 1.75 0 0 1 20.25 6.25v9a1.75 1.75 0 0 1-1.75 1.75H12l-4.25 3.25V17H5.5a1.75 1.75 0 0 1-1.75-1.75v-9A1.75 1.75 0 0 1 5.5 4.5Z"/><path d="M8 9h8M8 12.5h5"/>',
+  tested: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  expected: '<circle cx="12" cy="12" r="7"/>',
+  never: '<path d="m6 6 12 12M18 6 6 18"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   star: '<path d="m12 3.75 2.5 5.2 5.75.8-4.2 4 1 5.7L12 16.7l-5.05 2.75 1-5.7-4.2-4 5.75-.8L12 3.75Z"/>',
 }
 export const icon = (name: string) =>

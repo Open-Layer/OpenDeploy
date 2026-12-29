@@ -9,7 +9,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Website: pages of support, privacy and terms, more images of the panel, and a button with the stars of the project.
+- Website: requirements and compatibility, pages of support, privacy and terms, more images of the panel, and a button with the stars of the project.
+- The end-to-end tests can run with the engines of Firefox and Safari.
 
 ### Fixed
 

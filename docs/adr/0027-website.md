@@ -36,6 +36,11 @@ The maintainer asked for pages of privacy and terms, more images, a button with 
 - What the support page says about each problem comes from the guides. It sends the problems to the issues of GitHub, and the ones of security to the address of the policy of the organization.
 - The images of the gallery show the real panel with invented answers, so they need no Docker. The ones that open larger are links to their file, and the script opens them over the page.
 
+The maintainer also asked for the requirements and the compatibility, which were two lines of the installation. They are two sections of the start, and the menu and the foot of each page go to them.
+
+- They are lists, because the maintainer found them easier to read than cards. The compatibility has three: tested, it should work, and it does not work. **Tested is only what the project has run**, in its tests or by hand. What only the documentation of others says is in the second one.
+- The interface had only run in the engine of Chrome. The end-to-end tests can use now the ones of Firefox and Safari too, with `ODTEST_BROWSER`, and they run before each version.
+
 GitHub turns off a workflow with a schedule after 60 days without activity in a public repository. The number of stars stops changing then, until somebody turns it on again.
 
 ## Consequences

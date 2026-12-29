@@ -7,6 +7,7 @@ import { build, installScript, starsOf } from './build.ts'
 import { base, command, site } from './html.ts'
 import { documents } from './legal.ts'
 import { homePage } from './page.ts'
+import { requirements } from './requirements.ts'
 import { support } from './support.ts'
 import { texts, type Locale } from './texts.ts'
 
@@ -54,12 +55,12 @@ test('the button of GitHub has the stars, when the build knows them', () => {
 test('no text is empty, and none is the same in the two languages by mistake', () => {
   const leaves = (value: unknown, at: string): [string, string][] =>
     typeof value === 'string' ? [[at, value]] : Object.entries(value as object).flatMap(([key, part]) => leaves(part, `${at}.${key}`))
-  const all = (locale: Locale) => leaves({ home: texts[locale], legal: documents[locale], support: support[locale] }, '')
+  const all = (locale: Locale) => leaves({ home: texts[locale], legal: documents[locale], support: support[locale], requirements: requirements[locale] }, '')
   const spanish = new Map(all('es'))
   // What the code uses, as the name of an image or an address, has to be the same one.
   const isCode = /^\.home\.(?:features|inside|inside\.phone|docs)\.(?:items|gallery)\.\d+\.0$|^\.(?:legal|support)\..*\.(?:id|icon|to|command)$/
   // Names that are the same word.
-  const same = new Set(['Docker Compose', 'API', 'admin@grupoefe.net'])
+  const same = new Set(['Docker Compose', 'API', 'admin@grupoefe.net', 'Docker'])
   for (const [at, text] of all('en')) {
     assert.ok(text.trim(), at)
     assert.ok(isCode.test(at) ? spanish.get(at) === text : same.has(text) || spanish.get(at) !== text, `${at}: ${text}`)
@@ -117,6 +118,22 @@ test('each language gives its command, and the installer that it downloads speak
   const spanish = readFileSync(path.join(folder, 'es/install.sh'), 'utf8')
   assert.equal(spanish, original.replace('\nlanguage=en\n', '\nlanguage=es\n'))
   assert.notEqual(spanish, original)
+})
+
+test('the requirements are the ones that the installer checks and the guide says', () => {
+  const script = readFileSync(installScript, 'utf8')
+  const guide = readFileSync(path.join(root, 'deploy/README.md'), 'utf8')
+  // What the script stops for, or warns about.
+  assert.match(script, /"\$\{api#1\.\}" -ge 40 .*needs 19\.03 or later/)
+  assert.match(script, /OpenDeploy needs 4\.4 or later/)
+  assert.match(script, /"\$memory" -lt 256/)
+  assert.match(script, /port=\$\{port:-9700\}/)
+  for (const fact of ['19.03', '4.4', '256 MB', '50 MB', '20 MB', '1 GB', 'amd64', 'arm64', 'Chrome or Edge 114, Safari 17, Firefox 128']) {
+    assert.ok(guide.includes(fact), `deploy/README.md does not say ${fact}`)
+    for (const locale of ['en', 'es'] as const) {
+      assert.ok(JSON.stringify(requirements[locale].needs).includes(locale === 'es' ? fact.replace(' or ', ' o ') : fact), `${locale}: ${fact}`)
+    }
+  }
 })
 
 test('the logo is the same file everywhere', () => {

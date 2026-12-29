@@ -243,16 +243,94 @@ p {
   text-align: center;
 }
 
-@media (max-width: 54rem) {
-  .top nav .section {
+.sections {
+  display: flex;
+  gap: 1.5rem;
+}
+
+/* The same sections, where they do not fit next to each other. */
+.top .menu {
+  display: none;
+  position: relative;
+  border: 0;
+  background: none;
+}
+
+.top .menu summary {
+  display: grid;
+  place-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-right: -0.5rem;
+  padding: 0;
+  border-radius: 0.6rem;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.top .menu summary::-webkit-details-marker,
+.top .menu summary::after {
+  display: none;
+}
+
+.top .menu[open] summary,
+.top .menu summary:hover {
+  background: var(--accent-soft);
+}
+
+.menu svg {
+  width: 1.5rem;
+}
+
+.top .menu > div {
+  position: absolute;
+  top: calc(100% + 0.75rem);
+  right: -0.5rem;
+  display: grid;
+  min-width: 14rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  box-shadow: 0 1rem 2.5rem var(--shadow);
+}
+
+.top .menu a {
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.5rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.top .menu a:hover {
+  background: var(--accent-soft);
+}
+
+@media (max-width: 60rem) {
+  .sections {
+    display: none;
+  }
+
+  .top .menu {
+    display: block;
+  }
+
+  .top nav {
+    gap: 1rem;
+  }
+}
+
+/* The language is in the menu too. */
+@media (min-width: 28.01rem) {
+  .menu .language {
     display: none;
   }
 }
 
-@media (max-width: 26rem) {
-  .top .wide,
-  .top nav {
-    gap: 0.75rem;
+@media (max-width: 28rem) {
+  nav > .language {
+    display: none;
   }
 }
 
@@ -373,6 +451,44 @@ section {
   margin-top: 0.45rem;
   color: var(--muted);
   font-size: 0.95rem;
+}
+
+.lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 2.5rem 3rem;
+  margin-top: 2.25rem;
+}
+
+.lists h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lists svg {
+  width: 1.25rem;
+}
+
+.lists ul {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+  padding-left: 1.15rem;
+  color: var(--muted);
+}
+
+.lists b {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.tested svg {
+  color: var(--good);
+}
+
+.never svg {
+  color: var(--danger);
 }
 
 .links li {
@@ -626,8 +742,7 @@ a.shot:hover img {
 }
 
 .halves p,
-.halves dd,
-.plain {
+.halves dd {
   margin-top: 0.5rem;
   color: var(--muted);
   font-size: 0.975rem;
@@ -648,13 +763,6 @@ a.shot:hover img {
 
 .halves .command {
   margin-top: 0.75rem;
-}
-
-.plain {
-  display: grid;
-  gap: 0.6rem;
-  margin-bottom: 1.25rem;
-  padding-left: 1.1rem;
 }
 
 .know {
@@ -807,7 +915,7 @@ details .command + p {
   color: var(--good);
 }
 
-.never h3 {
+.tell .never h3 {
   color: var(--danger);
 }
 

@@ -11,7 +11,10 @@ const en = {
   skip: 'Go to the content',
   nav: {
     label: 'Sections',
+    menu: 'Menu',
     features: 'What it does',
+    requirements: 'Requirements',
+    compatibility: 'Compatibility',
     install: 'Install',
     docs: 'Documentation',
     support: 'Support',
@@ -29,6 +32,8 @@ const en = {
     copied: 'Copied',
     under: 'On a server with Linux. If it has no Docker, the script installs it.',
     how: 'See what it does first',
+    needs: 'what it needs',
+    and: 'and',
     image: 'The dashboard of OpenDeploy: how much processor, memory and storage a server uses, and what runs in it.',
   },
   features: {
@@ -83,7 +88,7 @@ const en = {
     title: 'Install it in three steps',
     steps: [
       ['Run the command', 'Enter your server with SSH and paste it. It takes about a minute, or some more if it has to install Docker.'],
-      ['Open the panel', 'The command ends with the address of your server, as https://203.0.113.10:9700. The browser warns about the certificate, because the panel created it: go on.'],
+      ['Open the panel', 'The command ends with the address of your server, as https://YOUR-IP:9700. The browser warns about the certificate, because the panel created it: go on.'],
       ['Create your user', 'The first page asks for your email and a password. Do it now: whoever opens it first becomes the owner. If nobody does it in one hour, that page closes.'],
     ],
     looks: {
@@ -98,13 +103,6 @@ const en = {
       only: 'To only look, without changing anything:',
       never: 'It never changes the firewall, SSH or the users of the server.',
       read: 'Read the script',
-    },
-    needs: {
-      title: 'What it needs',
-      items: [
-        'A server with Linux, with an amd64 or arm64 processor. A small one is enough: the panel uses about 20 MB of memory when nobody uses it.',
-        'The TCP port 9700 open in the firewall of your provider. The ports 80 and 443, only for the domains.',
-      ],
     },
   },
   security: {
@@ -145,7 +143,10 @@ const es: Texts = {
   skip: 'Ir al contenido',
   nav: {
     label: 'Secciones',
+    menu: 'Menú',
     features: 'Qué hace',
+    requirements: 'Requerimientos',
+    compatibility: 'Compatibilidad',
     install: 'Instalar',
     docs: 'Documentación',
     support: 'Soporte',
@@ -163,6 +164,8 @@ const es: Texts = {
     copied: 'Copiado',
     under: 'En un servidor con Linux. Si no tiene Docker, el programa lo instala.',
     how: 'Mira primero qué hace',
+    needs: 'qué necesita',
+    and: 'y',
     image: 'El resumen de OpenDeploy: cuánto procesador, memoria y almacenamiento usa un servidor, y qué funciona en él.',
   },
   features: {
@@ -217,7 +220,7 @@ const es: Texts = {
     title: 'Instálalo en tres pasos',
     steps: [
       ['Ejecuta el comando', 'Entra a tu servidor por SSH y pégalo. Tarda cerca de un minuto, o un poco más si tiene que instalar Docker.'],
-      ['Abre el panel', 'El comando termina con la dirección de tu servidor, como https://203.0.113.10:9700. El navegador avisa del certificado, porque lo creó el panel: continúa.'],
+      ['Abre el panel', 'El comando termina con la dirección de tu servidor, como https://TU-IP:9700. El navegador avisa del certificado, porque lo creó el panel: continúa.'],
       ['Crea tu usuario', 'La primera página pide tu correo y una contraseña. Hazlo enseguida: quien la abra primero se queda con el panel. Si nadie lo hace en una hora, esa página se cierra.'],
     ],
     looks: {
@@ -232,13 +235,6 @@ const es: Texts = {
       only: 'Para solo revisar, sin cambiar nada:',
       never: 'Nunca cambia el firewall, SSH ni los usuarios del servidor.',
       read: 'Lee el programa',
-    },
-    needs: {
-      title: 'Qué necesita',
-      items: [
-        'Un servidor con Linux, con procesador amd64 o arm64. Basta uno pequeño: el panel usa unos 20 MB de memoria cuando nadie lo usa.',
-        'El puerto TCP 9700 abierto en el firewall de tu proveedor. Los puertos 80 y 443, solo para los dominios.',
-      ],
     },
   },
   security: {

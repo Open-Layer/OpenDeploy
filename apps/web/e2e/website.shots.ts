@@ -124,7 +124,7 @@ test('the images of the website', async ({ browser }) => {
             const answer = await route.fetch()
             const body = (await answer.text())
               .replaceAll(JSON.stringify(serverName.en), JSON.stringify(serverName[locale]))
-              .replaceAll(JSON.stringify(serverAddress), '"203.0.113.10"')
+              .replaceAll(JSON.stringify(serverAddress), locale === 'es' ? '"TU-IP"' : '"YOUR-IP"')
               .replaceAll(/"Alpine Linux[^"]*"/g, '"Debian GNU/Linux 13 (trixie)"')
             await route.fulfill({ response: answer, body })
           })

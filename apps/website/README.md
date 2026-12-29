@@ -17,6 +17,7 @@ npm --prefix apps/website run preview
 | File | Content |
 |---|---|
 | `src/texts.ts` | The texts of the start and of the menu, in the two languages |
+| `src/requirements.ts` | What the panel needs, and what it works with. A test compares it with the installer and its guide |
 | `src/support.ts` | The texts of the support: they come from the guides, and change with them |
 | `src/legal.ts` | The texts of privacy and terms, and their date |
 | `src/page.ts` | The pages |

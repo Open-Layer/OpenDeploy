@@ -40,6 +40,17 @@ if (larger) {
   })
 }
 
+// The menu of the small screens closes when somebody chooses, or does something else.
+const menu = document.querySelector('.menu')
+addEventListener('click', (event) => {
+  if (!menu.contains(event.target) || event.target.closest('a')) menu.open = false
+})
+addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !menu.open) return
+  menu.open = false
+  menu.querySelector('summary').focus()
+})
+
 // The address of a problem opens it.
 const open = () => {
   const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1))
