@@ -325,9 +325,15 @@ func (s *Server) session(offered ssh.NewChannel) {
 				gives = gives && ssh.Unmarshal(request.Payload, &size) == nil
 				shell.Term, shell.Cols, shell.Rows = size.Term, size.Cols, size.Rows
 			}
+			if request.Type == "shell" && gives {
+				// Whoever hears that it opened can look for it at once.
+				s.mu.Lock()
+				s.shells = append(s.shells, shell)
+				s.mu.Unlock()
+			}
 			_ = request.Reply(gives, nil)
 			if request.Type == "shell" && gives {
-				s.talk(shell, channel, requests)
+				talk(shell, channel, requests)
 				return
 			}
 			continue
@@ -347,10 +353,7 @@ func (s *Server) session(offered ssh.NewChannel) {
 	}
 }
 
-func (s *Server) talk(shell *Shell, channel ssh.Channel, requests <-chan *ssh.Request) {
-	s.mu.Lock()
-	s.shells = append(s.shells, shell)
-	s.mu.Unlock()
+func talk(shell *Shell, channel ssh.Channel, requests <-chan *ssh.Request) {
 	go func() {
 		for request := range requests {
 			var size struct{ Cols, Rows, Width, Height uint32 }

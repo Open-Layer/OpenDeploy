@@ -167,6 +167,13 @@ func TestShell(t *testing.T) {
 	if code, err := shell.ExitCode(t.Context()); err != nil || code != 7 {
 		t.Errorf("the code is %d, %v", code, err)
 	}
+	// The server hears the new size apart from what somebody writes.
+	for range 500 {
+		if cols, _, _ := opened.Size(); cols == 120 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if cols, rows, _ := opened.Size(); cols != 120 || rows != 50 {
 		t.Errorf("the size is %d by %d", cols, rows)
 	}
