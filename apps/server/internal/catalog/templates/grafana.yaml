@@ -1,0 +1,48 @@
+services:
+  web:
+    image: grafana/grafana:13.4
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    ports:
+      - ${ADDRESS:-0.0.0.0}:${PORT:-3000}:3000
+    volumes:
+      - data:/var/lib/grafana
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
+      start_interval: 2s
+
+volumes:
+  data:
+
+x-opendeploy:
+  title: Grafana
+  category: data
+  website: https://grafana.com/oss/grafana/
+  description:
+    en: Charts and alerts for the data of your systems.
+    es: Gráficas y alertas para los datos de tus sistemas.
+  variables:
+    PORT:
+      type: port
+      opens: http
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    ADMIN_USER:
+      label: { en: Administrator, es: Administrador }
+    ADMIN_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the administrator, es: Contraseña del administrador }
+  after:
+    en: >-
+      Enter with the administrator and the password of the installation. They are in the variables of the stack, and only have an effect the first time.
+    es: >-
+      Entra con el administrador y la contraseña de la instalación. Están en las variables del stack, y solo tienen efecto la primera vez.

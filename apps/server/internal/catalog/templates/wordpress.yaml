@@ -1,0 +1,72 @@
+services:
+  web:
+    image: wordpress:7
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD:?}
+    ports:
+      - ${ADDRESS:-0.0.0.0}:${PORT:-8080}:80
+    volumes:
+      - files:/var/www/html
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --output, /dev/null, "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
+      start_interval: 2s
+  db:
+    image: mariadb:13
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${ROOT_PASSWORD:?}
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 1m
+      start_interval: 2s
+
+volumes:
+  files:
+  data:
+
+x-opendeploy:
+  title: WordPress
+  category: web
+  website: https://wordpress.org
+  description:
+    en: A site or a blog that you edit in the browser.
+    es: Un sitio o un blog que se edita en el navegador.
+  variables:
+    PORT:
+      type: port
+      opens: http
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    DB_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the database, es: Contraseña de la base de datos }
+    ROOT_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the root user of the database, es: Contraseña del usuario root de la base de datos }
+  after:
+    en: >-
+      Open it now: the first person who does creates its administrator.
+    es: >-
+      Ábrelo ahora: la primera persona que entra crea su administrador.

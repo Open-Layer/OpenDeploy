@@ -1,0 +1,55 @@
+services:
+  db:
+    image: mariadb:13
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-app}
+      MARIADB_USER: ${DB_USER:-app}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?}
+      MARIADB_ROOT_PASSWORD: ${ROOT_PASSWORD:?}
+    ports:
+      - ${ADDRESS:-127.0.0.1}:${PORT:-3306}:3306
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 1m
+      start_interval: 2s
+
+volumes:
+  data:
+
+x-opendeploy:
+  title: MariaDB
+  category: database
+  website: https://mariadb.org
+  description:
+    en: A relational database that works with the applications made for MySQL.
+    es: Una base de datos relacional que funciona con las aplicaciones hechas para MySQL.
+  variables:
+    PORT:
+      type: port
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    DB_NAME:
+      label: { en: Name of the database, es: Nombre de la base de datos }
+    DB_USER:
+      label: { en: User, es: Usuario }
+    DB_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the user, es: Contraseña del usuario }
+    ROOT_PASSWORD:
+      type: password
+      generate: 32
+      label: { en: Password of the root user of the database, es: Contraseña del usuario root de la base de datos }
+  after:
+    en: >-
+      The name of the database, the user and the passwords only have an effect the first time. To change them later, do it inside MariaDB.
+    es: >-
+      El nombre de la base de datos, el usuario y las contraseñas solo tienen efecto la primera vez. Para cambiarlos después, hazlo dentro de MariaDB.

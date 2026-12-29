@@ -1,0 +1,110 @@
+# Publishes the version that is in main, as an image for amd64 and arm64 in ghcr.io/open-layer/opendeploy. A maintainer starts it by hand. See docs/releases.md.
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/open-layer/opendeploy
+jobs:
+  # The first version of the changelog is the one that this publishes.
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: read
+        name: Read the version
+        run: |
+          version="$(sed -n 's/^## \[\([0-9][0-9A-Za-z.-]*\)\].*/\1/p' CHANGELOG.md | head -n 1)"
+          test -n "$version" || { echo "CHANGELOG.md has no version, only unreleased changes"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Somebody can have the image of a version, so it never changes.
+      - name: Check that nobody published it
+        env:
+          TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then echo "$VERSION is already published"; exit 1; fi
+  image:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - platform: amd64
+            runner: ubuntu-latest
+          - platform: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make image VERSION="$VERSION" IMAGE="opendeploy:$VERSION"
+      # As a new server installs it, with the image that is here.
+      - name: Install it
+        run: |
+          sudo sh deploy/install.sh --image opendeploy --version "$VERSION" --bind 127.0.0.1
+          test "$(sudo docker compose --project-directory /opt/opendeploy exec -T opendeploy /opendeploy version)" = "$VERSION"
+      - if: failure()
+        run: sudo docker compose -p opendeploy logs
+      - name: Upload it
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "opendeploy:$VERSION" "$IMAGE:$VERSION-$PLATFORM"
+          docker push "$IMAGE:$VERSION-$PLATFORM"
+  # Only now the version exists: with the two images, and after both worked.
+  publish:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    env:
+      TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --tag "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          case "$VERSION" in
+          *-*) echo "$VERSION is not a final version, so latest does not change" ;;
+          *) docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION" ;;
+          esac
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+  # What anybody does, without a password. The package has to be public.
+  install:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo sh deploy/install.sh --version "$VERSION"
+      - run: curl -fsk https://127.0.0.1:9700/api/v1/status | grep '"setupRequired":true'

@@ -1,0 +1,27 @@
+# The build of the image only needs the code of the binary and of the
+# interface, and the licenses. Everything else stays out, and so do local files
+# that could hold secrets.
+*
+!apps/server/
+!apps/web/
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.txt
+apps/web/node_modules/
+apps/web/test-results/
+apps/web/playwright-report/
+
+# The image builds the interface itself. A build left in this directory by a
+# local command must not end up in the binary.
+apps/server/internal/webui/dist/*
+!apps/server/internal/webui/dist/.gitkeep
+
+# Files that operating systems add next to the real ones.
+**/._*
+**/.DS_Store
+
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/.env
+**/.env.*

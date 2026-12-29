@@ -1,0 +1,43 @@
+# Runs OpenDeploy on the Podman of this server, with root or without it. See
+# "Install on Podman" in README.md, next to this file, before using it.
+
+[Unit]
+Description=OpenDeploy
+Requires=podman.socket
+After=podman.socket
+
+[Container]
+ContainerName=opendeploy
+Image=localhost/opendeploy:1.0.0
+
+# The socket of Podman is only for its own user, which is number 0 in here. It
+# has no privilege of root: neither its capabilities nor new ones. The panel only
+# writes to its volume.
+User=0
+Group=0
+DropCapability=all
+NoNewPrivileges=true
+ReadOnly=true
+# SELinux does not let a container use the socket of Podman.
+SecurityLabelDisable=true
+
+# Without the address, the panel answers in every one of the server.
+PublishPort=127.0.0.1:9700:9700
+# Names or addresses for the certificate that the panel creates, as
+# "panel.example.com,203.0.113.10".
+Environment=OPENDEPLOY_TLS_HOSTS=
+# The volume is for that user, and not for the one of the image.
+Volume=opendeploy_data:/data:U
+Volume=%t/podman/podman.sock:/var/run/docker.sock
+
+HealthCmd=["/opendeploy","healthcheck"]
+HealthInterval=30s
+HealthTimeout=5s
+HealthStartPeriod=15s
+HealthRetries=3
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
