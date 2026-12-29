@@ -30,8 +30,16 @@ port=0
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
+# fail says how the server is too, because nobody can look at it later. Its data is
+# only the one of this test.
 fail() {
-  echo "FAIL $server: $1" >&2
+  {
+    set +e
+    echo "FAIL $server: $1"
+    docker inspect --format 'server: {{.State.Status}}, exit {{.State.ExitCode}}, restarts {{.RestartCount}}, {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$run-$server"
+    docker exec "$run-client" curl -sk --max-time 20 --output /dev/null --write-out 'panel: HTTP %{http_code}, %{errormsg}\n' "https://$run-$server:9800/api/v1/status"
+    docker exec "$run-$server" sh -c 'uptime; ip -brief address; ss -ltn; systemctl --failed --no-legend; for engine in docker podman; do command -v $engine >/dev/null && $engine ps --all && $engine logs --tail 30 "$($engine ps --all --quiet --filter name=opendeploy | head -n 1)"; done; journalctl --no-pager --lines 60'
+  } 2>&1 | sed "s/^/$server| /" >&2
   exit 1
 }
 
@@ -202,13 +210,16 @@ test_server() {
   else
     must 'cd / && docker compose -p opendeploy restart'
   fi
-  # The panel restarts the server, and comes back with it.
   tries=0
-  until outside --fail-with-body -b "/tmp/$server" -H "OpenDeploy-Session-Key: $key" -X POST -H "Origin: https://$run-$server:9800" "https://$run-$server:9800/api/v1/servers/1/restart" >"$out" 2>&1; do
+  until status 9800 >/dev/null; do
     tries=$((tries + 1))
-    [ "$tries" -lt 30 ] || { cat "$out" >&2; fail "the panel does not restart the server"; }
-    sleep 2
+    [ "$tries" -lt 60 ] || fail "it does not come back after a restart of the panel"
+    sleep 1
   done
+  # The panel restarts the server, and comes back with it. It asks once: the server
+  # does not start again a second time.
+  outside --show-error --fail-with-body --max-time 120 -b "/tmp/$server" -H "OpenDeploy-Session-Key: $key" -X POST -H "Origin: https://$run-$server:9800" "https://$run-$server:9800/api/v1/servers/1/restart" >"$out" 2>&1 ||
+    { cat "$out" >&2; fail "the panel does not restart the server"; }
   tries=0
   while [ "$(docker inspect --format '{{.RestartCount}}' "$run-$server")" = 0 ]; do
     tries=$((tries + 1))
