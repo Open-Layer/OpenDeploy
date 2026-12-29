@@ -1,80 +1,89 @@
 // The pages of the website. They are static HTML: the build writes them, and
 // GitHub Pages serves them. See docs/adr/0027-website.md.
 
+import { addressOf, base, blocks, command, commandBox, escape, folderOf, icon, repository, rich, site } from './html.ts'
+import { documents, updated, type Legal } from './legal.ts'
+import { degrees, requirements } from './requirements.ts'
+import { commands, support, type Problem } from './support.ts'
 import { texts, type Locale } from './texts.ts'
 
-/** Where GitHub Pages serves the website. Another place only needs this change. */
-export const site = 'https://open-layer.github.io'
-export const base = '/OpenDeploy/'
-const repository = 'https://github.com/Open-Layer/OpenDeploy'
-
-/** The folder of a language: English is the first one. */
-export const folderOf = (locale: Locale) => (locale === 'en' ? '' : `${locale}/`)
-/** The address of the installer in a language, which is the one of its messages. */
-export const installer = (locale: Locale) => `${site}${base}${folderOf(locale)}install.sh`
-export const command = (locale: Locale) => `curl -fsSL ${installer(locale)} | sudo sh`
+/** What a page says that is not a text. */
+export interface Facts {
+  /** The stars of the project in GitHub, when the build knows them. */
+  stars?: number | undefined
+}
 
 /** The images of the panel, that apps/web/e2e/website.shots.ts takes. */
-export const shots = ['dashboard', 'containers', 'stack', 'catalog'] as const
-const width = 1280
-const height = 800
+const large = { width: 1280, height: 800 }
+/** The smaller ones, and the ones of a phone, that apps/web/e2e/gallery.shots.ts takes. */
+const small = { width: 1120, height: 700 }
+const phone = { width: 390, height: 780 }
 
-const escapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
-const escape = (text: string) => text.replace(/[&<>"]/g, (found) => escapes[found] ?? found)
-
-// The ones of the panel, in apps/web/src/components/icons.tsx.
-const icons: Record<string, string> = {
-  containers: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5"/><path d="M12 12v9"/>',
-  catalog: '<path d="M4.5 9.5V18A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9.5"/><path d="M5.4 3.5h13.2l1.9 4.6a2.8 2.8 0 0 1-5.6 0 2.8 2.8 0 0 1-5.7 0 2.8 2.8 0 0 1-5.7 0l1.9-4.6Z"/><path d="M9.75 20.5v-5h4.5v5"/>',
-  git: '<circle cx="7" cy="6" r="2.25"/><circle cx="7" cy="18" r="2.25"/><circle cx="17" cy="8.5" r="2.25"/><path d="M7 8.25v7.5M17 10.75c0 5-10 1.75-10 5"/>',
-  stacks: '<rect x="8.25" y="3.5" width="7.5" height="7.5" rx="1.5"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.5"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.5"/>',
-  domains: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.6 3.75 5.6 3.75 9S14.5 18.4 12 21c-2.5-2.6-3.75-5.6-3.75-9S9.5 5.6 12 3Z"/>',
-  backups: '<path d="M4.5 4.5v4.25h4.25"/><path d="M4.8 8.75a8.25 8.25 0 1 1-.95 4.5"/><path d="M12 8.25v4l2.75 1.75"/>',
-  alerts: '<path d="M6 10a6 6 0 0 1 12 0c0 4.6 1.6 5.6 2 6.5H4c.4-.9 2-1.9 2-6.5Z"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/>',
-  servers: '<rect x="3.5" y="4.5" width="17" height="6.5" rx="1.5"/><rect x="3.5" y="13" width="17" height="6.5" rx="1.5"/><path d="M7 7.75v.01M7 16.25v.01"/>',
-  updates: '<path d="M20 11a8 8 0 0 0-14.2-4.5L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.2 4.5l1.8-2"/><path d="M20 20v-4.5h-4.5"/>',
-  agents: '<rect x="4.5" y="8" width="15" height="11.5" rx="2.5"/><path d="M12 8V4.5M2.5 12.5v3M21.5 12.5v3M9.5 16.5h5"/><path d="M9 12.2v.1M15 12.2v.1"/>',
-  users: '<path d="m12 3 7.5 3v5.5c0 4.5-3 8.2-7.5 9.5-4.5-1.3-7.5-5-7.5-9.5V6L12 3Z"/><path d="m9 12 2 2 4-4"/>',
-  podman: '<path d="M12 3.5 19.5 7.75v8.5L12 20.5l-7.5-4.25v-8.5L12 3.5Z"/><circle cx="9.25" cy="12" r="1.5"/><circle cx="14.75" cy="12" r="1.5"/>',
-}
-const icon = (name: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] ?? ''}</svg>`
 const logo =
   '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8"/><path d="M9 21.5h14M16 18V8.5M11.5 13 16 8.5l4.5 4.5"/></svg>'
 
+interface Shot {
+  name: string
+  alt: string
+  size: { width: number; height: number }
+}
+
+const shotFile = (locale: Locale, name: string, theme: 'light' | 'dark') => `${base}shots/${name}-${locale}-${theme}.webp`
+
 /** An image of the panel, in the language of the page and in the theme of the visitor. */
-function shot(locale: Locale, name: string, alt: string, first = false): string {
-  const file = (theme: string) => `${base}shots/${name}-${locale}-${theme}.webp`
+function shot(locale: Locale, { name, alt, size }: Shot, first = false): string {
   return `<picture>
-        <source srcset="${file('dark')}" media="(prefers-color-scheme: dark)">
-        <img src="${file('light')}" alt="${escape(alt)}" width="${width}" height="${height}"${first ? ' fetchpriority="high"' : ' loading="lazy"'}>
+        <source srcset="${shotFile(locale, name, 'dark')}" media="(prefers-color-scheme: dark)">
+        <img src="${shotFile(locale, name, 'light')}" alt="${escape(alt)}" width="${size.width}" height="${size.height}"${first ? ' fetchpriority="high"' : ' loading="lazy"'}>
       </picture>`
 }
 
-function commandBox(locale: Locale, text: string, id: string): string {
-  const { hero } = texts[locale]
-  // Without scripts there is no button, and one click selects the command.
-  return `<div class="command">
-        <code id="${id}">${escape(text)}</code>
-        <button type="button" data-copy="${id}" data-copied="${escape(hero.copied)}" hidden>${escape(hero.copy)}</button>
-      </div>`
+/** The same one, which opens larger. Without scripts, it is a link to its file. */
+const largerShot = (locale: Locale, one: Shot) => `<a class="shot" href="${shotFile(locale, one.name, 'light')}" data-larger>${shot(locale, one)}</a>`
+
+/** The button of the project in GitHub, with its stars. */
+function starButton(locale: Locale, { stars }: Facts): string {
+  const { nav } = texts[locale]
+  const known = stars !== undefined
+  const count = known ? new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(stars) : ''
+  const label = known ? (stars === 1 ? nav.star : nav.stars).replace('{count}', new Intl.NumberFormat(locale).format(stars)) : nav.noStars
+  return `<a class="stars" href="${repository}" aria-label="${escape(label)}">${icon('star')}<span>GitHub</span>${known ? `<span class="count">${escape(count)}</span>` : ''}</a>`
 }
 
-function frame(locale: Locale, title: string, path: string | undefined, main: string): string {
+interface Page {
+  title: string
+  description?: string
+  /** Its address in each language, without the folder of the language. Nothing for the one of what does not exist. */
+  at?: string
+  main: string
+}
+
+function frame(locale: Locale, facts: Facts, { title, description = texts[locale].description, at, main }: Page): string {
   const t = texts[locale]
   const other: Locale = locale === 'en' ? 'es' : 'en'
   const home = `${base}${folderOf(locale)}`
-  const known = path === undefined ? '<meta name="robots" content="noindex">' : `<meta name="description" content="${escape(t.description)}">
-  <link rel="canonical" href="${site}${base}${path}">
-  <link rel="alternate" hreflang="en" href="${site}${base}">
-  <link rel="alternate" hreflang="es" href="${site}${base}es/">
-  <link rel="alternate" hreflang="x-default" href="${site}${base}">
+  const known = at === undefined ? '<meta name="robots" content="noindex">' : `<meta name="description" content="${escape(description)}">
+  <link rel="canonical" href="${site}${home}${at}">
+  <link rel="alternate" hreflang="en" href="${site}${base}${at}">
+  <link rel="alternate" hreflang="es" href="${site}${base}es/${at}">
+  <link rel="alternate" hreflang="x-default" href="${site}${base}${at}">
   <meta property="og:type" content="website">
   <meta property="og:title" content="${escape(title)}">
-  <meta property="og:description" content="${escape(t.description)}">
-  <meta property="og:url" content="${site}${base}${path}">
+  <meta property="og:description" content="${escape(description)}">
+  <meta property="og:url" content="${site}${home}${at}">
   <meta property="og:image" content="${site}${base}shots/social-${locale}.png">
   <meta name="twitter:card" content="summary_large_image">`
+  const link = (page: string, words: string) =>
+    `<a href="${home}${page}"${at !== undefined && page === at ? ' aria-current="page"' : ''}>${escape(words)}</a>`
+  const sections = [
+    link('#features', t.nav.features),
+    link('#requirements', t.nav.requirements),
+    link('#compatibility', t.nav.compatibility),
+    link('#install', t.nav.install),
+    link('#docs', t.nav.docs),
+    link('support/', t.nav.support),
+  ].join('')
+  const language = `<a class="language" href="${base}${folderOf(other)}${at ?? ''}" hreflang="${other}" lang="${other}" aria-label="${escape(t.nav.languageLabel)}">${escape(t.nav.language)}</a>`
   return `<!doctype html>
 <html lang="${locale}">
 <head>
@@ -87,7 +96,7 @@ function frame(locale: Locale, title: string, path: string | undefined, main: st
   ${known}
   <link rel="icon" href="${base}favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="${base}styles.css">
-  <script src="${base}copy.js" defer></script>
+  <script src="${base}site.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">${escape(t.skip)}</a>
@@ -95,11 +104,13 @@ function frame(locale: Locale, title: string, path: string | undefined, main: st
     <div class="wide">
       <a class="brand" href="${home}">${logo}OpenDeploy</a>
       <nav aria-label="${escape(t.nav.label)}">
-        <a class="section" href="${home}#features">${escape(t.nav.features)}</a>
-        <a class="section" href="${home}#install">${escape(t.nav.install)}</a>
-        <a class="section" href="${home}#docs">${escape(t.nav.docs)}</a>
-        <a href="${repository}">GitHub</a>
-        <a href="${base}${folderOf(other)}" hreflang="${other}" lang="${other}" aria-label="${escape(t.nav.languageLabel)}">${escape(t.nav.language)}</a>
+        <div class="sections">${sections}</div>
+        ${language}
+        ${starButton(locale, facts)}
+        <details class="menu">
+          <summary aria-label="${escape(t.nav.menu)}">${icon('menu')}</summary>
+          <div>${sections}${language}</div>
+        </details>
       </nav>
     </div>
   </header>
@@ -109,7 +120,7 @@ ${main}
   <footer>
     <div class="wide">
       <p>${escape(t.footer.license)} <a href="https://github.com/Open-Layer">${escape(t.footer.by)}</a>.</p>
-      <p><a href="${repository}">${escape(t.footer.code)}</a> <a href="${repository}/issues">${escape(t.footer.problems)}</a> <a href="${repository}/blob/main/CHANGELOG.md">${escape(t.footer.changes)}</a></p>
+      <p>${link('#requirements', t.nav.requirements)} ${link('#compatibility', t.nav.compatibility)} ${link('support/', t.nav.support)} ${link('privacy/', documents[locale].privacy.title)} ${link('terms/', documents[locale].terms.title)} <a href="${repository}">${escape(t.footer.code)}</a> <a href="${repository}/blob/main/CHANGELOG.md">${escape(t.footer.changes)}</a></p>
     </div>
   </footer>
 </body>
@@ -117,15 +128,56 @@ ${main}
 `
 }
 
-export function homePage(locale: Locale): string {
+/** The three ways to get help, which the start and the page of support have. */
+const helpCards = (locale: Locale, problems: string) => `<ul class="cards links">
+${support[locale].ways.map(({ icon: name, title, text, link, to }) => `        <li>${icon(name)}<h3>${escape(title)}</h3><p>${escape(text)}</p><p class="go"><a href="${to === '#problems' ? problems : addressOf(locale, to)}">${escape(link)}</a></p></li>`).join('\n')}
+      </ul>`
+
+const guideCards = (locale: Locale) => `<ul class="cards links">
+${texts[locale].docs.items.map(([path = '', title = '', text = '']) => `        <li><h3><a href="${repository}/blob/main/${path}">${escape(title)}</a></h3><p>${escape(text)}</p></li>`).join('\n')}
+      </ul>`
+
+/** What the panel needs, and what it works with. */
+function needsAndFits(locale: Locale): string {
+  const { needs, fits } = requirements[locale]
+  return `    <section id="requirements" class="band">
+      <div class="wide">
+        <h2>${escape(needs.title)}</h2>
+        <p class="lead">${escape(needs.lead)}</p>
+        <div class="lists">
+${[needs.always, needs.sometimes].map((list) => `          <div>
+            <h3>${escape(list.title)}</h3>
+            <ul>
+${list.items.map(({ title, text }) => `              <li><b>${escape(title)}:</b> ${rich(locale, text)}</li>`).join('\n')}
+            </ul>
+          </div>`).join('\n')}
+        </div>
+      </div>
+    </section>
+
+    <section id="compatibility" class="wide">
+      <h2>${escape(fits.title)}</h2>
+      <p class="lead">${rich(locale, fits.lead)}</p>
+      <div class="lists">
+${degrees.map((name) => `        <div class="${name}">
+          <h3>${icon(name)}${escape(fits[name].title)}</h3>
+          <ul>
+${fits[name].items.map((text) => `            <li>${escape(text)}</li>`).join('\n')}
+          </ul>
+        </div>`).join('\n')}
+      </div>
+    </section>`
+}
+
+export function homePage(locale: Locale, facts: Facts = {}): string {
   const t = texts[locale]
   const main = `    <section class="hero wide">
       <h1>${escape(t.hero.title)}</h1>
       <p class="lead">${escape(t.hero.lead)}</p>
       <p class="hidden" id="command-label">${escape(t.hero.command)}</p>
       ${commandBox(locale, command(locale), 'command')}
-      <p class="under">${escape(t.hero.under)} <a href="#install">${escape(t.hero.how)}</a>.</p>
-      <div class="shot">${shot(locale, 'dashboard', t.hero.image, true)}</div>
+      <p class="under">${escape(t.hero.under)} <a href="#install">${escape(t.hero.how)}</a> ${escape(t.hero.and)} <a href="#requirements">${escape(t.hero.needs)}</a>.</p>
+      <div class="shot">${shot(locale, { name: 'dashboard', alt: t.hero.image, size: large }, true)}</div>
     </section>
 
     <section id="features" class="wide">
@@ -136,14 +188,28 @@ ${t.features.items.map(([name = '', title = '', text = '']) => `        <li>${ic
       </ul>
     </section>
 
-    <section class="wide">
+    <section id="look" class="wide">
       <h2>${escape(t.inside.title)}</h2>
       <p class="lead">${escape(t.inside.lead)}</p>
 ${t.inside.items.map(([name = '', title = '', text = '']) => `      <div class="look">
         <div><h3>${escape(title)}</h3><p>${escape(text)}</p></div>
-        <div class="shot">${shot(locale, name, title)}</div>
+        ${largerShot(locale, { name, alt: title, size: large })}
       </div>`).join('\n')}
+      <ul class="gallery">
+${t.inside.gallery.map(([name = '', title = '', text = '']) => `        <li>${largerShot(locale, { name, alt: title, size: small })}<h3>${escape(title)}</h3><p>${escape(text)}</p></li>`).join('\n')}
+      </ul>
+      <div class="phones">
+        <div><h3>${escape(t.inside.phone.title)}</h3><p>${escape(t.inside.phone.text)}</p></div>
+${t.inside.phone.items.map(([name = '', alt = '']) => `        ${largerShot(locale, { name, alt, size: phone })}`).join('\n')}
+      </div>
+      <dialog class="larger" aria-label="${escape(t.inside.title)}">
+        <button type="button" data-go="-1" aria-label="${escape(t.inside.previous)}">‹</button>
+        <button type="button" data-go="1" aria-label="${escape(t.inside.next)}">›</button>
+        <button type="button" data-close>${escape(t.inside.close)}</button>
+      </dialog>
     </section>
+
+${needsAndFits(locale)}
 
     <section id="install" class="band">
       <div class="wide">
@@ -161,11 +227,7 @@ ${t.install.looks.items.map(([title = '', text = '']) => `              <dt>${es
             <p>${escape(t.install.looks.never)} <a href="${base}${folderOf(locale)}install.sh">${escape(t.install.looks.read)}</a>.</p>
           </div>
           <div>
-            <h3>${escape(t.install.needs.title)}</h3>
-            <ul class="plain">
-${t.install.needs.items.map((text) => `              <li>${escape(text)}</li>`).join('\n')}
-            </ul>
-            <p>${escape(t.install.looks.only)}</p>
+            <h3>${escape(t.install.looks.only)}</h3>
             ${commandBox(locale, `${command(locale)} -s -- --check`, 'command-check')}
             <div class="know">
               <h3>${escape(t.security.title)}</h3>
@@ -179,15 +241,95 @@ ${t.install.needs.items.map((text) => `              <li>${escape(text)}</li>`).
     <section id="docs" class="wide">
       <h2>${escape(t.docs.title)}</h2>
       <p class="lead">${escape(t.docs.lead)}</p>
-      <ul class="cards links">
-${t.docs.items.map(([path = '', title = '', text = '']) => `        <li><h3><a href="${repository}/blob/main/${path}">${escape(title)}</a></h3><p>${escape(text)}</p></li>`).join('\n')}
-      </ul>
+      ${guideCards(locale)}
+    </section>
+
+    <section id="support" class="band">
+      <div class="wide">
+        <h2>${escape(t.help.title)}</h2>
+        <p class="lead">${escape(t.help.lead)}</p>
+        ${helpCards(locale, `${base}${folderOf(locale)}support/#problems`)}
+      </div>
     </section>`
-  return frame(locale, t.title, folderOf(locale), main)
+  return frame(locale, facts, { title: t.title, at: '', main })
+}
+
+/** The page of privacy, or the one of terms. */
+export function legalPage(locale: Locale, name: Legal, facts: Facts = {}): string {
+  const { title, description, lead, clauses } = documents[locale][name]
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(updated))
+  const main = `    <article class="wide document">
+      <h1>${escape(title)}</h1>
+      <p class="lead">${escape(lead)}</p>
+      <p class="date">${escape(texts[locale].updated)} <time datetime="${updated}">${escape(date)}</time></p>
+      <div class="prose">
+${clauses.map((clause, at) => `        <h2>${at + 1}. ${escape(clause.title)}</h2>
+        <p>${rich(locale, clause.text)}</p>`).join('\n')}
+      </div>
+    </article>`
+  return frame(locale, facts, { title: `${title} · OpenDeploy`, description, at: `${name}/`, main })
+}
+
+function problemOf(locale: Locale, { id, title, body, command: name, after }: Problem): string {
+  return `          <details id="${id}">
+            <summary>${escape(title)}</summary>
+            <div>
+              ${blocks(locale, body)}
+              ${name ? commandBox(locale, commands[name], `command-${id}`) : ''}
+              ${after ? blocks(locale, [after]) : ''}
+            </div>
+          </details>`
+}
+
+export function supportPage(locale: Locale, facts: Facts = {}): string {
+  const t = support[locale]
+  const list = ({ title, items }: { title: string; items: readonly string[] }, name: string) =>
+    `<div class="${name}"><h3>${escape(title)}</h3><ul>${items.map((text) => `<li>${escape(text)}</li>`).join('')}</ul></div>`
+  const main = `    <section class="wide opening">
+      <h1>${escape(t.title)}</h1>
+      <p class="lead">${escape(t.lead)}</p>
+      ${helpCards(locale, '#problems')}
+    </section>
+
+    <section id="problems" class="band">
+      <div class="wide">
+        <h2>${escape(t.problems.title)}</h2>
+        <p class="lead">${escape(t.problems.lead)}</p>
+        <div class="problems">
+${t.problems.groups.map(({ title, items }) => `          <h3>${escape(title)}</h3>
+${items.map((one) => problemOf(locale, one)).join('\n')}`).join('\n')}
+          <p class="under">${rich(locale, t.podman)}</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="tell" class="wide">
+      <h2>${escape(t.tell.title)}</h2>
+      <p class="lead">${escape(t.tell.lead)}</p>
+      <div class="tell">
+        ${list(t.tell.send, 'send')}
+        ${list(t.tell.never, 'never')}
+      </div>
+      ${commandBox(locale, commands.state, 'command-state')}
+      ${commandBox(locale, commands.log, 'command-log')}
+      <div class="know">
+        <h3>${escape(t.who.title)}</h3>
+        <p>${rich(locale, t.who.text)}</p>
+      </div>
+    </section>
+
+    <section id="guides" class="band">
+      <div class="wide">
+        <h2>${escape(t.guides.title)}</h2>
+        <p class="lead">${escape(t.guides.lead)}</p>
+        ${guideCards(locale)}
+      </div>
+    </section>`
+  return frame(locale, facts, { title: `${t.title} · OpenDeploy`, description: t.description, at: 'support/', main })
 }
 
 /** The page of an address that does not exist. GitHub Pages has one for the whole website. */
-export function missingPage(): string {
+export function missingPage(facts: Facts = {}): string {
   const main = (['en', 'es'] as const)
     .map((locale) => {
       const { title, back } = texts[locale].missing
@@ -197,5 +339,5 @@ export function missingPage(): string {
     </section>`
     })
     .join('\n')
-  return frame('en', `${texts.en.missing.title} · OpenDeploy`, undefined, main)
+  return frame('en', facts, { title: `${texts.en.missing.title} · OpenDeploy`, main })
 }

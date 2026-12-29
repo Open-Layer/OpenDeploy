@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { anonymous, expect, test } from './support.ts'
+import { anonymous, expect, test, textOf } from './support.ts'
 
 const written = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../../../docs/openapi.json'), 'utf8')) as { paths: Record<string, unknown> }
 
@@ -20,8 +20,7 @@ test('the panel documents its API', async ({ page }) => {
 
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download the contract' }).click()
-  const file = await (await download).path()
-  expect((JSON.parse(readFileSync(file, 'utf8')) as typeof written).paths).toEqual(written.paths)
+  expect((JSON.parse(await textOf(await download)) as typeof written).paths).toEqual(written.paths)
 })
 
 test.describe('without a session', () => {

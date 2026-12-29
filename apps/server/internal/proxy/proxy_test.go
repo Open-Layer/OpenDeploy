@@ -676,7 +676,10 @@ func TestHowACertificateIs(t *testing.T) {
 				line(failed, "dns.example.com", "[dns.example.com] Obtain: authorization failed: HTTP 400 urn:ietf:params:acme:error:dns - DNS problem: NXDOMAIN looking up A for dns.example.com") +
 				line(failed, "far.example.com", `performing request: Get "https://acme-v02.api.letsencrypt.org/directory": dial tcp: i/o timeout`) +
 				line(failed, "done.example.com", "HTTP 429 urn:ietf:params:acme:error:rateLimited - too many") +
-				line("certificate obtained successfully", "done.example.com", "")),
+				line("certificate obtained successfully", "done.example.com", "") +
+				line(failed, "left.example.com", "[left.example.com] solving challenges: context canceled (ca=https://acme-v02.api.letsencrypt.org/directory)") +
+				line(failed, "again.example.com", "HTTP 403 urn:ietf:params:acme:error:caa - CAA record prevents issuance") +
+				line(failed, "again.example.com", "[again.example.com] finalizing order: context canceled")),
 		}
 	})
 	for host, want := range map[string]Signed{
@@ -684,6 +687,9 @@ func TestHowACertificateIs(t *testing.T) {
 		"dns.example.com":   {State: SignedFailed, Refused: RefusedDNS, Detail: "DNS problem: NXDOMAIN looking up A for dns.example.com"},
 		"far.example.com":   {State: SignedFailed, Refused: RefusedUnreachable, Detail: `performing request: Get "https://acme-v02.api.letsencrypt.org/directory": dial tcp: i/o timeout`},
 		"done.example.com":  {State: SignedPending},
+		// Another change of the proxy ended its try. What the authority said before is still true.
+		"left.example.com":  {State: SignedPending},
+		"again.example.com": {State: SignedFailed, Refused: RefusedCAA, Detail: "CAA record prevents issuance"},
 	} {
 		d, err := f.SetDomain(ctx, 0, web(host), false)
 		if err != nil {

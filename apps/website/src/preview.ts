@@ -4,7 +4,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import path from 'node:path'
-import { base } from './page.ts'
+import { base } from './html.ts'
 
 const dist = path.join(import.meta.dirname, '..', 'dist')
 const types: Record<string, string> = {

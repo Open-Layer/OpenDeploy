@@ -225,12 +225,21 @@ func (s *Service) refused(ctx context.Context) map[string]Signed {
 		case "certificate obtained successfully":
 			delete(out, entry.Identifier)
 		case "could not get certificate from issuer":
+			if canceled(entry.Error) {
+				continue
+			}
 			failure := explainRefusal(entry.Error)
 			failure.EndsAt = time.Unix(int64(entry.TS), 0)
 			out[entry.Identifier] = failure
 		}
 	}
 	return out
+}
+
+// canceled says that the proxy itself left a try, as it does with every change of
+// its configuration. It starts again at once, and nobody refused anything.
+func canceled(text string) bool {
+	return strings.Contains(text, context.Canceled.Error()) && !acmeProblem.MatchString(text)
 }
 
 // maxDetail is how much of what the authority said the panel shows.
