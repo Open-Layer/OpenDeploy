@@ -12,9 +12,11 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// caddyConfig sends everything of plain HTTP to an address.
+// caddyConfig sends everything of plain HTTP to an address. It tries again as the
+// configuration of the panel does, in internal/proxy: right after a change of
+// networks, Podman can take some seconds to find a container by its name.
 func caddyConfig(to string) []byte {
-	return []byte(`{"admin":{"listen":"` + ProxyAdmin + `","config":{"persist":false}},"apps":{"http":{"servers":{"plain":{"listen":[":80"],"routes":[{"handle":[{"handler":"reverse_proxy","upstreams":[{"dial":"` + to + `"}]}]}]}}}}}`)
+	return []byte(`{"admin":{"listen":"` + ProxyAdmin + `","config":{"persist":false}},"apps":{"http":{"servers":{"plain":{"listen":[":80"],"routes":[{"handle":[{"handler":"reverse_proxy","load_balancing":{"try_duration":"5s","try_interval":"250ms"},"upstreams":[{"dial":"` + to + `"}]}]}]}}}}}`)
 }
 
 // The proxy of a server: it starts, changes without stopping, enters and leaves
