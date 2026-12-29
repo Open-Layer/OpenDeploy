@@ -13,9 +13,10 @@ In a pull request:
 3. Write the same number in `version`, in `apps/web/package.json`, and run `npm install --package-lock-only` in `apps/web`. Write it too in `ContractVersion`, in `apps/server/internal/api/api.go`, and run `make generate`.
 4. Run `make notices`. If `THIRD_PARTY_NOTICES.txt` changes, check that the [license policy](adr/0002-license-and-reference-policy.md) accepts what is new.
 5. Run `make check`, `make audit` and `make e2e`. On a disposable machine, run also `make install-test`, `make integration`, `make integration-ssh`, `make integration-podman` and `make e2e` with Docker.
-6. Check that `docs/ROADMAP.md` says what the version includes.
+6. Run the end-to-end tests with the engines of Firefox and Safari, which `npx playwright install firefox webkit` downloads in `apps/web`: `ODTEST_BROWSER=firefox make e2e` and `ODTEST_BROWSER=webkit make e2e`. If something of the [requirements](../deploy/README.md#requirements) changed, change also `apps/website/src/requirements.ts`.
+7. Check that `docs/ROADMAP.md` says what the version includes.
 
-7. If the interface changed much, take the images of the website again with `make shots`.
+8. If the interface changed much, take the images of the website again with `make shots`.
 
 ## Check it before publishing
 

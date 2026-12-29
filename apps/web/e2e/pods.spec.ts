@@ -30,6 +30,9 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+// A page that closes can leave a question without its answer.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 test('the pods are in the menu of a server with Podman, and they start, stop and go away', async ({ page }) => {
   let pods = [pod('shop', 'running'), pod('blog', 'exited'), pod('panel', 'running', { self: true })]
   const asked: string[] = []

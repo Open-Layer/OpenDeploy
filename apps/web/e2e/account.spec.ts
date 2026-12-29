@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { createHmac } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { asAdmin, createUser, expect, logIn, newVisitor, origin, test, type Credentials } from './support.ts'
+import { asAdmin, createUser, expect, logIn, newVisitor, origin, test, textOf, type Credentials } from './support.ts'
 
 // How a user protects its access: the second factor and the access tokens. And
 // what the audit log says of all of it.
@@ -58,7 +57,7 @@ test('a user turns on a second factor, and enters with it', async ({ browser, pa
     codes = await dialog.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem').allTextContents()
     expect(new Set(codes).size).toBe(10)
     const [file] = await Promise.all([theirs.waitForEvent('download'), dialog.getByRole('button', { name: 'Download them' }).click()])
-    expect(readFileSync(await file.path(), 'utf8')).toContain(codes.join('\n'))
+    expect(await textOf(file)).toContain(codes.join('\n'))
     await dialog.getByRole('button', { name: 'I kept them' }).click()
     await expect(theirs.getByText('10 recovery codes left')).toBeVisible()
   })
@@ -225,7 +224,7 @@ test('the audit log can be filtered and downloaded', async ({ browser, page }) =
 
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download CSV' }).click()])
   expect(file.suggestedFilename()).toMatch(/^opendeploy-audit-\d{4}-\d{2}-\d{2}\.csv$/)
-  const rows = readFileSync(await file.path(), 'utf8').split('\r\n')
+  const rows = (await textOf(file)).split('\r\n')
   expect(rows[0]).toContain('at,last_at,times,user')
   expect(rows.some((row) => row.includes(',audited.user@example.com,false,') && row.includes('auth.login'))).toBe(true)
   expect(rows.some((row) => row.includes('users.create,done'))).toBe(false)
