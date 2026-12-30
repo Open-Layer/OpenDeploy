@@ -351,9 +351,29 @@ func TestIntegrationBuildWithBuildpacks(t *testing.T) {
 	}
 
 	spec.Name, spec.Code = name+":3", testCode(map[string]string{"notes.txt": "this is not an application"})
-	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, ErrNoBuildpack) {
+	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, ErrUnknownCode) {
 		t.Errorf("code that nobody knows: %v\n%s", err, text)
 	}
+	site := maps.Clone(files)
+	site["package.json"] = strings.Replace(files["package.json"], `"start": "node index.js", `, "", 1)
+	// It starts a file with this name although nothing says it.
+	delete(site, "index.js")
+	site["work.js"] = "console.log('at work')\n"
+	spec.Code = testCode(site)
+	if _, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); !errors.Is(err, ErrNoStart) || !strings.Contains(text, "ERROR: nothing in the code says what starts") {
+		t.Errorf("code that nothing starts: %v\n%s", err, text)
+	}
+	if _, err := c.Image(ctx, spec.Name); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a build that nothing starts left an image: %v", err)
+	}
+	spec.OwnCommand = true
+	if id, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	if got := outputOf(ctx, t, c, id, "node", "work.js"); !strings.Contains(got, "at work") {
+		t.Errorf("its command writes %q", got)
+	}
+	spec.OwnCommand = false
 
 	// One with access to the server uses nothing of those, and leaves nothing.
 	caches := func() []string {
@@ -392,5 +412,102 @@ func TestIntegrationBuildWithBuildpacks(t *testing.T) {
 	}
 	if err := c.ForgetBuilds(ctx, name); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestIntegrationBuildWithRailpack(t *testing.T) {
+	c, ctx := engine(t)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Minute)
+	defer cancel()
+	name := testName(t)
+	files := map[string]string{
+		"package.json": `{"name": "shop", "version": "1.0.0", "engines": {"node": "24.x"}, "scripts": {"start": "node index.js", "build": "node -e \"require('fs').writeFileSync('built.txt', process.env.GREETING || 'nothing')\""}}`,
+		"index.js":     "console.log('I am ' + require('fs').readFileSync('built.txt', 'utf8') + ' ' + require('fs').existsSync('left-out.txt'))\n",
+		"left-out.txt": "a file that .dockerignore leaves out\n", ".dockerignore": "left-out.txt\n",
+	}
+	spec := BuildSpec{
+		Name: name + ":1", Stack: name, Service: "web", Cache: name, App: "shop", Builder: BuilderRailpack,
+		Args: map[string]string{"GREETING": "built", "PASSWORD": "a-secret-value"}, Code: testCode(files),
+	}
+	id, text, err := testBuild(ctx, t, c, spec, ChangeOptions{})
+	t.Log(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := outputOf(ctx, t, c, id); !strings.HasSuffix(got, "I am built false\n") {
+		t.Errorf("the application writes %q", got)
+	}
+	// The command of a stack takes the place of the one of the image.
+	if got := outputOf(ctx, t, c, id, "node", "--print", "1 + 1"); got != "2\n" {
+		t.Errorf("another command writes %q", got)
+	}
+	// Whoever gets the image does not get what the build had.
+	history, err := c.api.ImageHistory(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, layer := range history.Items {
+		if strings.Contains(layer.CreatedBy, "a-secret-value") {
+			t.Errorf("the image says a variable of the build: %s", layer.CreatedBy)
+		}
+	}
+	if image, err := c.api.ImageInspect(ctx, id); err != nil || slices.ContainsFunc(image.Config.Env, func(entry string) bool { return strings.Contains(entry, "a-secret-value") }) {
+		t.Errorf("the image has %q, %v", image.Config.Env, err)
+	}
+
+	// Another build takes the tools from the cache.
+	files["index.js"] = "console.log('another')\n"
+	spec.Name = name + ":2"
+	if id, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); err != nil || !fromCache(text) {
+		t.Fatalf("the second time: %v\n%s", err, text)
+	}
+	if got := outputOf(ctx, t, c, id); !strings.HasSuffix(got, "another\n") {
+		t.Errorf("the application writes %q", got)
+	}
+
+	for what, test := range map[string]struct {
+		files map[string]string
+		want  error
+	}{
+		"code that nobody knows": {map[string]string{"notes.txt": "this is not an application"}, ErrUnknownCode},
+		"code without a start":   {map[string]string{"package.json": `{"name": "shop"}`, "notes.txt": "nothing starts it"}, ErrNoStart},
+		"a build that fails":     {map[string]string{"package.json": `{"name": "shop", "scripts": {"start": "node .", "build": "echo this is wrong && exit 7"}}`}, ErrBuild},
+	} {
+		wrong := spec
+		wrong.Name, wrong.Code = name+":wrong", testCode(test.files)
+		if _, text, err := testBuild(ctx, t, c, wrong, ChangeOptions{}); !errors.Is(err, test.want) || text == "" {
+			t.Errorf("%s: %v\n%s", what, err, text)
+		}
+		if _, err := c.Image(ctx, wrong.Name); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s left an image: %v", what, err)
+		}
+	}
+	// The file of a stack can say what starts it.
+	spec.Name, spec.OwnCommand, spec.Code = name+":3", true, testCode(map[string]string{"package.json": `{"name": "shop"}`, "work.js": "console.log('at work')\n"})
+	if id, text, err = testBuild(ctx, t, c, spec, ChangeOptions{}); err != nil {
+		t.Fatalf("%v\n%s", err, text)
+	}
+	if got := outputOf(ctx, t, c, id, "node", "work.js"); got != "at work\n" {
+		t.Errorf("its command writes %q", got)
+	}
+
+	// One with access to the server does every step again. BuildKit always keeps the
+	// ones that only make a folder, and nobody chooses what those have.
+	spec.Name, spec.OwnCommand, spec.Fresh, spec.Code = name+":4", false, true, testCode(files)
+	if id, text, err = testBuild(ctx, t, c, spec, everything); err != nil {
+		t.Fatalf("with access: %v\n%s", err, text)
+	}
+	for line := range strings.Lines(text) {
+		if fromCache(line) && !strings.Contains(line, "] WORKDIR ") {
+			t.Errorf("a build with access used a step of the cache: %s", line)
+		}
+	}
+	if got := outputOf(ctx, t, c, id); !strings.HasSuffix(got, "another\n") {
+		t.Errorf("with access, the application writes %q", got)
+	}
+
+	filter := make(client.Filters).Add("label", buildLabel+"="+name)
+	if left, err := c.api.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: filter}); err != nil || len(left.Items) != 0 {
+		t.Errorf("the containers %+v stay, %v", left.Items, err)
 	}
 }

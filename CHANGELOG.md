@@ -7,6 +7,37 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Deploy code: choose who builds it. Railpack is new, and builds what the Buildpacks of Heroku do not, as a static site of Vite. The deployments of a stack have the same choice.
+- Projects: choose the project while creating a container, a stack or a deployment of code, or create them from the page of the project. Their names start with the one of the project, as `php-mariadb`.
+- Containers and stacks: the forms say that a name is taken, and offer the next one that is free. They also say which container already uses a port or a volume.
+- The script that installs the panel asks for Docker or Podman when the server has none. `--engine` chooses it without a question.
+- Servers: install Docker or Podman on another server that has none, from the form or from its **Dashboard**. Only administrators can do it.
+
+### Changed
+
+- Deploy code: a new form, with GitHub, GitLab, Gitea, a public repository and a file next to each other.
+- Code without a Dockerfile starts with Railpack in the form. The stacks that exist keep their way to build, and the API does not change.
+- A build says when the code has nothing that starts the application. Before, the container ended right away with an error that nobody understood.
+- What a container wrote before it ended is shown without the codes of its colors.
+- Every page follows [the same rules](docs/adr/0036-how-the-interface-looks.md): shorter texts, fewer badges and colors, the titles in the same place, and one way to write each date, size and duration.
+- Filters and searches are in the address, so a page is the same after loading it again, and it can be shared.
+- All of a card or a row opens what it shows, and not only its name.
+- Starting, stopping or silencing something shows no message anymore: the page already shows what changed.
+- On a phone, the page does not grow when somebody writes in a field.
+- The website has fewer boxes, without icons for decoration, and new images.
+
+### Fixed
+
+- Servers: with a user that could not use Docker yet, a Docker installed while the panel was connected stayed as if it was not there.
+
+### Removed
+
+- Domains and Catalog leave the interface, until they have another design. What was installed from the catalog is a stack as any other, and the domains that a server already has still answer. Their operations stay in the API, marked as `deprecated`, and [the guide of the API](docs/api.md#what-only-the-api-has) says how to turn the proxy of a server off.
+- Agents: the tools for templates and for domains.
+- The installer does not look at the ports 80 and 443 anymore.
+
 ## [1.2.0] - 2026-12-29
 
 What was missing after using v1.1.0.

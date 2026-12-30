@@ -8,12 +8,12 @@ import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
 import { CopyButton } from '../components/ui/CopyButton.tsx'
-import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
+import { Code, Fact, FactLine, Facts } from '../components/ui/Facts.tsx'
 import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LinesSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { hiddenValue, Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
@@ -26,6 +26,7 @@ import { dockerWords } from '../lib/dockerWords.ts'
 import { formatBytes, formatDateTime } from '../lib/format.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { useAddressed, useSearch } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { UpdateBadge } from '../updates/state.tsx'
@@ -204,7 +205,7 @@ function InspectDialog({ id }: { id: string }) {
   if (!image) {
     return (
       <ModalBody>
-        {query.error ? <LoadError error={query.error} onRetry={query.reload} /> : <p className="py-6 text-sm text-muted">{t('common.loading')}</p>}
+        {query.error ? <LoadError plain error={query.error} onRetry={query.reload} /> : <LinesSkeleton />}
       </ModalBody>
     )
   }
@@ -255,7 +256,19 @@ function InspectDialog({ id }: { id: string }) {
   )
 }
 
-type Filter = 'all' | 'used' | 'unused'
+/** The names of an image that say something to a person: the ones with its digest only count when there is no other. */
+function namesOf(tags: readonly string[]): readonly string[] {
+  const short = tags.filter((tag) => !tag.includes('@'))
+  return short.length > 0 ? short : tags
+}
+
+/** Says whether the date of an image is the one when somebody built it. Some tools write one of the seventies, so two builds are the same. */
+function isDated(date: string): boolean {
+  return new Date(date).getUTCFullYear() >= 2000
+}
+
+const filters = ['all', 'used', 'unused'] as const
+type Filter = (typeof filters)[number]
 type Dialog = { kind: 'pull'; of?: string } | { kind: 'inspect' | 'tag' | 'delete'; image: ImageSummary }
 
 /** The images that Docker has. */
@@ -273,8 +286,8 @@ export function ImagesPage({ tab }: { tab?: 'updates' }) {
     { refreshMs: 60_000 },
   )
   const old = new Set((updates.data ?? []).filter((image) => image.state === 'outdated' && !image.downloaded).map((image) => image.image))
-  const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [search, setSearch] = useSearch()
+  const [filter, setFilter] = useAddressed<Filter>('use', 'all', filters)
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   const write = can('resources.write')
@@ -282,7 +295,7 @@ export function ImagesPage({ tab }: { tab?: 'updates' }) {
   const all = list.data ?? []
   const found = all.filter((image) => matches(search, ...image.tags, shortId(image.id)))
   const shown = found.filter((image) => filter === 'all' || image.usedBy.length > 0 === (filter === 'used'))
-  const nameOf = (image: ImageSummary) => image.tags[0] ?? t('images.unnamed', { id: shortId(image.id) })
+  const nameOf = (image: ImageSummary) => namesOf(image.tags)[0] ?? t('images.unnamed', { id: shortId(image.id) })
 
   const titles = {
     pull: t('images.pullTitle'),
@@ -295,7 +308,6 @@ export function ImagesPage({ tab }: { tab?: 'updates' }) {
     <>
       <PageHeader
         title={t('images.title')}
-        subtitle={t('images.subtitle')}
         actions={
           write &&
           list.data && (
@@ -358,6 +370,7 @@ export function ImagesPage({ tab }: { tab?: 'updates' }) {
                     { label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDialog({ kind: 'delete', image }) },
                   )
                 }
+                const names = namesOf(image.tags)
                 return (
                   <li key={image.id}>
                     <ResourceCard
@@ -369,14 +382,11 @@ export function ImagesPage({ tab }: { tab?: 'updates' }) {
                         image.tags.length === 0 ? (
                           <Badge tone="warn">{t('images.dangling')}</Badge>
                         ) : (
-                          (image.tags.length > 1 || image.tags.some((tag) => old.has(tag))) && (
+                          (names.length > 1 || image.tags.some((tag) => old.has(tag))) && (
                             <>
-                              {image.tags.slice(1, 4).map((tag) => (
-                                // With its digest, a name is longer than a card.
+                              {names.slice(1, 4).map((tag) => (
                                 <Badge key={tag}>
-                                  <span title={tag} className="min-w-0 truncate">
-                                    {tag}
-                                  </span>
+                                  <span className="min-w-0 truncate">{tag}</span>
                                 </Badge>
                               ))}
                               {image.tags.some((tag) => old.has(tag)) && <UpdateBadge />}
@@ -386,7 +396,10 @@ export function ImagesPage({ tab }: { tab?: 'updates' }) {
                       }
                     >
                       <p className="tabular-nums">
-                        <span className="font-medium text-ink">{formatBytes(locale, image.size)}</span> · {formatDateTime(locale, image.createdAt)}
+                        <FactLine>
+                          <span className="font-medium text-ink">{formatBytes(locale, image.size)}</span>
+                          {isDated(image.createdAt) && formatDateTime(locale, image.createdAt)}
+                        </FactLine>
                       </p>
                       <UsedBy names={image.usedBy} />
                     </ResourceCard>

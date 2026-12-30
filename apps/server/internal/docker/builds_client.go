@@ -21,10 +21,13 @@ func (c *Client) BuildImage(ctx context.Context, spec BuildSpec, options ChangeO
 		return "", err
 	}
 	var err error
-	if spec.Dockerfile == "" {
-		err = c.buildWithBuildpacks(ctx, spec, options, write)
-	} else {
+	switch {
+	case spec.Dockerfile != "":
 		err = c.buildWithDockerfile(ctx, spec, options, write)
+	case spec.Builder == BuilderRailpack:
+		err = c.buildWithRailpack(ctx, spec, options, write)
+	default:
+		err = c.buildWithBuildpacks(ctx, spec, options, write)
 	}
 	if err != nil {
 		if ctx.Err() != nil {

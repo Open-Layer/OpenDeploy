@@ -7,11 +7,9 @@ import type {
   Backup,
   BackupPlace,
   BackupRun,
-  Domain,
   HealthCheck,
   ImageUpdate,
   Port,
-  Proxy,
   Server,
   ServerOverview,
   StackDetail,
@@ -47,7 +45,7 @@ function answersIn(locale: Locale, real: Server): Record<string, unknown> {
   const t = words[locale]
   const server = (id: number, name: string, address: string, system: string, tags: string[]): Server => ({
     ...real, id, name, address, system, tags, local: id === 1, state: 'connected', engine: 'docker', engineState: 'ready', rootless: false, problem: '', since: ago(9 * days),
-    connection: id === 1 ? null : { access: 'key', fingerprint: 'SHA256:invented', port: 22, username: 'root' },
+    connection: id === 1 ? null : { access: 'key', fingerprint: 'SHA256:invented', installable: [], installation: null, port: 22, username: 'root' },
   })
   const servers = [
     server(1, serverName[locale], '', 'Debian GNU/Linux 13 (trixie)', ['web']),
@@ -86,19 +84,6 @@ function answersIn(locale: Locale, real: Server): Record<string, unknown> {
   }
 
   const webhook: StackWebhook = { address: 'https://panel.example.com/webhooks/invented', created: true, enabled: true, panel: 'https://panel.example.com', problem: '', secret: '' }
-
-  const domain = (id: number, host: string, name: string, service: string, port: number, left: number, more: Partial<Domain> = {}): Domain => ({
-    id, host, kind: 'service', stack: name, service, container: '', port, redirect: '', tls: 'automatic', certificateId: 0, problem: '', protected: false,
-    createdAt: ago(40 * days), updatedAt: ago(40 * days), certificate: { state: 'valid', issuer: "Let's Encrypt", endsAt: ago(-left * days), detail: '', refused: '' }, ...more,
-  })
-  const domains = [
-    domain(1, 'shop.example.com', 'shop', 'web', 80, 71),
-    domain(2, 'www.shop.example.com', '', '', 0, 71, { kind: 'redirect', redirect: 'shop.example.com' }),
-    domain(3, 'blog.example.com', 'blog', 'wordpress', 80, 58),
-    domain(4, 'status.example.com', 'status', 'monitor', 3001, 83),
-    domain(5, 'panel.example.com', '', '', 0, 64, { kind: 'panel' }),
-  ]
-  const proxy: Proxy = { on: true, state: 'running', version: '2.11.9', address: '', authority: '', authorityRoot: '', httpPort: 80, httpsPort: 443, panel: true, problem: null }
 
   /** The last time that a clock said that hour, some days before, or the next one with fewer than none. */
   const at = (hour: number, before: number, minute = 0) => {
@@ -145,7 +130,7 @@ function answersIn(locale: Locale, real: Server): Record<string, unknown> {
     port: number, containerPort: inside, address: '0.0.0.0', protocol: 'tcp', container: `${name}-${service}-1`, containerId: `${name}-${service}`, stack: name, service, self: false, state: 'in_use', clashesWith: [], ...more,
   })
   const ports = [
-    listen(80, 'opendeploy-proxy', '', 80, { container: 'opendeploy-proxy', stack: '' }), listen(443, 'opendeploy-proxy', '', 443, { container: 'opendeploy-proxy', stack: '' }), listen(3001, 'status', 'monitor', 3001),
+    listen(3001, 'status', 'monitor', 3001),
     listen(5432, 'shop', 'database', 5432, { address: '127.0.0.1' }), listen(8080, 'shop', 'web', 80), listen(8081, 'blog', 'wordpress', 80), listen(9700, 'opendeploy', 'opendeploy', 9700, { self: true }),
   ]
 
@@ -164,7 +149,6 @@ function answersIn(locale: Locale, real: Server): Record<string, unknown> {
   return {
     'servers': servers, 'servers/overview': overview, 'alerts': alerts, 'backup-places': places,
     'servers/1/stacks': stacks, 'servers/1/stacks/shop': shop, 'servers/1/stacks/shop/releases': releases, 'servers/1/stacks/shop/webhook': webhook, 'servers/1/projects': [],
-    'servers/1/domains': domains, 'servers/1/proxy': proxy, 'servers/1/certificates': [],
     'servers/1/backups': [plan(1, t.stack, 'stack', 'day', 3, [1, 2], runs[0]!), plan(2, t.daily, 'volumes', 'day', 2, [2], runs[1]!), plan(3, t.weekly, 'server', 'week', 4, [1], runs[2]!)],
     'servers/1/backup-runs': runs, 'servers/1/backup-places': places.map(({ id, kind, name, owners }) => ({ id, kind, name, owners })), 'servers/1/backup-state': { moved: false },
     'servers/1/checks': checks, 'servers/1/updates': updates, 'servers/1/images': [], 'servers/1/ports': ports, 'servers/1/networks': [], 'servers/1/containers': [],
@@ -192,7 +176,6 @@ interface Shot {
 const pages: Shot[] = [
   { name: 'servers', path: '/servers', ready: '198.51.100.24' },
   { name: 'git', path: '/servers/1/stacks/shop/deployments', ready: 'feat: pay with a card' },
-  { name: 'domains', path: '/servers/1/domains', ready: 'status.example.com' },
   { name: 'backups', path: '/servers/1/backups', ready: /NAS/ },
   { name: 'checks', path: '/servers/1/checks', ready: 'db.example.com' },
   { name: 'updates', path: '/servers/1/images/updates', ready: 'valkey/valkey:9' },

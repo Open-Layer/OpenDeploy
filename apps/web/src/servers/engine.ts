@@ -24,6 +24,17 @@ export function startCommand(engine: Server['engine'], username: string): string
     : `sudo loginctl enable-linger ${username}\nsystemctl --user enable --now podman.socket`
 }
 
+/** The command that installs an engine, for a user whose sudo asks for a password. The panel only finds what its own user can use. */
+export function installCommand(engine: 'docker' | 'podman', locale: string): string {
+  const folder = locale === 'es' ? 'es/' : ''
+  return `curl -fsSL https://open-layer.github.io/OpenDeploy/${folder}install.sh | sudo sh -s -- --only-engine ${engine}`
+}
+
+/** The engine of a server, or the one that the panel is installing there. */
+export function engineOf({ engine, connection }: Pick<Server, 'engine' | 'connection'>): Server['engine'] {
+  return engine || (connection?.installation?.engine ?? '')
+}
+
 /** Says whether a server can have a terminal. On its own server, the panel opens it with its engine, and one without root cannot. */
 export function hasTerminal({ local, rootless }: Pick<Server, 'local' | 'rootless'>): boolean {
   return !local || !rootless

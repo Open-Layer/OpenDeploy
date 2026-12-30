@@ -1,25 +1,37 @@
 import type { RepositoryLook } from '../api/schema.ts'
-import { everybody } from '../catalog/install.ts'
+import { everybody } from '../stacks/install.ts'
 
-/** How the images of a repository are made. */
-export type Method = 'compose' | 'dockerfile' | 'buildpacks'
-
-/** What the panel can do with a repository. The first one is the best guess. */
-export function methodsOf({ compose, dockerfile }: Pick<RepositoryLook, 'compose' | 'dockerfile'>): Method[] {
-  // Without a Dockerfile, Buildpacks look at the code by themselves.
-  return [...(compose === '' ? [] : ['compose' as const]), dockerfile ? 'dockerfile' : 'buildpacks']
+/** What makes the images of an application: a Compose file of its code, or who builds the code. */
+export interface Way {
+  /** The Compose file, from its folder. Without one, the panel has the file. */
+  file: string
+  /** Who builds it. Empty for the Dockerfile that the file of the stack says. */
+  builder: string
 }
 
-/** The names of the languages that the panel recognizes. They are the same in every language of the interface. */
-export const languageNames: Record<Exclude<RepositoryLook['language'], ''>, string> = {
-  go: 'Go',
-  python: 'Python',
-  ruby: 'Ruby',
-  php: 'PHP',
-  java: 'Java',
-  scala: 'Scala',
-  node: 'Node.js',
-  dotnet: '.NET',
+/** The ones that build code without a Dockerfile, with the best one first. */
+export const builders = ['railpack', 'heroku'] as const
+
+/**
+ * The ways to build some code, with the best guess first. now is the one of a
+ * stack that exists, and it is always there.
+ */
+export function waysOf({ compose, dockerfile, builders: known }: Pick<RepositoryLook, 'compose' | 'dockerfile' | 'builders'>, now?: Way): Way[] {
+  // The panel only looks at the names of the files: another one can still know the code.
+  const all = [...new Set([...known, ...builders])]
+  const files = [...new Set([now?.file ?? '', compose])].filter((file) => file !== '')
+  // The file of a stack that exists can have Dockerfiles in other folders.
+  const first = [...(dockerfile || now ? [''] : []), ...(now?.file === '' ? [now.builder] : [])]
+  return [
+    // A service of that file can have no Dockerfile either.
+    ...files.map((file) => ({ file, builder: now ? now.builder : (all[0] ?? '') })),
+    ...[...new Set([...first, ...all])].map((builder) => ({ file: '', builder })),
+  ]
+}
+
+/** What tells a way from the other ones, for a list. */
+export function wayKey({ file, builder }: Way): string {
+  return file === '' ? `builder:${builder}` : `file:${file}`
 }
 
 /** The port that an application gets when nothing says another one. */

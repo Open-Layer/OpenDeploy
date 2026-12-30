@@ -8,6 +8,7 @@ import { Button, IconButton } from '../components/ui/Button.tsx'
 import { Section } from '../components/ui/Card.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
 import { CopyButton } from '../components/ui/CopyButton.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
@@ -50,9 +51,10 @@ function TokenList({ tokens, onDelete }: TokenListProps) {
               {token.expired && <Badge tone="warn">{t('tokens.ended')}</Badge>}
             </p>
             <p className="text-xs text-muted">
-              <span className="font-mono">{token.start}…</span>
-              {' · '}
-              {token.expiresAt === null ? t('tokens.endless') : t(token.expired ? 'tokens.endedOn' : 'tokens.endsOn', { when: formatDate(locale, token.expiresAt) })}
+              <FactLine>
+                <span className="font-mono">{token.start}…</span>
+                {token.expiresAt === null ? t('tokens.endless') : t(token.expired ? 'tokens.endedOn' : 'tokens.endsOn', { when: formatDate(locale, token.expiresAt) })}
+              </FactLine>
             </p>
             <p className="text-xs text-muted">
               {token.lastUsedAt === null ? t('tokens.neverUsed') : t('tokens.lastUsed', { when: formatDateTime(locale, token.lastUsedAt), address: token.lastRemote })}
@@ -75,11 +77,11 @@ function Created({ created, onClose }: { created: CreatedToken; onClose: () => v
       <ModalBody>
         <p className="text-sm text-muted">{t('tokens.createdBody')}</p>
         <div className="flex items-start gap-2 rounded-lg border border-line bg-raised p-3">
-          <p className="min-w-0 flex-1 self-center font-mono text-[13px] break-all text-ink">{created.text}</p>
+          <p className="min-w-0 flex-1 self-center font-mono text-xs break-all text-ink">{created.text}</p>
           <CopyButton text={created.text} label={t('tokens.copy')} />
         </div>
         <div className="flex flex-col gap-1.5">
-          <p className="text-[13px] text-muted">{t('tokens.example')}</p>
+          <p className="text-sm text-muted">{t('tokens.example')}</p>
           <pre className="overflow-x-auto rounded-lg bg-raised p-3 font-mono text-xs leading-5 text-ink">
             {`curl -H "Authorization: Bearer $TOKEN" \\\n  ${window.location.origin}/api/v1/servers`}
           </pre>

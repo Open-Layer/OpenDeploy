@@ -2,8 +2,6 @@
 
 A stack is an application of several containers that a Compose file describes, as a page with its database. The panel reads the file, downloads the images, and creates the networks, the volumes and the containers in order. The decision and its reasons are in [ADR 0009](adr/0009-docker-compose.md).
 
-To install a known application without writing a file, see the [catalog](catalog.md).
-
 ## What each role can do
 
 The roles are the ones on the server of the stack. See [Several servers](servers.md).
@@ -56,7 +54,9 @@ If a container that is not of the stack uses one of its networks, nothing is del
 
 ## Group them in projects
 
-A project is a group with a name, for the stacks and the containers of the same application, client or team. In **Projects**, create one and add what belongs to it. It says how everything in it is, and the lists of stacks and containers can show only one project.
+A project is a group with a name, for the stacks and the containers of the same application, client or team. In **Projects**, create one and add what belongs to it. You can also choose the project in the form of a new stack, container or deployment of code. It says how everything in it is, and the lists of stacks and containers can show only one project.
+
+What you create inside a project has its name at the start: `mariadb` in the project **PHP** is `php-mariadb`. So each project can have its own database. Inside of a stack the names of the services do not change, and its containers still find each other as `mariadb`. What already exists keeps its name.
 
 A new project has its own network, and the panel offers to connect each container that you add. Its containers do not restart, and deleting a project deletes nothing of what it has. Its network goes with it if nobody uses it. Each one is of one server, and a stack or a container is in one project at most.
 

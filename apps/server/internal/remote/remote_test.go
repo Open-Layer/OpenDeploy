@@ -572,8 +572,9 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-// Nothing else of the package can run something on a server.
-func TestOnlyTwoCommands(t *testing.T) {
+// Nothing else of the package can run something on a server. TestInstallCommands
+// looks at the ones that install an engine.
+func TestOnlyTheseCommands(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatal("the files of the package are not here")
@@ -603,7 +604,7 @@ func TestOnlyTwoCommands(t *testing.T) {
 			t.Errorf("%s asks for another output", file)
 		}
 	}
-	if starts != 2 {
+	if starts != 3 {
 		t.Errorf("there are %d places that start a command", starts)
 	}
 	if channels != 1 || kinds != 2 {

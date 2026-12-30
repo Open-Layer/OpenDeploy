@@ -1,4 +1,4 @@
-import { createProject, docker, needImage, removeContainers, removeStacks, runContainer, testName } from './docker.ts'
+import { createProject, docker, image, needImage, removeContainers, removeStacks, runContainer, testName } from './docker.ts'
 import { anonymous, api, asAdmin, createUser, dockerHost, expect, logIn, test } from './support.ts'
 
 // The projects group what a server has. The only thing that they have in Docker
@@ -30,6 +30,9 @@ test.afterAll(async ({ browser }) => {
     })
     await removeContainers(run)
     await removeStacks(run)
+    for (const letter of ['a', 'b']) {
+      await docker('DELETE', `/volumes/${run}-${letter}-files`)
+    }
   }
 })
 
@@ -50,7 +53,8 @@ test('a project groups a stack and a container', async ({ page }) => {
   const members = async () => Object.values((await docker<{ Containers: Record<string, { Name: string }> }>('GET', `/networks/${network}`)).body.Containers).map((one) => one.Name)
   expect(await members()).toEqual([])
 
-  await main.getByRole('button', { name: 'Add', exact: true }).click()
+  await main.getByRole('button', { name: 'Add to Shop' }).first().click()
+  await page.getByRole('menuitem', { name: 'Something that exists' }).click()
   dialog = page.getByRole('dialog', { name: 'Add to Shop' })
   await dialog.getByLabel(stack, { exact: true }).check()
   await expect(dialog.getByLabel(`Connect to the network ${network}`)).toHaveCount(0)
@@ -102,6 +106,58 @@ test('a project groups a stack and a container', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Delete the project' }).click()
   await expect(main.getByRole('group', { name: 'Shop' })).toBeVisible()
   await expect(tools).toBeHidden()
+})
+
+test('what somebody creates in a project has its name, and shares its network', async ({ page }) => {
+  // Two projects can have a cache each.
+  const main = page.getByRole('main')
+  await page.goto('/projects')
+  const made: { id: number; prefix: string; network: string }[] = []
+  for (const letter of ['a', 'b']) {
+    const added = await api(page).post('/api/v1/servers/1/projects', { name: `${run} ${letter}` })
+    expect(added.status()).toBe(201)
+    made.push((await added.json()) as (typeof made)[number])
+  }
+  for (const { id, prefix, network } of made) {
+    expect(prefix.length).toBeLessThanOrEqual(30)
+    await page.goto(`/projects/${id}`)
+    await main.getByRole('button', { name: /^Add to / }).first().click()
+    await page.getByRole('menuitem', { name: 'New container' }).click()
+    const form = page.getByRole('dialog', { name: 'New container' })
+    await form.getByLabel('Name', { exact: true }).fill('store')
+    await form.getByLabel('Image', { exact: true }).fill(image)
+    await form.getByRole('button', { name: 'Volumes' }).click()
+    await form.getByRole('button', { name: 'Add a volume' }).click()
+    await form.getByLabel('Volume name').fill('files')
+    await form.getByLabel('Path in the container').fill('/files')
+    await form.getByRole('button', { name: 'Advanced' }).click()
+    await form.getByLabel('Command').fill('sleep 600')
+    await form.getByLabel('Init process').check()
+    await form.getByRole('button', { name: 'Create and start' }).click()
+    await expect(form).toBeHidden()
+    await expect(main.getByRole('group', { name: `${prefix}-store`, exact: true })).toBeVisible()
+    const { body } = await docker<{ Mounts: { Name: string }[]; NetworkSettings: { Networks: Record<string, unknown> } }>('GET', `/containers/${prefix}-store/json`)
+    expect(body.Mounts.map((mount) => mount.Name)).toEqual([`${prefix}-files`])
+    expect(Object.keys(body.NetworkSettings.Networks)).toEqual([network])
+  }
+
+  // A stack too. Nothing of what it has inside changes its name.
+  const [first] = made
+  await main.getByRole('button', { name: /^Add to / }).first().click()
+  await page.getByRole('menuitem', { name: 'New stack' }).click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('web')
+  await page.getByLabel('Project', { exact: true }).selectOption(String(first?.id))
+  await page.getByRole('textbox', { name: 'Compose file' }).fill(`services:
+  db:
+    image: ${image}
+    command: sleep 600
+    init: true
+`)
+  await page.getByRole('button', { name: 'Deploy', exact: true }).click()
+  await expect(page).toHaveURL(new RegExp(`/stacks/${first?.prefix}-web$`))
+  await expect.poll(async () => (await docker('GET', `/containers/${first?.prefix}-web-db-1/json`)).status, { timeout: 30_000 }).toBe(200)
+  await page.goto(`/projects/${first?.id}`)
+  await expect(main.getByRole('group', { name: `${first?.prefix}-web`, exact: true })).toBeVisible()
 })
 
 test.describe('a viewer', () => {

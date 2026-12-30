@@ -1,8 +1,9 @@
 #!/bin/sh
 # Tests install.sh on servers that it starts and deletes: one of Debian and one of
-# Ubuntu without anything, and one with Podman. Each one is a container with its
-# own systemd, so it needs privileges: run it only on a disposable machine or on a
-# CI runner.
+# Ubuntu that get Docker, and one that gets Podman. The panel of each one also
+# installs an engine on another server, through SSH. Each server is a container with
+# its own systemd, so it needs privileges: run it only on a disposable machine or on
+# a CI runner.
 #
 #   deploy/test-install.sh IMAGE VERSION NEXT [debian|ubuntu|podman]...
 #
@@ -38,6 +39,7 @@ fail() {
     echo "FAIL $server: $1"
     docker inspect --format 'server: {{.State.Status}}, exit {{.State.ExitCode}}, restarts {{.RestartCount}}, {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$run-$server"
     docker exec "$run-client" curl -sk --max-time 20 --output /dev/null --write-out 'panel: HTTP %{http_code}, %{errormsg}\n' "https://$run-$server:9800/api/v1/status"
+    docker exec "$run-$server-other" sh -c 'cat /etc/os-release | head -n 2; journalctl --no-pager --lines 40' 2>/dev/null
     docker exec "$run-$server" sh -c 'uptime; ip -brief address; ss -ltn; systemctl --failed --no-legend; for engine in docker podman; do command -v $engine >/dev/null && $engine ps --all && $engine logs --tail 30 "$($engine ps --all --quiet --filter name=opendeploy | head -n 1)"; done; journalctl --no-pager --lines 60'
   } 2>&1 | sed "s/^/$server| /" >&2
   exit 1
@@ -46,6 +48,8 @@ fail() {
 # on runs a command in the server of this test, and leaves what it says in "out".
 on() { docker exec "$run-$server" sh -c "$1" >"$out" 2>&1; }
 must() { on "$1" || { cat "$out" >&2; fail "$1"; }; }
+# other runs one in the server where the panel installs an engine.
+other() { docker exec "$run-$server-other" sh -c "$1" >"$out" 2>&1 || { cat "$out" >&2; fail "in the other server: $1"; }; }
 must_not() { if on "$1"; then cat "$out" >&2; fail "it worked, and it should not: $1"; fi; }
 says() { grep -q -- "$1" "$out" || { cat "$out" >&2; fail "it does not say: $1"; }; }
 
@@ -88,10 +92,15 @@ ENTRYPOINT ["/bin/sh", "-c", "cd /data && [ -e broken ] || { mkdir -p backups &&
 RECIPE
 }
 
+# recipe is a server without an engine. $2 are more packages.
 recipe() {
+  case "$1" in
+  almalinux*) install="dnf install -y ca-certificates dbus-daemon iproute procps-ng systemd $2 && dnf clean all" ;;
+  *) install="apt-get update && apt-get install -y --no-install-recommends ca-certificates curl dbus iproute2 openssl procps systemd systemd-sysv $2 && rm -rf /var/lib/apt/lists/*" ;;
+  esac
   cat <<RECIPE
 FROM $1
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl dbus iproute2 openssl procps systemd systemd-sysv && $2 && rm -rf /var/lib/apt/lists/*
+RUN $install
 RUN mkdir -p /etc/docker /etc/containers/registries.conf.d \
   && echo '{"insecure-registries": ["registry.test:5000"]}' > /etc/docker/daemon.json \
   && printf '[[registry]]\nlocation = "registry.test:5000"\ninsecure = true\n' > /etc/containers/registries.conf.d/test.conf
@@ -100,31 +109,112 @@ CMD ["/sbin/init"]
 RECIPE
 }
 
-start_server() {
-  case "$server" in
-  debian) base=debian:13 more='true' ;;
-  ubuntu) base=ubuntu:24.04 more='true' ;;
-  podman) base=debian:13 more='apt-get install -y podman' ;;
-  *) fail "there is no such server" ;;
-  esac
-  recipe "$base" "$more" | docker build --quiet --label io.opendeploy.test=1 --tag "opendeploy-test-server:$server" - >/dev/null
+# start_machine starts a server with a name, from an image and more packages.
+start_machine() {
+  recipe "$2" "$3" | docker build --quiet --label io.opendeploy.test=1 --tag "opendeploy-test-server:$1" - >/dev/null
   # As a machine does, it starts again when its own system restarts.
-  docker run --detach --restart on-failure:1 --privileged --cgroupns private --name "$run-$server" --hostname "$server" --network "$run" \
+  docker run --detach --restart on-failure:1 --privileged --cgroupns private --name "$run-$1" --hostname "$1" --network "$run" \
     --label io.opendeploy.test=1 --label "io.opendeploy.run=$run" \
     --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
     --volume /var/lib/docker --volume /var/lib/containerd --volume /var/lib/containers \
-    "opendeploy-test-server:$server" >/dev/null
+    "opendeploy-test-server:$1" >/dev/null
   tries=0
-  until on 'systemctl is-active dbus'; do
+  # Some systems only start the service when something uses it.
+  until docker exec "$run-$1" systemctl is-active dbus.socket >/dev/null 2>&1; do
     tries=$((tries + 1))
-    [ "$tries" -lt 100 ] || fail "it does not start"
+    [ "$tries" -lt 100 ] || fail "$1 does not start"
     sleep 0.2
   done
+}
+
+start_server() {
+  case "$server" in
+  debian | podman) start_machine "$server" debian:13 '' ;;
+  ubuntu) start_machine "$server" ubuntu:24.04 '' ;;
+  *) fail "there is no such server" ;;
+  esac
   # If nobody deletes it, it ends by itself.
   must 'systemd-run --quiet --on-active=1h systemctl poweroff'
   # Podman waits for the network, and nothing in this server says that it is there.
   must 'systemctl start network-online.target'
   docker cp --quiet "$here/install.sh" "$run-$server:/root/install.sh"
+}
+
+# until_other waits until what the panel says of the other server has a text.
+until_other() {
+  tries=0
+  until api GET "/servers/$id" && grep -q -- "$1" "$out"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 400 ] || { cat "$out" >&2; fail "the panel never says of the other server: $1"; }
+    sleep 1
+  done
+}
+
+# install_there asks the panel for an engine on the other server.
+install_there() { api POST "/servers/$id/engine" -d "{\"engine\": \"$1\", \"language\": \"es\"}" || { cat "$out" >&2; fail "the panel does not install $1"; }; }
+
+# test_engine installs an engine on another server, from the panel of this one.
+test_engine() {
+  user=ana
+  case "$server" in
+  debian) wanted=podman && start_machine "$server-other" debian:12 'openssh-server sudo' ;;
+  ubuntu) wanted=docker && start_machine "$server-other" ubuntu:22.04 'openssh-server sudo' ;;
+  podman) wanted=podman user=root && start_machine "$server-other" almalinux:9 'openssh-server sudo' ;;
+  esac
+  other 'systemd-run --quiet --on-active=1h systemctl poweroff'
+  other 'systemctl start network-online.target; ssh-keygen -A; systemctl restart ssh 2>/dev/null || systemctl restart sshd'
+  # Its sudo asks for a password, which nobody gives to the panel.
+  [ "$user" = root ] || other "useradd --create-home --shell /bin/bash $user && echo '$user ALL=(ALL) ALL' >/etc/sudoers.d/$user"
+  api GET /servers/key || fail "the panel has no key"
+  line=$(sed -n 's/.*"publicKey":"\([^"]*\)".*/\1/p' "$out")
+  other "home=\$(getent passwd $user | cut -d : -f 6) && mkdir -p -m 700 \$home/.ssh && echo '$line' >\$home/.ssh/authorized_keys && chmod 600 \$home/.ssh/authorized_keys && chown -R $user \$home/.ssh"
+  address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$run-$server-other")
+  api POST /servers -d "{\"name\": \"Other\", \"address\": \"$address\", \"port\": 22, \"username\": \"$user\"}" || { cat "$out" >&2; fail "the panel does not enter the other server"; }
+  says '"engineState":"missing"'
+  id=$(sed -n 's/^{"id":\([0-9]*\).*/\1/p' "$out")
+  if [ "$server" = ubuntu ]; then
+    # The Podman of this system is too old.
+    says '"installable":\["docker"\]'
+    if api POST "/servers/$id/engine" -d '{"engine": "podman"}'; then fail "the panel installs an old Podman"; fi
+    says 'server.no_package'
+  else
+    says '"installable":\["docker","podman"\]'
+  fi
+  if [ "$user" != root ]; then
+    install_there "$wanted"
+    until_other '"problem":"needs_root"'
+    other "echo '$user ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/$user"
+  fi
+  # A cluster stays as it is.
+  other 'mkdir -p /etc/kubernetes/manifests'
+  install_there "$wanted"
+  until_other '"problem":"failed"'
+  says 'podría romper el clúster'
+  other 'rm -r /etc/kubernetes && ! command -v docker && ! command -v podman'
+  # It waits while the server updates itself.
+  waits=no
+  if [ "$user" != root ]; then
+    waits=yes
+    other "echo 'use Fcntl; open my \$f, q(>), q(/var/lib/apt/lists/lock) or die; my \$lock = pack(q(s s x4 q q i x4), F_WRLCK, 0, 0, 0, 0); fcntl(\$f, F_SETLK, \$lock) or die; sleep 20;' >/root/lock.pl"
+    other 'systemd-run --quiet --unit apt-lock perl /root/lock.pl && sleep 1 && systemctl is-active apt-lock'
+  fi
+  install_there "$wanted"
+  [ "$waits" = no ] || until_other 'Espero a que termine'
+  if [ "$server" = ubuntu ]; then
+    # What started there goes on without the connection of the panel, and also lets
+    # its user in. The panel enters again to have the group.
+    other "pkill -KILL -u $user sshd"
+    until_other '"problem":"lost"'
+  fi
+  until_other "\"engine\":\"$wanted\".*\"engineState\":\"ready\""
+  says '"installation":null'
+  [ "$user" = root ] && root=false || root=true
+  [ "$wanted" = docker ] && root=false
+  says "\"rootless\":$root"
+  # The panel works with it.
+  api GET "/servers/$id/containers" || { cat "$out" >&2; fail "the panel does not use the new engine"; }
+  if api POST "/servers/$id/engine" -d "{\"engine\": \"$wanted\"}"; then fail "the panel installs an engine twice"; fi
+  says 'server.has_engine'
 }
 
 test_server() {
@@ -144,20 +234,42 @@ test_server() {
   says 'uses the port 9700'
   must 'systemctl stop other'
   must 'mkdir -p /etc/kubernetes/manifests'
-  if [ "$server" = podman ]; then
-    must "$install --check"
-    says 'also runs Kubernetes'
-  else
-    must_not "$install"
-    says 'could break the cluster'
-  fi
+  must_not "$install"
+  says 'could break the cluster'
   must 'rm -r /etc/kubernetes'
   must "$install --check --lang es"
+  says 'esto instala el que elijas'
   says 'Nada cambió'
-  must 'test ! -e /opt/opendeploy'
-  [ "$server" = podman ] || must '! command -v docker'
+  must "$install --check --engine podman"
+  says 'this installs Podman'
+  must_not "$install --engine containerd"
+  says 'not an engine'
+  # An older system has no Podman for the panel, and gets Docker without a question.
+  must 'cp -L /etc/os-release /etc/os-release.new && sed -i "s/^VERSION_ID=.*/VERSION_ID=\"12\"/" /etc/os-release.new && ln -sf os-release.new /etc/os-release'
+  must "$install --check"
+  says 'this installs Docker'
+  must_not "$install --engine podman"
+  says 'has no Podman that OpenDeploy can use'
+  must 'rm /etc/os-release.new && ln -sf ../usr/lib/os-release /etc/os-release'
+  must 'test ! -e /opt/opendeploy && ! command -v docker && ! command -v podman'
 
-  # A new installation is on the Internet, and waits for its administrator.
+  # A new installation is on the Internet, and waits for its administrator. With
+  # somebody in front, it asks which engine, also when the script arrives in its
+  # input. Without anybody, it is Docker.
+  case "$server" in
+  debian) must "echo | script -qec 'cat /root/install.sh | sh -s -- --image registry.test:5000/opendeploy' /dev/null" && says 'Which one do you want' ;;
+  podman) must "echo 2 | script -qec 'cat /root/install.sh | sh -s -- --image registry.test:5000/opendeploy' /dev/null" && says 'Which one do you want' ;;
+  *) must "$install" ;;
+  esac
+  if [ "$server" = podman ]; then must 'command -v podman && ! command -v docker'; else must 'command -v docker && ! command -v podman'; fi
+  must "$install --check"
+  if [ "$server" = podman ]; then says 'Podman .* The panel uses it'; else says 'Docker .*, with Compose'; fi
+  must 'mkdir -p /etc/kubernetes/manifests'
+  must "$install --check"
+  says 'also runs Kubernetes'
+  must 'rm -r /etc/kubernetes'
+  if [ "$server" = podman ]; then must_not "$install --engine docker"; else must_not "$install --engine podman"; fi
+  says 'does not install .* next to it'
   must "$install"
   says 'is running'
   says 'create the first administrator'
@@ -203,6 +315,8 @@ test_server() {
   engine=docker
   [ "$server" != podman ] || engine=podman
   must_not "$engine ps --all --format '{{.Names}}' | grep opendeploy-host"
+
+  test_engine
 
   # What the panel says to do when nobody created the administrator in time.
   if [ "$server" = podman ]; then

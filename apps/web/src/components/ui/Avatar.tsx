@@ -22,7 +22,7 @@ export function Avatar({ displayName, email, className }: AvatarProps) {
     <span
       aria-hidden="true"
       className={cx(
-        'flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-semibold text-accent',
+        'flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent',
         className,
       )}
     >

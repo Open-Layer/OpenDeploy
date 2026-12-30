@@ -45,18 +45,18 @@ function Profile({ session }: { session: Session }) {
 
   return (
     <Section title={t('settings.profile')}>
-      {!session.user.email.includes('@') && <p className="rounded-lg bg-warn-soft px-4 py-3 text-[13px] text-warn">{t('settings.noEmail')}</p>}
+      {!session.user.email.includes('@') && <p className="rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">{t('settings.noEmail')}</p>}
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-2 text-sm">
         <dt className="text-muted">{t('settings.email')}</dt>
         <dd className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 font-mono text-[13px] break-all text-ink">{session.user.email}</span>
+          <span className="min-w-0 break-all text-ink">{session.user.email}</span>
           <Button size="sm" onClick={() => setChanging(true)}>
             {t('settings.changeEmail')}
           </Button>
         </dd>
         <dt className="text-muted">{t('settings.role')}</dt>
         <dd className="flex flex-wrap gap-1.5">
-          <RoleBadges user={session.user} tone="info" />
+          <RoleBadges user={session.user} />
         </dd>
       </dl>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
@@ -246,7 +246,7 @@ function Password({ session }: { session: Session }) {
           autoComplete="new-password"
         />
         <div>
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button type="submit" disabled={busy}>
             {busy ? t('common.saving') : t('settings.changePassword')}
           </Button>
         </div>
@@ -265,7 +265,7 @@ export function SettingsPage() {
   }
   return (
     <>
-      <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
+      <PageHeader title={t('settings.title')} />
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
           <Profile session={session} />

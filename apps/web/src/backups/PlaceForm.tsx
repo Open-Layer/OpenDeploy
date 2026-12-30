@@ -11,7 +11,7 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
-import { Line } from '../servers/Trouble.tsx'
+import { Line } from '../servers/Line.tsx'
 
 type Kind = BackupPlace['kind']
 
@@ -30,15 +30,15 @@ function NewKey({ line, failed }: { line: string | undefined; failed: string | u
   const { t, problem } = useI18n()
   return (
     <div role="group" aria-label={t('backups.places.key')} className="flex flex-col gap-1.5">
-      <p className="text-[13px] font-medium text-ink">{t('backups.places.key')}</p>
+      <p className="text-sm font-medium text-ink">{t('backups.places.key')}</p>
       {line !== undefined ? (
         <Line text={line} label={t('servers.key.copy')} />
       ) : failed ? (
-        <p className="text-[13px] text-danger">{problem(failed)}</p>
+        <p className="text-sm text-danger">{problem(failed)}</p>
       ) : (
         <div aria-hidden="true" className="h-14 animate-pulse rounded-lg bg-raised" />
       )}
-      <p className="text-[13px] text-muted">{t('backups.places.keyHelp')}</p>
+      <p className="text-sm text-muted">{t('backups.places.keyHelp')}</p>
     </div>
   )
 }
@@ -212,7 +212,7 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
         {needsKey && <NewKey line={key.data?.line} failed={key.error?.code} />}
         {place?.kind === 'ssh' && (
           <div role="group" aria-label={t('backups.places.key')} className="flex flex-col gap-1.5">
-            <p className="text-[13px] font-medium text-ink">{t('backups.places.key')}</p>
+            <p className="text-sm font-medium text-ink">{t('backups.places.key')}</p>
             <Line text={place.publicKey} label={t('servers.key.copy')} />
           </div>
         )}
@@ -220,7 +220,7 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
         {several && kind !== 'folder' && <CheckField label={t('backups.places.only', { name: serverName })} checked={only} onChange={(event) => setOnly(event.target.checked)} />}
         <div role="status">
           {found && (
-            <div className="flex flex-col gap-2 rounded-lg border border-line px-3.5 py-3 text-[13px]">
+            <div className="flex flex-col gap-2 rounded-lg border border-line px-3.5 py-3 text-sm">
               <p className="flex items-center gap-2 font-medium text-ok">
                 <CheckIcon className="size-4 shrink-0" />
                 {t('backups.places.works')}
@@ -234,7 +234,7 @@ export function PlaceForm({ place, onClose, onDone }: FormProps) {
       </ModalBody>
       <ModalFooter>
         {busy && (
-          <p role="status" className="text-[13px] text-muted sm:mr-auto">
+          <p role="status" className="text-sm text-muted sm:mr-auto">
             {t('backups.places.working')}
           </p>
         )}

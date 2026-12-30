@@ -692,6 +692,12 @@ export interface EmailChange {
   email: string;
 }
 
+export interface EngineChoice {
+  engine: "docker" | "podman";
+  /** The one of what the script says. Without it, it is English. */
+  language?: "en" | "es";
+}
+
 export interface EngineComponent {
   name: string;
   version: string;
@@ -742,6 +748,16 @@ export interface EngineInfo {
   version: string;
   /** What Docker reports about its own configuration. */
   warnings: string[];
+}
+
+export interface EngineInstallation {
+  /** The end of what the script says. */
+  detail: string;
+  engine: "docker" | "podman";
+  /** Why it ended without an engine. "needs_root": the user of SSH is not root, and sudo asks for a password. "lost": the connection ended in the middle, and it can go on there. "failed": the script stopped. */
+  problem: "" | "needs_root" | "lost" | "failed";
+  running: boolean;
+  startedAt: string;
 }
 
 export interface EnvVar {
@@ -1234,6 +1250,8 @@ export interface NewStack {
   /** Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted. */
   import?: boolean;
   name: string;
+  /** The project where the stack goes. It does not change the name: start it with the prefix of the project, so that another project can have the same program. */
+  project?: number;
   /** Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image. */
   pull?: boolean;
   /** Where the code is, for the services with build. Without it, a stack that has a repository keeps it. */
@@ -1471,6 +1489,8 @@ export interface Project {
   name: string;
   /** The name of the network that the panel created for it. It is empty for a project of before v1.1.0, and for one that was created while Docker did not answer. */
   network: string;
+  /** What the names of its new stacks and containers start with, before a hyphen, so that two projects can have the same program. The interface writes it. A client of the API sends the whole name. */
+  prefix: string;
   /** The names of its stacks. Their containers are in the project with them. */
   stacks: string[];
   updatedAt: string;
@@ -1623,6 +1643,8 @@ export interface RepositoryLook {
   /** The one of its server. */
   address: string;
   branch: string;
+  /** The ones that can build it without a Dockerfile, by the names of its files, with the best one first: railpack and heroku. They are for the builder of the repository of a stack. Empty when the panel recognizes nothing. */
+  builders: string[];
   /** The last one of the branch. */
   commit: Commit;
   /** The name of its Compose file. Empty when it has none. */
@@ -1824,6 +1846,8 @@ export interface ServerCheck {
   /** The engines that the panel can use there: "docker", "podman" or the two. */
   engines: string[];
   fingerprint: string;
+  /** The engines that servers.installEngine can install there, when it has none. */
+  installable: string[];
   /** Whether the engine runs as a user that is not root. */
   rootless: boolean;
   system: string;
@@ -1834,6 +1858,10 @@ export interface ServerConnection {
   access: "key" | "password";
   /** The one of the key of the server, as ssh-keygen shows it. */
   fingerprint: string;
+  /** The engines that servers.installEngine can install there: "docker", "podman" or the two. Empty when the server has one, or when the panel does not know its system. */
+  installable: string[];
+  /** The installation of its engine that is running, or that did not work. Null when there is none. */
+  installation: EngineInstallation | null;
   port: number;
   /** The user of SSH. */
   username: string;
@@ -1953,6 +1981,8 @@ export interface StackCheck {
   disabled: string[];
   /** The images that the server does not have. The deployment downloads them. */
   missing: string[];
+  /** The ports of the server that the file publishes and that a container of outside of the stack uses now. The deployment fails while it uses them. */
+  ports: StackPort[];
   /** The services that the stack has now, and that the deployment would delete. */
   removed: string[];
   services: StackCheckService[];
@@ -2030,6 +2060,14 @@ export interface StackLog {
   text: string;
 }
 
+export interface StackPort {
+  /** The name of the container that uses it. */
+  container: string;
+  port: number;
+  protocol: string;
+  service: string;
+}
+
 export interface StackProblem {
   /** A code as the ones of the errors, as "stack.start_failed". */
   code: string;
@@ -2084,7 +2122,7 @@ export interface StackRepository {
   /** Whether a push to the branch deploys it. */
   automatic: boolean;
   branch: string;
-  /** The image of Buildpacks that builds without a Dockerfile. Empty for the one of the panel. */
+  /** Who builds it: "railpack", "heroku", or an image of Buildpacks. Empty for its Dockerfile, or for "heroku" when it has none. */
   builder: string;
   /** The Compose file, from that folder, that each deployment reads again. Empty when the panel has the file. */
   file: string;
@@ -2099,7 +2137,7 @@ export interface StackRepositoryChoice {
   /** An account of Git. Zero, or nothing, is a public repository. */
   account?: number;
   branch?: string;
-  /** Another image of Buildpacks, for what has no Dockerfile. */
+  /** Who builds it: "railpack" for Railpack, "heroku" for the Buildpacks of Heroku, or another image of Buildpacks. Without it, its Dockerfile, or "heroku" when it has none. With "railpack" or "heroku", the Dockerfile only counts when a Compose file of the repository, or a name in the file, asks for it. */
   builder?: string;
   /** The hash of code that somebody uploaded, in the place of the account, the path and the branch. See code.upload and code.write. */
   code?: string;
@@ -2329,6 +2367,8 @@ export interface Token {
 }
 
 export interface UploadedCode {
+  /** The ones that can build it without a Dockerfile, by the names of its files, with the best one first: railpack and heroku. They are for the builder of the repository of a stack. Empty when the panel recognizes nothing. */
+  builders: string[];
   /** The name of the Compose file of that folder. Empty when it has none. */
   compose: string;
   dockerfile: boolean;
@@ -2962,7 +3002,10 @@ export interface Operations {
       /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
       server: number;
     };
-    query: Record<string, never>;
+    query: {
+      /** The project where the container goes. It does not change the name, nor the networks. */
+      project?: number;
+    };
     body: ContainerConfig;
     result: ContainerChange;
   };
@@ -3965,6 +4008,16 @@ export interface Operations {
     body: undefined;
     result: Server;
   };
+  /** Installs Docker or Podman on another server that has none. */
+  serversInstallEngine: {
+    path: {
+      /** The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`. */
+      server: number;
+    };
+    query: Record<string, never>;
+    body: EngineChoice;
+    result: Server;
+  };
   /** Returns the public key of the panel for the servers. */
   serversKey: {
     path: Record<string, never>;
@@ -4646,7 +4699,7 @@ export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server
 export type AlertKind = (typeof alertKinds)[number];
 
 /** The values of auditActions that the API uses, in its order. */
-export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "code.upload", "code.write", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "panel.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.renewKey", "servers.restart", "servers.terminal", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "volumes.download", "volumes.file", "webhooks.receive"] as const;
+export const auditActions = ["access.read", "access.recover", "account.changeEmail", "account.changePassword", "account.update", "alerts.setRules", "alerts.silence", "auth.login", "auth.logout", "backupPlaces.create", "backupPlaces.delete", "backupPlaces.update", "backupRuns.cancel", "backupRuns.delete", "backupRuns.restore", "backups.confirmServer", "backups.create", "backups.delete", "backups.run", "backups.search", "backups.update", "certificates.create", "certificates.delete", "certificates.update", "checks.create", "checks.delete", "checks.update", "code.upload", "code.write", "containers.create", "containers.delete", "containers.kill", "containers.pause", "containers.renew", "containers.restart", "containers.start", "containers.stop", "containers.terminal", "containers.unpause", "containers.update", "domains.create", "domains.delete", "domains.update", "gitAccounts.create", "gitAccounts.delete", "gitAccounts.update", "images.delete", "images.pull", "images.tag", "networks.connect", "networks.create", "networks.delete", "networks.disconnect", "notifications.create", "notifications.delete", "notifications.update", "panel.update", "pods.delete", "pods.restart", "pods.start", "pods.stop", "projects.add", "projects.create", "projects.delete", "projects.remove", "projects.update", "proxy.delete", "proxy.set", "registries.create", "registries.delete", "registries.update", "sandboxes.close", "sandboxes.open", "sandboxes.run", "sandboxes.write", "secondFactor.confirm", "secondFactor.renewCodes", "secondFactor.start", "secondFactor.stop", "servers.connect", "servers.create", "servers.delete", "servers.installEngine", "servers.renewKey", "servers.restart", "servers.terminal", "servers.update", "setup.create", "stacks.cancel", "stacks.create", "stacks.delete", "stacks.deploy", "stacks.renew", "stacks.restart", "stacks.rollback", "stacks.setWebhook", "stacks.start", "stacks.stop", "stacks.update", "system.prune", "templates.create", "templates.delete", "templates.update", "tokens.create", "tokens.delete", "updates.check", "users.create", "users.delete", "users.deleteToken", "users.resetSecondFactor", "users.setPassword", "users.update", "volumes.create", "volumes.delete", "volumes.download", "volumes.file", "webhooks.receive"] as const;
 export type AuditAction = (typeof auditActions)[number];
 
 /** The values of auditAreas that the API uses, in its order. */
@@ -4809,6 +4862,7 @@ export const operations = {
   serversDelete: { id: "servers.delete", method: "DELETE", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
   serversFingerprint: { id: "servers.fingerprint", method: "GET", path: "/servers/{server}/fingerprint", permission: "servers.manage", kind: "json" },
   serversGet: { id: "servers.get", method: "GET", path: "/servers/{server}", permission: "resources.read", kind: "json" },
+  serversInstallEngine: { id: "servers.installEngine", method: "POST", path: "/servers/{server}/engine", permission: "servers.manage", kind: "json" },
   serversKey: { id: "servers.key", method: "GET", path: "/servers/key", permission: "servers.manage", kind: "json" },
   serversList: { id: "servers.list", method: "GET", path: "/servers", permission: "authenticated", kind: "json" },
   serversOverview: { id: "servers.overview", method: "GET", path: "/servers/overview", permission: "authenticated", kind: "json" },

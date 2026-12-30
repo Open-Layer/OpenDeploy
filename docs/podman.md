@@ -1,6 +1,6 @@
 # Podman
 
-The panel manages a server with Podman as it does one with Docker: its containers, images, volumes, networks, stacks, domains, backups and history. It also shows the pods. The decision and its reasons are in [ADR 0017](adr/0017-podman.md).
+The panel manages a server with Podman as it does one with Docker: its containers, images, volumes, networks, stacks, backups and history. It also shows the pods. The decision and its reasons are in [ADR 0017](adr/0017-podman.md).
 
 It needs Podman 4 or later on the server. The tests of the project run with 5.4, and part of them ran with 5.7 too.
 
@@ -13,7 +13,9 @@ It needs Podman 4 or later on the server. The tests of the project run with 5.4,
 | `root` | The ones of root |
 | Another one | The ones of that user, without root. The panel does not see the ones of root or of other users |
 
-Podman does not listen after its installation. Turn its socket on once, on the server:
+On a server without Podman, [the panel can install it](servers.md#install-docker-or-podman), and it is ready.
+
+One that you installed does not listen yet. Turn its socket on once, on the server:
 
 - For root:
 
@@ -50,7 +52,7 @@ A pod is a group of containers that share their network, and start and stop toge
 
 ## What is different from Docker
 
-- **Ports under 1024.** Without root, Linux does not let an application use them. The [domains](domains.md) need the ports 80 and 443, so choose other ports for the proxy, or let the users of that server use them. An administrator of the server decides it, because it is for every user:
+- **Ports under 1024.** Without root, Linux does not let an application use them. Publish it on a higher port, or let the users of that server use the ports from 80. An administrator of the server decides it, because it is for every user:
 
   ```bash
   echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/90-unprivileged-ports.conf && sudo sysctl --system
@@ -77,6 +79,6 @@ A pod is a group of containers that share their network, and start and stop toge
 
 ## What it does not do
 
-- Install Podman, or turn its socket on.
+- Turn on the socket of a Podman that is already there.
 - Manage two engines, or two users, of the same address as two servers.
 - Create pods, or read files of Kubernetes.

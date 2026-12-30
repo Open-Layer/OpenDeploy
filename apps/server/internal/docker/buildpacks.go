@@ -38,6 +38,10 @@ import (
 //
 // See https://buildpacks.io and docs/adr/0012-deployments-from-git.md.
 
+// launcher runs a process of an image that Buildpacks made, and needs its name when
+// the image has none.
+const launcher = "/cnb/lifecycle/launcher"
+
 // lifecycleImage has the programs of the project of Buildpacks. It receives the
 // socket of Docker, so it has a digest: nobody can give the name to another
 // image.
@@ -132,7 +136,10 @@ func firstImages(builder string) []string {
 }
 
 func (c *Client) buildWithBuildpacks(ctx context.Context, spec BuildSpec, options ChangeOptions, write func(string)) error {
-	builder := cmp.Or(spec.Builder, DefaultBuilder)
+	builder := spec.Builder
+	if builder == "" || builder == BuilderHeroku {
+		builder = DefaultBuilder
+	}
 	first := firstImages(builder)
 	if spec.Fresh {
 		defer c.ReserveImages(first)()
@@ -178,7 +185,10 @@ func (c *Client) buildWithBuildpacks(ctx context.Context, spec BuildSpec, option
 		id: randomSuffix() + randomSuffix(),
 	}
 	defer b.clean(ctx)
-	return b.run(ctx)
+	if err := b.run(ctx); err != nil || spec.OwnCommand {
+		return err
+	}
+	return b.starts(ctx)
 }
 
 // packing is a build with Buildpacks.
@@ -215,6 +225,24 @@ type phase struct {
 	// root says that it is one of the project of Buildpacks, with the socket
 	// of Docker and the volumes of before. Otherwise it sees the code.
 	root bool
+}
+
+// starts says whether the image that is ready has something to run. Without it, the
+// project of Buildpacks leaves its launcher alone, and each container of the image
+// ends right away.
+func (b *packing) starts(ctx context.Context) error {
+	image, err := b.api.ImageInspect(ctx, b.spec.Name)
+	if err != nil {
+		return translate(err)
+	}
+	if image.Config == nil || !slices.Equal(image.Config.Entrypoint, []string{launcher}) || len(image.Config.Cmd) > 0 {
+		return nil
+	}
+	b.write("ERROR: nothing in the code says what starts the application, as a Procfile or the script \"start\" of package.json. Railpack also builds sites of static files.\n")
+	if _, err := b.RemoveImage(ctx, b.spec.Name, false); err != nil {
+		return err
+	}
+	return ErrNoStart
 }
 
 func (b *packing) run(ctx context.Context) error {
@@ -269,7 +297,7 @@ func (b *packing) run(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := b.code(ctx, ids["detector"]); err != nil {
+	if err := b.putCode(ctx, ids["detector"], codeFolder, b.spec.Code, b.facts.uid, b.facts.gid); err != nil {
 		return err
 	}
 	for _, name := range []string{"analyzer", "detector", "restorer", "builder", "exporter"} {
@@ -342,18 +370,18 @@ func (b *packing) variables(ctx context.Context, id string) error {
 	return translate(err)
 }
 
-// code puts the code in its volume.
-func (b *packing) code(ctx context.Context, id string) error {
+// putCode writes some code in a folder of a container, with an owner.
+func (c *Client) putCode(ctx context.Context, id, folder string, code func(context.Context, io.Writer, int, int) error, uid, gid int) error {
 	reader, writer := io.Pipe()
 	written := make(chan error, 1)
 	reading, stop := context.WithCancel(ctx)
 	defer stop()
 	go func() {
-		err := b.spec.Code(reading, writer, b.facts.uid, b.facts.gid)
+		err := code(reading, writer, uid, gid)
 		_ = writer.CloseWithError(err)
 		written <- err
 	}()
-	_, err := b.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: codeFolder, Content: reader})
+	_, err := c.api.CopyToContainer(ctx, id, client.CopyToContainerOptions{DestinationPath: folder, Content: reader})
 	if err != nil {
 		stop()
 	}
@@ -367,36 +395,43 @@ func (b *packing) code(ctx context.Context, id string) error {
 // start runs a phase until it ends.
 func (b *packing) start(ctx context.Context, p phase, id string) error {
 	b.write("===> " + p.name + "\n")
-	if _, err := b.api.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
-		return translate(err)
+	ended, err := b.runToEnd(ctx, id, b.write)
+	switch {
+	case err != nil || ended == 0:
+		return err
+	case p.name == "detector" && (ended == noBuildpack || ended == brokenBuildpack):
+		return ErrUnknownCode
 	}
-	err := b.readLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Timestamps: true, Follow: true, Tail: "all"}, func(lines []LogLine) error {
+	b.write(fmt.Sprintf("ERROR: the %s ended with the code %d\n", p.name, ended))
+	return fmt.Errorf("%w: the %s ended with the code %d", ErrBuild, p.name, ended)
+}
+
+// runToEnd starts a container of a build, writes what it says, and returns the
+// code that it ends with.
+func (c *Client) runToEnd(ctx context.Context, id string, write func(string)) (int64, error) {
+	if _, err := c.api.ContainerStart(ctx, id, client.ContainerStartOptions{}); err != nil {
+		return 0, translate(err)
+	}
+	err := c.readLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Timestamps: true, Follow: true, Tail: "all"}, func(lines []LogLine) error {
 		var text strings.Builder
 		for _, line := range lines {
 			text.WriteString(line.Text + "\n")
 		}
-		b.write(text.String())
+		write(text.String())
 		return nil
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// The log ends with the container.
-	wait := b.api.ContainerWait(ctx, id, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+	wait := c.api.ContainerWait(ctx, id, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return 0, ctx.Err()
 	case err := <-wait.Error:
-		return translate(err)
+		return 0, translate(err)
 	case result := <-wait.Result:
-		switch {
-		case result.StatusCode == 0:
-			return nil
-		case p.name == "detector" && (result.StatusCode == noBuildpack || result.StatusCode == brokenBuildpack):
-			return ErrNoBuildpack
-		}
-		b.write(fmt.Sprintf("ERROR: the %s ended with the code %d\n", p.name, result.StatusCode))
-		return fmt.Errorf("%w: the %s ended with the code %d", ErrBuild, p.name, result.StatusCode)
+		return result.StatusCode, nil
 	}
 }
 

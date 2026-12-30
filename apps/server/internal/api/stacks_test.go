@@ -421,3 +421,31 @@ func TestDeletingWhatHasAccessToTheServer(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCheckOfAStackSaysWhoUsesItsPorts(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	p.engine.Pulled = []string{"mariadb:13"}
+	port := func(number uint16, address string) []docker.PublishedPort {
+		return []docker.PublishedPort{{HostPort: number, HostIP: address, ContainerPort: 3306, Protocol: "tcp"}}
+	}
+	p.engine.Add(docker.Container{Name: "mariadb", State: docker.StateRunning, Ports: port(3306, "127.0.0.1"), Spec: docker.ContainerSpec{Image: "mariadb:13"}})
+	p.engine.Add(docker.Container{Name: "stopped", State: docker.StateExited, Spec: docker.ContainerSpec{Image: "mariadb:13", Ports: port(3307, "")}})
+	p.engine.Add(docker.Container{Name: "php-db-1", Project: "php", Service: "db", State: docker.StateRunning, Ports: port(3308, ""), Spec: docker.ContainerSpec{Image: "mariadb:13"}})
+	for published, want := range map[string][]StackPort{
+		"3306:3306":              {{Service: "db", Port: 3306, Protocol: "tcp", Container: "mariadb"}},
+		"0.0.0.0:3306:3306":      {{Service: "db", Port: 3306, Protocol: "tcp", Container: "mariadb"}},
+		"192.168.1.10:3306:3306": {},
+		"3306:3306/udp":          {},
+		"3307:3306":              {},
+		"3308:3306":              {},
+		"3306":                   {},
+	} {
+		var check StackCheck
+		got := p.do("POST", here+"/stacks/check", StackDraft{Name: "php", File: "services:\n  db:\n    image: mariadb:13\n    ports: [\"" + published + "\"]\n"}, admin)
+		got.decode(t, &check)
+		if got.Code != http.StatusOK || check.Ports == nil || !slices.Equal(check.Ports, want) {
+			t.Errorf("%s: %d %+v, want %+v", published, got.Code, check.Ports, want)
+		}
+	}
+}

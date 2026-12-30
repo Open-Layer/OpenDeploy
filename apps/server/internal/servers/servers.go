@@ -111,6 +111,8 @@ type Options struct {
 	Places        *backups.Places
 	PanelFiles    *backups.PanelFiles
 	ExplainBackup func(err error) error
+	// Installer returns the script that installs an engine on another server.
+	Installer func() ([]byte, error)
 	// Timing is only for the tests, which cannot wait as much.
 	Timing remote.Timing
 }
@@ -165,6 +167,8 @@ type Server struct {
 	system remote.System
 	// detected is the connection that system is of.
 	detected time.Time
+	// installation is the last one of an engine, or nil.
+	installation *Installation
 
 	countsMu sync.Mutex
 	counts   Counts
@@ -183,6 +187,8 @@ type View struct {
 	// System is what the server said about itself the last time that it was
 	// connected.
 	System remote.System
+	// Installation is the one of its engine that is running, or that did not work.
+	Installation *Installation
 }
 
 // Key is the public half of the key of the panel.
@@ -672,6 +678,11 @@ func (s *Server) View() View {
 	if out.System.Docker == "" {
 		out.System.Docker = remote.DockerUnknown
 	}
+	// An engine that appeared in another way makes an old problem of no use.
+	if s.installation != nil && (s.installation.Running || out.System.Docker == remote.DockerMissing) {
+		installation := *s.installation
+		out.Installation = &installation
+	}
 	return out
 }
 
@@ -726,8 +737,8 @@ func (s *Server) recognise() {
 	}
 }
 
-// watch asks the server what it has each time that it connects, and when its
-// Docker starts or stops.
+// watch asks the server what it has each time that it connects, when its Docker
+// starts or stops, and from time to time while it has none that works.
 func (s *Server) watch() {
 	ticker := time.NewTicker(checkEvery)
 	defer ticker.Stop()
@@ -749,12 +760,21 @@ func (s *Server) watch() {
 		if status, _ = s.link.Look(); status.State != remote.Connected {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
-		err := s.Engine.Ping(ctx)
-		cancel()
-		if (err == nil) != (s.View().System.Docker == remote.DockerReady) {
-			s.detect(status)
-		}
+		s.look(status)
+	}
+}
+
+// look asks a server that is connected whether it still has what the panel knows.
+// One without an engine can have it now, and still not let its user in.
+func (s *Server) look(status remote.Status) {
+	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
+	defer cancel()
+	if err := s.Engine.Ping(ctx); err == nil && s.View().System.Docker == remote.DockerReady {
+		return
+	}
+	s.detect(status)
+	if s.entersAgain() {
+		s.link.Reconnect()
 	}
 }
 

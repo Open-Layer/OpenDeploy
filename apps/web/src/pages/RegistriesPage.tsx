@@ -169,7 +169,7 @@ function RegistryForm({ registry, onClose, onDone }: FormProps) {
         />
         <div role="status">
           {checked && (
-            <p className="flex items-center gap-2 text-[13px] font-medium text-ok">
+            <p className="flex items-center gap-2 text-sm font-medium text-ok">
               <CheckIcon className="size-4" />
               {t('registries.checkOk')}
             </p>
@@ -227,7 +227,6 @@ export function RegistriesPage() {
     <>
       <PageHeader
         title={t('registries.title')}
-        subtitle={t('registries.subtitle')}
         actions={
           list.data && (
             <Button variant="primary" onClick={() => setDialog({ kind: 'add' })}>
@@ -254,7 +253,7 @@ export function RegistriesPage() {
               <li key={registry.id}>
                 <ResourceCard
                   name={registry.name}
-                  detail={<span className="font-mono">{registry.address}</span>}
+                  detail={registry.address}
                   onOpen={() => setDialog({ kind: 'edit', registry })}
                   actions={[
                     { label: t('registries.check'), icon: <LinkIcon className="size-4" />, onSelect: () => void check(registry) },

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -172,9 +173,20 @@ type Check struct {
 	Disabled []string
 	// Access is what gives the stack access to the server.
 	Access []docker.StackAccess
+	// Ports are the ones of the server that the text publishes, and that a
+	// container of outside of the stack uses now.
+	Ports []TakenPort
 	// Commit is the one that it would deploy. Its hash is empty for a stack
 	// without a repository.
 	Commit git.Commit
+}
+
+// TakenPort is a port that a service asks for and that somebody else uses.
+type TakenPort struct {
+	Service   string
+	Port      uint16
+	Protocol  string
+	Container string
 }
 
 // CheckedService is a service of a text.
@@ -497,7 +509,31 @@ func (s *Service) Check(ctx context.Context, request Request, options docker.Cha
 			out.Missing = append(out.Missing, image)
 		}
 	}
+	used, err := s.Engine.Ports(ctx)
+	if err != nil {
+		return Check{}, s.Explain(err)
+	}
+	out.Ports = takenPorts(w.stack.Spec, used)
 	return out, nil
+}
+
+// takenPorts returns the ports of the services that somebody else uses now. The
+// containers of the stack leave theirs when they change.
+func takenPorts(spec docker.StackSpec, used []docker.PortUse) []TakenPort {
+	var out []TakenPort
+	for _, service := range spec.Services {
+		for _, port := range service.Container.Ports {
+			wanted := docker.PortUse{Port: port.HostPort, Protocol: port.Protocol, Address: port.HostIP}
+			if address, err := netip.ParseAddr(port.HostIP); err == nil && address.IsUnspecified() {
+				// It is every address, as when the file has none.
+				wanted.Address = ""
+			}
+			if i := slices.IndexFunc(used, func(u docker.PortUse) bool { return u.InUse && u.Project != spec.Name && wanted.Clashes(u) }); port.HostPort != 0 && i >= 0 {
+				out = append(out, TakenPort{Service: service.Name, Port: port.HostPort, Protocol: port.Protocol, Container: used[i].Container})
+			}
+		}
+	}
+	return out
 }
 
 // Request is what to deploy.

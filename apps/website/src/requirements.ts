@@ -34,8 +34,8 @@ export const requirements: Record<Locale, Requirements> = {
         items: [
           { title: 'Server', text: 'Linux of 64 bits, amd64 or arm64, where you enter as root or with sudo.' },
           { title: 'Memory', text: '256 MB free. The panel uses about 20 MB when nobody uses it.' },
-          { title: 'Disk', text: '50 MB, and 1 GB more if Docker has to be installed.' },
-          { title: 'Docker', text: '19.03 or later with Compose, or Podman 4.4 or later. With none of them, the script installs Docker.' },
+          { title: 'Disk', text: '50 MB, and 1 GB more if Docker or Podman has to be installed.' },
+          { title: 'Docker', text: '19.03 or later with Compose, or Podman 4.4 or later. With none of them, the script installs the one that you choose.' },
           { title: 'Port', text: 'TCP 9700, open in the firewall of your provider. You can also [enter without opening it](page:support/#tunnel).' },
           { title: 'Browser', text: 'Chrome or Edge 114, Safari 17, Firefox 128, or a newer version of them.' },
         ],
@@ -43,7 +43,6 @@ export const requirements: Record<Locale, Requirements> = {
       sometimes: {
         title: 'Only if you use it',
         items: [
-          { title: 'Domains', text: 'A name of yours that points to the server, and the ports 80 and 443 open.' },
           { title: 'Several servers', text: 'SSH, and Docker or Podman in each one.' },
           { title: 'Deploy with each push', text: 'An address of the panel that GitHub, GitLab or Gitea can reach.' },
           { title: 'Backups', text: 'Another server with rsync, another disk, or a storage of S3.' },
@@ -103,8 +102,8 @@ export const requirements: Record<Locale, Requirements> = {
         items: [
           { title: 'Servidor', text: 'Linux de 64 bits, amd64 o arm64, donde entras como root o con sudo.' },
           { title: 'Memoria', text: '256 MB libres. El panel usa unos 20 MB cuando nadie lo usa.' },
-          { title: 'Disco', text: '50 MB, y 1 GB más si hay que instalar Docker.' },
-          { title: 'Docker', text: '19.03 o posterior con Compose, o Podman 4.4 o posterior. Si no hay ninguno, el instalador pone Docker.' },
+          { title: 'Disco', text: '50 MB, y 1 GB más si hay que instalar Docker o Podman.' },
+          { title: 'Docker', text: '19.03 o posterior con Compose, o Podman 4.4 o posterior. Si no hay ninguno, el instalador pone el que elijas.' },
           { title: 'Puerto', text: 'TCP 9700, abierto en el firewall de tu proveedor. También puedes [entrar sin abrirlo](page:support/#tunnel).' },
           { title: 'Navegador', text: 'Chrome o Edge 114, Safari 17, Firefox 128, o una versión más nueva.' },
         ],
@@ -112,7 +111,6 @@ export const requirements: Record<Locale, Requirements> = {
       sometimes: {
         title: 'Solo si lo usas',
         items: [
-          { title: 'Dominios', text: 'Un nombre tuyo que apunte al servidor, y los puertos 80 y 443 abiertos.' },
           { title: 'Varios servidores', text: 'SSH, y Docker o Podman en cada uno.' },
           { title: 'Desplegar con cada push', text: 'Una dirección del panel a la que lleguen GitHub, GitLab o Gitea.' },
           { title: 'Copias de seguridad', text: 'Otro servidor con rsync, otro disco o un almacenamiento S3.' },

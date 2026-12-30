@@ -26,7 +26,7 @@ export function TerminalPage() {
 
   return (
     <>
-      <Link to={to('/')} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+      <Link to={to('/')} className="mb-3 inline-flex items-center gap-1.5 rounded text-sm text-muted hover:text-ink">
         <ArrowLeftIcon className="size-4" />
         {several ? name : t('dashboard.title')}
       </Link>

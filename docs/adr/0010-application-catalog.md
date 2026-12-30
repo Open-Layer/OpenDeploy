@@ -4,6 +4,7 @@
 - Date: 2026-12-27
 - Approval: The maintainer approved this decision directly on 2026-12-27, without a decision issue.
 - Added on 2026-12-28 after an independent review of the security, and approved by the maintainer directly on the same day, without a decision issue: an administrator confirms the access to the host of a template before it is installed, and its images are downloaded again then.
+- Changed on 2026-12-29 by [ADR 0035](0035-without-domains-and-catalog.md): only the API has it. The interface and the agents do not.
 
 ## Context
 

@@ -1,9 +1,9 @@
 import { useId, useState, type ComponentProps, type ReactNode } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.tsx'
 import { cx } from '../../lib/cx.ts'
-import { AlertIcon, EyeIcon, EyeOffIcon } from '../icons.tsx'
+import { AlertIcon, ChevronDownIcon, EyeIcon, EyeOffIcon } from '../icons.tsx'
 
-const control =
+export const control =
   'h-10 w-full rounded-lg border bg-surface px-3 text-sm text-ink placeholder:text-faint ' +
   'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent disabled:bg-raised disabled:text-muted'
 
@@ -15,7 +15,7 @@ interface FrameProps {
   id: string
   label: string
   help?: ReactNode
-  error?: string
+  error?: ReactNode
   optional?: boolean
   children: ReactNode
 }
@@ -25,18 +25,18 @@ function Frame({ id, label, help, error, optional, children }: FrameProps) {
   const { t } = useI18n()
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-medium text-ink">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
         {label}
         {optional && <span className="font-normal text-faint"> ({t('common.optional')})</span>}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-error`} className="text-[13px] text-danger">
+        <p id={`${id}-error`} className="text-sm text-danger">
           {error}
         </p>
       ) : (
         help && (
-          <p id={`${id}-help`} className="text-[13px] text-muted">
+          <p id={`${id}-help`} className="text-sm text-muted">
             {help}
           </p>
         )
@@ -45,7 +45,7 @@ function Frame({ id, label, help, error, optional, children }: FrameProps) {
   )
 }
 
-function describedBy(id: string, help: ReactNode, error: string | undefined): string | undefined {
+function describedBy(id: string, help: ReactNode, error: ReactNode): string | undefined {
   if (error) {
     return `${id}-error`
   }
@@ -55,21 +55,35 @@ function describedBy(id: string, help: ReactNode, error: string | undefined): st
 interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id'> {
   label: string
   help?: ReactNode
-  error?: string
+  error?: ReactNode
   optional?: boolean
+  /** What goes before the text and nobody writes, as the start of a name. */
+  before?: string
+  /** A button for what is written, next to it. */
+  action?: ReactNode
 }
 
-export function TextField({ label, help, error, optional, className, ...props }: TextFieldProps) {
+export function TextField({ label, help, error, optional, before, action, className, ...props }: TextFieldProps) {
   const id = useId()
   return (
     <Frame id={id} label={label} help={help} error={error} optional={optional}>
-      <input
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy(id, help, error)}
-        className={cx(control, border(Boolean(error)), className)}
-        {...props}
-      />
+      <div className="flex gap-2">
+        <div className="flex min-w-0 flex-1">
+          {before !== undefined && (
+            <span id={`${id}-before`} title={before} className={cx('h-10 max-w-1/2 shrink-0 truncate rounded-l-lg border border-r-0 bg-raised px-3 text-sm leading-[2.375rem] text-muted pointer-coarse:text-base', border(Boolean(error)))}>
+              {before}
+            </span>
+          )}
+          <input
+            id={id}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={[before !== undefined && `${id}-before`, describedBy(id, help, error)].filter(Boolean).join(' ') || undefined}
+            className={cx(control, border(Boolean(error)), 'min-w-0', before !== undefined && 'rounded-l-none', className)}
+            {...props}
+          />
+        </div>
+        {action}
+      </div>
     </Frame>
   )
 }
@@ -103,7 +117,7 @@ export function TextAreaField({ label, help, error, optional, className, ...prop
 }
 
 /** A field for a password, with a button to see what was typed. */
-export function PasswordField({ label, help, error, optional, className, ...props }: Omit<TextFieldProps, 'type'>) {
+export function PasswordField({ label, help, error, optional, className, ...props }: Omit<TextFieldProps, 'type' | 'action'>) {
   const { t } = useI18n()
   const id = useId()
   const [visible, setVisible] = useState(false)
@@ -134,6 +148,16 @@ export function PasswordField({ label, help, error, optional, className, ...prop
   )
 }
 
+/** A list to choose from, with the arrow of the panel in the place of the one of each browser. */
+export function Select({ className, ...props }: ComponentProps<'select'>) {
+  return (
+    <span className="relative block">
+      <select className={cx('cursor-pointer appearance-none pr-9', className)} {...props} />
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-faint" />
+    </span>
+  )
+}
+
 interface SelectFieldProps<Value extends string> extends Omit<ComponentProps<'select'>, 'id' | 'value' | 'onChange'> {
   label: string
   help?: ReactNode
@@ -156,13 +180,13 @@ export function SelectField<Value extends string>({
   const id = useId()
   return (
     <Frame id={id} label={label} help={help} error={error}>
-      <select
+      <Select
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value as Value)}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(id, help, error)}
-        className={cx(control, border(Boolean(error)), 'cursor-pointer', className)}
+        className={cx(control, border(Boolean(error)), className)}
         {...props}
       >
         {options.map((option) => (
@@ -170,7 +194,7 @@ export function SelectField<Value extends string>({
             {option.label}
           </option>
         ))}
-      </select>
+      </Select>
     </Frame>
   )
 }
@@ -193,11 +217,11 @@ export function CheckField({ label, help, className, ...props }: CheckFieldProps
         {...props}
       />
       <div className="flex flex-col gap-0.5">
-        <label htmlFor={id} className="cursor-pointer text-[13px] font-medium text-ink">
+        <label htmlFor={id} className="cursor-pointer text-sm font-medium text-ink">
           {label}
         </label>
         {help && (
-          <p id={`${id}-help`} className="text-[13px] text-muted">
+          <p id={`${id}-help`} className="text-sm text-muted">
             {help}
           </p>
         )}
@@ -218,7 +242,7 @@ export function FormError({ message, detail }: FormErrorProps) {
     return null
   }
   return (
-    <div role="alert" className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
+    <div role="alert" className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-sm text-danger">
       <AlertIcon className="mt-px size-4 shrink-0" />
       <div className="min-w-0">
         <p>{message}</p>

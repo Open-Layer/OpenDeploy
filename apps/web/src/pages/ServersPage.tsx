@@ -8,6 +8,7 @@ import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { Meter, toneOf } from '../components/ui/Chart.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
@@ -16,12 +17,12 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { EngineWords, useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatDateTime, formatPercent } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { Link, navigate } from '../router/router.tsx'
+import { Link, navigate, useSearch } from '../router/router.tsx'
 import { addressOf } from '../servers/address.ts'
 import { DeleteServer, KeyDialog, RestartServer, restartTitle, TrustDialog } from '../servers/dialogs.tsx'
 import { ServerForm } from '../servers/ServerForm.tsx'
 import { useServers } from '../servers/ServersProvider.tsx'
-import { canRestart, engineName, hasTerminal } from '../servers/engine.ts'
+import { canRestart, engineName, engineOf, hasTerminal } from '../servers/engine.ts'
 import { StateBadge } from '../servers/State.tsx'
 import { troubleOf } from '../servers/Trouble.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
@@ -36,7 +37,7 @@ function Usage({ label, percent, detail }: { label: string; percent: number | un
   const text = percent === undefined ? '—' : formatPercent(locale, percent)
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-2 text-[13px]">
+      <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="text-muted">{label}</span>
         <span className="font-medium text-ink tabular-nums">{text}</span>
       </div>
@@ -97,15 +98,20 @@ function ServerCard({ overview: { server, host, counts }, onAction, onTag, onCha
   }
 
   return (
-    <Card role="group" aria-label={name} className="flex h-full flex-col gap-4 pt-4 pr-3 pb-4 pl-5">
+    <Card role="group" aria-label={name} className="opens flex h-full flex-col gap-4 pt-4 pr-3 pb-4 pl-5 transition-colors hover:border-line-strong">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 pt-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-ink">
-            <Link to={addressOf(id, '/', several)} title={name} className="block max-w-full truncate rounded hover:text-accent">
+          <h2 className="text-sm font-semibold text-ink">
+            <Link data-opens to={addressOf(id, '/', several)} title={name} className="block max-w-full truncate rounded hover:text-accent">
               {name}
             </Link>
           </h2>
-          <p className="mt-0.5 truncate text-xs text-muted">{[local ? '' : server.address, server.system].filter(Boolean).join(' · ') || t('servers.localHelp')}</p>
+          <p className="mt-0.5 text-xs text-muted">
+            <FactLine>
+              {!local && server.address}
+              {server.system || (local && t('servers.localHelp'))}
+            </FactLine>
+          </p>
         </div>
         {actions.length > 0 && (
           <ActionMenu label={t('common.actionsFor', { name })} actions={actions}>
@@ -128,7 +134,7 @@ function ServerCard({ overview: { server, host, counts }, onAction, onTag, onCha
         ))}
       </div>
       {trouble && (
-        <div className="pr-2 text-[13px]">
+        <div className="pr-2 text-sm">
           <p className="font-medium text-ink">{t(`${trouble}.title`)}</p>
           <p className="mt-0.5 text-muted">{t(`${trouble}.body`)}</p>
           {server.problem !== '' && <p className="mt-1 text-xs text-faint">{t('servers.lostSince', { when: formatDateTime(locale, server.since) })}</p>}
@@ -142,15 +148,10 @@ function ServerCard({ overview: { server, host, counts }, onAction, onTag, onCha
         </div>
       )}
       {counts && (
-        <div className="mr-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-3 text-[13px] text-muted">
+        <div className="mr-2 flex flex-wrap items-center gap-1.5 border-t border-line pt-3 text-sm text-muted">
           <Link to={addressOf(id, '/containers', several)} className="mr-auto rounded hover:text-ink">
-            {t('servers.counts', { count: counts.containers })}
+            {t('servers.counts', { count: counts.containers, running: counts.running })}
           </Link>
-          {counts.running > 0 && (
-            <Badge tone="ok" dot>
-              {t('servers.running', { count: counts.running })}
-            </Badge>
-          )}
           {counts.problems > 0 && <Badge tone="danger">{t('servers.withProblems', { count: counts.problems })}</Badge>}
         </div>
       )}
@@ -168,7 +169,7 @@ export function ServersPage() {
     useCallback(() => call('serversOverview'), []),
     { refreshMs: 10_000 },
   )
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSearch()
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   // The menu has the servers too.
@@ -194,7 +195,6 @@ export function ServersPage() {
     <>
       <PageHeader
         title={t('servers.title')}
-        subtitle={t('servers.subtitle')}
         actions={
           can('servers.manage') && (
             <>
@@ -228,7 +228,7 @@ export function ServersPage() {
           <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {shown.map((overview) => (
               <li key={overview.server.id} className="min-w-0">
-                <EngineWords engine={engineName(overview.server.engine)}>
+                <EngineWords engine={engineName(engineOf(overview.server))}>
                   <ServerCard overview={overview} onAction={setDialog} onTag={setSearch} onChange={reload} />
                 </EngineWords>
               </li>

@@ -6,6 +6,7 @@ import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { ResourceCard } from '../components/ui/Resource.tsx'
@@ -47,7 +48,7 @@ export function ChecksPage() {
   const turn = async (check: HealthCheck) => {
     try {
       await call('checksUpdate', { path: { id: check.id }, body: { ...fieldsOf(check), enabled: !check.enabled } })
-      toast.success(t(check.enabled ? 'checks.paused' : 'checks.resumed', { name: check.name }))
+      toast.seen(t(check.enabled ? 'checks.paused' : 'checks.resumed', { name: check.name }))
       list.reload()
     } catch (error) {
       toast.failure(error)
@@ -100,14 +101,18 @@ export function ChecksPage() {
                   {check.enabled && check.problem !== '' && <p className="text-ink">{visitProblem(t, check.problem, check.answered)}</p>}
                   {check.day !== null && (
                     <p>
-                      {t('checks.day', { percent: formatWorked(locale, check.day) })}
-                      {check.month !== null && ` · ${t('checks.month', { percent: formatWorked(locale, check.month) })}`}
+                      <FactLine>
+                        {t('checks.day', { percent: formatWorked(locale, check.day) })}
+                        {check.month !== null && t('checks.month', { percent: formatWorked(locale, check.month) })}
+                      </FactLine>
                     </p>
                   )}
                   {check.checkedAt && (
                     <p>
-                      {t('checks.last', { when: formatClock(locale, check.checkedAt) })}
-                      {check.problem === '' && ` · ${formatTook(locale, check.took)}`}
+                      <FactLine>
+                        {t('checks.last', { when: formatClock(locale, check.checkedAt) })}
+                        {check.problem === '' && formatTook(locale, check.took)}
+                      </FactLine>
                     </p>
                   )}
                   {check.certificateAt && <p>{t('checks.certificate', { when: formatDate(locale, check.certificateAt) })}</p>}

@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
 import { CheckField } from '../components/ui/Field.tsx'
 import { ModalBody } from '../components/ui/Modal.tsx'
+import { LinesSkeleton } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { buildPath } from '../router/match.ts'
@@ -40,7 +41,7 @@ export function useStackControls(reload: () => void) {
     setBusy((current) => new Set(current).add(name))
     try {
       await call(operations[control], { path: { name } })
-      toast.success(t(`stacks.done.${control}`, { name }))
+      toast.seen(t(`stacks.done.${control}`, { name }))
     } catch (error) {
       toast.failure(error)
     }
@@ -94,7 +95,7 @@ export function StackBadges({ stack }: { stack: StackSummary }) {
       )}
       {state === 'failed' && <Badge tone="danger">{t('stacks.states.failed')}</Badge>}
       {state === 'interrupted' && <Badge tone="warn">{t('stacks.states.interrupted')}</Badge>}
-      {stack.self ? <Badge tone="info">{t('stacks.self')}</Badge> : !stack.managed && <Badge>{t('stacks.outside')}</Badge>}
+      {stack.self ? <Badge >{t('stacks.self')}</Badge> : !stack.managed && <Badge>{t('stacks.outside')}</Badge>}
     </>
   )
 }
@@ -116,7 +117,7 @@ export function DeleteStack({ name, onClose, onDone }: DeleteStackProps) {
   if (query.loading) {
     return (
       <ModalBody>
-        <p className="py-6 text-sm text-muted">{t('common.loading')}</p>
+        <LinesSkeleton />
       </ModalBody>
     )
   }

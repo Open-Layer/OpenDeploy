@@ -31,19 +31,10 @@ async function refuse(page: Page, kind: 'stacks' | 'containers', code: string): 
           : route.abort(),
     )
   }
-  await page.route('**/api/v1/servers/1/stacks/check', (route) => route.fulfill({ json: { services: [], removed: [], missing: [], unset: [], disabled: [], access: [] } }))
+  await page.route('**/api/v1/servers/1/stacks/check', (route) => route.fulfill({ json: { services: [], removed: [], missing: [], ports: [], unset: [], disabled: [], access: [] } }))
 }
 
 test.beforeEach(({ page }) => slowDown(page))
-
-test('the form of the catalog goes to the name that is taken', async ({ page }) => {
-  await refuse(page, 'stacks', 'stack.name_taken')
-  await page.goto('/catalog')
-  await page.getByRole('button', { name: 'Install Gitea' }).click()
-  await page.getByRole('button', { name: 'Install', exact: true }).click()
-  await expect(page.getByText('Another stack has this name.')).toBeVisible()
-  await expect(page.getByLabel('Name', { exact: true })).toBeFocused()
-})
 
 test('the form of a container goes to the name that is taken, in its part', async ({ page }) => {
   await refuse(page, 'containers', 'container.name_taken')
@@ -67,7 +58,7 @@ test('the form of a repository goes to the name that is taken', async ({ page })
   const account = (await added.json()) as { id: number }
   try {
     await page.goto('/stacks/_git')
-    await page.getByLabel('Where the code is').selectOption('Focus')
+    await page.getByRole('radio', { name: 'Gitea' }).check()
     await page.getByRole('button', { name: /acme\/focus/ }).click()
     const application = page.getByRole('group', { name: 'Application' })
     await expect(application.getByLabel('Name')).toHaveValue('focus')

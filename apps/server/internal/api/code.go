@@ -29,6 +29,7 @@ type UploadedCode struct {
 	Dockerfile bool     `json:"dockerfile"`
 	Ports      []int    `json:"ports" doc:"The ones that its Dockerfile exposes."`
 	Language   string   `json:"language" enum:",go,python,ruby,php,java,scala,node,dotnet" doc:"What the application is written in, by its files. Empty when the panel does not recognize it."`
+	Builders   []string `json:"builders" doc:"The ones that can build it without a Dockerfile, by the names of its files, with the best one first: railpack and heroku. They are for the builder of the repository of a stack. Empty when the panel recognizes nothing."`
 }
 
 // CodeFile is a file of an application.
@@ -82,7 +83,7 @@ func uploadedOf(ctx context.Context, code uploads.Code, folder string) (Uploaded
 	paths := code.Files()
 	return UploadedCode{
 		Hash: code.Hash, Files: len(paths), Size: code.Size(), Paths: shown(paths), Folders: shown(look.Folders),
-		Compose: look.Compose, Dockerfile: look.Dockerfile, Ports: append([]int{}, look.Ports...), Language: look.Language,
+		Compose: look.Compose, Dockerfile: look.Dockerfile, Ports: append([]int{}, look.Ports...), Language: look.Language, Builders: append([]string{}, look.Builders...),
 	}, nil
 }
 

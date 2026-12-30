@@ -130,15 +130,13 @@ func TestTheTemplatesOfTheProject(t *testing.T) {
 	}
 }
 
-// The example of the guide is a template that somebody can paste.
-func TestTheExampleOfTheGuide(t *testing.T) {
-	guide, err := os.ReadFile("../../../../docs/catalog.md")
+// The example has every kind of field that a template can have.
+func TestTheExample(t *testing.T) {
+	example, err := os.ReadFile("testdata/example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, example, _ := strings.Cut(string(guide), "```yaml\n")
-	example, _, _ = strings.Cut(example, "```")
-	made, err := newService(t).Create(context.Background(), "", example)
+	made, err := newService(t).Create(context.Background(), "", string(example))
 	if err != nil || made.Name != "My site" || len(made.About.Questions) != 4 {
 		t.Errorf("%+v, %v", made, err)
 	}

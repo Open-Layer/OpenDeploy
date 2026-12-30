@@ -1,6 +1,6 @@
 # Several servers
 
-The panel manages the Docker of its own server, and the Docker or the [Podman](podman.md) of other servers that it enters with SSH. Nothing is installed on them, and the panel opens no port. The decision and its reasons are in [ADR 0011](adr/0011-several-servers.md).
+The panel manages the Docker of its own server, and the Docker or the [Podman](podman.md) of other servers that it enters with SSH. The panel installs nothing on them, unless an administrator asks for Docker or Podman, and it opens no port. The decision and its reasons are in [ADR 0011](adr/0011-several-servers.md).
 
 With one server, the panel does not ask for one. With more, the side menu has a list to choose the server, and **Servers** shows how all of them are.
 
@@ -10,7 +10,7 @@ With one server, the panel does not ask for one. With more, the side menu has a 
 |---|---|---|---|---|
 | See the server and what it has | Yes | Yes | Yes | It does not exist for them |
 | Change what it has | Yes | Yes | No | No |
-| Add, edit, restart and delete servers | Yes | No | No | No |
+| Add, edit, restart and delete servers, and install Docker or Podman | Yes | No | No | No |
 | Open a terminal of the server | Yes | No | No | No |
 | Users, registries and templates | Yes | No | No | No |
 
@@ -39,13 +39,33 @@ The server needs SSH, and an address that the panel can reach. It can have Docke
    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-5. **Add the server**. The panel does the same test, and only adds a server that it can enter.
+5. **Add the server**. The panel does the same test, and only adds a server that it can enter. When the server has no Docker or Podman, you can choose [one to install](#install-docker-or-podman).
+
+## Install Docker or Podman
+
+On a server that has none, the panel can install one of them. Choose it when you add the server, or later in its **Dashboard**. The decision and its reasons are in [ADR 0038](adr/0038-install-the-engine.md).
+
+- **Docker** comes from [the script of Docker](https://docs.docker.com/engine/install/). If the panel does not enter as `root`, its user enters the group `docker`, which has the same power.
+- **Podman** comes from the packages of the system. If the panel does not enter as `root`, the containers are of its user, without root. The [guide of Podman](podman.md) says what changes.
+- The panel offers what works on each system:
+
+  | System | Docker | Podman |
+  |---|---|---|
+  | Debian | 11 or later | 12 or later |
+  | Ubuntu | 22.04 or later | 24.04 or later |
+  | Fedora | 40 or later | 40 or later |
+  | RHEL, Rocky Linux, AlmaLinux and Oracle Linux | 8 or later | 9 or later |
+  | CentOS Stream | 9 or later | 9 or later |
+
+- It needs to enter as `root`, or with a user whose `sudo` does not ask for a password. With another one, the panel shows a command to run on the server.
+- It takes some minutes, and goes on if you leave the page. A server that is updating itself makes it wait.
+- It stops on a server with Kubernetes, and never changes the firewall or SSH. The panel has no button to remove what it installed.
 
 ## What the panel says about a server
 
 | What it says | What to do |
 |---|---|
-| **Without Docker or Podman** | Install one of them on the server, as the guide of [Docker](https://docs.docker.com/engine/install/) or of [Podman](https://podman.io/docs/installation) says. The panel shows the processor, the memory and the disk meanwhile. It finds it by itself, and then its pages appear. |
+| **Without Docker or Podman** | [Install one of them](#install-docker-or-podman) from the panel, or do it on the server as the guide of [Docker](https://docs.docker.com/engine/install/) or of [Podman](https://podman.io/docs/installation) says. The panel shows the processor, the memory and the disk meanwhile. It finds it by itself, and then its pages appear. |
 | **This user cannot use Docker** | Add the user to the group `docker`, and choose **Look again**. |
 | **Docker is installed, and it does not run**, or **Podman** | Start it on the server. For Podman, the panel shows the command that [turns its socket on](podman.md#add-a-server-with-podman). |
 | **SSH does not let the panel reach Docker** | The configuration of SSH closes the way. It needs `AllowStreamLocalForwarding` and `AllowTcpForwarding`, both with `yes` or `local`. They are open in most systems, and Alpine Linux closes the second one. |
@@ -59,7 +79,7 @@ The server needs SSH, and an address that the panel can reach. It can have Docke
 
 - There is one for each server, which stays open. The panel asks every 15 seconds whether the server is there, and connects again when it is lost.
 - A deployment waits up to one minute for a connection that is lost in the middle, and goes on when it is back. After that, the stack says that it was interrupted. Deploy it again to finish it.
-- On the other servers, the panel only runs two fixed commands. They read what the system is, whether it has Docker or Podman, and how much processor, memory and disk it uses. Everything else goes to the API of that engine, and to the terminal when somebody opens it.
+- On the other servers, the panel runs two fixed commands by itself. They only read what the system is, whether it has Docker or Podman, and how much processor, memory and disk it uses. Another one [installs Docker or Podman](#install-docker-or-podman) when an administrator asks for it. Everything else goes to the API of that engine, and to the terminal when somebody opens it.
 - With a password, the panel says it only after it checks the fingerprint of the server. Another address, port or user needs the password again.
 
 ## Terminal of a server
@@ -100,5 +120,5 @@ The server needs SSH, and an address that the panel can reach. It can have Docke
 
 - Reach a server that is behind a router or another server.
 - Use private keys that somebody has, or enter a server that asks for a second factor in SSH.
-- Install Docker or Podman.
+- Remove or update the Docker or the Podman of a server.
 - Move a stack from one server to another, or connect the networks of two servers.

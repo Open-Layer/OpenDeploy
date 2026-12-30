@@ -20,7 +20,7 @@ export function CardHeader({ title, icon, aside, level = 2 }: CardHeaderProps) {
   return (
     <div className="flex items-center gap-3 px-5 pt-4">
       {icon && <span className="text-faint">{icon}</span>}
-      <Heading className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">{title}</Heading>
+      <Heading className="min-w-0 flex-1 truncate text-sm font-medium text-muted">{title}</Heading>
       {/* A button is taller than the title. It must not make the header taller. */}
       {aside && <div className="-my-2 flex shrink-0 items-center">{aside}</div>}
     </div>
@@ -31,8 +31,8 @@ export function CardHeader({ title, icon, aside, level = 2 }: CardHeaderProps) {
 export function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
   return (
     <Card className="p-5">
-      <h2 className="text-[15px] font-semibold tracking-tight text-ink">{title}</h2>
-      {help && <p className="mt-1 text-[13px] text-muted">{help}</p>}
+      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+      {help && <p className="mt-1 text-sm text-muted">{help}</p>}
       <div className="mt-4 flex flex-col gap-4">{children}</div>
     </Card>
   )

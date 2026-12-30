@@ -6,12 +6,12 @@ import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
-import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
+import { Code, Fact, FactLine, Facts } from '../components/ui/Facts.tsx'
 import { CheckField, FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LinesSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { Pairs, ResourceCard, UsedBy } from '../components/ui/Resource.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
@@ -22,7 +22,7 @@ import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { PortsView } from '../networks/PortsView.tsx'
 import { buildPath } from '../router/match.ts'
-import { Link } from '../router/router.tsx'
+import { Link, useSearch } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 
@@ -126,7 +126,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
                 spellCheck={false}
               />
             </div>
-            <p className="mt-2 text-[13px] text-muted">{t('networks.rangeHelp')}</p>
+            <p className="mt-2 text-sm text-muted">{t('networks.rangeHelp')}</p>
           </div>
         )}
         <CheckField label={t('networks.internal')} help={t('networks.internalHelp')} checked={internal} onChange={(event) => setInternal(event.target.checked)} />
@@ -162,7 +162,7 @@ function ConnectForm({ network, connected, onDone }: { network: string; connecte
     setErrors(noErrors)
     try {
       await call('networksConnect', { path: { id: network }, body: { container, aliases: alias.trim() === '' ? [] : [alias.trim()] } })
-      toast.success(t('networks.connected', { container }))
+      toast.seen(t('networks.connected', { container }))
       setAlias('')
       onDone()
     } catch (error) {
@@ -171,7 +171,7 @@ function ConnectForm({ network, connected, onDone }: { network: string; connecte
     setBusy(false)
   }
   if (containers.data && free.length === 0) {
-    return <p className="text-[13px] text-muted">{t('networks.allConnected')}</p>
+    return <p className="text-sm text-muted">{t('networks.allConnected')}</p>
   }
   return (
     <form onSubmit={submit} className="flex flex-wrap items-start gap-3" noValidate>
@@ -213,7 +213,7 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
   if (!network) {
     return (
       <ModalBody>
-        {query.error ? <LoadError error={query.error} onRetry={query.reload} /> : <p className="py-6 text-sm text-muted">{t('common.loading')}</p>}
+        {query.error ? <LoadError plain error={query.error} onRetry={query.reload} /> : <LinesSkeleton />}
       </ModalBody>
     )
   }
@@ -228,7 +228,7 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
     setBusy(container)
     try {
       await call('networksDisconnect', { path: { id: network.id, container } })
-      toast.success(t('networks.disconnected', { container }))
+      toast.seen(t('networks.disconnected', { container }))
     } catch (error) {
       toast.failure(error)
     }
@@ -247,8 +247,10 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
             <ul>
               {network.subnets.map((subnet) => (
                 <li key={subnet.range}>
-                  <Code>{subnet.range}</Code>
-                  {subnet.gateway && <span className="text-muted"> · {t('networks.gatewayOf', { address: subnet.gateway })}</span>}
+                  <FactLine>
+                    <Code>{subnet.range}</Code>
+                    {subnet.gateway && <span className="text-muted">{t('networks.gatewayOf', { address: subnet.gateway })}</span>}
+                  </FactLine>
                 </li>
               ))}
             </ul>
@@ -265,7 +267,7 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
       <section>
         <h3 className="mb-2 text-sm font-medium text-ink">{t('networks.members')}</h3>
         {network.usedBy.length === 0 ? (
-          <p className="text-[13px] text-muted">{t('networks.noMembers')}</p>
+          <p className="text-sm text-muted">{t('networks.noMembers')}</p>
         ) : (
           <ul className="divide-y divide-line rounded-lg border border-line">
             {network.usedBy.map((name) => {
@@ -277,7 +279,7 @@ function InspectDialog({ id, onDone }: { id: string; onDone: () => void }) {
                   </Link>
                   <span className="font-mono text-xs text-muted">{member ? member.ipv4Address || member.ipv6Address : t('networks.notRunning')}</span>
                   {member?.self ? (
-                    <Badge tone="info">{t('containers.self')}</Badge>
+                    <Badge>{t('containers.self')}</Badge>
                   ) : (
                     editable && (
                       <Button size="sm" variant="ghost" disabled={busy === name} onClick={() => void disconnect(name)} aria-label={t('networks.disconnectName', { container: name })}>
@@ -325,7 +327,7 @@ export function NetworksPage({ tab = 'networks' }: { tab?: 'networks' | 'ports' 
   )
   return tab === 'ports' ? (
     <>
-      <PageHeader title={t('networks.title')} subtitle={t('ports.subtitle')} />
+      <PageHeader title={t('networks.title')} />
       {tabs}
       <PortsView />
     </>
@@ -343,7 +345,7 @@ function NetworkList({ tabs }: { tabs: ReactNode }) {
     { refreshMs: 30_000 },
   )
   useRefreshOn('network container', list.reload)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSearch()
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   const write = can('resources.write')
@@ -400,7 +402,7 @@ function NetworkList({ tabs }: { tabs: ReactNode }) {
                         (network.predefined || network.internal || network.stack !== '') && (
                           <>
                             {network.predefined && <Badge>{t('networks.predefined')}</Badge>}
-                            {network.internal && <Badge tone="info">{t('networks.internalShort')}</Badge>}
+                            {network.internal && <Badge>{t('networks.internalShort')}</Badge>}
                             {network.stack !== '' && <Badge>{network.stack}</Badge>}
                           </>
                         )

@@ -69,7 +69,7 @@ A file of a project, as `.vscode/mcp.json`, goes to the repository with the rest
 
 These programs refuse a certificate that nobody signed, as the one that the panel makes for itself.
 
-- The best way is [a domain for the panel](domains.md#a-domain-for-the-panel).
+- The best way is [a certificate of yours](../deploy/README.md#the-certificate) for the panel.
 - Without one, copy the certificate of the panel from its server to your computer, and compare its fingerprint [as the guide says](../deploy/README.md#the-certificate):
 
   ```bash
@@ -99,11 +99,9 @@ For what is not in a repository, the agent uploads the files, and for each chang
 | Stacks | See, check, create, change, start, stop, go back to a release, delete |
 | Repositories | See the accounts and the branches, look at what a repository has, build it and deploy it |
 | Code | Upload the files that it wrote, without a repository, change some of them, and deploy them |
-| Catalog | See the templates and use them |
 | Containers | See them, their logs and what they use; start, stop and delete them |
 | Sandboxes | Open and close them, run commands, write and read files |
 | The server | See its resources, the ports in use, the images that are old and the problems |
-| Domains | See them, give one to an application and take it away |
 
 - It cannot delete volumes, or accept that the code of a repository or of a file has access to the server. A person does it in the panel.
 - It has no tool for the users, the tokens, the servers, the backups, the registries or the notifications. No token can change who enters the panel. The rest is in [the API](api.md), for the tokens that can do it.

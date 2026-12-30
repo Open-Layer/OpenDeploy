@@ -38,7 +38,7 @@ function Picks<Value extends string | number>({ label, error, options, chosen, o
           onChange={(event) => onChange(event.target.checked ? [...chosen, option.value] : chosen.filter((value) => value !== option.value))}
         />
       ))}
-      {error && <p className="text-[13px] text-danger">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
     </fieldset>
   )
 }
@@ -198,7 +198,7 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
             <TextField label={t('notifications.form.from')} name="from" value={sender} onChange={(event) => setFrom(event.target.value)} error={errors.fields.from} placeholder="panel@example.com" inputMode="email" {...plain} />
             {people.length > 0 && (
               <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-[13px] font-medium text-ink">{t('notifications.form.users')}</legend>
+                <legend className="mb-2 text-sm font-medium text-ink">{t('notifications.form.users')}</legend>
                 <div className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-lg border border-line p-3">
                   {people.map((user) => (
                     <CheckField
@@ -211,7 +211,7 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
                     />
                   ))}
                 </div>
-                <p className={cx('text-[13px]', errors.fields.users ? 'text-danger' : 'text-muted')}>{errors.fields.users ?? t('notifications.form.usersHelp')}</p>
+                <p className={cx('text-sm', errors.fields.users ? 'text-danger' : 'text-muted')}>{errors.fields.users ?? t('notifications.form.usersHelp')}</p>
               </fieldset>
             )}
             <TextField label={t('notifications.form.to')} name="to" value={to} onChange={(event) => setTo(event.target.value)} error={errors.fields.to} help={t('notifications.form.toHelp')} placeholder="ana@example.com, luis@example.com" inputMode="email" {...plain} optional={users.length > 0} />
@@ -220,7 +220,7 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
 
         {kind === 'telegram' && (
           <>
-            <ol className="flex list-decimal flex-col gap-1 rounded-lg bg-raised py-3 pr-4 pl-8 text-[13px] text-muted">
+            <ol className="flex list-decimal flex-col gap-1 rounded-lg bg-raised py-3 pr-4 pl-8 text-sm text-muted">
               <li>{t('notifications.telegram.create')}</li>
               <li>{t('notifications.telegram.write')}</li>
               <li>{t('notifications.telegram.find')}</li>
@@ -258,7 +258,7 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
               </Button>
               <div role="status">
                 {chats && (chats.found.length === 0 ? (
-                  <p className="text-[13px] text-muted">{t('notifications.telegram.nobody', { bot: chats.bot })}</p>
+                  <p className="text-sm text-muted">{t('notifications.telegram.nobody', { bot: chats.bot })}</p>
                 ) : (
                   <ul aria-label={t('notifications.telegram.found')} className="flex flex-col gap-1.5">
                     {chats.found.map((one) => (
@@ -270,7 +270,7 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
                             setChat(one.id)
                             setChatTitle(one.title)
                           }}
-                          className={cx('flex w-full cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-left text-[13px] transition-colors hover:bg-raised', one.id === chat ? 'border-accent text-ink' : 'border-line text-muted')}
+                          className={cx('flex w-full cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-raised', one.id === chat ? 'border-accent text-ink' : 'border-line text-muted')}
                         >
                           <span className="min-w-0 flex-1 truncate font-medium text-ink">{one.title}</span>
                           <span className="shrink-0">{t(one.kind === 'private' ? 'notifications.telegram.person' : one.kind === 'channel' ? 'notifications.telegram.channel' : 'notifications.telegram.group')}</span>
@@ -315,7 +315,7 @@ export function ChannelForm({ channel, people, onClose, onDone }: FormProps) {
         </div>
         <div role="status">
           {sent && (
-            <p className="flex items-center gap-2 rounded-lg bg-ok-soft px-3.5 py-3 text-[13px] font-medium text-ok">
+            <p className="flex items-center gap-2 rounded-lg bg-ok-soft px-3.5 py-3 text-sm font-medium text-ok">
               <CheckIcon className="size-4 shrink-0" />
               {t('notifications.form.sent')}
             </p>

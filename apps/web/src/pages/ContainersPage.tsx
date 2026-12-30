@@ -19,11 +19,14 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { MoveToProject } from '../projects/MoveToProject.tsx'
 import { moveAction, ProjectFilter, useProjects } from '../projects/state.tsx'
+import { useAddressed, useSearch } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { useUpdating } from '../updates/state.tsx'
 
-type Filter = 'all' | 'running' | 'stopped'
+const filters = ['all', 'running', 'stopped'] as const
+type Filter = (typeof filters)[number]
+const orders: readonly Order[] = ['name', 'cpu', 'memory']
 
 /** The containers of the server. */
 export function ContainersPage() {
@@ -37,16 +40,16 @@ export function ContainersPage() {
   )
   useRefreshOn('container', list.reload)
   const { busy, run } = useControls(list.reload)
-  const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
-  const [order, setOrder] = useState<Order>('name')
+  const [search, setSearch] = useSearch()
+  const [filter, setFilter] = useAddressed<Filter>('state', 'all', filters)
+  const [order, setOrder] = useAddressed<Order>('order', 'name', orders)
   const [usage, setUsage] = useState<ContainersUsage>()
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<ContainerSummary>()
   const [moving, setMoving] = useState<string>()
   const projects = useProjects()
   const updating = useUpdating(list.reload)
-  const [project, setProject] = useState('')
+  const [project, setProject] = useAddressed<string>('project', '')
 
   const all = list.data ?? []
   const found = all.filter((item) => matches(search, item.name, item.image, item.stack, item.service) && projects.isIn(project, projects.ofContainer(item)))
@@ -63,7 +66,6 @@ export function ContainersPage() {
     <>
       <PageHeader
         title={t('containers.title')}
-        subtitle={t('containers.subtitle')}
         actions={
           can('resources.write') &&
           list.data && (
@@ -107,7 +109,7 @@ export function ContainersPage() {
               ]}
             />
             <div className="flex items-center gap-2">
-              <span aria-hidden="true" className="text-[13px] text-muted">
+              <span aria-hidden="true" className="text-sm text-muted">
                 {t('containers.order.label')}
               </span>
               <Choices<Order>
@@ -155,9 +157,12 @@ export function ContainersPage() {
       {updating.dialog}
       <Modal open={creating} onClose={() => setCreating(false)} title={t('containers.createTitle')} size="xl">
         <ContainerForm
+          projects={projects}
+          project={project}
           onClose={() => setCreating(false)}
           onDone={(name) => {
             setCreating(false)
+            projects.reload()
             toast.success(t('containers.created', { name }))
             list.reload()
           }}

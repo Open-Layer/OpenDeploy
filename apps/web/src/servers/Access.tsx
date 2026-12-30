@@ -57,7 +57,7 @@ export function AccessFields({ value, onChange, error, help, disabled }: AccessF
         disabled={disabled}
       />
       {!value.admin && (
-        <div className="grid grid-cols-1 gap-3 border-l-2 border-line pl-4">
+        <div className="grid grid-cols-1 gap-3 pl-4">
           {list.map((server) => (
             <SelectField<ServerRole['role'] | ''>
               key={server.id}
@@ -75,22 +75,20 @@ export function AccessFields({ value, onChange, error, help, disabled }: AccessF
 }
 
 /** What a user can do, in a few words. */
-export function RoleBadges({ user, tone = 'neutral' }: { user: User; tone?: 'neutral' | 'info' }) {
+export function RoleBadges({ user }: { user: User }) {
   const { t } = useI18n()
   const { list, several, nameOf } = useServers()
   if (user.admin) {
-    return <Badge tone={tone}>{t('roles.admin')}</Badge>
+    return <Badge>{t('roles.admin')}</Badge>
   }
   const shown = user.roles.flatMap(({ server, role }) => {
     const found = list.find(({ id }) => id === server)
-    return found ? [{ server, text: several ? `${t(`roles.${role}`)} · ${nameOf(found)}` : t(`roles.${role}`) }] : []
+    return found ? [{ server, text: several ? t('users.roleAt', { role: t(`roles.${role}`), name: nameOf(found) }) : t(`roles.${role}`) }] : []
   })
   if (shown.length === 0) {
     return <Badge tone="warn">{t('users.noServers')}</Badge>
   }
   return shown.map(({ server, text }) => (
-    <Badge key={server} tone={tone}>
-      {text}
-    </Badge>
+    <Badge key={server}>{text}</Badge>
   ))
 }

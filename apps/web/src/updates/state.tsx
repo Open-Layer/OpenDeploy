@@ -6,6 +6,7 @@ import { DownloadIcon, RestartIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { FormError } from '../components/ui/Field.tsx'
 import type { Action } from '../components/ui/Menu.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
@@ -83,7 +84,7 @@ function RenewContainers({ containers, onClose, onDone }: { containers: readonly
         </ul>
         {step && 'image' in step && <PullStatus image={step.image} state={step.state} />}
         {step && 'container' in step && (
-          <p role="status" className="rounded-lg bg-raised px-4 py-3 text-[13px] text-ink">
+          <p role="status" className="rounded-lg bg-raised px-4 py-3 text-sm text-ink">
             {t('updates.replacing', { name: step.container })}
           </p>
         )}
@@ -154,13 +155,14 @@ function Check({ images, about, className, onChecked }: CheckProps) {
     setChecking(false)
   }
   return (
-    <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted', className)}>
+    <div className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted', className)}>
       <div className="min-w-0">
         <p>
           {/* A badge next to the name says that there is a newer one, and the problem why it is unknown. */}
-          {[known.state === 'current' || known.state === 'waiting' ? t(`updates.states.${known.state}`) : '', known.checkedAt && t('updates.checkedAt', { when: formatDateTime(locale, known.checkedAt) })]
-            .filter(Boolean)
-            .join(' · ')}
+          <FactLine>
+            {(known.state === 'current' || known.state === 'waiting') && t(`updates.states.${known.state}`)}
+            {known.checkedAt && t('updates.checkedAt', { when: formatDateTime(locale, known.checkedAt) })}
+          </FactLine>
         </p>
         {known.problems.map(({ image, problem }) => (
           <p key={image} role={asked ? 'alert' : undefined} className="wrap-anywhere">

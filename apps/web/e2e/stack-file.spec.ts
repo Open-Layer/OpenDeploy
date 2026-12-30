@@ -120,7 +120,7 @@ test('a mistake in the file is explained next to its line', async ({ page }) => 
   // What Compose has and the panel does not do. Each one has its line.
   await review.click()
   await expect(problems.getByRole('listitem')).toHaveCount(2)
-  await expect(problems.getByRole('listitem').filter({ hasText: 'services.web.build' })).toContainText('Line 4 · The panel only builds an image from the repository of a stack.')
+  await expect(problems.getByRole('listitem').filter({ hasText: 'services.web.build' })).toContainText('Line 4: The panel only builds an image from the repository of a stack.')
   await expect.poll(() => lineOfCursor(file)).toBe(4)
   await problems.getByRole('button', { name: 'Line 7' }).click()
   await expect(file).toBeFocused()
@@ -129,7 +129,7 @@ test('a mistake in the file is explained next to its line', async ({ page }) => 
   // The panel has no folder of the project, so a path has to be complete.
   await file.fill('services:\n  web:\n    image: nginx\n    volumes:\n      - ./data:/data\n')
   await review.click()
-  await expect(problems).toContainText('Line 5 · Write the complete path of the server, as /srv/data.')
+  await expect(problems).toContainText('Line 5: Write the complete path of the server, as /srv/data.')
 
   // Something that is not YAML.
   await file.fill('services:\n  web:\n    image: "nginx\n')

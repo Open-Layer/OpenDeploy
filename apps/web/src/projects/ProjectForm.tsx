@@ -52,7 +52,7 @@ export function ProjectForm({ project, onClose, onDone }: { project?: Project; o
           maxLength={500}
           rows={3}
         />
-        {!project && <p className="text-[13px] text-muted">{t('projects.form.network')}</p>}
+        {!project && <p className="text-sm text-muted">{t('projects.form.network')}</p>}
       </ModalBody>
       <ModalFooter>
         <Button onClick={onClose}>{t('common.cancel')}</Button>

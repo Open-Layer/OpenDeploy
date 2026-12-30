@@ -77,7 +77,7 @@ function Codes({ codes, session, onClose }: { codes: readonly string[]; session:
           {t('secondFactor.codesBody')}
         </p>
         <div className="flex items-start gap-2 rounded-lg border border-line bg-raised p-3">
-          <ul aria-label={t('secondFactor.codes')} className="grid flex-1 grid-cols-1 gap-x-4 gap-y-1.5 font-mono text-[13px] text-ink sm:grid-cols-2">
+          <ul aria-label={t('secondFactor.codes')} className="grid flex-1 grid-cols-1 gap-x-4 gap-y-1.5 font-mono text-xs text-ink sm:grid-cols-2">
             {codes.map((code) => (
               <li key={code}>{code}</li>
             ))}
@@ -148,7 +148,7 @@ function StartDialog({ session, onClose, onDone }: DialogProps) {
           <div className="flex justify-center">
             <QrCode text={pairing.address} label={t('secondFactor.qr')} />
           </div>
-          <div className="flex flex-col gap-1 text-[13px]">
+          <div className="flex flex-col gap-1 text-sm">
             <p className="text-muted">
               {t('secondFactor.byHand')}{' '}
               <a href={pairing.address} className="font-medium text-accent hover:underline">
@@ -249,7 +249,7 @@ export function SecondFactorSection({ session }: { session: Session }) {
       {error && !data && <FormError message={problem(error.code)} />}
       {data && !data.enabled && (
         <div>
-          <Button variant="primary" onClick={() => setDialog('start')}>
+          <Button onClick={() => setDialog('start')}>
             {t('secondFactor.start')}
           </Button>
         </div>

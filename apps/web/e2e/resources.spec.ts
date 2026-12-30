@@ -85,7 +85,7 @@ test('a volume is created, used and deleted', async ({ page }) => {
   await expect(dialog).toBeHidden()
 
   const card = page.getByRole('group', { name, exact: true })
-  await expect(card).toContainText('No container uses it.')
+  await expect(card).toContainText('No container uses it')
   await runContainer(`${run}-user`, { binds: [`${name}:/data`], command: ['sh', '-c', 'dd if=/dev/zero of=/data/file bs=1024 count=2048; exec sleep 600'] })
   // The page learns it by itself.
   await expect(card.getByRole('link', { name: `${run}-user` })).toBeVisible()
@@ -100,8 +100,8 @@ test('a volume is created, used and deleted', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Cancel' }).click()
 
   await removeContainers(`${run}-user`)
-  await expect(card).toContainText('No container uses it.')
-  await expect(card).toContainText('2.00 MiB')
+  await expect(card).toContainText('No container uses it')
+  await expect(card).toContainText('2 MiB')
   await card.getByRole('button', { name: `Actions for ${name}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await expect(dialog).toContainText('All its data is deleted.')
@@ -215,13 +215,14 @@ test('the ports in use say which containers cannot run at the same time', async 
     await page.getByRole('link', { name: 'Ports in use' }).click()
     await page.getByRole('searchbox').fill(port)
     const used = page.getByRole('row').filter({ hasText: `Conflict with ${second}` })
-    await expect(used).toContainText('In use')
     await expect(used).toContainText('127.0.0.1')
+    await expect(used).not.toContainText('Reserved')
     await expect(page.getByRole('row').filter({ hasText: `Conflict with ${first}` })).toContainText('Reserved')
     // The page follows what happens in the server.
     await docker('DELETE', `/containers/${second}?force=1`)
     await expect(used).toBeHidden()
-    await expect(page.getByRole('row').filter({ hasText: first })).toContainText('In use')
+    await expect(page.getByRole('row').filter({ hasText: first })).toBeVisible()
+    await expect(page.getByText(/^\d+ ports? with a conflict$/)).toBeHidden()
   } finally {
     await docker('DELETE', `/containers/${first}?force=1`)
     await docker('DELETE', `/containers/${second}?force=1`)

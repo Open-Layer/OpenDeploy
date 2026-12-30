@@ -40,17 +40,17 @@ export function AgentsPage() {
                 <Badge>{t(`tokens.scopes.${created.token.scope}`)}</Badge>
               </p>
               <div className="flex items-start gap-2">
-                <p className="min-w-0 flex-1 self-center font-mono text-[13px] break-all text-ink">{created.text}</p>
+                <p className="min-w-0 flex-1 self-center font-mono text-xs break-all text-ink">{created.text}</p>
                 <CopyButton text={created.text} label={t('tokens.copy')} />
               </div>
-              <p className="text-[13px] text-muted">{t('tokens.createdBody')}</p>
+              <p className="text-sm text-muted">{t('tokens.createdBody')}</p>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button variant={created ? undefined : 'primary'} onClick={() => setCreating(true)}>
               {t(created ? 'agents.token.another' : 'agents.token.create')}
             </Button>
-            <Link to="/settings" className="text-[13px] font-medium text-accent hover:underline">
+            <Link to="/settings" className="text-sm font-medium text-accent hover:underline">
               {t('agents.token.list')}
             </Link>
           </div>
@@ -65,7 +65,7 @@ export function AgentsPage() {
             options={clientIds.map((value) => ({ value, label: t(`agents.connect.clients.${value}`) }))}
           />
           <div className="flex flex-col gap-1.5">
-            <p className="text-[13px] text-muted">
+            <p className="text-sm text-muted">
               {client === 'another' ? t('agents.connect.address') : setup.file === '' ? t('agents.connect.command') : t('agents.connect.file', { file: setup.file })}
             </p>
             <div className="flex items-start gap-2 rounded-lg bg-raised p-3">
@@ -74,10 +74,10 @@ export function AgentsPage() {
               </pre>
               <CopyButton text={setup.text} label={t('agents.connect.copy')} />
             </div>
-            {!created && setup.hasToken && <p className="text-[13px] text-muted">{t('agents.connect.noToken', { word: noToken })}</p>}
-            {!setup.hasToken && <p className="text-[13px] text-muted">{t('agents.connect.asks')}</p>}
+            {!created && setup.hasToken && <p className="text-sm text-muted">{t('agents.connect.noToken', { word: noToken })}</p>}
+            {!setup.hasToken && <p className="text-sm text-muted">{t('agents.connect.asks')}</p>}
           </div>
-          {window.location.protocol === 'https:' && <p className="text-[13px] text-muted">{t('agents.connect.certificate')}</p>}
+          {window.location.protocol === 'https:' && <p className="text-sm text-muted">{t('agents.connect.certificate')}</p>}
         </Section>
 
         <Section title={t('agents.abilities.title')}>

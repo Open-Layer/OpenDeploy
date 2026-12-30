@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { ContainerSummary, Project, StackSummary } from '../api/schema.ts'
 import { canJoin, finderOf, healthOf, isIn, itemsOf } from './projects.ts'
 
-const project = (more: Partial<Project>): Project => ({ id: 1, name: 'Shop', description: '', network: 'shop', stacks: [], containers: [], createdAt: '', updatedAt: '', ...more })
+const project = (more: Partial<Project>): Project => ({ id: 1, name: 'Shop', prefix: 'shop', description: '', network: 'shop', stacks: [], containers: [], createdAt: '', updatedAt: '', ...more })
 const container = (name: string, more: Partial<ContainerSummary> = {}): ContainerSummary => ({
   createdAt: '', health: '', id: name, image: 'nginx', imageId: '', name, networks: [], ports: [], pod: '', stack: '', self: false, service: '', state: 'running', status: '', ...more,
 })

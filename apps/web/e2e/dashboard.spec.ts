@@ -18,7 +18,11 @@ test('the dashboard follows the server', async ({ page }) => {
   await expect(server.getByRole('group', { name: 'Memory' })).toContainText(/\d+% of \d|This system does not report it\./)
   await expect(server.getByRole('img', { name: 'Use of the processor in the last minutes' })).toBeVisible()
 
-  await expect(server.getByRole('group', { name: 'Panel' }).getByRole('status')).toContainText('Working')
+  // The panel only speaks of itself when it does not work.
+  await expect(server.getByRole('group', { name: 'Panel' })).toHaveCount(0)
+  await page.route('**/api/v1/health', (route) => route.fulfill({ status: 503, json: { code: 'health.unavailable', title: 'Service Unavailable', status: 503, detail: '' } }))
+  await page.reload()
+  await expect(server.getByRole('group', { name: 'Panel' }).getByRole('alert')).toContainText('Not working')
 })
 
 test('the dashboard counts the resources of Docker', async ({ page }) => {

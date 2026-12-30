@@ -4,8 +4,9 @@ import { useQuery } from '../api/query.ts'
 import type { VolumeEntry } from '../api/schema.ts'
 import { AlertIcon, DownloadIcon, FileIcon, LinkIcon, ProjectsIcon } from '../components/icons.tsx'
 import { Button, IconButton } from '../components/ui/Button.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { ModalBody } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
+import { LinesSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
@@ -38,7 +39,7 @@ function Steps({ path, onOpen }: { path: string; onOpen: (path: string) => void 
   const steps = [{ name: t('volumes.files.root'), path: '/' }, ...stepsOf(path)]
   return (
     <nav aria-label={t('volumes.files.where')}>
-      <ol className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[13px]">
+      <ol className="-mx-1 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm">
         {steps.map((step, index) => (
           <li key={step.path} className="flex min-w-0 items-center gap-1">
             {index > 0 && (
@@ -66,8 +67,8 @@ function Waiting() {
   const { t } = useI18n()
   return (
     <div role="status" className="flex flex-col gap-3">
-      <CardSkeleton />
-      <p className="text-[13px] text-muted">{t('volumes.files.first')}</p>
+      <LinesSkeleton />
+      <p className="text-sm text-muted">{t('volumes.files.first')}</p>
     </div>
   )
 }
@@ -94,7 +95,7 @@ function Entry({ entry, onOpen, onDownload }: { entry: VolumeEntry; onOpen: (() 
         <span className="min-w-0 flex-1 py-1.5 text-sm break-all text-ink">{name}</span>
       )}
       <span className="hidden w-20 shrink-0 text-right text-xs text-muted tabular-nums sm:block">{entry.kind === 'file' && formatBytes(locale, entry.size)}</span>
-      <span className="hidden w-40 shrink-0 text-right text-xs text-muted tabular-nums md:block" title={`${entry.mode} · ${entry.user}:${entry.group}`}>
+      <span className="hidden w-40 shrink-0 text-right text-xs text-muted tabular-nums md:block" title={`${entry.mode}, ${entry.user}:${entry.group}`}>
         {formatDateTime(locale, entry.changedAt)}
       </span>
       <span className="size-9 shrink-0">
@@ -132,10 +133,10 @@ function FolderView({ volume, path, onOpen }: { volume: string; path: string; on
   const download = useDownload(volume)
   const { data, error, reload } = useQuery(useCallback(() => call('volumesFiles', { path: { name: volume }, query: { path } }), [call, volume, path]))
   if (!data) {
-    return error ? <LoadError error={error} onRetry={reload} /> : <Waiting />
+    return error ? <LoadError plain error={error} onRetry={reload} /> : <Waiting />
   }
   if (data.entries.length === 0) {
-    return <p className="py-6 text-center text-[13px] text-muted">{t('volumes.files.empty')}</p>
+    return <p className="py-6 text-center text-sm text-muted">{t('volumes.files.empty')}</p>
   }
   return (
     <>
@@ -152,7 +153,7 @@ function FolderView({ volume, path, onOpen }: { volume: string; path: string; on
           )
         })}
       </ul>
-      {data.more && <p className="text-[13px] text-muted">{t('volumes.files.more', { count: data.entries.length })}</p>}
+      {data.more && <p className="text-sm text-muted">{t('volumes.files.more', { count: data.entries.length })}</p>}
     </>
   )
 }
@@ -163,13 +164,16 @@ function FileView({ volume, path }: { volume: string; path: string }) {
   const download = useDownload(volume)
   const { data, error, reload } = useQuery(useCallback(() => call('volumesFile', { path: { name: volume }, query: { path } }), [call, volume, path]))
   if (!data) {
-    return error ? <LoadError error={error} onRetry={reload} /> : <Waiting />
+    return error ? <LoadError plain error={error} onRetry={reload} /> : <Waiting />
   }
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto text-[13px] text-muted">
-          {formatBytes(locale, data.size)} · {formatDateTime(locale, data.changedAt)}
+        <p className="mr-auto text-sm text-muted">
+          <FactLine>
+            {formatBytes(locale, data.size)}
+            {formatDateTime(locale, data.changedAt)}
+          </FactLine>
         </p>
         <Button size="sm" disabled={download.busy} onClick={() => download.start(path)}>
           <DownloadIcon className="size-4" />
@@ -177,16 +181,16 @@ function FileView({ volume, path }: { volume: string; path: string }) {
         </Button>
       </div>
       {data.binary ? (
-        <p className="py-6 text-center text-[13px] text-muted">{t('volumes.files.binary')}</p>
+        <p className="py-6 text-center text-sm text-muted">{t('volumes.files.binary')}</p>
       ) : data.text === '' ? (
-        <p className="py-6 text-center text-[13px] text-muted">{t('volumes.files.emptyFile')}</p>
+        <p className="py-6 text-center text-sm text-muted">{t('volumes.files.emptyFile')}</p>
       ) : (
         <pre tabIndex={0} aria-label={path} className="max-h-[60vh] overflow-auto rounded-lg border border-line bg-raised p-3 font-mono text-xs leading-5 text-ink">
           {data.text}
         </pre>
       )}
       {data.cut && !data.binary && (
-        <p className="flex items-center gap-2 text-[13px] text-warn">
+        <p className="flex items-center gap-2 text-sm text-warn">
           <AlertIcon className="size-4 shrink-0" />
           {t('volumes.files.cut')}
         </p>

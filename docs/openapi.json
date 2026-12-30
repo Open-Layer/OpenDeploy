@@ -2511,6 +2511,30 @@
         ],
         "type": "object"
       },
+      "EngineChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "enum": [
+              "docker",
+              "podman"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "description": "The one of what the script says. Without it, it is English.",
+            "enum": [
+              "en",
+              "es"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine"
+        ],
+        "type": "object"
+      },
       "EngineComponent": {
         "properties": {
           "name": {
@@ -2695,6 +2719,46 @@
           "storageDriver",
           "version",
           "warnings"
+        ],
+        "type": "object"
+      },
+      "EngineInstallation": {
+        "properties": {
+          "detail": {
+            "description": "The end of what the script says.",
+            "type": "string"
+          },
+          "engine": {
+            "enum": [
+              "docker",
+              "podman"
+            ],
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why it ended without an engine. \"needs_root\": the user of SSH is not root, and sudo asks for a password. \"lost\": the connection ended in the middle, and it can go on there. \"failed\": the script stopped.",
+            "enum": [
+              "",
+              "needs_root",
+              "lost",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail",
+          "engine",
+          "problem",
+          "running",
+          "startedAt"
         ],
         "type": "object"
       },
@@ -4454,6 +4518,12 @@
             "pattern": "^[a-z0-9][a-z0-9_-]*$",
             "type": "string"
           },
+          "project": {
+            "description": "The project where the stack goes. It does not change the name: start it with the prefix of the project, so that another project can have the same program.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "pull": {
             "description": "Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image.",
             "type": "boolean"
@@ -5309,6 +5379,13 @@
             "description": "The name of the network that the panel created for it. It is empty for a project of before v1.1.0, and for one that was created while Docker did not answer.",
             "type": "string"
           },
+          "prefix": {
+            "description": "What the names of its new stacks and containers start with, before a hyphen, so that two projects can have the same program. The interface writes it. A client of the API sends the whole name.",
+            "examples": [
+              "shop"
+            ],
+            "type": "string"
+          },
           "stacks": {
             "description": "The names of its stacks. Their containers are in the project with them.",
             "items": {
@@ -5328,6 +5405,7 @@
           "id",
           "name",
           "network",
+          "prefix",
           "stacks",
           "updatedAt"
         ],
@@ -5793,6 +5871,13 @@
           "branch": {
             "type": "string"
           },
+          "builders": {
+            "description": "The ones that can build it without a Dockerfile, by the names of its files, with the best one first: railpack and heroku. They are for the builder of the repository of a stack. Empty when the panel recognizes nothing.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "commit": {
             "$ref": "#/components/schemas/Commit",
             "description": "The last one of the branch."
@@ -5849,6 +5934,7 @@
         "required": [
           "address",
           "branch",
+          "builders",
           "commit",
           "compose",
           "dockerfile",
@@ -6493,6 +6579,13 @@
           "fingerprint": {
             "type": "string"
           },
+          "installable": {
+            "description": "The engines that servers.installEngine can install there, when it has none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "rootless": {
             "description": "Whether the engine runs as a user that is not root.",
             "type": "boolean"
@@ -6507,6 +6600,7 @@
           "engineVersion",
           "engines",
           "fingerprint",
+          "installable",
           "rootless",
           "system"
         ],
@@ -6529,6 +6623,24 @@
             ],
             "type": "string"
           },
+          "installable": {
+            "description": "The engines that servers.installEngine can install there: \"docker\", \"podman\" or the two. Empty when the server has one, or when the panel does not know its system.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "installation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EngineInstallation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The installation of its engine that is running, or that did not work. Null when there is none."
+          },
           "port": {
             "type": "integer"
           },
@@ -6540,6 +6652,8 @@
         "required": [
           "access",
           "fingerprint",
+          "installable",
+          "installation",
           "port",
           "username"
         ],
@@ -6936,6 +7050,13 @@
             },
             "type": "array"
           },
+          "ports": {
+            "description": "The ports of the server that the file publishes and that a container of outside of the stack uses now. The deployment fails while it uses them.",
+            "items": {
+              "$ref": "#/components/schemas/StackPort"
+            },
+            "type": "array"
+          },
           "removed": {
             "description": "The services that the stack has now, and that the deployment would delete.",
             "items": {
@@ -6962,6 +7083,7 @@
           "commit",
           "disabled",
           "missing",
+          "ports",
           "removed",
           "services",
           "unset"
@@ -7212,6 +7334,33 @@
         ],
         "type": "object"
       },
+      "StackPort": {
+        "properties": {
+          "container": {
+            "description": "The name of the container that uses it.",
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "protocol": {
+            "examples": [
+              "tcp"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "container",
+          "port",
+          "protocol",
+          "service"
+        ],
+        "type": "object"
+      },
       "StackProblem": {
         "properties": {
           "code": {
@@ -7384,7 +7533,7 @@
             "type": "string"
           },
           "builder": {
-            "description": "The image of Buildpacks that builds without a Dockerfile. Empty for the one of the panel.",
+            "description": "Who builds it: \"railpack\", \"heroku\", or an image of Buildpacks. Empty for its Dockerfile, or for \"heroku\" when it has none.",
             "type": "string"
           },
           "file": {
@@ -7439,7 +7588,7 @@
             "type": "string"
           },
           "builder": {
-            "description": "Another image of Buildpacks, for what has no Dockerfile.",
+            "description": "Who builds it: \"railpack\" for Railpack, \"heroku\" for the Buildpacks of Heroku, or another image of Buildpacks. Without it, its Dockerfile, or \"heroku\" when it has none. With \"railpack\" or \"heroku\", the Dockerfile only counts when a Compose file of the repository, or a name in the file, asks for it.",
             "maxLength": 255,
             "type": "string"
           },
@@ -8160,6 +8309,13 @@
       },
       "UploadedCode": {
         "properties": {
+          "builders": {
+            "description": "The ones that can build it without a Dockerfile, by the names of its files, with the best one first: railpack and heroku. They are for the builder of the repository of a stack. Empty when the panel recognizes nothing.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "compose": {
             "description": "The name of the Compose file of that folder. Empty when it has none.",
             "type": "string"
@@ -8218,6 +8374,7 @@
           }
         },
         "required": [
+          "builders",
           "compose",
           "dockerfile",
           "files",
@@ -11330,6 +11487,7 @@
     },
     "/servers/{server}/certificates": {
       "get": {
+        "deprecated": true,
         "operationId": "certificatesList",
         "parameters": [
           {
@@ -11368,6 +11526,7 @@
         "x-permission": "resources.read"
       },
       "post": {
+        "deprecated": true,
         "operationId": "certificatesCreate",
         "parameters": [
           {
@@ -11415,6 +11574,7 @@
     },
     "/servers/{server}/certificates/{id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "certificatesDelete",
         "parameters": [
           {
@@ -11453,6 +11613,7 @@
         "x-permission": "domains.manage"
       },
       "put": {
+        "deprecated": true,
         "description": "The domains that use it go on with the new one, which has to be good for all of them.",
         "operationId": "certificatesUpdate",
         "parameters": [
@@ -12099,6 +12260,17 @@
             "required": true,
             "schema": {
               "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The project where the container goes. It does not change the name, nor the networks.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
               "type": "integer"
             }
           }
@@ -12848,6 +13020,7 @@
     },
     "/servers/{server}/domains": {
       "get": {
+        "deprecated": true,
         "operationId": "domainsList",
         "parameters": [
           {
@@ -12886,6 +13059,7 @@
         "x-permission": "resources.read"
       },
       "post": {
+        "deprecated": true,
         "description": "The answer comes when the proxy uses it. A certificate from Let's Encrypt takes some seconds more, and `domains.list` says how it goes. The panel, and an application with access to the server, need the permission `host.access` too. So does a name that the panel had before.",
         "operationId": "domainsCreate",
         "parameters": [
@@ -12934,6 +13108,7 @@
     },
     "/servers/{server}/domains/{id}": {
       "delete": {
+        "deprecated": true,
         "operationId": "domainsDelete",
         "parameters": [
           {
@@ -12972,6 +13147,7 @@
         "x-permission": "domains.manage"
       },
       "put": {
+        "deprecated": true,
         "description": "The answer comes when the proxy uses it. A certificate from Let's Encrypt takes some seconds more, and `domains.list` says how it goes. The panel, and an application with access to the server, need the permission `host.access` too. So does a name that the panel had before.",
         "operationId": "domainsUpdate",
         "parameters": [
@@ -13026,6 +13202,60 @@
           "Domains"
         ],
         "x-permission": "domains.manage"
+      }
+    },
+    "/servers/{server}/engine": {
+      "post": {
+        "description": "The panel gives its own script to the root user of the server, through SSH. Docker comes from the script of Docker, and Podman from the packages of the system. The user of SSH can use it when it ends. With Docker, that user enters the group `docker`. The answer comes when the work starts, and `connection.installation` says how it goes. The script changes nothing on a server with Kubernetes or `containerd`. A server with an engine answers with the code `server.has_engine`, and one whose system the panel does not know with `server.no_package`.",
+        "operationId": "serversInstallEngine",
+        "parameters": [
+          {
+            "description": "The identifier of the server. One that the user has no role on does not exist: the answer has the code `server.not_found`.",
+            "in": "path",
+            "name": "server",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngineChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Server"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": [],
+            "sessionKey": []
+          }
+        ],
+        "summary": "Installs Docker or Podman on another server that has none.",
+        "tags": [
+          "Servers"
+        ],
+        "x-permission": "servers.manage"
       }
     },
     "/servers/{server}/fingerprint": {
@@ -14230,6 +14460,7 @@
     },
     "/servers/{server}/proxy": {
       "delete": {
+        "deprecated": true,
         "description": "No domain of the server works until it is on again. The domains and their certificates stay.",
         "operationId": "proxyDelete",
         "parameters": [
@@ -14259,6 +14490,7 @@
         "x-permission": "host.access"
       },
       "get": {
+        "deprecated": true,
         "operationId": "proxyGet",
         "parameters": [
           {
@@ -14294,6 +14526,7 @@
         "x-permission": "resources.read"
       },
       "put": {
+        "deprecated": true,
         "description": "The panel installs Caddy in a container. It takes the ports 80 and 443 of the server, or others. If it does not start, nothing changes.",
         "operationId": "proxySet",
         "parameters": [
@@ -16861,6 +17094,7 @@
     },
     "/templates": {
       "get": {
+        "deprecated": true,
         "operationId": "templatesList",
         "responses": {
           "200": {
@@ -16887,6 +17121,7 @@
         "x-permission": "resources.read"
       },
       "post": {
+        "deprecated": true,
         "description": "A file that the panel cannot use has the code `stack.invalid_file`, as in a stack, and the errors name each field. What depends on the answers is only known when somebody installs it.",
         "operationId": "templatesCreate",
         "requestBody": {
@@ -16923,6 +17158,7 @@
     },
     "/templates/{id}": {
       "delete": {
+        "deprecated": true,
         "description": "The stacks that were installed from it stay as they are.",
         "operationId": "templatesDelete",
         "parameters": [
@@ -16951,6 +17187,7 @@
         "x-permission": "templates.manage"
       },
       "get": {
+        "deprecated": true,
         "description": "To install it, create a stack with this file, and the answers as its variables. People can write passwords in the file of a custom template, so it needs the permission to see the values of the environment variables.",
         "operationId": "templatesGet",
         "parameters": [
@@ -16986,6 +17223,7 @@
         "x-permission": "secrets.read"
       },
       "put": {
+        "deprecated": true,
         "description": "The stacks that were installed from it stay as they are. The templates of the project cannot change: the answer has the code `template.read_only`.",
         "operationId": "templatesUpdate",
         "parameters": [
@@ -17455,7 +17693,7 @@
       "name": "Servers"
     },
     {
-      "description": "The catalog of applications. Installing one is creating a stack with its file.",
+      "description": "The catalog of applications, which the interface does not have. Installing one is creating a stack with its file.",
       "name": "Templates"
     },
     {
@@ -17507,7 +17745,7 @@
       "name": "Code"
     },
     {
-      "description": "The proxy of a server, the domains of its applications, and their certificates.",
+      "description": "The proxy of a server, the domains of its applications, and their certificates, which the interface does not have.",
       "name": "Domains"
     },
     {

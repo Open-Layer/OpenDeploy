@@ -1,28 +1,32 @@
 import { useState } from 'react'
 import { call } from '../api/client.ts'
 import type { Server, ServerCheck } from '../api/schema.ts'
-import { LinkIcon, RefreshIcon } from '../components/icons.tsx'
-import { Button, LinkButton } from '../components/ui/Button.tsx'
-import { CopyButton } from '../components/ui/CopyButton.tsx'
+import { RefreshIcon } from '../components/icons.tsx'
+import { Button } from '../components/ui/Button.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatDateTime } from '../lib/format.ts'
 import { startCommand } from './engine.ts'
+import { EngineGuides, InstallEngine } from './Install.tsx'
+import { Line } from './Line.tsx'
 import { useServers } from './ServersProvider.tsx'
 
 type EngineState = ServerCheck['engineState']
-type Trouble = `servers.problems.${Exclude<Server['problem'], ''>}` | `servers.docker.${Exclude<EngineState, 'ready'>}`
+type Trouble = `servers.problems.${Exclude<Server['problem'], ''>}` | `servers.docker.${Exclude<EngineState, 'ready'> | 'installing'}`
 
 /**
  * What is wrong with a server, as the start of its texts. The one of the
  * panel has no connection of its own: its Docker answers or not.
  */
-export function troubleOf({ local, state, problem, engineState }: Server): Trouble | undefined {
+export function troubleOf({ local, state, problem, engineState, connection }: Server): Trouble | undefined {
   if (local) {
     return undefined
   }
   if (problem !== '') {
     return `servers.problems.${problem}`
+  }
+  if (state === 'connected' && connection?.installation?.running) {
+    return 'servers.docker.installing'
   }
   return state === 'connected' && engineState !== 'ready' ? `servers.docker.${engineState}` : undefined
 }
@@ -31,18 +35,7 @@ export function troubleOf({ local, state, problem, engineState }: Server): Troub
 export function DockerHelp({ state, engine, username }: { state: EngineState; engine: Server['engine']; username: string }) {
   const { t } = useI18n()
   if (state === 'missing') {
-    return (
-      <div className="flex flex-wrap gap-2">
-        <LinkButton size="sm" href="https://docs.docker.com/engine/install/">
-          <LinkIcon className="size-4" />
-          {t('servers.guide')}
-        </LinkButton>
-        <LinkButton size="sm" href="https://podman.io/docs/installation">
-          <LinkIcon className="size-4" />
-          {t('servers.podmanGuide')}
-        </LinkButton>
-      </div>
-    )
+    return <EngineGuides />
   }
   // OpenSSH also closes the way to a socket when TCP is not allowed.
   const lines = {
@@ -55,20 +48,10 @@ export function DockerHelp({ state, engine, username }: { state: EngineState; en
   return (
     lines && (
       <div className="flex w-full max-w-md flex-col gap-1.5 text-left">
-        <p className="text-[13px] text-muted">{lines.text}</p>
+        <p className="text-sm text-muted">{lines.text}</p>
         <Line text={lines.line} label={t('servers.copyCommand')} />
       </div>
     )
-  )
-}
-
-/** A text to copy, as a command or a key. */
-export function Line({ text, label }: { text: string; label: string }) {
-  return (
-    <div className="flex items-start gap-1 rounded-lg border border-line bg-raised py-1.5 pr-1.5 pl-3">
-      <code className="min-w-0 flex-1 py-1 font-mono text-xs break-all whitespace-pre-wrap text-ink">{text}</code>
-      <CopyButton text={text} label={label} />
-    </div>
   )
 }
 
@@ -76,9 +59,12 @@ export function Line({ text, label }: { text: string; label: string }) {
 export function TroubleHelp({ server }: { server: Server }) {
   const { t, locale } = useI18n()
   if (server.problem !== '') {
-    return <p className="text-[13px] text-muted">{t('servers.lostSince', { when: formatDateTime(locale, server.since) })}</p>
+    return <p className="text-sm text-muted">{t('servers.lostSince', { when: formatDateTime(locale, server.since) })}</p>
   }
   // Only who can change the server needs to know how.
+  if (server.connection && server.engineState === 'missing') {
+    return <InstallEngine server={server} username={server.connection.username} />
+  }
   return server.connection && <DockerHelp state={server.engineState} engine={server.engine} username={server.connection.username} />
 }
 
@@ -88,7 +74,7 @@ export function TryAgain({ server }: { server: Server }) {
   const { reload } = useServers()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  if (!server.connection) {
+  if (!server.connection || server.connection.installation?.running) {
     return null
   }
   const run = async () => {

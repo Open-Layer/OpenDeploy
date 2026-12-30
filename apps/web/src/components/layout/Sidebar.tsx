@@ -26,7 +26,7 @@ const closedKey = 'opendeploy.menu.closed'
 export function Brand({ inBar = false }: { inBar?: boolean }) {
   const { t } = useI18n()
   return (
-    <Link to="/" className="flex items-center gap-2.5 rounded-lg text-[15px] font-semibold tracking-tight text-ink">
+    <Link to="/" className="flex items-center gap-2.5 rounded-lg text-base font-semibold tracking-tight text-ink">
       <Logo />
       <span className={cx(inBar && 'max-[23rem]:sr-only')}>{t('app.name')}</span>
     </Link>

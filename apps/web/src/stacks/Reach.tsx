@@ -20,19 +20,19 @@ export function Reach({ label, help, value, onChange, error }: { label: string; 
           onChange(next === 'other' ? '' : next)
         }}
         options={[
-          { value: everybody, label: t('catalog.reach.everybody') },
-          { value: onlyServer, label: t('catalog.reach.server') },
-          { value: 'other', label: t('catalog.reach.choose') },
+          { value: everybody, label: t('stacks.reach.everybody') },
+          { value: onlyServer, label: t('stacks.reach.server') },
+          { value: 'other', label: t('stacks.reach.choose') },
         ]}
-        help={[help, choice === everybody && !server.rootless ? t('catalog.reach.everybodyHelp') : choice === onlyServer ? t('catalog.reach.serverHelp') : ''].filter(Boolean).join(' ')}
+        help={[help, choice === everybody && !server.rootless ? t('stacks.reach.everybodyHelp') : choice === onlyServer ? t('stacks.reach.serverHelp') : ''].filter(Boolean).join(' ')}
       />
       {other && (
         <TextField
-          label={t('catalog.reach.address')}
+          label={t('stacks.reach.address')}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           error={error}
-          help={t('catalog.reach.addressHelp')}
+          help={t('stacks.reach.addressHelp')}
           placeholder="192.168.1.10"
           autoComplete="off"
           autoCapitalize="none"

@@ -84,6 +84,7 @@ type RepositoryLook struct {
 	Dockerfile bool     `json:"dockerfile"`
 	Ports      []int    `json:"ports" doc:"The ones that its Dockerfile exposes."`
 	Language   string   `json:"language" enum:",go,python,ruby,php,java,scala,node,dotnet" doc:"What the application is written in, by its files. Empty when the panel does not recognize it."`
+	Builders   []string `json:"builders" doc:"The ones that can build it without a Dockerfile, by the names of its files, with the best one first: railpack and heroku. They are for the builder of the repository of a stack. Empty when the panel recognizes nothing."`
 }
 
 type gitAccountInput struct {
@@ -233,7 +234,7 @@ func registerGit(reg *spec.Registry, deps Dependencies) {
 		}
 		return RepositoryLook{
 			Repository: look.Path, Kind: string(look.Kind), Address: look.Address, Branch: look.Branch, Commit: commitOf(look.Commit), Folders: list(look.Folders),
-			Compose: look.Compose, Dockerfile: look.Dockerfile, Ports: append([]int{}, look.Ports...), Language: look.Language,
+			Compose: look.Compose, Dockerfile: look.Dockerfile, Ports: append([]int{}, look.Ports...), Language: look.Language, Builders: append([]string{}, look.Builders...),
 		}, nil
 	})
 

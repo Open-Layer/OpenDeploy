@@ -21,6 +21,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatDateTime } from '../lib/format.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { useAddressed, useSearch } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { VolumeFiles } from '../volumes/VolumeFiles.tsx'
@@ -66,8 +67,8 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
           data-autofocus
         />
         <details>
-          <summary className="cursor-pointer text-[13px] font-medium text-ink">{t('volumes.options')}</summary>
-          <p className="mt-2 mb-3 text-[13px] text-muted">{t('volumes.optionsHelp')}</p>
+          <summary className="cursor-pointer text-sm font-medium text-ink">{t('volumes.options')}</summary>
+          <p className="mt-2 mb-3 text-sm text-muted">{t('volumes.optionsHelp')}</p>
           <Rows
             bare
             rows={options}
@@ -96,7 +97,8 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
   )
 }
 
-type Filter = 'all' | 'used' | 'unused'
+const filters = ['all', 'used', 'unused'] as const
+type Filter = (typeof filters)[number]
 type Dialog = { kind: 'create' } | { kind: 'inspect' | 'files' | 'delete'; volume: Volume }
 
 /** The volumes, where the containers keep their data. */
@@ -116,8 +118,8 @@ export function VolumesPage() {
     sizes.reload()
   }, [list.reload, sizes.reload])
   useRefreshOn('volume container', reload)
-  const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [search, setSearch] = useSearch()
+  const [filter, setFilter] = useAddressed<Filter>('use', 'all', filters)
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   const write = can('resources.write')
@@ -135,7 +137,7 @@ export function VolumesPage() {
   const badges = (volume: Volume) =>
     (volume.panel || volume.onHost || volume.stack !== '') && (
       <>
-        {volume.panel && <Badge tone="info">{t('volumes.panel')}</Badge>}
+        {volume.panel && <Badge>{t('volumes.panel')}</Badge>}
         {volume.onHost && <Badge tone="warn">{t('containers.mounts.bind')}</Badge>}
         {volume.stack !== '' && <Badge>{volume.stack}</Badge>}
       </>

@@ -386,7 +386,7 @@ func talk(shell *Shell, channel ssh.Channel, requests <-chan *ssh.Request) {
 func Linux(docker string) func(command string, in io.Reader, out io.Writer) int {
 	return func(command string, in io.Reader, out io.Writer) int {
 		if !strings.Contains(command, "while read") {
-			_, _ = io.WriteString(out, "docker="+docker+"\nkernel=Linux\nmachine=x86_64\nname=web-1\nPRETTY_NAME=\"Ubuntu 26.10\"\n")
+			_, _ = io.WriteString(out, "docker="+docker+"\nkernel=Linux\nmachine=x86_64\nname=web-1\nPRETTY_NAME=\"Ubuntu 26.10\"\nID=ubuntu\nVERSION_ID=\"26.10\"\n")
 			return 0
 		}
 		line, busy := make([]byte, 1), uint64(100)

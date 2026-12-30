@@ -24,11 +24,11 @@ interface ResourceCardProps {
 export function ResourceCard({ name, detail, badges, actions, onOpen, children }: ResourceCardProps) {
   const { t } = useI18n()
   return (
-    <Card role="group" aria-label={name} className="flex h-full flex-col gap-3 pt-4 pr-3 pb-4 pl-5">
+    <Card role="group" aria-label={name} className="opens flex h-full flex-col gap-3 pt-4 pr-3 pb-4 pl-5 transition-colors hover:border-line-strong">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 pt-1">
-          <h2 className="text-[15px] font-semibold tracking-tight text-ink">
-            <button type="button" onClick={onOpen} title={name} className="block max-w-full cursor-pointer truncate rounded text-left hover:text-accent">
+          <h2 className="text-sm font-semibold text-ink">
+            <button data-opens type="button" onClick={onOpen} title={name} className="block max-w-full cursor-pointer truncate rounded text-left hover:text-accent">
               {name}
             </button>
           </h2>
@@ -41,7 +41,7 @@ export function ResourceCard({ name, detail, badges, actions, onOpen, children }
         )}
       </div>
       {badges && <div className="flex flex-wrap items-center gap-1.5 pr-2">{badges}</div>}
-      {children && <div className="mt-auto flex flex-col gap-1.5 pr-2 text-[13px] text-muted">{children}</div>}
+      {children && <div className="mt-auto flex flex-col gap-1.5 pr-2 text-sm text-muted">{children}</div>}
     </Card>
   )
 }
@@ -80,7 +80,7 @@ export function Pairs({ values, empty }: { values: Record<string, string>; empty
   const { can } = useServer()
   const entries = Object.entries(values)
   if (entries.length === 0) {
-    return <p className="text-[13px] text-muted">{empty}</p>
+    return <p className="text-sm text-muted">{empty}</p>
   }
   return (
     <ul className="divide-y divide-line">

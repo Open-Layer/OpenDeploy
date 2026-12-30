@@ -69,10 +69,10 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout title={t('login.title')} subtitle={t('login.subtitle')}>
+    <AuthLayout title={t('login.title')}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-4">
         {expired && !errors.form && (
-          <p role="status" className="rounded-lg bg-info-soft px-3 py-2.5 text-[13px] text-info">
+          <p role="status" className="rounded-lg bg-info-soft px-3 py-2.5 text-sm text-info">
             {t('login.expired')}
           </p>
         )}

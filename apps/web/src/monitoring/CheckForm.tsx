@@ -30,7 +30,7 @@ function Visit({ visit }: { visit: HealthVisit }) {
   const { t, locale } = useI18n()
   const good = visit.problem === ''
   return (
-    <div className={cx('flex gap-2 rounded-lg px-3.5 py-3 text-[13px]', good ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger')}>
+    <div className={cx('flex gap-2 rounded-lg px-3.5 py-3 text-sm', good ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger')}>
       {good ? <CheckIcon className="mt-px size-4 shrink-0" /> : <AlertIcon className="mt-px size-4 shrink-0" />}
       <div className="min-w-0">
         <p className="font-medium">{good ? t('checks.form.works', { time: formatTook(locale, visit.took) }) : visitProblem(t, visit.problem, visit.status)}</p>
@@ -141,7 +141,7 @@ export function CheckForm({ check, onClose, onDone }: FormProps) {
           <TextField label={t('checks.form.tries')} name="tries" type="number" min={1} max={10} inputMode="numeric" value={tries} onChange={(event) => setTries(event.target.value)} error={errors.fields.tries} help={t('checks.form.triesHelp')} />
         </div>
         <details open={Boolean(errors.fields.timeout || errors.fields.status || errors.fields.text) || undefined}>
-          <summary className="cursor-pointer rounded text-[13px] font-medium text-ink">{t('checks.form.advanced')}</summary>
+          <summary className="cursor-pointer rounded text-sm font-medium text-ink">{t('checks.form.advanced')}</summary>
           <div className="mt-4 flex flex-col gap-4">
             <TextField label={t('checks.form.timeout')} name="timeout" type="number" min={1} max={20} inputMode="numeric" value={timeout} onChange={(event) => setTimeLimit(event.target.value)} error={errors.fields.timeout} />
             {kind === 'http' && (

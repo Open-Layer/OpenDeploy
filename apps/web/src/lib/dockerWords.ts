@@ -1,5 +1,6 @@
 import { ApiError } from '../api/client.ts'
 import type { MessageKey, Params } from '../i18n/messages.ts'
+import { stripAnsi } from './ansi.ts'
 
 // The interface has a text for each error. These are the ones where what
 // Docker said, or what the container wrote, explains the reason better: the
@@ -18,10 +19,6 @@ const explained = new Set([
   'registry.refused',
   'registry.private',
   'registry.unreachable',
-  'proxy.refused',
-  'proxy.port_taken',
-  'proxy.port_needs_root',
-  'proxy.needs_authority',
   'stack.start_failed',
   'stack.unhealthy',
   'stack.resource_used',
@@ -52,8 +49,8 @@ export function dockerWords(error: unknown): string | undefined {
 /**
  * Says in the language of the person the exit code that the detail of a
  * container that ended starts with. What follows is what the container wrote,
- * and it stays as it came.
+ * and it only loses its colors.
  */
 export function withExitCode(detail: string, t: (key: MessageKey, params?: Params) => string): string {
-  return detail.replace(/^exit code (\d+)(?=\n|$)/, (_, code: string) => t('system.events.exitCode', { code }))
+  return stripAnsi(detail).replace(/^exit code (\d+)(?=\n|$)/, (_, code: string) => t('system.events.exitCode', { code }))
 }

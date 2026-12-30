@@ -10,14 +10,17 @@ import (
 // the build wrote says why.
 var ErrBuild = errors.New("docker: the build failed")
 
-// ErrNoBuildpack says that the panel does not know how to build some code: it
-// has no Dockerfile, and no Buildpack recognizes it.
-var ErrNoBuildpack = errors.New("docker: no Buildpack knows how to build the code")
+// ErrUnknownCode says that the panel does not know how to build some code: it
+// has no Dockerfile, and neither Railpack nor a Buildpack recognizes it.
+var ErrUnknownCode = errors.New("docker: nothing knows how to build the code")
+
+// ErrNoStart says that nothing in the code says what starts the application.
+var ErrNoStart = errors.New("docker: the code does not say what starts the application")
 
 // Builds is what the panel needs to build images.
 type Builds interface {
-	// BuildImage builds an image, with a Dockerfile or with Buildpacks, and
-	// returns its identifier. write receives what the build writes, as text
+	// BuildImage builds an image, with a Dockerfile, with Railpack or with
+	// Buildpacks, and returns its identifier. write receives what the build writes, as text
 	// with its line breaks. It has the rule of TagImage about the names.
 	BuildImage(ctx context.Context, spec BuildSpec, options ChangeOptions, write func(text string)) (id string, err error)
 	// CleanBuilds deletes what the builds that did not end left, as when the
@@ -35,20 +38,27 @@ type BuildSpec struct {
 	// next one is of them.
 	Stack   string
 	Service string
+	// App is the name of the folder or of the repository that has the code. Some
+	// languages give it to the program that they make.
+	App string
 	// Code writes the code as an archive without compression, with an owner
 	// for its files, until the context ends. It can be called more than once.
 	Code func(ctx context.Context, out io.Writer, uid, gid int) error
-	// Dockerfile is its path in the code. Without one, Buildpacks build it.
+	// Dockerfile is its path in the code. Without one, Builder says who builds.
 	Dockerfile string
 	// Target is a stage of the Dockerfile, or empty for the last one.
 	Target string
-	// Args are the ARG of a Dockerfile. With Buildpacks, they are environment
+	// Args are the ARG of a Dockerfile. Without one, they are environment
 	// variables of the build.
 	Args map[string]string
 	// Bases are the images of others that the Dockerfile uses.
 	Bases []string
-	// Builder is an image with Buildpacks, or empty for DefaultBuilder.
+	// Builder is what builds without a Dockerfile: BuilderRailpack,
+	// BuilderHeroku or an image with Buildpacks. Empty is BuilderHeroku.
 	Builder string
+	// OwnCommand says that the stack chooses what the image runs, so the code
+	// does not have to say it.
+	OwnCommand bool
 	// Previous is the image of the last build, or empty. Buildpacks use its
 	// layers again.
 	Previous string
@@ -65,7 +75,15 @@ type BuildSpec struct {
 	Credentials func(ctx context.Context, image string) (*Credentials, error)
 }
 
-// DefaultBuilder is the image that builds without a Dockerfile.
+// What builds without a Dockerfile, by its name.
+const (
+	// BuilderRailpack is Railpack. See docs/adr/0034-how-to-build.md.
+	BuilderRailpack = "railpack"
+	// BuilderHeroku are the Buildpacks of DefaultBuilder.
+	BuilderHeroku = "heroku"
+)
+
+// DefaultBuilder is the image of BuilderHeroku.
 const DefaultBuilder = "heroku/builder:24"
 
 // defaultRunImage is where the applications of DefaultBuilder run, as it says.

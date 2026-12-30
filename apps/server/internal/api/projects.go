@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -35,6 +36,7 @@ type Project struct {
 	Name        string    `json:"name" example:"Shop"`
 	Description string    `json:"description"`
 	Network     string    `json:"network" doc:"The name of the network that the panel created for it. It is empty for a project of before v1.1.0, and for one that was created while Docker did not answer."`
+	Prefix      string    `json:"prefix" example:"shop" doc:"What the names of its new stacks and containers start with, before a hyphen, so that two projects can have the same program. The interface writes it. A client of the API sends the whole name."`
 	Stacks      []string  `json:"stacks" doc:"The names of its stacks. Their containers are in the project with them."`
 	Containers  []string  `json:"containers" doc:"The names of its containers that are of no stack. One that somebody deleted outside of the panel stays here."`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -49,7 +51,7 @@ type ProjectFields struct {
 
 func projectFrom(p store.Project) Project {
 	return Project{
-		ID: p.ID, Name: p.Name, Description: p.Description, Network: p.Network, Stacks: list(p.Stacks), Containers: list(p.Containers), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		ID: p.ID, Name: p.Name, Description: p.Description, Network: p.Network, Prefix: prefixOf(p.Name), Stacks: list(p.Stacks), Containers: list(p.Containers), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
 
@@ -68,16 +70,34 @@ func projectError(err error) error {
 // plain writes the letters of a name without what they have on top.
 var plain = strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u", "ñ", "n", "ç", "c", "à", "a", "è", "e", "ò", "o", "â", "a", "ê", "e", "ô", "o", "ã", "a", "õ", "o")
 
-// networkName returns the name for the network of a project: the one of the
-// project, as Docker accepts it, and with a number when somebody has it.
-func networkName(p store.Project, taken func(string) bool) string {
-	name := strings.Map(func(r rune) rune {
+// plainName writes a name as Docker and Docker Compose accept it.
+func plainName(name string) string {
+	name = strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
 			return r
 		}
 		return '-'
-	}, plain.Replace(strings.ToLower(p.Name)))
-	name = strings.Join(strings.FieldsFunc(name, func(r rune) bool { return r == '-' }), "-")
+	}, plain.Replace(strings.ToLower(name)))
+	return strings.Join(strings.FieldsFunc(name, func(r rune) bool { return r == '-' }), "-")
+}
+
+// maxPrefix leaves place for a name: the one of a stack has 63 characters.
+const maxPrefix = 30
+
+// prefixOf returns what the names of the things of a project start with.
+func prefixOf(name string) string {
+	name = plainName(name)
+	if len(name) > maxPrefix {
+		name = strings.TrimSuffix(name[:maxPrefix], "-")
+	}
+	// A name can have no letter that Docker accepts.
+	return cmp.Or(name, "project")
+}
+
+// networkName returns the name for the network of a project: the one of the
+// project, as Docker accepts it, and with a number when somebody has it.
+func networkName(p store.Project, taken func(string) bool) string {
+	name := plainName(p.Name)
 	// The names that Docker and Podman keep for themselves.
 	if name == "" || slices.Contains([]string{"bridge", "host", "none", "default", "container", "podman", "slirp4netns", "pasta", "private", "ns"}, name) {
 		name = strings.TrimSuffix("project-"+name, "-")
@@ -124,6 +144,27 @@ func (d Dependencies) dropNetwork(ctx context.Context, p store.Project) {
 	}
 	err = on(ctx).Engine.RemoveNetwork(ctx, n.ID)
 	d.audit(ctx, "network.delete", "network", p.Network, "project", p.Name, "failed", err != nil)
+}
+
+// forProject checks that the server has the project where something new goes, or
+// that nobody asked for one.
+func (d Dependencies) forProject(ctx context.Context, id int64) error {
+	if id == 0 {
+		return nil
+	}
+	_, err := d.Projects.Project(ctx, on(ctx).ID, id)
+	return projectError(err)
+}
+
+// putNew puts something that was just created in its project. It is there
+// already, so a project that somebody deleted meanwhile only leaves it without
+// one.
+func (d Dependencies) putNew(ctx context.Context, id int64, kind, name string) {
+	if id == 0 {
+		return
+	}
+	err := d.Projects.PutInProject(ctx, on(ctx).ID, id, kind, name)
+	d.audit(ctx, "project.add", "project", strconv.FormatInt(id, 10), kind, name, "failed", err != nil)
 }
 
 // projectOf checks what a person wrote.

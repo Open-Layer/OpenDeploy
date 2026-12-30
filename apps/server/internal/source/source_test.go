@@ -134,25 +134,25 @@ func TestIgnorePatterns(t *testing.T) {
 		".":            {"a": false},
 		"a\n!a/b\na/b": {"a/b": true, "a/c": true},
 	} {
-		rules, err := readIgnore(pattern)
+		rules, err := ReadIgnore(pattern)
 		if err != nil {
 			t.Error(err)
 		}
 		for name, want := range paths {
-			if rules.leaveOut(name) != want {
+			if rules.LeavesOut(name) != want {
 				t.Errorf("%q leaves %s out: %v", pattern, name, !want)
 			}
 		}
 	}
 	// A pattern of somebody else cannot take forever.
-	rules, err := readIgnore(strings.Repeat("**/", maxPieces-1) + "x")
+	rules, err := ReadIgnore(strings.Repeat("**/", maxPieces-1) + "x")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rules.leaveOut(strings.Repeat("a/", 1000) + "b")
+	rules.LeavesOut(strings.Repeat("a/", 1000) + "b")
 	// And one that has too many is not used in part: the image could have what
 	// the rest leaves out.
-	if _, err := readIgnore(strings.Repeat("**/a\n", maxPieces)); !errors.Is(err, ErrTooLarge) {
+	if _, err := ReadIgnore(strings.Repeat("**/a\n", maxPieces)); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("too many lines: %v", err)
 	}
 }
@@ -330,7 +330,7 @@ func FuzzDockerfile(f *testing.F) {
 	f.Add("ARG A=${A:-${B}}\nFROM $A\\\n", "[")
 	f.Fuzz(func(_ *testing.T, dockerfile, ignore string) {
 		_, _ = ReadDockerfile(dockerfile, nil)
-		rules, _ := readIgnore(ignore)
-		rules.leaveOut("a/b/c")
+		rules, _ := ReadIgnore(ignore)
+		rules.LeavesOut("a/b/c")
 	})
 }

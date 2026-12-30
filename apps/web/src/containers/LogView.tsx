@@ -3,6 +3,7 @@ import type { LogLine } from '../api/schema.ts'
 import { useStream } from '../api/useStream.ts'
 import { DownloadIcon, TrashIcon } from '../components/icons.tsx'
 import { IconButton } from '../components/ui/Button.tsx'
+import { Select } from '../components/ui/Field.tsx'
 import { SearchField } from '../components/ui/Filters.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -106,7 +107,7 @@ export function LogView({ id, name, run }: LogViewProps) {
   }
 
   const toggle = (label: string, value: boolean, change: (value: boolean) => void) => (
-    <label className="flex cursor-pointer items-center gap-2 text-[13px] text-muted">
+    <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
       <input type="checkbox" checked={value} onChange={(event) => change(event.target.checked)} className="size-4 cursor-pointer accent-accent" />
       {label}
     </label>
@@ -116,19 +117,19 @@ export function LogView({ id, name, run }: LogViewProps) {
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <SearchField value={search} onChange={setSearch} label={t('containers.logs.search')} />
-        <label className="flex items-center gap-2 text-[13px] text-muted">
+        <label className="flex items-center gap-2 text-sm text-muted">
           {t('containers.logs.tail')}
-          <select
+          <Select
             value={tail}
             onChange={(event) => restart(Number(event.target.value))}
-            className="h-9 cursor-pointer rounded-lg border border-line-strong bg-surface px-2 text-sm text-ink"
+            className="h-9 rounded-lg border border-line-strong bg-surface pl-3 text-sm text-ink"
           >
             {tails.map((value) => (
               <option key={value} value={value}>
                 {value}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {toggle(t('containers.logs.time'), time, setTime)}
         {toggle(t('containers.logs.wrap'), wrap, setWrap)}
@@ -155,7 +156,7 @@ export function LogView({ id, name, run }: LogViewProps) {
             setFollowing(scrollHeight - scrollTop - clientHeight < 40)
           }}
           className={cx(
-            'h-[60dvh] min-h-72 overflow-auto rounded-xl border border-line bg-term py-3 font-mono text-[12.5px] leading-5 text-term-ink',
+            'h-[60dvh] min-h-72 overflow-auto rounded-xl border border-line bg-term py-3 font-mono text-xs leading-5 text-term-ink',
             wrap ? 'break-words whitespace-pre-wrap' : 'whitespace-pre',
           )}
         >

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -63,7 +64,7 @@ func TestGitAccounts(t *testing.T) {
 
 	var look RepositoryLook
 	inspected := p.do("POST", here+"/repositories/inspect", RepositoryQuestion{Account: account.ID, Repository: "team/shop"}, operator)
-	if inspected.decode(t, &look); look.Branch != "main" || !look.Dockerfile || len(look.Ports) != 1 || look.Ports[0] != 8080 || look.Language != "node" || look.Compose != "" || len(look.Folders) != 1 || look.Commit.Message != "First" {
+	if inspected.decode(t, &look); look.Branch != "main" || !look.Dockerfile || len(look.Ports) != 1 || look.Ports[0] != 8080 || look.Language != "node" || !slices.Equal(look.Builders, []string{"railpack", "heroku"}) || look.Compose != "" || len(look.Folders) != 1 || look.Commit.Message != "First" {
 		t.Errorf("the main branch: %s", inspected.Body)
 	}
 	inspected = p.do("POST", here+"/repositories/inspect", RepositoryQuestion{Account: account.ID, Repository: "team/shop", Branch: "next"}, operator)

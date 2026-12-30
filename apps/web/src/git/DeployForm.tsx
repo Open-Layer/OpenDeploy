@@ -1,29 +1,34 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { StackAccess, StackCheck } from '../api/schema.ts'
-import { everybody, stackNameFrom } from '../catalog/install.ts'
-import { Reach } from '../catalog/Reach.tsx'
+import { everybody, stackNameFrom } from '../stacks/install.ts'
+import { Reach } from '../stacks/Reach.tsx'
 import { AlertIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
-import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
+import { FormError, TextField } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import type { EditorHandle } from '../editor/CodeEditor.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { nameIn } from '../projects/names.ts'
+import { NameField, ProjectPicker } from '../projects/NewIn.tsx'
+import type { ProjectsState } from '../projects/state.tsx'
+import { useAddressed } from '../router/router.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { Access } from '../stacks/Access.tsx'
 import { stackPath } from '../stacks/controls.tsx'
-import { noStackErrors, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
+import { noStackErrors, portText, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
 import { Variables } from '../stacks/Variables.tsx'
 import { acceptance } from './Approval.tsx'
-import { composeFor, firstPort, freePort, languageNames, methodsOf, readPort, type Method } from './application.ts'
+import { composeFor, firstPort, freePort, readPort, wayKey, waysOf, type Way } from './application.ts'
 import type { Taken } from './controls.tsx'
 import { nameOf, placeOf, RepositoryFields, sourceOf, type Found } from './RepositoryFields.tsx'
+import { WayField } from './WayField.tsx'
 
 /** What a person answers about an application. Without an answer, the panel has one. */
 interface Answers {
-  method?: Method
+  way?: Way
   name?: string
   port?: string
   hostPort?: string
@@ -33,7 +38,7 @@ interface Answers {
 type Problems = Partial<Record<'port' | 'hostPort' | 'hostIp', string>>
 
 /** Deploys the code of a repository or of a file: choosing it is enough, and the rest has an answer. */
-export function DeployForm({ taken }: { taken: Taken }) {
+export function DeployForm({ taken, projects }: { taken: Taken; projects: ProjectsState }) {
   const i18n = useI18n()
   const { t } = i18n
   const { call, go } = useServer()
@@ -45,14 +50,20 @@ export function DeployForm({ taken }: { taken: Taken }) {
   const [problems, setProblems] = useState<Problems>({})
   const [busy, setBusy] = useState(false)
   /** What the person has to know before the first deployment. */
-  const [asked, setAsked] = useState<StackCheck>()
+  const [checked, setChecked] = useState<StackCheck>()
   const form = useRef<HTMLFormElement>(null)
   const editor = useRef<EditorHandle>(null)
 
-  const methods = found ? methodsOf(found.look) : []
-  const method = answers.method && methods.includes(answers.method) ? answers.method : methods[0]
-  const ownFile = method === 'compose'
-  const name = answers.name ?? (found ? stackNameFrom(nameOf(found), taken.names) : '')
+  const ways = found ? waysOf(found.look) : []
+  const way = ways.find((one) => answers.way && wayKey(one) === wayKey(answers.way)) ?? ways[0]
+  const ownFile = way !== undefined && way.file !== ''
+  // The page of a project opens the form with it.
+  const [asked, setAsked] = useAddressed<string>('project', '')
+  const project = projects.list.find((item) => String(item.id) === asked)
+  const prefix = project?.prefix ?? ''
+  /** What the person writes, and the whole name. */
+  const written = answers.name ?? (found ? stackNameFrom(nameOf(found), taken.names, prefix) : '')
+  const name = nameIn(prefix, written)
   const port = answers.port ?? (found ? String(firstPort(found.look)) : '')
   const opens = port.trim() !== ''
   const hostPort = answers.hostPort ?? String(freePort(readPort(port) ?? 0, new Set(taken.ports.keys())))
@@ -84,7 +95,7 @@ export function DeployForm({ taken }: { taken: Taken }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const wrongName = name === '' ? 'required' : stackName.test(name) ? undefined : 'invalid_format'
+    const wrongName = written === '' ? 'required' : stackName.test(name) ? undefined : 'invalid_format'
     const wrong: Problems = {}
     if (!ownFile && opens) {
       if (readPort(port) === undefined) {
@@ -107,28 +118,30 @@ export function DeployForm({ taken }: { taken: Taken }) {
   }
 
   const deploy = async (accepted: boolean) => {
-    if (!found) {
+    if (!found || !way) {
       return
     }
     setBusy(true)
     const file = ownFile ? '' : composeFor({ port: opens ? readPort(port) : undefined, hostPort: readPort(hostPort) ?? 0, hostIp: hostIp.trim() })
-    const body = { name, file, variables, repository: { ...sourceOf(found), file: ownFile ? found.look.compose : '' } }
+    const body = { name, file, variables, repository: { ...sourceOf(found), ...way } }
     try {
       if (!accepted) {
         const check = await call('stacksCheck', { body })
-        if (check.access.length > 0 || check.unset.length > 0) {
-          setAsked(check)
+        if (check.access.length > 0 || check.unset.length > 0 || check.ports.length > 0) {
+          setChecked(check)
           setBusy(false)
           return
         }
       }
-      await call('stacksCreate', { body: { ...body, ...(asked && ownFile ? acceptance(asked) : {}), pull: (asked?.access.length ?? 0) > 0 } })
+      await call('stacksCreate', {
+        body: { ...body, ...(checked && ownFile ? acceptance(checked) : {}), pull: (checked?.access.length ?? 0) > 0, ...(project ? { project: project.id } : {}) },
+      })
       toast.success(t('stacks.form.started', { name }))
       go(stackPath(name, 'deployments'))
     } catch (error) {
       // The page has to show it before the focus goes there.
       flushSync(() => {
-        setAsked(undefined)
+        setChecked(undefined)
         setErrors(stackErrors(error, { file, variables }, i18n))
         setBusy(false)
       })
@@ -138,19 +151,17 @@ export function DeployForm({ taken }: { taken: Taken }) {
 
   // The person does not see the file here, so what is wrong in it goes above.
   const spots = errors.file
-  const access: readonly StackAccess[] = asked?.access ?? []
-  const language = found && found.look.language !== '' ? languageNames[found.look.language] : undefined
+  const access: readonly StackAccess[] = checked?.access ?? []
 
   return (
     <>
       <form ref={form} onSubmit={(event) => void submit(event)} noValidate className="flex max-w-3xl flex-col gap-5">
         <Card role="group" aria-label={t('git.deploy.code')}>
-          <CardHeader title={t('git.deploy.code')} />
-          <CardBody>
+          <CardBody className="pt-1.5">
             <RepositoryFields found={found} onFind={find} />
           </CardBody>
         </Card>
-        {found && method && (
+        {found && way && (
           <Card role="group" aria-label={t('git.deploy.application')}>
             <CardHeader title={t('git.deploy.application')} />
             <CardBody className="flex flex-col gap-5">
@@ -158,40 +169,27 @@ export function DeployForm({ taken }: { taken: Taken }) {
                 message={errors.form ?? spots[0]?.message}
                 detail={errors.form ? errors.detail : spots.map((spot) => [spot.field, spot.detail].filter(Boolean).join(': ')).join('\n') || undefined}
               />
-              {methods.length > 1 ? (
-                <SelectField
-                  label={t('git.deploy.method')}
-                  value={method}
-                  onChange={(next) => answer({ method: next })}
-                  options={methods.map((value) => ({ value, label: t(`git.deploy.methods.${value}`, { file: found.look.compose }) }))}
-                  help={t(`git.deploy.methodHelp.${method}`)}
+              <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2">
+                <ProjectPicker projects={projects} value={project ? asked : ''} onChange={setAsked} />
+                <NameField
+                  label={t('stacks.form.name')}
+                  value={written}
+                  onChange={(next) => answer({ name: next })}
+                  prefix={prefix}
+                  lower
+                  taken={taken.names}
+                  error={errors.name}
+                  help={t('stacks.form.nameHelp')}
+                  maxLength={63}
                 />
-              ) : (
-                <p className="text-[13px] text-muted">
-                  <span className="font-medium text-ink">{t(`git.deploy.methods.${method}`, { file: found.look.compose })}</span>
-                  {'. '}
-                  {t(`git.deploy.methodHelp.${method}`)}
-                  {method === 'buildpacks' && language && ` ${t('git.deploy.language', { language })}`}
-                </p>
-              )}
-              {method === 'buildpacks' && !language && (
-                <p className="flex items-start gap-2.5 rounded-lg bg-warn-soft px-4 py-3 text-[13px] text-warn">
+                <WayField ways={ways} value={way} onChange={(next) => answer({ way: next })} />
+              </div>
+              {way.builder !== '' && !ownFile && !found.look.builders.includes(way.builder) && (
+                <p className="flex items-start gap-2.5 rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">
                   <AlertIcon className="mt-0.5 size-4 shrink-0" />
                   <span>{t('git.deploy.unknown')}</span>
                 </p>
               )}
-              <TextField
-                label={t('catalog.form.name')}
-                name="name"
-                value={name}
-                onChange={(event) => answer({ name: event.target.value })}
-                error={errors.name}
-                help={t('stacks.form.nameHelp')}
-                maxLength={63}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
               {!ownFile && (
                 <>
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -201,7 +199,6 @@ export function DeployForm({ taken }: { taken: Taken }) {
                       value={port}
                       onChange={(event) => answer({ port: event.target.value })}
                       error={problems.port}
-                      help={t('git.deploy.portHelp')}
                       inputMode="numeric"
                       maxLength={5}
                       autoComplete="off"
@@ -213,7 +210,7 @@ export function DeployForm({ taken }: { taken: Taken }) {
                         value={hostPort}
                         onChange={(event) => answer({ hostPort: event.target.value })}
                         error={problems.hostPort}
-                        help={user ? <span className="text-warn">{t('catalog.answers.used', { name: user })}</span> : t('git.deploy.hostPortHelp')}
+                        help={user ? <span className="text-warn">{t('stacks.reach.used', { name: user })}</span> : undefined}
                         inputMode="numeric"
                         maxLength={5}
                         autoComplete="off"
@@ -244,7 +241,7 @@ export function DeployForm({ taken }: { taken: Taken }) {
           </Card>
         )}
       </form>
-      <Modal open={asked !== undefined} onClose={() => setAsked(undefined)} title={t('stacks.confirm.title', { name })}>
+      <Modal open={checked !== undefined} onClose={() => setChecked(undefined)} title={t('stacks.confirm.title', { name })}>
         <ModalBody>
           {access.length > 0 && (
             <>
@@ -252,10 +249,11 @@ export function DeployForm({ taken }: { taken: Taken }) {
               <Access access={access} />
             </>
           )}
-          {asked && asked.unset.length > 0 && <p className="text-sm break-words text-ink">{t('stacks.confirm.unset', { names: asked.unset.join(', ') })}</p>}
+          {checked && checked.unset.length > 0 && <p className="text-sm break-words text-ink">{t('stacks.confirm.unset', { names: checked.unset.join(', ') })}</p>}
+          {checked && checked.ports.length > 0 && <p className="text-sm break-words text-ink">{t('stacks.confirm.ports', { names: checked.ports.map(portText).join(', ') })}</p>}
         </ModalBody>
         <ModalFooter>
-          <Button onClick={() => setAsked(undefined)} data-autofocus>
+          <Button onClick={() => setChecked(undefined)} data-autofocus>
             {t('common.cancel')}
           </Button>
           <Button variant={access.length > 0 ? 'danger' : 'primary'} disabled={busy} onClick={() => void deploy(true)}>

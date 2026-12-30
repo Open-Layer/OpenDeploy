@@ -33,7 +33,7 @@ The panel was installed from its source code: a person cloned the repository, wr
 
 - It is for `sh`, without `bash`. All of it is inside of a function that the last line calls, so half of a download does nothing.
 - It looks at everything before it changes anything: the system, the processor, root, Docker or Podman, their versions, Compose, Kubernetes, a Swarm, the memory, the disk, the ports and a previous panel. `--check` only does that part.
-- It uses the engine that is there. Docker goes first, because it is the one with more tests. With none, it installs Docker with the script that Docker publishes, which knows each system. It downloads the whole file before running it.
+- It uses the engine that is there. Docker goes first, because it is the one with more tests. With none, it installs Docker with the script that Docker publishes, which knows each system. Since the version after v1.2.0 it asks for Docker or Podman first: see [ADR 0038](0038-install-the-engine.md). It downloads the whole file before running it.
 - **It never installs Docker over a cluster.** The packages of Docker replace the `containerd` that Kubernetes uses. With Kubernetes or `containerd` and without Docker, it stops.
 - It never changes the firewall, SSH, the users, a Swarm or a Kubernetes. It stops instead of repairing a Docker that somebody has: stopped, from snap or without Compose.
 - It writes `/opt/opendeploy`, with `compose.yaml` and `.env`. With Podman, the unit is the one of `/etc/containers/systemd`. A test compares both with the files of `deploy/`.
@@ -57,7 +57,7 @@ The panel was installed from its source code: a person cloned the repository, wr
 - Whoever reaches a new panel first, in its first hour, can have the root of that server. The script, the guide and the website say it. A shorter time would leave out who is interrupted, and only `--bind 127.0.0.1` closes it at all.
 - A restart of the server opens the setup again for one hour, if nobody created the administrator.
 - Whoever controls the website or `ghcr.io/open-layer` controls the new installations. Both need the permission of a maintainer in GitHub. The panel never updates itself without an administrator who asks for it: see [ADR 0033](0033-update-the-panel.md).
-- An installation needs `get.docker.com` when there is no Docker, and it only works in the systems that Docker supports. In the others, a person installs Docker first.
+- An installation needs `get.docker.com` when there is no Docker, and it only works in the systems that Docker supports. In the others, a person installs Docker first. With Podman it needs the packages of the system.
 - The tests of the script start servers with systemd, which need privileges. They run in CI and on a disposable machine.
 
 ## Supersedes / Superseded by

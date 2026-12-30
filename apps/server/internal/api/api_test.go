@@ -105,7 +105,8 @@ func newPanel(t *testing.T, change ...func(deps *Dependencies)) *panel {
 	}
 	machines, err := servers.New(ctx, servers.Options{
 		Store: db, Box: box, Registries: images, Repositories: code, Builds: filepath.Join(dataDir, "builds"), Uploads: uploaded, Log: events, Engine: engine, Host: host, StackKey: []byte("a key"), Explain: ExplainStack, ExplainProxy: ExplainProxy, Places: places, ExplainBackup: ExplainBackup,
-		Open: func(docker.Door) (docker.Engine, error) { return away, nil },
+		Open:      func(docker.Door) (docker.Engine, error) { return away, nil },
+		Installer: func() ([]byte, error) { return []byte("the script"), nil },
 	})
 	if err != nil {
 		t.Fatal(err)

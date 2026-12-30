@@ -88,7 +88,7 @@ function Rules({ rules, onSaved }: { rules: readonly AlertRule[]; onSaved: () =>
         </ul>
       </Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="min-w-0 flex-1 basis-60 text-[13px] text-muted">{t('alerts.rules.help')}</p>
+        <p className="min-w-0 flex-1 basis-60 text-sm text-muted">{t('alerts.rules.help')}</p>
         <Button type="submit" variant="primary" disabled={busy}>
           {t(busy ? 'common.saving' : 'common.save')}
         </Button>

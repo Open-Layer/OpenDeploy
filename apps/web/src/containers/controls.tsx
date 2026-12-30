@@ -55,7 +55,7 @@ export function useControls(reload: () => void) {
     setBusy((current) => new Set(current).add(id))
     try {
       await call(operations[control], { path: { id } })
-      toast.success(t(`containers.done.${control}`, { name }))
+      toast.seen(t(`containers.done.${control}`, { name }))
     } catch (error) {
       toast.failure(error)
     }
@@ -80,10 +80,12 @@ interface StateBadgesProps {
   health: string
   /** The code of a container that ended, if it is known. */
   exitCode?: number
+  /** Says too that the check of the container is fine, which a list leaves out. */
+  complete?: boolean
 }
 
 /** The state of a container, and its health if it has a check. */
-export function StateBadges({ state, health, exitCode }: StateBadgesProps) {
+export function StateBadges({ state, health, exitCode, complete = false }: StateBadgesProps) {
   const { t } = useI18n()
   const failed = state === 'exited' && exitCode !== undefined && exitCode !== 0
   return (
@@ -91,7 +93,7 @@ export function StateBadges({ state, health, exitCode }: StateBadgesProps) {
       <Badge tone={failed ? 'danger' : tones[state]} dot={state === 'restarting' ? 'pulse' : state === 'running'}>
         {failed ? t('containers.states.exitedWith', { code: exitCode }) : t(`containers.states.${state}`)}
       </Badge>
-      {(health === 'healthy' || health === 'unhealthy' || health === 'starting') && state === 'running' && (
+      {((complete && health === 'healthy') || health === 'unhealthy' || health === 'starting') && state === 'running' && (
         <Badge tone={health === 'healthy' ? 'ok' : health === 'unhealthy' ? 'danger' : 'neutral'}>{t(`containers.health.${health}`)}</Badge>
       )}
     </>

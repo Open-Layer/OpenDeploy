@@ -12,7 +12,7 @@ On a server with Linux:
 curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
 ```
 
-[The script](deploy/install.sh) looks at the server first, and installs Docker only when there is no Docker nor Podman. It ends with the address of the panel. Open it and create the first administrator: until then, whoever opens it first becomes the owner of the panel.
+[The script](deploy/install.sh) looks at the server first, and asks for Docker or Podman only when there is none. It ends with the address of the panel. Open it and create the first administrator: until then, whoever opens it first becomes the owner of the panel.
 
 [The installation guide](deploy/README.md) says what the script does and its options. Then, follow [the first steps](docs/first-steps.md).
 
@@ -20,16 +20,14 @@ curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
 
 - **Dashboard:** the resources of the server, with its processor, memory and storage in real time.
 - **Containers:** create, edit, start, stop and delete them, with their logs, statistics and an interactive terminal in real time.
-- **Catalog:** [applications that you install in one step](docs/catalog.md), as WordPress, Gitea or PostgreSQL, and your own templates.
 - **Stacks:** applications of several containers from a [Docker Compose file](docs/stacks.md), with an editor. An update that does not start goes back.
 - **Deployments from Git:** [choose a repository](docs/git.md) of GitHub, GitLab or Gitea, or upload a `.zip` with the code, and the panel builds it and runs it. A push can deploy it again, and any previous deployment can come back.
 - **Agents of artificial intelligence:** programs as Claude Code or Codex [deploy what they write](docs/agents.md) with the panel, and try it in [sandboxes](docs/sandboxes.md) that do not reach your applications.
 - **Updates:** the panel says [which images are old](docs/updates.md), and updates them when you say so. It also [updates itself](deploy/README.md#upgrade) with a button.
-- **Projects:** groups of stacks and containers, by application, client or team.
-- **Domains:** [give a name to an application](docs/domains.md), with a certificate that renews itself.
+- **Projects:** groups of stacks and containers, by application, client or team. What you create in one has its name at the start.
 - **Backups:** [copies of the data](docs/backups.md) in another server, a NAS, another disk or S3, with a schedule, and their restoration.
 - **Monitoring:** [the history of each server and container, alerts, and health checks](docs/monitoring.md) of your applications, with messages by email, Telegram or a webhook.
-- **Several servers:** [add them with SSH](docs/servers.md), without installing anything on them, see how all of them are in one page, and open a terminal on each one.
+- **Several servers:** [add them with SSH](docs/servers.md), install Docker or Podman on the ones that have none, see how all of them are in one page, and open a terminal on each one.
 - **Podman:** [servers with Podman in the place of Docker](docs/podman.md), with root or without it, and their pods.
 - **Images, volumes and networks:** manage them, look at the files of a volume, see which ports are in use, and public and private registries.
 - **System:** Docker events in real time, cleanup of unused resources and information about Docker Engine.
@@ -75,11 +73,9 @@ make build
 - [First steps](docs/first-steps.md)
 - [The API](docs/api.md), and [its contract](docs/openapi.json)
 - [Stacks and Compose files](docs/stacks.md)
-- [Application catalog](docs/catalog.md)
 - [Several servers](docs/servers.md)
 - [Deployments from Git](docs/git.md)
 - [Outdated images](docs/updates.md)
-- [Domains and certificates](docs/domains.md)
 - [Backups](docs/backups.md)
 - [Monitoring and notifications](docs/monitoring.md)
 - [Users, second factor, access tokens and audit log](docs/access.md)

@@ -228,9 +228,8 @@ services:
 	}
 }
 
-// The page that installs a template writes the answers in this way. The values
-// are the ones of web/src/catalog/install.test.ts.
-func TestVariablesAsTheInterfaceWritesThem(t *testing.T) {
+// A client that writes the variables of a stack quotes their values in this way.
+func TestVariablesAsAClientWritesThem(t *testing.T) {
 	for line, want := range map[string]string{
 		`plain-1.2/x:y`:      "plain-1.2/x:y",
 		`two words`:          "two words",

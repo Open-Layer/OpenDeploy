@@ -4,16 +4,19 @@ import { useQuery } from '../api/query.ts'
 import type { Server, ServerCheck, ServerTarget } from '../api/schema.ts'
 import { CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
-import { Code } from '../components/ui/Facts.tsx'
+import { Code, FactLine } from '../components/ui/Facts.tsx'
 import { FormError, PasswordField, SelectField, TextField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors, type FormErrors } from '../lib/formErrors.ts'
-import { tagsOf } from './address.ts'
+import { navigate } from '../router/router.tsx'
+import { addressOf, tagsOf } from './address.ts'
 import { engineName } from './engine.ts'
 import { useServers } from './ServersProvider.tsx'
-import { DockerHelp, Line } from './Trouble.tsx'
+import { InstallNotes, installableOf, type Installable } from './Install.tsx'
+import { Line } from './Line.tsx'
+import { DockerHelp } from './Trouble.tsx'
 
 const fields = ['name', 'address', 'username', 'port', 'access', 'password', 'tags', 'engine'] as const
 
@@ -26,15 +29,15 @@ export function KeyLine() {
   const key = useQuery(useCallback(() => call('serversKey'), []))
   return (
     <div role="group" aria-label={t('servers.key.title')} className="flex flex-col gap-1.5">
-      <p className="text-[13px] font-medium text-ink">{t('servers.key.title')}</p>
+      <p className="text-sm font-medium text-ink">{t('servers.key.title')}</p>
       {key.data ? (
         <Line text={key.data.publicKey} label={t('servers.key.copy')} />
       ) : key.error ? (
-        <p className="text-[13px] text-danger">{problem(key.error.code)}</p>
+        <p className="text-sm text-danger">{problem(key.error.code)}</p>
       ) : (
         <div aria-hidden="true" className="h-14 animate-pulse rounded-lg bg-raised" />
       )}
-      <p className="text-[13px] text-muted">{t('servers.key.help')}</p>
+      <p className="text-sm text-muted">{t('servers.key.help')}</p>
     </div>
   )
 }
@@ -47,18 +50,24 @@ function Found({ check, username }: { check: ServerCheck; username: string }) {
   const version = check.engineVersion && t('servers.engineVersion', { ...words, version: check.engineVersion })
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-line px-3.5 py-3">
-      <p className="flex items-center gap-2 text-[13px] font-medium text-ok">
+      <p className="flex items-center gap-2 text-sm font-medium text-ok">
         <CheckIcon className="size-4 shrink-0" />
         {t('servers.testOk')}
       </p>
-      <p className="text-[13px] text-ink">{[check.system, version, check.rootless ? t('servers.rootless') : ''].filter(Boolean).join(' · ')}</p>
+      <p className="text-sm text-ink">
+        <FactLine>
+          {check.system}
+          {version}
+          {check.rootless && t('servers.rootless')}
+        </FactLine>
+      </p>
       {engineState !== 'ready' && (
         <div className="flex flex-col items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5">
-          <div className="text-[13px] text-warn">
+          <div className="text-sm text-warn">
             <p className="font-medium">{t(`servers.docker.${engineState}.title`, words)}</p>
             <p className="mt-0.5">{t(`servers.docker.${engineState}.body`, words)}</p>
           </div>
-          <DockerHelp state={engineState} engine={engine} username={username} />
+          {(engineState !== 'missing' || installableOf(check).length === 0) && <DockerHelp state={engineState} engine={engine} username={username} />}
         </div>
       )}
       <p className="text-xs text-muted">
@@ -100,6 +109,10 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
   const chosen = engine ?? current ?? (check?.engine || undefined)
   const chooses = engines.length > 1 || engines.some((name) => current !== undefined && name !== current)
   const local = server?.local ?? false
+  // A new server without an engine can get one as soon as the panel has it.
+  const [install, setInstall] = useState<Installable | ''>('')
+  const installable = !server && check?.engineState === 'missing' ? installableOf(check) : []
+  const installs = installable.find((name) => name === install)
 
   const target: ServerTarget = {
     address: address.trim(),
@@ -153,6 +166,16 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
         // The server that is added is the one that was tried.
         const saved = await call('serversCreate', { body: { ...about, ...target, ...(engine && { engine }), ...(check && { fingerprint: check.fingerprint }) } })
         toast.success(t('servers.added', { name: saved.name }))
+        if (installs) {
+          try {
+            await call('serversInstallEngine', { path: { server: saved.id }, body: { engine: installs, language: i18n.locale } })
+          } catch (error) {
+            // The server is there, and its page offers it again.
+            toast.failure(error)
+          }
+          // It says how the installation goes.
+          navigate(addressOf(saved.id, '/', true))
+        }
       }
       onDone()
       onClose()
@@ -164,7 +187,7 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
     <form onSubmit={save} noValidate>
       <ModalBody>
         <FormError message={errors.form} detail={errors.detail} />
-        {insists && <p className="text-[13px] text-muted">{t('servers.insist')}</p>}
+        {insists && <p className="text-sm text-muted">{t('servers.insist')}</p>}
         <TextField
           label={t('servers.name')}
           name="name"
@@ -243,6 +266,15 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
           optional
         />
         <div role="status">{check && <Found check={check} username={target.username} />}</div>
+        {installable.length > 0 && (
+          <SelectField
+            label={t('servers.install.choice')}
+            value={install}
+            onChange={setInstall}
+            options={[{ value: '' as const, label: t('servers.install.none') }, ...installable.map((name) => ({ value: name, label: engineName(name) }))]}
+            help={installs && <InstallNotes engine={installs} username={target.username} />}
+          />
+        )}
         {chooses && chosen && (
           <SelectField
             label={t('servers.engine')}
@@ -262,7 +294,7 @@ export function ServerForm({ server, onClose, onDone }: ServerFormProps) {
         )}
         <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button type="submit" variant="primary" disabled={busy !== undefined}>
-          {t(busy === 'save' ? (local ? 'common.saving' : 'servers.testing') : insists ? 'servers.saveAnyway' : server ? 'common.save' : 'servers.addSubmit')}
+          {t(busy === 'save' ? (local ? 'common.saving' : 'servers.testing') : insists ? 'servers.saveAnyway' : server ? 'common.save' : installs ? 'servers.install.addSubmit' : 'servers.addSubmit', { engine: engineName(installs ?? '') })}
         </Button>
       </ModalFooter>
     </form>

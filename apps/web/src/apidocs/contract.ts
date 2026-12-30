@@ -25,6 +25,8 @@ interface OperationDoc {
   tags: string[]
   summary: string
   description?: string
+  /** It stays only for the programs that already use it. */
+  deprecated?: boolean
   parameters?: { name: string; in: string; required: boolean; description?: string; schema: Schema }[]
   requestBody?: { content: Record<string, { schema: Schema }> }
   responses: Record<string, { content?: Record<string, { schema: Schema }> }>
@@ -176,7 +178,7 @@ export function groupsOf(contract: Contract): Group[] {
   for (const [path, methods] of Object.entries(contract.paths)) {
     for (const method of methodOrder) {
       const operation = methods[method]
-      if (!operation) {
+      if (!operation || operation.deprecated) {
         continue
       }
       const body = operation.requestBody?.content['application/json']?.schema

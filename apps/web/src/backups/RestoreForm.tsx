@@ -5,7 +5,7 @@ import { AlertIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { CheckField, FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
+import { LinesSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
@@ -28,7 +28,7 @@ export function RestoreForm(props: FormProps) {
     }, [call]),
   )
   if (!data) {
-    return <ModalBody>{error ? <LoadError error={error} onRetry={reload} /> : <CardSkeleton />}</ModalBody>
+    return <ModalBody>{error ? <LoadError plain error={error} onRetry={reload} /> : <LinesSkeleton />}</ModalBody>
   }
   return <Fields {...props} {...data} />
 }
@@ -80,7 +80,7 @@ function Fields({ run, volumes, stacks, onClose, onDone }: FormProps & { volumes
         <FormError message={errors.form} detail={errors.detail} />
         {run.volumes.length > 0 && (
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('backups.restore.volumes')}</legend>
+            <legend className="mb-1.5 text-sm font-medium text-ink">{t('backups.restore.volumes')}</legend>
             <ul className="max-h-56 divide-y divide-line overflow-y-auto rounded-lg border border-line-strong">
               {run.volumes.map(({ name, protected: closed }) => (
                 <li key={name}>
@@ -123,9 +123,9 @@ function Fields({ run, volumes, stacks, onClose, onDone }: FormProps & { volumes
           />
         )}
         {asks && <CheckField label={t('backups.restore.trust')} help={t('backups.restore.trustHelp')} checked={trusted} onChange={(event) => setTrusted(event.target.checked)} />}
-        {run.fromGit.some((name) => !stacks.includes(name)) && <p className="text-[13px] text-muted">{t('backups.restore.fromGit', { names: run.fromGit.filter((name) => !stacks.includes(name)).join(', ') })}</p>}
+        {run.fromGit.some((name) => !stacks.includes(name)) && <p className="text-sm text-muted">{t('backups.restore.fromGit', { names: run.fromGit.filter((name) => !stacks.includes(name)).join(', ') })}</p>}
         {replaced.length > 0 && (
-          <p className="flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5 text-[13px] text-warn">
+          <p className="flex items-start gap-2 rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
             <AlertIcon className="mt-px size-4 shrink-0" />
             <span className="min-w-0">{t('backups.restore.replaces', { names: replaced.join(', ') })}</span>
           </p>

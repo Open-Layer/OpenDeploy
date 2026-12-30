@@ -36,9 +36,9 @@ export function Variables({ id, value, onChange, spots, help, placeholder, edito
   return (
     <div ref={box} className="flex scroll-mt-20 flex-col gap-2">
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px]">
+        <p className="text-sm">
           <span className="font-medium text-ink">{t('stacks.form.variables')}</span>
-          {count > 0 && <span className="text-muted"> · {count}</span>}
+          {count > 0 && <span className="ml-1.5 text-faint tabular-nums">{count}</span>}
         </p>
         <Button
           size="sm"

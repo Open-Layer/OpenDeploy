@@ -11,7 +11,8 @@ import { newFromGitPath } from '../git/controls.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { MoveToProject } from '../projects/MoveToProject.tsx'
-import { moveAction, ProjectFilter, useProjects } from '../projects/state.tsx'
+import { moveAction, newInProject, ProjectFilter, useProjects } from '../projects/state.tsx'
+import { useAddressed, useSearch } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { DeleteStack, newStackPath, useStackControls } from '../stacks/controls.tsx'
@@ -29,21 +30,21 @@ export function StacksPage() {
   )
   useRefreshOn('container', list.reload)
   const { busy, run } = useStackControls(list.reload)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSearch()
   const [deleting, setDeleting] = useState<string>()
   const [moving, setMoving] = useState<string>()
   const projects = useProjects()
   const updating = useUpdating(list.reload)
-  const [project, setProject] = useState('')
+  const [project, setProject] = useAddressed<string>('project', '')
   const all = list.data ?? []
   const shown = all.filter((stack) => matches(search, stack.name) && projects.isIn(project, projects.ofStack(stack.name)))
   const create = (
     <>
-      <Button onClick={() => go(newFromGitPath)}>
+      <Button onClick={() => go(newInProject(newFromGitPath, project))}>
         <GitIcon className="size-[18px]" />
         {t('stacks.fromCode')}
       </Button>
-      <Button variant="primary" onClick={() => go(newStackPath)}>
+      <Button variant="primary" onClick={() => go(newInProject(newStackPath, project))}>
         <PlusIcon className="size-[18px]" />
         {t('stacks.create')}
       </Button>
@@ -65,7 +66,6 @@ export function StacksPage() {
         <Notice icon={<StacksIcon />} title={t('stacks.empty.title')} body={t('stacks.empty.body')}>
           {can('resources.write') && (
             <div className="mt-1 flex flex-wrap justify-center gap-2">
-              <Button onClick={() => go('/catalog')}>{t('stacks.openCatalog')}</Button>
               {create}
             </div>
           )}

@@ -16,7 +16,7 @@ import { usePageTitle } from '../lib/usePageTitle.ts'
 import { DeleteProject, HealthBadges } from '../projects/controls.tsx'
 import { ProjectForm } from '../projects/ProjectForm.tsx'
 import { projectPath, useProjects } from '../projects/state.tsx'
-import { Link } from '../router/router.tsx'
+import { Link, useSearch } from '../router/router.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 
 function ProjectCard({ project, containers, actions }: { project: Project; containers: readonly ContainerSummary[] | undefined; actions: readonly Action[] }) {
@@ -28,15 +28,15 @@ function ProjectCard({ project, containers, actions }: { project: Project; conta
     ...(project.containers.length > 0 ? [t('projects.containers', { count: project.containers.length })] : []),
   ]
   return (
-    <Card role="group" aria-label={project.name} className="flex h-full flex-col gap-3 pt-4 pr-3 pb-4 pl-5">
+    <Card role="group" aria-label={project.name} className="opens flex h-full flex-col gap-3 pt-4 pr-3 pb-4 pl-5 transition-colors hover:border-line-strong">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 pt-1">
-          <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink">
-            <Link to={to(projectPath(project.id))} className="rounded hover:text-accent">
+          <h2 className="truncate text-sm font-semibold text-ink">
+            <Link data-opens to={to(projectPath(project.id))} className="rounded hover:text-accent">
               {project.name}
             </Link>
           </h2>
-          <p className="mt-0.5 truncate text-xs text-muted">{has.length > 0 ? has.join(' · ') : t('projects.nothing')}</p>
+          <p className="mt-0.5 truncate text-xs text-muted">{has.length > 0 ? has.join(', ') : t('projects.nothing')}</p>
         </div>
         {actions.length > 0 && (
           <ActionMenu label={t('common.actionsFor', { name: project.name })} actions={actions}>
@@ -44,7 +44,7 @@ function ProjectCard({ project, containers, actions }: { project: Project; conta
           </ActionMenu>
         )}
       </div>
-      {project.description !== '' && <p className="line-clamp-2 pr-2 text-[13px] wrap-anywhere text-muted">{project.description}</p>}
+      {project.description !== '' && <p className="line-clamp-2 pr-2 text-sm wrap-anywhere text-muted">{project.description}</p>}
       {containers && names.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <HealthBadges project={project} containers={containers} />
@@ -79,7 +79,7 @@ export function ProjectsPage() {
     { refreshMs: 15_000 },
   )
   useRefreshOn('container', containers.reload)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSearch()
   const [dialog, setDialog] = useState<Dialog>()
   const close = () => setDialog(undefined)
   const write = can('resources.write')

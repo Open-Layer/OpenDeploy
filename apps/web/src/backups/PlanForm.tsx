@@ -2,9 +2,10 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { Backup, BackupFields, BackupPlaceName, StackSummary, Volume } from '../api/schema.ts'
 import { Button } from '../components/ui/Button.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { CheckField, FormError, SelectField, TextAreaField, TextField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
+import { LinesSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
@@ -32,7 +33,7 @@ export function PlanForm(props: FormProps) {
     }, [call]),
   )
   if (!data) {
-    return <ModalBody>{error ? <LoadError error={error} onRetry={reload} /> : <CardSkeleton />}</ModalBody>
+    return <ModalBody>{error ? <LoadError plain error={error} onRetry={reload} /> : <LinesSkeleton />}</ModalBody>
   }
   return <Fields {...props} {...data} />
 }
@@ -63,10 +64,10 @@ function ScheduleField({ value, onChange, error }: { value: string; onChange: (v
           !next ? (
             t(value.trim() === '' ? 'backups.schedule.manual' : 'backups.form.scheduleHelp')
           ) : (
-            <>
-              {'params' in text && text.key !== 'line' && `${t(`backups.schedule.${text.key}`, text.params)} · `}
+            <FactLine>
+              {'params' in text && text.key !== 'line' && t(`backups.schedule.${text.key}`, text.params)}
               {t('backups.nextAt', { when: formatUtc(locale, next) })}
-            </>
+            </FactLine>
           )
         }
         placeholder="* * * * *"
@@ -95,7 +96,7 @@ function ScheduleField({ value, onChange, error }: { value: string; onChange: (v
 function Checks<Value extends string | number>({ label, options, chosen, onChange, error }: ChecksProps<Value>) {
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1.5 text-[13px] font-medium text-ink">{label}</legend>
+      <legend className="mb-1.5 text-sm font-medium text-ink">{label}</legend>
       <ul className="max-h-56 divide-y divide-line overflow-y-auto rounded-lg border border-line-strong">
         {options.map((option) => (
           <li key={option.value}>
@@ -112,7 +113,7 @@ function Checks<Value extends string | number>({ label, options, chosen, onChang
           </li>
         ))}
       </ul>
-      {error && <p className="text-[13px] text-danger">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
     </fieldset>
   )
 }
@@ -204,7 +205,7 @@ function Fields({ plan, start, stacks, volumes, places, onClose, onDone }: FormP
         {kind === 'stack' && <SelectField label={t('backups.form.stack')} value={stack} onChange={setStack} options={stackNames.map((value) => ({ value, label: value }))} error={errors.fields.stack} />}
         {kind === 'volumes' &&
           (names.length === 0 ? (
-            <p className="text-[13px] text-muted">{t('backups.form.noVolumes')}</p>
+            <p className="text-sm text-muted">{t('backups.form.noVolumes')}</p>
           ) : (
             <Checks label={t('backups.form.volumes')} options={names.map((value) => ({ value, label: value }))} chosen={chosen} onChange={setChosen} error={errors.fields.volumes} />
           ))}
@@ -231,7 +232,7 @@ function Fields({ plan, start, stacks, volumes, places, onClose, onDone }: FormP
         {!plan && <CheckField label={t('backups.form.now')} checked={now} onChange={(event) => setNow(event.target.checked)} />}
         <TextField label={t('backups.form.name')} name="name" value={name ?? suggested} onChange={(event) => setName(event.target.value)} error={errors.fields.name} maxLength={64} autoComplete="off" />
         <details open={Boolean(errors.fields.mode || errors.fields.exclude) || undefined}>
-          <summary className="cursor-pointer rounded text-[13px] font-medium text-ink">{t('backups.form.advanced')}</summary>
+          <summary className="cursor-pointer rounded text-sm font-medium text-ink">{t('backups.form.advanced')}</summary>
           <div className="mt-4 flex flex-col gap-4">
             <SelectField
               label={t('backups.form.mode')}

@@ -2,7 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { TokensOfUser } from '../access/Tokens.tsx'
 import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
-import type { AccessModel, User } from '../api/schema.ts'
+import type { AccessModel, Permission, User } from '../api/schema.ts'
 import { ApiIcon, CheckIcon, KeyIcon, MoreIcon, PencilIcon, PlusIcon, ShieldIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Avatar } from '../components/ui/Avatar.tsx'
@@ -23,6 +23,9 @@ import { AccessFields, RoleBadges } from '../servers/Access.tsx'
 import { accessOf, bodyOf, sameAccess, type Access } from '../servers/roles.ts'
 import { useServers } from '../servers/ServersProvider.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
+
+/** The permissions of what only the API has. */
+const withoutPage: ReadonlySet<string> = new Set<Permission>(['domains.manage', 'templates.manage'])
 
 /** The name that the panel shows for a user. */
 function nameOf(user: User): string {
@@ -305,9 +308,9 @@ function UserCard({ user, self, onAction }: UserCardProps) {
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
             <span className="truncate">{name}</span>
-            {self && <Badge tone="info">{t('users.you')}</Badge>}
+            {self && <Badge>{t('users.you')}</Badge>}
           </h2>
-          <p className="truncate font-mono text-xs text-muted">{user.email}</p>
+          <p className="truncate text-xs text-muted">{user.email}</p>
         </div>
         <ActionMenu
           label={t('users.actions', { name })}
@@ -336,9 +339,7 @@ function UserCard({ user, self, onAction }: UserCardProps) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <RoleBadges user={user} />
-        <Badge tone={user.disabled ? 'warn' : 'ok'} dot>
-          {t(user.disabled ? 'users.disabled' : 'users.active')}
-        </Badge>
+        {user.disabled && <Badge tone="warn">{t('users.disabled')}</Badge>}
         {!user.email.includes('@') && <Badge tone="warn">{t('users.noEmail')}</Badge>}
         {user.secondFactor && <Badge>{t('users.secondFactor')}</Badge>}
         {user.tokens > 0 && <Badge>{t('users.tokenCount', { count: user.tokens })}</Badge>}
@@ -356,14 +357,14 @@ function AccessCard({ model }: { model: AccessModel }) {
   return (
     <Card className="mt-8 overflow-hidden">
       <div className="px-5 pt-5">
-        <h2 className="text-[15px] font-semibold tracking-tight text-ink">{t('users.accessTitle')}</h2>
-        <p className="mt-1 text-[13px] text-muted">{t('users.accessSubtitle')}</p>
+        <h2 className="text-sm font-semibold text-ink">{t('users.accessTitle')}</h2>
+        <p className="mt-1 text-sm text-muted">{t('users.accessSubtitle')}</p>
       </div>
       {/* "relative" keeps the texts for screen readers inside the part that scrolls. Without it they widen the page. */}
       <div className="relative mt-4 overflow-x-auto">
         <table className="w-full min-w-[34rem] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-y border-line bg-raised text-[13px] text-muted">
+            <tr className="border-y border-line bg-raised text-sm text-muted">
               <th scope="col" className="px-5 py-2.5 font-medium">
                 {t('users.permission')}
               </th>
@@ -375,7 +376,7 @@ function AccessCard({ model }: { model: AccessModel }) {
             </tr>
           </thead>
           <tbody>
-            {model.permissions.map((name) => (
+            {model.permissions.filter((name) => !withoutPage.has(name)).map((name) => (
               <tr key={name} className="border-b border-line last:border-b-0">
                 <th scope="row" className="px-5 py-2.5 font-normal text-ink">
                   {permission(name)}
@@ -423,7 +424,6 @@ export function UsersPage() {
     <>
       <PageHeader
         title={t('users.title')}
-        subtitle={t('users.subtitle')}
         actions={
           <Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>
             <PlusIcon className="size-[18px]" />

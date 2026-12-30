@@ -109,7 +109,7 @@ test('a container and a stack are updated when their image has a newer one', asy
   }).toPass({ timeout: 60_000 })
   await expect(main.getByText('Update available')).toBeHidden({ timeout: 30_000 })
   // In the middle of the update it has no container for a moment.
-  await expect(main.getByText(/^Up to date · Last check: /)).toBeVisible({ timeout: 30_000 })
+  await expect(main.getByText('Up to date')).toBeVisible({ timeout: 30_000 })
   await page.goto('/images/updates')
   // The container of before uses the old image until the new one was running for a
   // moment. The page finds out by itself.

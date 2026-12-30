@@ -84,7 +84,7 @@ test('the images of the website', async ({ browser }) => {
   const run = testName()
   mkdirSync(folder, { recursive: true })
   try {
-    const id = await asAdmin(browser, async (request) => {
+    const { id, project } = await asAdmin(browser, async (request) => {
       const { publicKey } = (await (await request.get('/api/v1/servers/key')).json()) as { publicKey: string }
       await startServer(run, publicKey, 'production')
       await onServer(run, 'until pgrep sshd >/dev/null; do sleep 0.2; done')
@@ -102,7 +102,9 @@ test('the images of the website', async ({ browser }) => {
       }
       const running = async () => ((await (await request.get(`/api/v1/servers/${server}/containers`)).json()) as { state: string }[]).filter(({ state }) => state === 'running').length
       await expect.poll(running, { timeout: 60_000 }).toBe(6)
-      return server
+      const project = await request.post(`/api/v1/servers/${server}/projects`, { data: { name: 'Shop' } })
+      expect(project.status(), await project.text()).toBe(201)
+      return { id: server, project: ((await project.json()) as { id: number }).id }
     })
     const at = `/servers/${id}`
 
@@ -145,19 +147,16 @@ test('the images of the website', async ({ browser }) => {
       await page.waitForTimeout(4_000)
       await write(page, `containers-${locale}-${theme}`)
 
-      await page.goto(`${at}/stacks/_new`)
-      await page.getByRole('textbox', { name: words.name, exact: true }).fill('shop')
+      await page.goto(`${at}/stacks/_new?project=${project}`)
+      await page.getByRole('textbox', { name: words.name, exact: true }).fill('orders')
       await page.getByRole('button', { name: words.showVariablesLabel }).click()
       await page.getByRole('textbox', { name: words.variables, exact: true }).fill(variables)
       await page.getByRole('button', { name: words.hideVariablesLabel }).click()
       await page.getByRole('textbox', { name: words.file }).fill(file)
       await page.getByRole('heading', { level: 1 }).click()
+      await page.evaluate(() => scrollTo(0, 0))
       await page.waitForTimeout(1_500)
       await write(page, `stack-${locale}-${theme}`)
-
-      await page.goto(`${at}/catalog`)
-      await expect(page.getByRole('main')).toContainText('WordPress')
-      await write(page, `catalog-${locale}-${theme}`)
       await page.close()
     }
     await views[0]?.dashboard.waitForTimeout(Math.max(0, 130_000 - (Date.now() - opened)))

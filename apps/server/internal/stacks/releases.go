@@ -57,7 +57,8 @@ type Repository struct {
 	// File is the Compose file, from that folder. Without it, the panel has
 	// the file.
 	File string
-	// Builder is an image of Buildpacks, or empty for the one of the panel.
+	// Builder says who builds what has no Dockerfile: docker.BuilderRailpack,
+	// docker.BuilderHeroku or an image with Buildpacks. Empty is the second one.
 	Builder string
 	// Code is the hash of an upload, in the place of a repository. Message is
 	// what changed in it, for who sees the releases.
@@ -343,8 +344,10 @@ func explainBuild(service string, err error) error {
 	switch {
 	case errors.As(err, &visible):
 		return err
-	case errors.Is(err, docker.ErrNoBuildpack):
-		return buildProblem(service, "build.unknown", "the code has no Dockerfile, and no Buildpack knows how to build it")
+	case errors.Is(err, docker.ErrUnknownCode):
+		return buildProblem(service, "build.unknown", "the code has no Dockerfile, and nothing knows how to build it")
+	case errors.Is(err, docker.ErrNoStart):
+		return buildProblem(service, "build.no_start", "the code does not say what starts the application")
 	case errors.Is(err, docker.ErrBuild):
 		return buildProblem(service, "build.failed", "the image could not be built: the log of the build says why")
 	case errors.Is(err, source.ErrNoFolder):
@@ -541,12 +544,18 @@ func (s *Service) buildOne(ctx context.Context, d *deployment, w *work, code *so
 	part := source.Part{Folder: build.Context, Dockerfile: build.Dockerfile}
 	order := docker.BuildSpec{
 		Name: image.Name, Stack: w.request.Name, Service: build.Service, Target: build.Target, Args: build.Args,
-		Builder: w.repository.Builder, Cache: s.cacheOf(w.request.Name), Fresh: fresh,
+		App: w.nameOf(build), Builder: w.repository.Builder, Cache: s.cacheOf(w.request.Name), Fresh: fresh,
 		Credentials: func(ctx context.Context, image string) (*docker.Credentials, error) {
 			return s.Registries.For(ctx, s.Server, image)
 		},
 	}
+	for _, service := range w.stack.Spec.Services {
+		if service.Name == build.Service {
+			order.OwnCommand = len(service.Container.Command)+len(service.Container.Entrypoint) > 0
+		}
+	}
 	text, found, err := code.Text(ctx, build.Dockerfile)
+	found = found && !w.without(build)
 	switch {
 	case err != nil:
 		return image, err
@@ -564,7 +573,7 @@ func (s *Service) buildOne(ctx context.Context, d *deployment, w *work, code *so
 		return image, buildProblem(build.Service, "build.no_dockerfile", "the repository does not have the Dockerfile that the file names")
 	default:
 		part.Dockerfile = ""
-		if before := slices.IndexFunc(known, func(i store.BuiltImage) bool { return i.Service == build.Service }); before >= 0 && !fresh {
+		if before := slices.IndexFunc(known, func(i store.BuiltImage) bool { return i.Service == build.Service }); before >= 0 && !fresh && order.Builder != docker.BuilderRailpack {
 			// Somebody can have given its name to another image. Nobody can
 			// from now on, while the build uses it.
 			defer s.Engine.ReserveImages([]string{known[before].Name})()
@@ -578,12 +587,35 @@ func (s *Service) buildOne(ctx context.Context, d *deployment, w *work, code *so
 		return code.Write(ctx, out, part)
 	}
 	how := "Buildpacks"
-	if found {
+	switch {
+	case found:
 		how = build.Dockerfile
+	case order.Builder == docker.BuilderRailpack:
+		how = "Railpack"
 	}
 	d.write(fmt.Sprintf("Building %s with %s\n", build.Service, how))
 	image.ID, err = s.Engine.BuildImage(ctx, order, w.options, d.write)
 	return image, err
+}
+
+// nameOf returns the name of the folder that has the code of a service, or the one
+// of the repository. An upload has no name, and its stack has one.
+func (w *work) nameOf(build compose.Build) string {
+	switch {
+	case build.Context != "." && build.Context != "":
+		return path.Base(build.Context)
+	case w.repository.Kind == store.KindUpload:
+		return w.request.Name
+	}
+	return path.Base(w.repository.Repository)
+}
+
+// without says that somebody chose another way to build a service, whether its
+// code has a Dockerfile or not. The Dockerfile that a Compose file names is the
+// one of its service, and the Compose files of the repositories always mean it.
+func (w *work) without(build compose.Build) bool {
+	chosen := w.repository.Builder == docker.BuilderRailpack || w.repository.Builder == docker.BuilderHeroku
+	return chosen && w.repository.File == "" && build.Target == "" && build.Dockerfile == path.Join(build.Context, compose.DefaultDockerfile)
 }
 
 // cacheOf is the name of what the builds of a stack keep in the server for the

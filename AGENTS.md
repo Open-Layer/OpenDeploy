@@ -82,6 +82,14 @@ restarting a server, a terminal of the server, servers with a
 password, and a button that updates the panel. See
 docs/adr/0030 to 0033.
 
+The next version is what the maintainer asks for after using
+v1.2.0: choosing how the code is built, an interface
+without domains and catalog, which only the API keeps, the
+same rules for how every page looks, names that start with
+their project, and installing Docker or Podman, on the
+server of the panel or on another one. See docs/adr/0034 to
+0038.
+
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
 done. Update docs/ROADMAP.md in the same change that
@@ -105,12 +113,19 @@ completes a feature.
 - The backend never runs a shell or an external
   program. It reaches Docker only through the official
   SDK. On the other servers it runs two fixed commands
-  that only read, and nothing that a person writes is
+  that only read. When an administrator asks for it, another
+  fixed one installs Docker or Podman with deploy/install.sh,
+  on a server that has none. Nothing that a person writes is
   part of them. The shell of an administrator is the only
   other thing that it opens there.
 - apps/server/internal/remote is the only package that uses SSH. Do
   not add a command to it without an ADR. See
   docs/adr/0011-several-servers.md.
+- Never test the installation of an engine against the
+  disposable machine itself: `make install-test` does it on
+  servers that it starts. The systems where it works are in
+  deploy/install.sh and in apps/server/internal/remote, and a
+  test compares them. See docs/adr/0038-install-the-engine.md.
 - The private SSH key of the panel, and the passwords of
   SSH, are never returned by the API nor written to the log.
   A password only goes to its own server, address, port and
@@ -179,6 +194,12 @@ completes a feature.
   uploads. apps/server/internal/source reads it and writes it again,
   and the engine builds it. See
   docs/adr/0024-code-without-git.md.
+- Railpack only says how to build some code, in a container
+  with nothing of the server, and the panel writes the
+  Dockerfile. Its version is fixed with a digest: after
+  changing it, run the tests on Docker and on Podman. What
+  the panel does not know of its plan is an error. See
+  docs/adr/0034-how-to-build.md.
 - The panel never updates an image by itself. See
   docs/adr/0021-image-updates.md.
 - Docker and Podman have the same rules and the same tests.
@@ -210,6 +231,10 @@ completes a feature.
   parser of Compose files, and it only gives it text. A
   field that is not in its list is an error, and never
   ignored. See docs/adr/0009-docker-compose.md.
+- Domains and catalog are only in the API, as `deprecated`
+  operations. Do not bring them back to the interface, the
+  agents or the website without the maintainer. See
+  docs/adr/0035-without-domains-and-catalog.md.
 - The templates of the catalog are in
   apps/server/internal/catalog/templates. They have no access to
   the server, their images have a version, and their
@@ -226,6 +251,8 @@ completes a feature.
 - Every text of the interface exists in English and in
   Spanish. The texts are in apps/web/src/locales, and a test
   compares the two languages.
+- Every page of the panel and of the website looks as
+  docs/adr/0036-how-the-interface-looks.md says.
 - The interface never shows an error of the API as it
   comes. It translates the code of the error.
 - Tests that use a real Docker run only on a disposable

@@ -21,8 +21,8 @@ const readers = { yaml: yamlTokens, env: envTokens }
 /** A longer text has no colors, so that writing in it is never slow. */
 const mostColored = 100_000
 
-/** The height of a line, as the class "leading-5" says. */
-const lineHeight = 20
+/** The height of a line, as the classes "leading-5" and "leading-6" say: the second one is for a phone. */
+const lineHeight = () => (matchMedia('(pointer: coarse)').matches ? 24 : 20)
 
 /** What other parts of the page can do with an editor. */
 export interface EditorHandle {
@@ -113,7 +113,7 @@ export function CodeEditor({ label, language, value, onChange, marked, described
       const at = area.value.split('\n').slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0)
       area.focus({ preventScroll: true })
       area.setSelectionRange(at, at)
-      box.scrollTo({ top: Math.max(0, line * lineHeight - box.clientHeight / 2), left: 0 })
+      box.scrollTo({ top: Math.max(0, line * lineHeight() - box.clientHeight / 2), left: 0 })
       box.scrollIntoView({ block: 'nearest' })
     },
   }))
@@ -144,7 +144,7 @@ export function CodeEditor({ label, language, value, onChange, marked, described
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className={cx('flex flex-wrap items-center justify-between gap-2', hideLabel && 'sr-only', (level || Boolean(aside)) && 'min-h-8')}>
-        <label htmlFor={id} className="text-[13px] font-medium text-ink">
+        <label htmlFor={id} className="text-sm font-medium text-ink">
           {label}
         </label>
         {aside && <div className="flex flex-wrap items-center gap-1">{aside}</div>}
@@ -152,7 +152,7 @@ export function CodeEditor({ label, language, value, onChange, marked, described
       <div
         ref={scroller}
         className={cx(
-          'isolate overflow-auto overscroll-contain rounded-lg border bg-surface font-mono text-[13px] leading-5 text-ink',
+          'isolate overflow-auto overscroll-contain rounded-lg border bg-surface font-mono text-sm leading-5 text-ink pointer-coarse:text-base pointer-coarse:leading-6',
           'has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-accent',
           invalid ? 'border-danger' : 'border-line-strong',
           className,
@@ -194,7 +194,7 @@ export function CodeEditor({ label, language, value, onChange, marked, described
           </div>
         </div>
       </div>
-      <p id={`${id}-help`} className="text-[13px] text-muted">
+      <p id={`${id}-help`} className="text-sm text-muted">
         {help && <>{help} </>}
         <span className="sr-only">{t('editor.leave')}</span>
       </p>

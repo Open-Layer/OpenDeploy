@@ -74,7 +74,7 @@ export function HistoryChart({ label, last, from, to, step, moments, top, axis, 
         {marks.map(({ value, text }) => (
           <g key={value}>
             <path d={`M${left} ${number(y(value))}H${width}`} className="stroke-line" strokeWidth={1} fill="none" />
-            <text x={left - 8} y={y(value)} textAnchor="end" dominantBaseline="middle" className="fill-muted text-[11px] tabular-nums">
+            <text x={left - 8} y={y(value)} textAnchor="end" dominantBaseline="middle" className="fill-muted text-xs tabular-nums">
               {text}
             </text>
           </g>
@@ -84,7 +84,7 @@ export function HistoryChart({ label, last, from, to, step, moments, top, axis, 
           // A name next to the end of the chart stays inside it.
           const anchor = px > width - 26 ? 'end' : px < left + 26 ? 'start' : 'middle'
           return (
-            <text key={tick} x={anchor === 'end' ? width : anchor === 'start' ? left : px} y={above + plotHeight + 16} textAnchor={anchor} className="fill-muted text-[11px] tabular-nums">
+            <text key={tick} x={anchor === 'end' ? width : anchor === 'start' ? left : px} y={above + plotHeight + 16} textAnchor={anchor} className="fill-muted text-xs tabular-nums">
               {last === 'month' ? formatDay(locale, tick) : formatClock(locale, tick, new Date(tick))}
             </text>
           )

@@ -1,0 +1,31 @@
+services:
+  web:
+    image: nginx:${VERSION:-1}
+    restart: unless-stopped
+    ports:
+      - ${ADDRESS:-0.0.0.0}:${PORT:-8080}:80
+    environment:
+      TOKEN: ${TOKEN:?}
+
+x-opendeploy:
+  title: My site
+  category: web
+  website: https://example.com
+  description:
+    en: The site of the team.
+    es: El sitio del equipo.
+  variables:
+    PORT:
+      type: port
+      opens: http
+      label: { en: Port, es: Puerto }
+    ADDRESS:
+      type: address
+      label: { en: Who can reach it, es: Quién puede entrar }
+    TOKEN:
+      type: password
+      generate: 32
+      label: { en: Token, es: Token }
+  after:
+    en: Open it and look at the first page.
+    es: Ábrelo y mira la primera página.

@@ -245,7 +245,7 @@ func (c *Code) Write(ctx context.Context, out io.Writer, part Part) error {
 	if !c.folders[folder] {
 		return fmt.Errorf("%w %q", ErrNoFolder, folder)
 	}
-	dockerfile, rules := "", ignoreRules(nil)
+	dockerfile, rules := "", Ignore(nil)
 	if part.Dockerfile != "" {
 		dockerfile = path.Clean(part.Dockerfile)
 		// The one next to the Dockerfile wins, as in Docker.
@@ -255,7 +255,7 @@ func (c *Code) Write(ctx context.Context, out io.Writer, part Part) error {
 				return err
 			}
 			if found {
-				if rules, err = readIgnore(text); err != nil {
+				if rules, err = ReadIgnore(text); err != nil {
 					return err
 				}
 				break
@@ -291,7 +291,7 @@ func (c *Code) Write(ctx context.Context, out io.Writer, part Part) error {
 		if !found || inside == "." || written[inside] {
 			return nil
 		}
-		if name != dockerfile && rules.leaveOut(inside) {
+		if name != dockerfile && rules.LeavesOut(inside) {
 			// A folder that is left out can have something that is not.
 			return nil
 		}

@@ -16,4 +16,6 @@ test('what the container wrote stays as it came', () => {
   assert.equal(withExitCode('the port is taken', es), 'the port is taken')
   assert.equal(withExitCode('exit code 3\nexit code 4', es), 'código de salida 3\nexit code 4')
   assert.equal(withExitCode('exit code 3 of a script', es), 'exit code 3 of a script')
+  // Only its colors go away.
+  assert.equal(withExitCode('exit code 82\n\u001b[31;1mERROR: \u001b[0mfailed to launch', es), 'código de salida 82\nERROR: failed to launch')
 })

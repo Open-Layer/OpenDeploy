@@ -64,7 +64,7 @@ export function Modal({ open, onClose, title, size = 'md', ofPanel = false, chil
       }}
       className={cx(
         // The title and the buttons stay in place, and what is between them scrolls.
-        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-float backdrop:bg-overlay open:flex',
+        'm-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface p-0 text-left text-ink shadow-float backdrop:bg-overlay open:flex',
         '[&>form]:flex [&>form]:min-h-0 [&>form]:flex-col',
         widths[size],
       )}
@@ -78,7 +78,7 @@ export function Modal({ open, onClose, title, size = 'md', ofPanel = false, chil
               </h2>
               {/* With several servers, nobody changes one in the place of another. */}
               {server?.several && !ofPanel && (
-                <p id={`${titleId}-server`} className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
+                <p id={`${titleId}-server`} className="mt-0.5 flex items-center gap-1.5 text-sm text-muted">
                   <ServerIcon className="size-4 shrink-0" />
                   <span className="min-w-0 truncate">{t('servers.onServer', { name: server.name })}</span>
                 </p>

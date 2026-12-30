@@ -10,6 +10,8 @@ interface ConfirmProps {
   body: ReactNode
   /** The text of the button, as "Delete the volume". */
   submit: string
+  /** Without it, the button has the color of what cannot be undone. */
+  safe?: boolean
   /** What the button says while it works. */
   submitting: string
   onClose: () => void
@@ -21,8 +23,8 @@ interface ConfirmProps {
   children?: ReactNode
 }
 
-/** The content of a dialog that asks before something that cannot be undone. */
-export function Confirm({ body, submit, submitting, onClose, onConfirm, insist, children }: ConfirmProps) {
+/** The content of a dialog that asks before something that cannot be undone, or that changes a whole server. */
+export function Confirm({ body, submit, safe = false, submitting, onClose, onConfirm, insist, children }: ConfirmProps) {
   const i18n = useI18n()
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
@@ -51,14 +53,14 @@ export function Confirm({ body, submit, submitting, onClose, onConfirm, insist, 
       <ModalBody>
         <div className="text-sm text-muted">{body}</div>
         <FormError message={errors.form} detail={errors.detail} />
-        {insists && !busy && <p className="text-[13px] text-muted">{insist?.body}</p>}
+        {insists && !busy && <p className="text-sm text-muted">{insist?.body}</p>}
         {children}
       </ModalBody>
       <ModalFooter>
         <Button ref={cancel} onClick={onClose} data-autofocus>
           {i18n.t('common.cancel')}
         </Button>
-        <Button variant="danger" onClick={confirm} disabled={busy}>
+        <Button variant={safe ? 'primary' : 'danger'} onClick={confirm} disabled={busy}>
           {busy ? submitting : insists && insist ? insist.submit : submit}
         </Button>
       </ModalFooter>

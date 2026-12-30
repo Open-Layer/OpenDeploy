@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client.ts'
-import type { StackAccess, StackProblem } from '../api/schema.ts'
+import type { StackAccess, StackPort, StackProblem } from '../api/schema.ts'
 import { lineOfField } from '../editor/yaml.ts'
 import type { MessageKey, Params } from '../i18n/messages.ts'
 import { isExplained } from '../lib/dockerWords.ts'
@@ -157,4 +157,9 @@ export function subjectOf({ field }: Pick<StackProblem, 'field'>, { t }: Pick<Te
   }
   const key = { services: 'service', networks: 'network', volumes: 'volume' }[kind] as 'service' | 'network' | 'volume'
   return t(`stacks.deployment.${key}`, { name })
+}
+
+/** A port that somebody else uses, with who does. */
+export function portText({ port, protocol, container }: StackPort): string {
+  return `${port}${protocol === 'tcp' ? '' : `/${protocol}`} (${container})`
 }

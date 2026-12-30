@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -78,8 +79,8 @@ func TestServers(t *testing.T) {
 	var server Server
 	added := p.do("POST", "/servers", draft, admin)
 	added.decode(t, &server)
-	want := ServerConnection{Port: machine.Port(), Username: "root", Access: "key", Fingerprint: check.Fingerprint}
-	if added.Code != http.StatusCreated || server.State != "connected" || server.Docker != "ready" || server.Connection == nil || *server.Connection != want || server.Local {
+	want := ServerConnection{Port: machine.Port(), Username: "root", Access: "key", Fingerprint: check.Fingerprint, Installable: []string{}}
+	if added.Code != http.StatusCreated || server.State != "connected" || server.Docker != "ready" || server.Connection == nil || !reflect.DeepEqual(*server.Connection, want) || server.Local {
 		t.Fatalf("add: %d %s", added.Code, added.Body)
 	}
 	path := "/servers/" + itoa(server.ID)
@@ -416,6 +417,26 @@ func TestTheServerIsInTheContract(t *testing.T) {
 		if op.HasParam("server") && op.Permission == spec.Authenticated {
 			t.Errorf("%s is about a server, and needs no permission on it", op.ID)
 		}
+	}
+}
+
+func TestInstallAnEngine(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	body := map[string]string{"engine": "podman"}
+	if got := p.do("POST", here+"/engine", body, operator); got.Code != http.StatusForbidden {
+		t.Errorf("an operator: %d %s", got.Code, got.Body)
+	}
+	// The server of the panel has its engine.
+	if got := p.do("POST", here+"/engine", body, admin); got.Code != http.StatusConflict || got.code(t) != "server.is_panel" {
+		t.Errorf("the server of the panel: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/engine", map[string]string{"engine": "containerd"}, admin); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("another engine: %d %s", got.Code, got.Body)
+	}
+	if logs := p.logs.String(); !strings.Contains(logs, "event=server.install_engine") {
+		t.Errorf("the log does not say it: %s", logs)
 	}
 }
 
