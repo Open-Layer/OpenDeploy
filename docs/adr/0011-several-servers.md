@@ -98,7 +98,7 @@ Everything happens in one form of the panel:
 | There is no Docker | That it has to be installed, with a link to the guide of Docker |
 
 - A server without Docker can be added too. The panel shows its processor, memory and disk, and looks again each time that it connects and when somebody asks for it. When Docker is there, its pages appear.
-- The panel does not install Docker. That would need changes in the system of the server. Since the version after v1.2.0 it can do it, when an administrator asks for it: see [ADR 0038](0038-install-the-engine.md).
+- The panel does not install Docker. That would need changes in the system of the server. Since v1.3.0 it can do it, when an administrator asks for it: see [ADR 0038](0038-install-the-engine.md).
 
 **The rule about external programs**
 

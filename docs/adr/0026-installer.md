@@ -33,7 +33,7 @@ The panel was installed from its source code: a person cloned the repository, wr
 
 - It is for `sh`, without `bash`. All of it is inside of a function that the last line calls, so half of a download does nothing.
 - It looks at everything before it changes anything: the system, the processor, root, Docker or Podman, their versions, Compose, Kubernetes, a Swarm, the memory, the disk, the ports and a previous panel. `--check` only does that part.
-- It uses the engine that is there. Docker goes first, because it is the one with more tests. With none, it installs Docker with the script that Docker publishes, which knows each system. Since the version after v1.2.0 it asks for Docker or Podman first: see [ADR 0038](0038-install-the-engine.md). It downloads the whole file before running it.
+- It uses the engine that is there. Docker goes first, because it is the one with more tests. With none, it installs Docker with the script that Docker publishes, which knows each system. Since v1.3.0 it asks for Docker or Podman first: see [ADR 0038](0038-install-the-engine.md). It downloads the whole file before running it.
 - **It never installs Docker over a cluster.** The packages of Docker replace the `containerd` that Kubernetes uses. With Kubernetes or `containerd` and without Docker, it stops.
 - It never changes the firewall, SSH, the users, a Swarm or a Kubernetes. It stops instead of repairing a Docker that somebody has: stopped, from snap or without Compose.
 - It writes `/opt/opendeploy`, with `compose.yaml` and `.env`. With Podman, the unit is the one of `/etc/containers/systemd`. A test compares both with the files of `deploy/`.

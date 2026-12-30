@@ -82,8 +82,8 @@ restarting a server, a terminal of the server, servers with a
 password, and a button that updates the panel. See
 docs/adr/0030 to 0033.
 
-The next version is what the maintainer asks for after using
-v1.2.0: choosing how the code is built, an interface
+v1.3.0 is what the maintainer asks for after using v1.2.0:
+choosing how the code is built, an interface
 without domains and catalog, which only the API keeps, the
 same rules for how every page looks, names that start with
 their project, and installing Docker or Podman, on the
@@ -309,7 +309,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v1.2.0 is
+Everything in the scope of v0.1.0 to v1.3.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. The image is in
 ghcr.io/open-layer/opendeploy, and the website in

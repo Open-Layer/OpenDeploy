@@ -22,6 +22,7 @@ Last update: 2026-12-29.
 | v1.0.0 | First stable version | Implemented. It is the first version that is published |
 | v1.1.0 | What the maintainer asked for after using v1.0.0 | Implemented |
 | v1.2.0 | What the maintainer asked for after using v1.1.0 | Implemented |
+| v1.3.0 | What the maintainer asked for after using v1.2.0 | Implemented |
 
 ## Done before v0.1.0
 
@@ -340,7 +341,7 @@ The maintainer asked for these changes on 2026-12-29.
 - [x] Every repository of an account of Git, when somebody opens it
 - [x] Less text in the forms, a list of files that moves, and a line of cron that starts empty
 
-## Next version — After using v1.2.0
+## v1.3.0 — After using v1.2.0
 
 The maintainer asked for these changes on 2026-12-29.
 

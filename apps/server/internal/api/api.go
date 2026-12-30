@@ -39,7 +39,7 @@ const (
 	HooksPath = BasePath + "/hooks/git/"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "1.2.0"
+	ContractVersion = "1.3.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.

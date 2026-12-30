@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
 ### Added
 
 - Deploy code: choose who builds it. Railpack is new, and builds what the Buildpacks of Heroku do not, as a static site of Vite. The deployments of a stack have the same choice.
