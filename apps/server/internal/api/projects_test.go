@@ -187,3 +187,66 @@ func TestProjectsOfAnotherServer(t *testing.T) {
 		}
 	}
 }
+
+func TestThePrefixOfAProject(t *testing.T) {
+	for name, want := range map[string]string{
+		"PHP": "php", "Tienda Ñandú, 2ª": "tienda-nandu-2", "host": "host", "商店": "project", " - ": "project",
+		"The application of a very long name of somebody": "the-application-of-a-very-long",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa bbb":               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	} {
+		if got := prefixOf(name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestCreateSomethingInAProject(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	p.engine.Pulled = []string{"mariadb:13"}
+	var php Project
+	p.do("POST", here+"/projects", ProjectFields{Name: "PHP"}, operator).decode(t, &php)
+	if php.Prefix != "php" {
+		t.Fatalf("the prefix: %+v", php)
+	}
+	read := func() Project {
+		t.Helper()
+		var out Project
+		p.do("GET", fmt.Sprintf("%s/projects/%d", here, php.ID), nil, operator).decode(t, &out)
+		return out
+	}
+	stack := func(name string, project int64) NewStack {
+		return NewStack{StackDraft: StackDraft{Name: name, File: "services:\n  mariadb:\n    image: mariadb:13\n"}, Project: project}
+	}
+
+	in := fmt.Sprintf("%s/containers?project=%d", here, php.ID)
+	if got := p.do("POST", in, ContainerConfig{Name: "php-mariadb", Image: "mariadb:13"}, operator); got.Code != http.StatusCreated {
+		t.Fatalf("a container: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/stacks", stack("php-data", php.ID), admin); got.Code != http.StatusAccepted {
+		t.Fatalf("a stack: %d %s", got.Code, got.Body)
+	}
+	p.settled("php-data", admin)
+	if now := read(); !slices.Equal(now.Containers, []string{"php-mariadb"}) || !slices.Equal(now.Stacks, []string{"php-data"}) {
+		t.Errorf("the project: %+v", now)
+	}
+
+	// What is not created is not in the project, and a project that is not
+	// there creates nothing.
+	if got := p.do("POST", in, ContainerConfig{Name: "php-other", Image: "nobody:1"}, operator); got.code(t) != "image.missing" {
+		t.Errorf("without its image: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/containers?project=99", ContainerConfig{Name: "lost", Image: "mariadb:13"}, operator); got.code(t) != "project.not_found" {
+		t.Errorf("a container of a project that is not there: %d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/stacks", stack("lost", 99), admin); got.code(t) != "project.not_found" {
+		t.Errorf("a stack of a project that is not there: %d %s", got.Code, got.Body)
+	}
+	if _, err := p.engine.Container(t.Context(), "lost"); err == nil {
+		t.Error("the container was created")
+	}
+	if now := read(); len(now.Containers) != 1 || len(now.Stacks) != 1 {
+		t.Errorf("the project after the errors: %+v", now)
+	}
+}

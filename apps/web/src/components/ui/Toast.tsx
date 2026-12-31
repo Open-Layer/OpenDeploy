@@ -18,13 +18,15 @@ interface Toast {
 interface ToastApi {
   /** Says that something worked. */
   success: (message: string) => void
+  /** Says that something worked to who listens to the page. Who looks at it sees what changed. */
+  seen: (message: string) => void
   /** Says that something failed, with the message of the error of the API. */
   failure: (error: unknown) => void
 }
 
 type Show = (tone: Tone, message: string, detail?: string) => void
 
-const ToastContext = createContext<Show | null>(null)
+const ToastContext = createContext<{ show: Show; say: (message: string) => void } | null>(null)
 
 /** How long a notice stays. A person has to be able to read it. */
 const lifetime = 6000
@@ -37,6 +39,7 @@ const longLifetime = 15_000
 export function ToastProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [said, setSaid] = useState({ id: 0, message: '' })
   const nextId = useRef(1)
 
   const dismiss = useCallback((id: number) => {
@@ -52,9 +55,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   )
 
+  const say = useCallback((message: string) => {
+    const id = nextId.current++
+    setSaid({ id, message })
+    setTimeout(() => setSaid((current) => (current.id === id ? { id, message: '' } : current)), lifetime)
+  }, [])
+  const api = useMemo(() => ({ show, say }), [show, say])
+
   return (
-    <ToastContext value={show}>
+    <ToastContext value={api}>
       {children}
+      <p role="status" className="sr-only">
+        {/* The same words again are another notice. */}
+        <span key={said.id}>{said.message}</span>
+      </p>
       <div
         role="status"
         aria-live="polite"
@@ -88,17 +102,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function useToast(): ToastApi {
-  const show = useContext(ToastContext)
+  const context = useContext(ToastContext)
   // The words of an error are the ones of the page that failed.
   const { problem } = useI18n()
-  if (!show) {
+  if (!context) {
     throw new Error('useToast needs a ToastProvider')
   }
+  const { show, say } = context
   return useMemo<ToastApi>(
     () => ({
       success: (message) => show('ok', message),
+      seen: say,
       failure: (error) => show('danger', problem(error instanceof ApiError ? error.code : 'unknown'), dockerWords(error)),
     }),
-    [show, problem],
+    [show, say, problem],
   )
 }

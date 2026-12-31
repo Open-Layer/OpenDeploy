@@ -2,29 +2,31 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { ContainersUsage, ContainerSummary } from '../api/schema.ts'
 import { useStream } from '../api/useStream.ts'
-import { AlertIcon, ArrowLeftIcon, CloseIcon, MoreIcon, NetworksIcon, PencilIcon, PlusIcon, ProjectsIcon, TrashIcon } from '../components/icons.tsx'
+import { AlertIcon, ArrowLeftIcon, ChevronDownIcon, CloseIcon, ContainersIcon, GitIcon, MoreIcon, NetworksIcon, PencilIcon, PlusIcon, ProjectsIcon, StacksIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
-import { Button } from '../components/ui/Button.tsx'
+import { Button, buttonStyle } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { ContainerCard, isRunning } from '../containers/ContainerCard.tsx'
+import { ContainerForm } from '../containers/ContainerForm.tsx'
 import { DeleteContainer, useControls } from '../containers/controls.tsx'
 import { cpuTop, type Loads } from '../containers/usage.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
+import { newFromGitPath } from '../git/controls.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { AddToProject } from '../projects/AddToProject.tsx'
 import { DeleteProject, HealthBadges } from '../projects/controls.tsx'
 import { ProjectForm } from '../projects/ProjectForm.tsx'
 import { itemsOf, type Item } from '../projects/projects.ts'
-import { projectsPath, useProjects } from '../projects/state.tsx'
+import { newInProject, projectsPath, useProjects } from '../projects/state.tsx'
 import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
-import { DeleteStack, useStackControls } from '../stacks/controls.tsx'
+import { DeleteStack, newStackPath, useStackControls } from '../stacks/controls.tsx'
 import { StackCard } from '../stacks/StackCard.tsx'
 import { useUpdating } from '../updates/state.tsx'
 
@@ -59,6 +61,7 @@ export function ProjectPage({ id }: { id: number }) {
   const containerRuns = useControls(things.reload)
   const updating = useUpdating(things.reload)
   const [dialog, setDialog] = useState<Dialog>()
+  const [creating, setCreating] = useState(false)
   const [usage, setUsage] = useState<ContainersUsage>()
   const close = () => setDialog(undefined)
 
@@ -69,7 +72,7 @@ export function ProjectPage({ id }: { id: number }) {
   const loads = useMemo<Loads | undefined>(() => current && new Map(current.containers.map((load) => [load.id, load])), [current])
 
   const back = (
-    <Link to={to(projectsPath)} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+    <Link to={to(projectsPath)} className="mb-3 inline-flex items-center gap-1.5 rounded text-sm text-muted hover:text-ink">
       <ArrowLeftIcon className="size-4" />
       {t('projects.title')}
     </Link>
@@ -111,10 +114,24 @@ export function ProjectPage({ id }: { id: number }) {
   const free = things.data ? itemsOf(things.data.stacks, things.data.containers).filter((item) => !project[item.kind === 'stack' ? 'stacks' : 'containers'].includes(item.name)) : []
   const nothing = project.stacks.length + project.containers.length === 0
   const add = (
-    <Button variant="primary" disabled={!things.data} onClick={() => setDialog({ kind: 'add' })}>
+    <ActionMenu
+      label={t('projects.add.title', { name: project.name })}
+      className={buttonStyle('primary')}
+      actions={[
+        { label: t('containers.create'), icon: <ContainersIcon className="size-4" />, onSelect: () => setCreating(true) },
+        ...(can('secrets.read')
+          ? [
+              { label: t('stacks.create'), icon: <StacksIcon className="size-4" />, onSelect: () => go(newInProject(newStackPath, String(project.id))) },
+              { label: t('git.deploy.title'), icon: <GitIcon className="size-4" />, onSelect: () => go(newInProject(newFromGitPath, String(project.id))) },
+            ]
+          : []),
+        { label: t('projects.add.existing'), icon: <PlusIcon className="size-4" />, onSelect: () => setDialog({ kind: 'add' }) },
+      ]}
+    >
       <PlusIcon className="size-[18px]" />
       {t('projects.add.action')}
-    </Button>
+      <ChevronDownIcon className="size-4" />
+    </ActionMenu>
   )
   const reload = () => {
     projects.reload()
@@ -131,7 +148,7 @@ export function ProjectPage({ id }: { id: number }) {
             {things.data && !nothing && <HealthBadges project={project} containers={things.data.containers} />}
           </div>
           {project.network !== '' && (
-            <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-muted">
+            <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted">
               <NetworksIcon className="size-4 shrink-0" />
               <span>
                 {t('projects.network')} <span className="font-mono text-xs break-all text-ink">{project.network}</span>
@@ -208,8 +225,8 @@ export function ProjectPage({ id }: { id: number }) {
                     <div className="flex items-start gap-3">
                       <AlertIcon className="mt-0.5 size-[18px] shrink-0 text-faint" />
                       <div className="min-w-0">
-                        <h3 className="truncate text-[15px] font-semibold tracking-tight text-ink">{item.name}</h3>
-                        <p className="mt-1 text-[13px] text-muted">{t('projects.goneBody')}</p>
+                        <h3 className="truncate text-sm font-semibold text-ink">{item.name}</h3>
+                        <p className="mt-1 text-sm text-muted">{t('projects.goneBody')}</p>
                       </div>
                     </div>
                     {write && (
@@ -226,6 +243,18 @@ export function ProjectPage({ id }: { id: number }) {
       )}
 
       {updating.dialog}
+      <Modal open={creating} onClose={() => setCreating(false)} title={t('containers.createTitle')} size="xl">
+        <ContainerForm
+          projects={projects}
+          project={String(project.id)}
+          onClose={() => setCreating(false)}
+          onDone={(name) => {
+            setCreating(false)
+            toast.success(t('containers.created', { name }))
+            reload()
+          }}
+        />
+      </Modal>
       <Modal
         open={dialog !== undefined}
         onClose={close}

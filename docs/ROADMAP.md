@@ -4,7 +4,7 @@ This page tracks what OpenDeploy includes, version by version, and what is done.
 
 A box is checked only when the feature is implemented and verified. Update this page in the same change that completes a feature.
 
-Last update: 2026-12-29.
+Last update: 2026-12-30.
 
 ## Summary
 
@@ -22,6 +22,7 @@ Last update: 2026-12-29.
 | v1.0.0 | First stable version | Implemented. It is the first version that is published |
 | v1.1.0 | What the maintainer asked for after using v1.0.0 | Implemented |
 | v1.2.0 | What the maintainer asked for after using v1.1.0 | Implemented |
+| v1.3.0 | What the maintainer asked for after using v1.2.0 | Implemented |
 
 ## Done before v0.1.0
 
@@ -182,7 +183,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] One-click installation of applications
 - [x] Custom templates
 - [x] Each template of the project is installed on a real Docker, and answers
-- [x] Guide of the catalog, in [docs/catalog.md](catalog.md)
+- [x] Guide of the catalog, in `docs/catalog.md`, until v1.2.0
 
 ## v0.4.0 — Multi-server administration
 
@@ -222,7 +223,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Automatic Let's Encrypt certificates
 - [x] Custom certificates
 - [x] A domain for the panel itself
-- [x] Guide of the domains, in [docs/domains.md](domains.md)
+- [x] Guide of the domains, in `docs/domains.md`, until v1.2.0
 - [ ] A certificate from the real Let's Encrypt, for a domain on the Internet (it was verified with Pebble, the test server of Let's Encrypt)
 
 ## v0.7.0 — Backups and restoration
@@ -339,3 +340,15 @@ The maintainer asked for these changes on 2026-12-29.
 - [x] What a token of GitHub needs to see the private repositories, in the form and in the list of repositories
 - [x] Every repository of an account of Git, when somebody opens it
 - [x] Less text in the forms, a list of files that moves, and a line of cron that starts empty
+
+## v1.3.0 — After using v1.2.0
+
+The maintainer asked for these changes on 2026-12-29.
+
+- [x] Choosing how the code is built, with Railpack as the first choice — [ADR 0034](adr/0034-how-to-build.md)
+- [x] A new form to deploy code, with less text
+- [x] The interface without domains and catalog, until they have another design — [ADR 0035](adr/0035-without-domains-and-catalog.md)
+- [x] A review of every page of the panel and of the website: fewer texts, boxes and badges, and the same rules in all of them — [ADR 0036](adr/0036-how-the-interface-looks.md)
+- [x] Choosing the project while something is created, with its name at the start — [ADR 0037](adr/0037-names-inside-a-project.md)
+- [x] The script asks for Docker or Podman — [ADR 0038](adr/0038-install-the-engine.md)
+- [x] Installing Docker or Podman on another server — [ADR 0038](adr/0038-install-the-engine.md). It was tried on Debian 12, Ubuntu 22.04 and AlmaLinux 9, and not with SELinux enforcing

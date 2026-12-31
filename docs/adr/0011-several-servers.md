@@ -98,7 +98,7 @@ Everything happens in one form of the panel:
 | There is no Docker | That it has to be installed, with a link to the guide of Docker |
 
 - A server without Docker can be added too. The panel shows its processor, memory and disk, and looks again each time that it connects and when somebody asks for it. When Docker is there, its pages appear.
-- The panel does not install Docker. That would need changes in the system of the server.
+- The panel does not install Docker. That would need changes in the system of the server. Since v1.3.0 it can do it, when an administrator asks for it: see [ADR 0038](0038-install-the-engine.md).
 
 **The rule about external programs**
 
@@ -107,7 +107,7 @@ The backend never runs a shell or an external program ([ADR 0006](0006-security-
 - One detects the system and Docker.
 - One reads the processor, the memory, the load and the uptime from `/proc`, and the space of the disk of Docker.
 
-They only read, and nothing that a person writes in the panel becomes part of them. Everything else goes to the API of Docker through the official SDK. A test checks that no other command exists. Since v1.2.0 an administrator can also open a shell, in which the panel writes nothing: see [ADR 0032](0032-terminal-of-the-server.md).
+They only read, and nothing that a person writes in the panel becomes part of them. Everything else goes to the API of Docker through the official SDK. A test checks that no other command exists. Since v1.2.0 an administrator can also open a shell, in which the panel writes nothing: see [ADR 0032](0032-terminal-of-the-server.md). After it came the fixed commands that install an engine on a server without one: see [ADR 0038](0038-install-the-engine.md).
 
 **The key**
 

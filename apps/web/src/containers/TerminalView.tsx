@@ -40,7 +40,7 @@ export function TerminalView({ id, name }: TerminalViewProps) {
   return (
     <div>
       <form onSubmit={submit} className="mb-4 flex flex-wrap items-end gap-3" noValidate>
-        <div className="w-full sm:w-44">
+        <div className="w-full sm:w-56">
           <SelectField<Choice['shell']>
             label={t('containers.terminal.command')}
             value={choice.shell}

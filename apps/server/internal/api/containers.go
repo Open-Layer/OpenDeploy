@@ -439,9 +439,15 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		Summary: "Creates a container and starts it.",
 		Description: "The image has to be in the engine: without it, the answer has the code `image.missing`. " +
 			"A container that cannot start is deleted again. The options that give access to the server need the permission `host.access` too.",
-	}, func(ctx context.Context, in *struct{ Body ContainerConfig }) (ContainerChange, error) {
+	}, func(ctx context.Context, in *struct {
+		Project int64 `query:"project" minimum:"0" doc:"The project where the container goes. It does not change the name, nor the networks."`
+		Body    ContainerConfig
+	}) (ContainerChange, error) {
 		wanted, err := specFrom(in.Body)
 		if err != nil {
+			return ContainerChange{}, err
+		}
+		if err := deps.forProject(ctx, in.Project); err != nil {
 			return ContainerChange{}, err
 		}
 		change, err := on(ctx).Engine.CreateContainer(ctx, wanted, docker.ChangeOptions{AllowHostAccess: can(ctx, rbac.HostAccess)})
@@ -449,6 +455,7 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return ContainerChange{}, dockerError(err, kindContainer)
 		}
+		deps.putNew(ctx, in.Project, store.ProjectContainer, wanted.Name)
 		return changeOf(change), nil
 	})
 

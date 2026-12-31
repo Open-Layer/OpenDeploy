@@ -10,7 +10,7 @@ import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatDateTime } from '../lib/format.ts'
-import { Line } from './Trouble.tsx'
+import { Line } from './Line.tsx'
 
 /** Lets an administrator go on while something changes on a server. */
 function useInsist(submit: string) {
@@ -61,7 +61,7 @@ export function KeyDialog({ onClose, onDone }: Omit<DialogProps, 'server'>) {
         {key.data ? (
           <>
             <Line text={key.data.publicKey} label={t('servers.key.copy')} />
-            <p className="text-[13px] text-muted">{t('servers.key.since', { when: formatDateTime(locale, key.data.createdAt) })}</p>
+            <p className="text-sm text-muted">{t('servers.key.since', { when: formatDateTime(locale, key.data.createdAt) })}</p>
           </>
         ) : (
           <FormError message={key.error && problem(key.error.code)} />
@@ -112,7 +112,7 @@ export function TrustDialog({ server, onClose, onDone }: DialogProps) {
         onDone()
       }}
     >
-      <dl className="flex flex-col gap-3 text-[13px]">
+      <dl className="flex flex-col gap-3 text-sm">
         <div>
           <dt className="text-muted">{t('servers.trust.before')}</dt>
           <dd className="mt-0.5 text-ink">

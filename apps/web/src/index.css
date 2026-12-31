@@ -135,6 +135,30 @@
   }
 }
 
+/* A phone makes the whole page bigger when somebody writes in a field with
+   smaller letters than these. */
+@media (pointer: coarse) {
+  :is(input, select, textarea) {
+    font-size: 1rem;
+  }
+}
+
+/* A card or a row that opens something: all of it answers to its title, which
+   has data-opens. The other links and buttons that it has answer by themselves. */
+@utility opens {
+  position: relative;
+
+  & [data-opens]::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  & :is(a, button):not([data-opens]) {
+    position: relative;
+  }
+}
+
 /* The sixteen colors of the terminals, for the logs. */
 @layer components {
   .ansi-fg-0 { color: #6b7284; }

@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { ApiError, call as callPanel } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { Port } from '../api/schema.ts'
-import { AlertIcon, CheckIcon, NetworksIcon } from '../components/icons.tsx'
+import { AlertIcon, NetworksIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Card } from '../components/ui/Card.tsx'
 import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
@@ -11,7 +11,7 @@ import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { buildPath } from '../router/match.ts'
-import { Link } from '../router/router.tsx'
+import { Link, useAddressed, useSearch } from '../router/router.tsx'
 import { addressOf } from '../servers/address.ts'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer, useServers } from '../servers/ServersProvider.tsx'
@@ -41,7 +41,7 @@ function Row({ port, server }: { port: Port; server: number }) {
     </Link>
   )
   return (
-    <tr className="border-t border-line align-top">
+    <tr className="border-t border-line align-baseline">
       <th scope="row" className={cx(cell, 'min-w-0 font-normal')}>
         <Link to={to(buildPath('/containers/:name', { name: port.container }))} className="rounded font-medium wrap-anywhere text-ink hover:text-accent">
           {port.container}
@@ -52,21 +52,21 @@ function Row({ port, server }: { port: Port; server: number }) {
           </span>
           {stack && <span className="block wrap-anywhere">{stack}</span>}
         </span>
+        {port.state !== 'in_use' && (
+          <span className="ml-2">
+            <Badge>{t('ports.reserved')}</Badge>
+          </span>
+        )}
         {port.clashesWith.length > 0 && <span className="mt-0.5 block text-xs wrap-anywhere text-warn">{t('ports.clashesWith', { names: port.clashesWith.join(', ') })}</span>}
       </th>
       <td className={cx(wide, 'wrap-anywhere')}>{stack || <span className="text-faint">—</span>}</td>
       <td className={cx(wide, 'font-mono tabular-nums')}>{port.containerPort}</td>
-      <td className={cx(wide, port.address !== '' && 'font-mono text-[13px]')}>{address}</td>
+      <td className={cx(wide, port.address !== '' && 'font-mono text-xs')}>{address}</td>
       <td className={cx(cell, 'font-mono font-medium text-ink tabular-nums')}>
         {port.port}
         <span className="block font-sans text-xs font-normal text-muted uppercase md:hidden">{port.protocol}</span>
       </td>
       <td className={cx(wide, 'uppercase')}>{port.protocol}</td>
-      <td className={cx(cell, 'text-right whitespace-nowrap md:text-left')}>
-        <Badge tone={port.clashesWith.length > 0 ? 'warn' : port.state === 'in_use' ? 'ok' : 'neutral'} dot>
-          {t(port.state === 'in_use' ? 'ports.inUse' : 'ports.reserved')}
-        </Badge>
-      </td>
     </tr>
   )
 }
@@ -76,7 +76,7 @@ function PortsTable({ ports, server }: { ports: readonly Port[]; server: PortsOf
   return (
     <div className="relative overflow-x-auto">
       <table aria-label={t('ports.title')} className="w-full border-collapse text-left text-sm text-muted">
-        <thead className="bg-raised text-[13px]">
+        <thead className="bg-raised text-sm">
           <tr className="border-t border-line">
             <th scope="col" className={cx(cell, 'font-medium')}>
               {t('ports.container')}
@@ -96,9 +96,6 @@ function PortsTable({ ports, server }: { ports: readonly Port[]; server: PortsOf
             <th scope="col" className={cx(wide, 'font-medium')}>
               {t('ports.protocol')}
             </th>
-            <th scope="col" className={cx(cell, 'text-right font-medium md:text-left')}>
-              {t('ports.state')}
-            </th>
           </tr>
         </thead>
         <tbody>
@@ -116,8 +113,8 @@ export function PortsView() {
   const { t, problem } = useI18n()
   const { id, name, several } = useServer()
   const { list: servers, nameOf } = useServers()
-  const [scope, setScope] = useState<'this' | 'all'>('this')
-  const [search, setSearch] = useState('')
+  const [scope, setScope] = useAddressed<'this' | 'all'>('servers', 'this', ['this', 'all'])
+  const [search, setSearch] = useSearch()
   const all = scope === 'all'
   // The list of the servers loads again often, and most times it says the same.
   const asked = all ? JSON.stringify(servers.filter((server) => server.permissions.includes('resources.read')).map((server) => [server.id, nameOf(server)])) : JSON.stringify([[id, name]])
@@ -160,12 +157,16 @@ export function PortsView() {
 
   return (
     <>
-      <div role="status" className={cx('mb-4 flex items-start gap-3 rounded-xl px-4 py-3 text-sm', clashes > 0 ? 'bg-warn-soft text-warn' : 'bg-ok-soft text-ok')}>
-        {clashes > 0 ? <AlertIcon className="mt-0.5 size-4 shrink-0" /> : <CheckIcon className="mt-0.5 size-4 shrink-0" />}
-        <div className="min-w-0">
-          <p className="font-medium">{clashes > 0 ? t('ports.clashes', { count: clashes }) : t('ports.clear')}</p>
-          <p className="text-[13px]">{t(clashes > 0 ? 'ports.clashesBody' : 'ports.clearBody')}</p>
-        </div>
+      <div role="status">
+        {clashes > 0 && (
+          <div className="mb-4 flex items-start gap-3 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
+            <AlertIcon className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-medium">{t('ports.clashes', { count: clashes })}</p>
+              <p className="text-sm">{t('ports.clashesBody')}</p>
+            </div>
+          </div>
+        )}
       </div>
       {(total > 0 || several) && (
         <Toolbar>
@@ -192,8 +193,8 @@ export function PortsView() {
           {shown.map(({ server, ports }) => (
             <Card key={server.id} role="group" aria-label={server.name} className="overflow-hidden">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3">
-                <h2 className="min-w-0 truncate text-[15px] font-semibold tracking-tight text-ink">{server.name}</h2>
-                {server.problem === undefined && <span className="text-[13px] text-muted">{t('ports.count', { count: ports.length })}</span>}
+                <h2 className="min-w-0 truncate text-sm font-semibold text-ink">{server.name}</h2>
+                {server.problem === undefined && <span className="text-sm text-muted">{t(search === '' && clashesIn(server.ports) === 0 ? 'ports.clear' : 'ports.count', { count: ports.length })}</span>}
               </div>
               {server.problem !== undefined ? (
                 <p className="border-t border-line px-5 py-4 text-sm text-muted">{problem(server.problem)}</p>

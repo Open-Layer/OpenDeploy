@@ -53,7 +53,7 @@ function Step({ step }: { step: StackStep }) {
           {failed ? <AlertIcon className="size-[18px]" /> : done ? <CheckIcon className="size-[18px]" /> : <span className={cx('size-2 rounded-full bg-current', active && 'animate-pulse')} />}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{step.service}</span>
-        <span className={cx('shrink-0 text-[13px]', failed ? 'text-danger' : 'text-muted')}>{label}</span>
+        <span className={cx('shrink-0 text-sm', failed ? 'text-danger' : 'text-muted')}>{label}</span>
       </div>
       {pulling && (
         <div className="mt-2 ml-8">
@@ -88,13 +88,15 @@ export function DeploymentCard({ deployment, action, running }: DeploymentCardPr
       <CardHeader
         title={t('stacks.deployment.title')}
         aside={
-          <Badge tone={stateTones[state]} dot={deploying ? 'pulse' : false}>
-            {t(`stacks.states.${state}`)}
-          </Badge>
+          state !== 'deployed' && (
+            <Badge tone={stateTones[state]} dot={deploying ? 'pulse' : false}>
+              {t(`stacks.states.${state}`)}
+            </Badge>
+          )
         }
       />
       <CardBody className="flex flex-col gap-4">
-        <p role="status" className="text-[13px] text-muted">
+        <p role="status" className="text-sm text-muted">
           {/* The badge says it to who sees it. */}
           {!deploying && <span className="sr-only">{t(`stacks.states.${state}`)}. </span>}
           {deploying && services.length > 0
@@ -105,7 +107,7 @@ export function DeploymentCard({ deployment, action, running }: DeploymentCardPr
         </p>
         {problem && state !== 'interrupted' && (
           <div role="alert" className="rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">
-            {subject && <p className="text-[13px]">{subject}</p>}
+            {subject && <p className="text-sm">{subject}</p>}
             <p className="font-medium">{messageOf(problem.code)}</p>
             {isExplained(problem.code) &&
               (problem.detail !== '' ? (
@@ -113,7 +115,7 @@ export function DeploymentCard({ deployment, action, running }: DeploymentCardPr
                   {withExitCode(problem.detail, t)}
                 </pre>
               ) : (
-                !can('secrets.read') && <p className="mt-1 text-[13px]">{t('stacks.deployment.hidden')}</p>
+                !can('secrets.read') && <p className="mt-1 text-sm">{t('stacks.deployment.hidden')}</p>
               ))}
             {problem.restored && <p className="mt-2">{t('stacks.deployment.restored')}</p>}
           </div>

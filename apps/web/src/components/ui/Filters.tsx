@@ -13,11 +13,14 @@ interface SearchFieldProps {
   onChange: (value: string) => void
   /** What it looks for, as "Search by name or image". */
   label: string
+  /** Whether it is the first row of the list, and has no border of its own. */
+  inside?: boolean
+  autoFocus?: boolean
 }
 
-export function SearchField({ value, onChange, label }: SearchFieldProps) {
+export function SearchField({ value, onChange, label, inside = false, autoFocus }: SearchFieldProps) {
   return (
-    <div className="relative min-w-0 flex-1 basis-60 sm:max-w-sm">
+    <div className={cx('relative min-w-0 flex-1', !inside && 'basis-60 sm:max-w-sm')}>
       <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
       <input
         type="search"
@@ -27,7 +30,11 @@ export function SearchField({ value, onChange, label }: SearchFieldProps) {
         placeholder={label}
         spellCheck={false}
         autoCapitalize="none"
-        className="h-9 w-full rounded-lg border border-line-strong bg-surface pr-3 pl-9 text-sm text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
+        autoFocus={autoFocus}
+        className={cx(
+          'w-full bg-surface pr-3 pl-9 text-sm text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:outline-accent',
+          inside ? 'h-10 focus-visible:-outline-offset-2' : 'h-9 rounded-lg border border-line-strong focus-visible:outline-offset-0',
+        )}
       />
     </div>
   )
@@ -52,7 +59,7 @@ export function Choices<Value extends string>({ label, options, value, onChange 
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
           className={cx(
-            'cursor-pointer rounded-md px-2.5 py-1 text-[13px] font-medium transition-colors',
+            'cursor-pointer rounded-md px-2.5 py-1 text-sm font-medium transition-colors',
             option.value === value ? 'bg-raised text-ink' : 'text-muted hover:text-ink',
           )}
         >

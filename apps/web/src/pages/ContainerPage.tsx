@@ -19,10 +19,10 @@ import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { CopyButton } from '../components/ui/CopyButton.tsx'
-import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
+import { Code, Fact, FactLine, Facts } from '../components/ui/Facts.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { hiddenValue, Pairs } from '../components/ui/Resource.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
@@ -34,7 +34,6 @@ import { LogView } from '../containers/LogView.tsx'
 import { StatsView } from '../containers/StatsView.tsx'
 import { TerminalView } from '../containers/TerminalView.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
-import { AppDomains } from '../domains/AppDomains.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { joinCommand } from '../lib/command.ts'
 import { formatBytes, formatDateTime, formatDecimal } from '../lib/format.ts'
@@ -81,7 +80,7 @@ function Environment({ own, image }: { own: readonly EnvVar[]; image: readonly E
       {items.map((item) => (
         <li key={item.name} className="grid gap-x-6 gap-y-0.5 py-2 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
           <Code>{item.name}</Code>
-          <span className="min-w-0 font-mono text-[13px] break-all text-muted">{visible && item.value !== null ? item.value : hiddenValue}</span>
+          <span className="min-w-0 font-mono text-xs break-all text-muted">{visible && item.value !== null ? item.value : hiddenValue}</span>
         </li>
       ))}
     </ul>
@@ -102,11 +101,11 @@ function Environment({ own, image }: { own: readonly EnvVar[]; image: readonly E
       {own.length === 0 ? <Nothing>{t('containers.detail.noEnv')}</Nothing> : list(own)}
       {inherited.length > 0 && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-[13px] text-muted hover:text-ink">{t('containers.detail.imageEnv', { count: inherited.length })}</summary>
+          <summary className="cursor-pointer text-sm text-muted hover:text-ink">{t('containers.detail.imageEnv', { count: inherited.length })}</summary>
           <div className="mt-2">{list(inherited)}</div>
         </details>
       )}
-      {!can('secrets.read') && <p className="mt-3 text-[13px] text-faint">{t('containers.detail.secretEnv')}</p>}
+      {!can('secrets.read') && <p className="mt-3 text-sm text-faint">{t('containers.detail.secretEnv')}</p>}
     </Section>
   )
 }
@@ -145,8 +144,6 @@ function Overview({ container }: { container: ContainerDetail }) {
           </p>
         </div>
       )}
-      {/* The domain of a container of a stack is the one of its service. */}
-      {container.stack === '' && !container.self && <AppDomains app={{ container: container.name }} />}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <Section title={t('containers.detail.state')}>
@@ -157,8 +154,10 @@ function Overview({ container }: { container: ContainerDetail }) {
               )}
               {(container.state === 'exited' || container.state === 'dead') && (
                 <Fact label={t('containers.detail.exitCode')}>
-                  {container.exitCode}
-                  {container.outOfMemory && <span className="text-danger"> · {t('containers.detail.outOfMemory')}</span>}
+                  <FactLine>
+                    {String(container.exitCode)}
+                    {container.outOfMemory && <span className="text-danger">{t('containers.detail.outOfMemory')}</span>}
+                  </FactLine>
                 </Fact>
               )}
               <Fact label={t('containers.detail.restarts')}>{container.restartCount}</Fact>
@@ -204,7 +203,7 @@ function Overview({ container }: { container: ContainerDetail }) {
                 {container.networks.map((network) => (
                   <li key={network.name} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2 first:pt-0 last:pb-0">
                     <span className="text-sm font-medium text-ink">{network.name}</span>
-                    <span className="font-mono text-[13px] text-muted">{network.ipAddress || network.ipv6Address || '—'}</span>
+                    <span className="font-mono text-xs text-muted">{network.ipAddress || network.ipv6Address || '—'}</span>
                     {network.aliases.length > 0 && <span className="w-full truncate font-mono text-xs text-faint">{network.aliases.join(', ')}</span>}
                   </li>
                 ))}
@@ -244,7 +243,7 @@ function Overview({ container }: { container: ContainerDetail }) {
             {container.mounts.map((mount) => (
               <li key={mount.target} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0">
                 <Badge>{mount.type === 'volume' || mount.type === 'bind' || mount.type === 'tmpfs' ? t(`containers.mounts.${mount.type}`) : mount.type}</Badge>
-                <span className="min-w-0 font-mono text-[13px] break-all text-ink">
+                <span className="min-w-0 font-mono text-xs break-all text-ink">
                   {mount.name || mount.source || 'tmpfs'} → {mount.target}
                 </span>
                 {mount.readOnly && <span className="text-xs text-muted">{t('containers.form.mounts.readOnly')}</span>}
@@ -269,7 +268,7 @@ function Inspect({ id }: { id: string }) {
   const { call } = useServer()
   const raw = useQuery(useCallback(() => call('containersInspect', { path: { id } }), [call, id]))
   if (raw.error) {
-    return <LoadError error={raw.error} onRetry={raw.reload} />
+    return <DockerUnavailable code={raw.error.code} onRetry={raw.reload} />
   }
   const text = JSON.stringify(raw.data ?? {}, null, 2)
   return (
@@ -280,7 +279,7 @@ function Inspect({ id }: { id: string }) {
       <pre
         tabIndex={0}
         aria-label={t('containers.tabs.inspect')}
-        className="max-h-[70dvh] min-h-40 overflow-auto rounded-xl border border-line bg-surface p-4 font-mono text-[12.5px] leading-5 text-ink"
+        className="max-h-[70dvh] min-h-40 overflow-auto rounded-xl border border-line bg-surface p-4 font-mono text-xs leading-5 text-ink"
       >
         {raw.loading ? t('common.loading') : text}
       </pre>
@@ -311,7 +310,7 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
   const gone = query.error?.code === 'container.not_found' && dialog !== 'edit' && !updating.asking
 
   const back = (
-    <Link to={to('/containers')} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+    <Link to={to('/containers')} className="mb-3 inline-flex items-center gap-1.5 rounded text-sm text-muted hover:text-ink">
       <ArrowLeftIcon className="size-4" />
       {t('containers.title')}
     </Link>
@@ -364,15 +363,15 @@ export function ContainerPage({ name, tab = 'overview' }: { name: string; tab?: 
       {back}
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+          <h1 className="flex min-h-9 flex-wrap items-center gap-2 text-xl font-semibold tracking-tight text-ink">
             <span className="min-w-0 break-all">{container.name}</span>
             <span className="flex flex-wrap items-center gap-1.5 font-normal tracking-normal">
-              <StateBadges state={container.state} health={container.health} exitCode={container.exitCode} />
-              {own && <Badge tone="info">{t('containers.self')}</Badge>}
+              <StateBadges state={container.state} health={container.health} exitCode={container.exitCode} complete />
+              {own && <Badge>{t('containers.self')}</Badge>}
               {updating.isOld(container.id) && <UpdateBadge />}
             </span>
           </h1>
-          <p className="mt-1 font-mono text-[13px] break-all text-muted">{container.config.image}</p>
+          <p className="font-mono text-xs break-all text-muted">{container.config.image}</p>
           {updating.check({ container: container.id }, 'mt-1')}
         </div>
         <div className="flex flex-wrap items-center gap-2">

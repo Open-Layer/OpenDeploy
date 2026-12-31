@@ -1,9 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { ContainerSummary, StackRepository, StackSummary } from '../api/schema.ts'
-import { portsInUse } from '../catalog/install.ts'
 import { GitIcon, UploadIcon } from '../components/icons.tsx'
 import type { ServerScope } from '../servers/ServersProvider.tsx'
+import { portsInUse } from '../stacks/install.ts'
 import { inRepository } from './providers.ts'
 
 /** The page with the accounts of Git. */

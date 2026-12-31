@@ -78,4 +78,9 @@ Link related ADRs when applicable.
 | [0030](0030-restart-the-server.md) | Restart the server | Accepted, with details that wait for a review |
 | [0031](0031-password-of-ssh.md) | Enter a server with a password | Accepted, with details that wait for a review |
 | [0032](0032-terminal-of-the-server.md) | Terminal of the server | Accepted, with details that wait for a review |
-| [0033](0033-update-the-panel.md) | Update the panel with a button | Accepted, with details that wait for a review |
+| [0033](0033-update-the-panel.md) | Update the panel with a button | Accepted |
+| [0034](0034-how-to-build.md) | Choose how the code is built | Accepted |
+| [0035](0035-without-domains-and-catalog.md) | The interface without domains and catalog | Accepted |
+| [0036](0036-how-the-interface-looks.md) | How the interface and the website look | Accepted |
+| [0037](0037-names-inside-a-project.md) | The names inside a project | Accepted |
+| [0038](0038-install-the-engine.md) | Choose the engine, and install it on another server | Accepted |

@@ -47,7 +47,7 @@ function Rate({ label, values, total }: { label: string; values: (number | null)
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[13px] text-muted">{label}</p>
+        <p className="text-sm text-muted">{label}</p>
         <p className="text-sm font-medium text-ink tabular-nums">
           {now === null || now === undefined ? '—' : t('containers.stats.perSecond', { size: formatBytes(locale, now) })}
         </p>
@@ -88,14 +88,14 @@ export function StatsView({ id, run }: StatsViewProps) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <StatCard title={t('containers.stats.cpu')} icon={<GaugeIcon className="size-[18px]" />}>
           <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">{last ? formatPercent(locale, last.cpuPercent) : '—'}</p>
-          <p className="mt-1 min-h-5 text-[13px] text-muted">
+          <p className="mt-1 min-h-5 text-sm text-muted">
             {last ? t('containers.stats.cpuHelp', { count: last.cpus }) : t('dashboard.measuring')}
           </p>
           <Sparkline className="mt-auto h-14 w-full pt-3 text-accent" values={cpu} slots={slots} max={topOf(cpu, 10)} label={t('containers.stats.cpuChart')} />
         </StatCard>
         <StatCard title={t('containers.stats.memory')} icon={<MemoryIcon className="size-[18px]" />}>
           <p className="text-2xl font-semibold tracking-tight text-ink tabular-nums">{last ? formatBytes(locale, last.memoryBytes) : '—'}</p>
-          <p className="mt-1 min-h-5 text-[13px] text-muted">
+          <p className="mt-1 min-h-5 text-sm text-muted">
             {last
               ? t('containers.stats.memoryOf', { percent: formatPercent(locale, share), limit: formatBytes(locale, last.memoryLimit) })
               : t('dashboard.measuring')}
@@ -121,7 +121,7 @@ export function StatsView({ id, run }: StatsViewProps) {
           </div>
         </StatCard>
       </div>
-      <p className="mt-4 flex items-center gap-2 text-[13px] text-muted">
+      <p className="mt-4 flex items-center gap-2 text-sm text-muted">
         <ActivityIcon className="size-4 text-faint" />
         {t('containers.stats.processes', { count: last ? formatCount(locale, last.processes) : '—' })}
       </p>

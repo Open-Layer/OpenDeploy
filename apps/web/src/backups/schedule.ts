@@ -1,6 +1,8 @@
 // How a plan says when it runs: a line of cron with five fields, always in UTC.
 // The server reads it in the same way, in internal/backups/cron.go.
 
+import { formatDateTime } from '../lib/format.ts'
+
 /** The lines that the form offers. */
 export const presets = { hour: '0 * * * *', day: '0 0 * * *', week: '0 0 * * 0', month: '0 0 1 * *' } as const
 
@@ -147,5 +149,5 @@ export function scheduleText(locale: string, line: string): Text {
 
 /** Writes a moment in UTC, as the lines of cron do. */
 export function formatUtc(locale: string, at: Date): string {
-  return `${new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(at)} UTC`
+  return `${formatDateTime(locale, at, 'UTC')} UTC`
 }

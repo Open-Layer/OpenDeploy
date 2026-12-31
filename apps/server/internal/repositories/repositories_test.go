@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -189,5 +190,27 @@ func TestFind(t *testing.T) {
 	}
 	if host, err := service.Host(ctx, Source{Kind: git.GitHub, Address: "https://github.com", Path: "a/b"}); err != nil || host.Token != "" {
 		t.Errorf("a public one: %+v, %v", host, err)
+	}
+}
+
+func TestWhoCanBuildTheCode(t *testing.T) {
+	file, folder := func(name string) git.File { return git.File{Name: name} }, func(name string) git.File { return git.File{Name: name, Folder: true} }
+	for name, c := range map[string]struct {
+		files []git.File
+		want  []string
+	}{
+		"Node.js":                {[]git.File{file("README.md"), file("package.json")}, []string{"railpack", "heroku"}},
+		"a project of .NET":      {[]git.File{file("Shop.csproj")}, []string{"railpack", "heroku"}},
+		"only Railpack":          {[]git.File{file("Cargo.toml")}, []string{"railpack"}},
+		"a site":                 {[]git.File{file("index.html"), folder("css")}, []string{"railpack"}},
+		"a site in its folder":   {[]git.File{folder("public")}, []string{"railpack"}},
+		"only Heroku":            {[]git.File{file("build.sbt")}, []string{"heroku"}},
+		"a folder with the name": {[]git.File{folder("package.json")}, nil},
+		"nothing that is known":  {[]git.File{file("README.md"), folder("web")}, nil},
+	} {
+		got, err := ContentOf(c.files, nil)
+		if err != nil || !slices.Equal(got.Builders, c.want) {
+			t.Errorf("%s: %v, %v; want %v", name, got.Builders, err, c.want)
+		}
 	}
 }

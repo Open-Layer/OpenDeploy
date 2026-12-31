@@ -7,16 +7,20 @@
 # when something is in the way. "--check" only looks. "--help" lists the options.
 # When another version does not start, it puts back the one of before.
 #
-# The panel runs this same script when somebody updates it with its button.
+# The panel runs this same script when somebody updates it with its button, and to
+# install Docker or Podman on another server.
 #
 # What it changes:
 #   - /opt/opendeploy, with the settings of the panel.
 #   - The container and the volume of the panel.
-#   - Docker, with the script of Docker, only when the server has no Docker nor
-#     Podman.
-# It never changes the firewall, SSH, the users, a Swarm or a Kubernetes.
+#   - Docker or Podman, only when the server has none of them. It asks which one.
+#     Docker comes from the script of Docker, and Podman from the system.
+# With "--only-engine" it only does the last one, for a server that the panel of
+# another one manages. Then it also lets the user of sudo use it.
+# It never changes the firewall, SSH, the other users, a Swarm or a Kubernetes.
 #
-# See deploy/README.md and docs/adr/0026-installer.md.
+# See deploy/README.md, docs/adr/0026-installer.md and
+# docs/adr/0038-install-the-engine.md.
 
 set -eu
 
@@ -35,10 +39,11 @@ guide=https://github.com/Open-Layer/OpenDeploy/blob/main/deploy/README.md
 text() {
   if [ "$language" = es ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
 }
-line() { printf '%s\n' "$(text "$1" "$2")"; }
-good() { printf '  %sok%s  %s\n' "$green" "$plain" "$(text "$1" "$2")"; }
-note() { printf '  %s!%s   %s\n' "$yellow" "$plain" "$(text "$1" "$2")"; }
-step() { printf '\n%s%s%s\n' "$bold" "$(text "$1" "$2")" "$plain"; }
+# With nobody to read them anymore, the work goes on.
+line() { printf '%s\n' "$(text "$1" "$2")" || true; }
+good() { printf '  %sok%s  %s\n' "$green" "$plain" "$(text "$1" "$2")" || true; }
+note() { printf '  %s!%s   %s\n' "$yellow" "$plain" "$(text "$1" "$2")" || true; }
+step() { printf '\n%s%s%s\n' "$bold" "$(text "$1" "$2")" "$plain" || true; }
 stop() {
   printf '\n%s%s%s %s\n' "$red" "$(text 'Stopped:' 'Me detuve:')" "$plain" "$(text "$1" "$2")" >&2
   exit 1
@@ -54,19 +59,27 @@ help() {
   line "Installs OpenDeploy, or updates it.
 
   --check           only look at the server, and change nothing
+  --engine NAME     use docker or podman, and install it when it is not here
   --version X.Y.Z   install that version, and not the last one
   --port PORT       publish the panel on another port (9700)
   --bind ADDRESS    publish it only on that address, as 127.0.0.1
   --image NAME      use another image, as one that you built here
   --lang en|es      the language of these messages
+  --only-engine NAME
+                    only install docker or podman, without the panel, on a
+                    server that the panel of another one manages
   --help            this text" "Instala OpenDeploy, o lo actualiza.
 
   --check           solo revisa el servidor, sin cambiar nada
+  --engine NOMBRE   usa docker o podman, y lo instala si no está aquí
   --version X.Y.Z   instala esa versión, y no la última
   --port PUERTO     publica el panel en otro puerto (9700)
   --bind DIRECCIÓN  lo publica solo en esa dirección, como 127.0.0.1
   --image NOMBRE    usa otra imagen, como una que construiste aquí
   --lang en|es      el idioma de estos mensajes
+  --only-engine NOMBRE
+                    solo instala docker o podman, sin el panel, en un servidor
+                    que administra el panel de otro
   --help            este texto"
 }
 
@@ -148,6 +161,7 @@ look() {
 
   cluster=$(kubernetes)
   look_for_engine
+  [ "$only_engine" = no ] || return 0
   look_for_panel
 
   memory=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
@@ -166,20 +180,22 @@ look() {
     fi
     good "The port $port is free" "El puerto $port está libre"
   fi
-  for web in 80 443; do
-    if [ "$installed" = no ] && listening "$web"; then
-      note "Something uses the port $web. The panel works, and its domains will need that port." "Algo usa el puerto $web. El panel funciona, y sus dominios necesitarán ese puerto."
-    fi
-  done
 }
 
-# look_for_engine sets engine to docker or podman, or to none when Docker has to
-# be installed.
+# look_for_engine sets engine to docker or podman, or to none when one of them has
+# to be installed. Docker goes first, unless somebody asked for the other one or the
+# panel of this server uses it.
 look_for_engine() {
   engine=none
+  wanted=${asked:-$(setting ENGINE)}
   # The package podman-docker gives Podman the name of Docker.
-  if has docker && ! docker --version 2>/dev/null | grep -qi podman; then
-    engine=docker
+  if has docker && ! docker --version 2>/dev/null | grep -qi podman; then engine=docker; fi
+  if has podman && { [ "$engine" = none ] || [ "$wanted" = podman ]; }; then engine=podman; fi
+  if [ "$engine" != none ] && [ -n "$wanted" ] && [ "$engine" != "$wanted" ]; then
+    stop "this server has $(label "$engine"), and this does not install $(label "$wanted") next to it. Run it for $(label "$engine")." \
+      "este servidor tiene $(label "$engine"), y esto no instala $(label "$wanted") a su lado. Ejecútalo para $(label "$engine")."
+  fi
+  if [ "$engine" = docker ]; then
     case "$(readlink -f "$(command -v docker)")" in
     */snap | /snap/*) stop "this Docker comes from snap, which cannot read the files of the panel. Install the one of Docker: https://docs.docker.com/engine/install" \
       "este Docker viene de snap, que no puede leer los archivos del panel. Instala el de Docker: https://docs.docker.com/engine/install" ;;
@@ -197,13 +213,8 @@ look_for_engine() {
       note "This server is part of a Swarm. The panel sees its containers, and it does not manage nor change the Swarm." \
         "Este servidor es parte de un Swarm. El panel ve sus contenedores, y no administra ni cambia el Swarm."
     fi
-  elif has podman; then
-    engine=podman
-    version_of=$(podman version --format '{{.Client.Version}}')
-    major=${version_of%%.*} minor=${version_of#*.} minor=${minor%%.*}
-    { [ "$major" -gt 4 ] || { [ "$major" -eq 4 ] && [ "$minor" -ge 4 ]; }; } ||
-      stop "this Podman is too old, $version_of. OpenDeploy needs 4.4 or later." "este Podman es demasiado antiguo, $version_of. OpenDeploy necesita 4.4 o posterior."
-    [ -d /run/systemd/system ] || stop "with Podman the panel needs systemd, and this server does not use it." "con Podman el panel necesita systemd, y este servidor no lo usa."
+  elif [ "$engine" = podman ]; then
+    check_podman
     good "Podman $version_of. The panel uses it, and Docker is not needed" "Podman $version_of. El panel lo usa, y no hace falta Docker"
   fi
 
@@ -216,10 +227,49 @@ look_for_engine() {
     if [ -f /.dockerenv ] && [ ! -d /run/systemd/system ]; then
       stop "this is a container, and not a server." "esto es un contenedor, y no un servidor."
     fi
-    good "There is no Docker nor Podman: this installs Docker" "No hay Docker ni Podman: esto instala Docker"
+    [ "$wanted" != podman ] || offers_podman ||
+      stop "$name has no Podman that OpenDeploy can use here. Run this for Docker." "$name no tiene un Podman que OpenDeploy pueda usar aquí. Ejecuta esto para Docker."
+    if [ -n "$wanted" ]; then
+      good "There is no Docker nor Podman: this installs $(label "$wanted")" "No hay Docker ni Podman: esto instala $(label "$wanted")"
+    elif offers_podman; then
+      good "There is no Docker nor Podman: this installs the one that you choose" "No hay Docker ni Podman: esto instala el que elijas"
+    else
+      good "There is no Docker nor Podman: this installs Docker" "No hay Docker ni Podman: esto instala Docker"
+    fi
   elif [ -n "$cluster" ]; then
     note "This server also runs $cluster. The panel does not manage it nor change it." "Este servidor también tiene $cluster. El panel no lo administra ni lo cambia."
   fi
+}
+
+# label is how people call an engine.
+label() { if [ "$1" = podman ]; then echo Podman; else echo Docker; fi; }
+
+# check_podman sets version_of, and stops with one that the panel cannot use. The
+# panel itself is a unit of Podman, which came with 4.4. On another server it needs
+# less.
+check_podman() {
+  version_of=$(podman version --format '{{.Client.Version}}')
+  major=${version_of%%.*} minor=${version_of#*.} minor=${minor%%.*} needs=4.4
+  [ "$only_engine" = no ] || needs=4.0
+  { [ "$major" -gt 4 ] || { [ "$major" -eq 4 ] && [ "$minor" -ge "${needs#4.}" ]; }; } ||
+    stop "this Podman is too old, $version_of. OpenDeploy needs $needs or later." "este Podman es demasiado antiguo, $version_of. OpenDeploy necesita $needs o posterior."
+  [ -d /run/systemd/system ] || stop "with Podman the panel needs systemd, and this server does not use it." "con Podman el panel necesita systemd, y este servidor no lo usa."
+}
+
+# offers_podman says whether the packages of this system have a Podman that is new
+# enough. apps/server/internal/remote has the same list.
+offers_podman() {
+  [ -d /run/systemd/system ] || return 1
+  number=$( (. /etc/os-release && echo "${VERSION_ID:-0}") 2>/dev/null) || number=0
+  number=${number%%.*}
+  case "$( (. /etc/os-release && echo "${ID:-}") 2>/dev/null)" in
+  debian) oldest=13 && { [ "$only_engine" = no ] || oldest=12; } ;;
+  ubuntu) oldest=24 ;;
+  fedora) oldest=40 ;;
+  rhel | centos | rocky | almalinux | ol) oldest=9 ;;
+  *) return 1 ;;
+  esac
+  [ "$number" -ge "$oldest" ] 2>/dev/null
 }
 
 # look_for_panel sets installed to yes when this script installed one here.
@@ -228,7 +278,8 @@ look_for_panel() {
   if [ -f "$folder/.env" ]; then
     installed=yes
     before=$(setting OPENDEPLOY_VERSION)
-    [ "$(setting ENGINE)" = "$engine" ] || stop "the panel of this server uses $(setting ENGINE), and that is not here anymore." "el panel de este servidor usa $(setting ENGINE), que ya no está aquí."
+    [ "$engine" != none ] || stop "the panel of this server uses $(label "$(setting ENGINE)"), and that is not here anymore." "el panel de este servidor usa $(label "$(setting ENGINE)"), que ya no está aquí."
+    [ "$(setting ENGINE)" = "$engine" ] || stop "the panel of this server uses $(label "$(setting ENGINE)"), and an update does not change it." "el panel de este servidor usa $(label "$(setting ENGINE)"), y una actualización no lo cambia."
     good "OpenDeploy $before is here: this updates it, and keeps its data and its settings" "OpenDeploy $before está aquí: esto lo actualiza, y conserva sus datos y sus ajustes"
     return
   fi
@@ -247,17 +298,53 @@ look_for_panel() {
 
 # --- What it changes ---
 
+# choose_engine asks which one to install. The script itself can be what arrives in
+# the input, so the answer comes from the terminal. Without anybody there, it is
+# Docker.
+choose_engine() {
+  engine=${wanted:-docker}
+  if [ -z "$wanted" ] && offers_podman && (: </dev/tty >/dev/tty) 2>/dev/null; then
+    step "Which one do you want to use?" "¿Cuál quieres usar?"
+    line "  1  Docker, the most common one
+  2  Podman, the one of the packages of this system" "  1  Docker, el más común
+  2  Podman, el de los paquetes de este sistema"
+    while :; do
+      printf '%s ' "$(text "Write 1 or 2. Enter is Docker:" "Escribe 1 o 2. Enter es Docker:")" >/dev/tty
+      read -r answer </dev/tty || answer=''
+      case "$answer" in
+      '' | 1 | [Dd]ocker) engine=docker && break ;;
+      2 | [Pp]odman) engine=podman && break ;;
+      esac
+    done
+  fi
+}
+
+install_engine() { if [ "$engine" = podman ]; then install_podman; else install_docker; fi; }
+
+# patiently runs what installs packages, and leaves what it says in "said". A server
+# that just started is often updating itself, and only one program can do it at a
+# time.
+patiently() {
+  tries=0
+  until "$@" >"$said" 2>&1; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 60 ] || ! grep -Eqi 'could not get lock|unable to (lock|acquire)' "$said"; then return 1; fi
+    [ "$tries" -gt 1 ] || note "This server is updating its packages. Waiting for it" "Este servidor está actualizando sus paquetes. Espero a que termine"
+    sleep 5
+  done
+}
+
 install_docker() {
   step "Installing Docker, with the script of Docker" "Instalo Docker, con el programa de Docker"
-  script=$(mktemp)
+  script=$(mktemp) said=$script.log
   # From a file, and not as it arrives: half of a script never runs.
   fetch https://get.docker.com >"$script" || stop "https://get.docker.com does not answer." "https://get.docker.com no responde."
-  if ! sh "$script" >"$script.log" 2>&1; then
-    tail -n 15 "$script.log" >&2
+  if ! patiently sh "$script"; then
+    tail -n 15 "$said" >&2
     stop "Docker could not be installed. Install it as https://docs.docker.com/engine/install says, and run this again." \
       "no se pudo instalar Docker. Instálalo como dice https://docs.docker.com/engine/install, y ejecuta esto de nuevo."
   fi
-  rm -f "$script" "$script.log"
+  rm -f "$script" "$said"
   systemctl enable --now docker >/dev/null 2>&1 || true
   tries=0
   until docker version >/dev/null 2>&1; do
@@ -265,8 +352,53 @@ install_docker() {
     [ "$tries" -lt 60 ] || stop "Docker was installed, and it does not start. Look at: journalctl -u docker" "Docker se instaló y no arranca. Mira: journalctl -u docker"
     sleep 1
   done
-  engine=docker
   good "Docker $(docker version --format '{{.Server.Version}}')" "Docker $(docker version --format '{{.Server.Version}}')"
+}
+
+install_podman() {
+  step "Installing Podman, from the packages of the system" "Instalo Podman, de los paquetes del sistema"
+  said=$(mktemp)
+  if ! patiently podman_packages; then
+    tail -n 15 "$said" >&2
+    stop "Podman could not be installed. Install it as https://podman.io/docs/installation says, and run this again." \
+      "no se pudo instalar Podman. Instálalo como dice https://podman.io/docs/installation, y ejecuta esto de nuevo."
+  fi
+  rm -f "$said"
+  check_podman
+  good "Podman $version_of" "Podman $version_of"
+}
+
+podman_packages() {
+  if has apt-get; then
+    DEBIAN_FRONTEND=noninteractive && export DEBIAN_FRONTEND
+    apt-get -q update && apt-get -q install -y podman
+  else
+    dnf -q install -y podman
+  fi
+}
+
+# let_in lets who ran this with sudo use the engine, because the panel enters with
+# that user. Docker has a group for it, and gives them the same power as sudo. Each
+# user has its own Podman, which needs to go on after they leave.
+let_in() {
+  who=${SUDO_USER:-root}
+  if [ "$engine" = docker ]; then
+    [ "$who" = root ] || usermod -aG docker "$who" ||
+      stop "$who could not enter the group docker." "$who no pudo entrar en el grupo docker."
+    return
+  fi
+  if [ "$who" = root ]; then
+    systemctl enable --quiet --now podman.socket
+    return
+  fi
+  number=$(id -u "$who")
+  loginctl enable-linger "$who"
+  tries=0
+  until runuser -u "$who" -- env "XDG_RUNTIME_DIR=/run/user/$number" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$number/bus" systemctl --user enable --now podman.socket >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 20 ] || stop "Podman does not start for $who." "Podman no arranca para $who."
+    sleep 1
+  done
 }
 
 # get_image downloads the image, and sets version to the one that it has.
@@ -526,9 +658,8 @@ finish() {
 
   line "
   - The browser warns about the certificate, because the panel created it. Accept
-    it, or give the panel a domain later." "
-  - El navegador avisa del certificado, porque lo creó el panel. Acéptalo, o dale
-    un dominio al panel más adelante."
+    it." "
+  - El navegador avisa del certificado, porque lo creó el panel. Acéptalo."
   if has openssl; then
     print=$(openssl s_client -connect "$at:$port" </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null | cut -d = -f 2) || true
     [ -z "$print" ] || line "    Its fingerprint is $print" "    Su huella es $print"
@@ -543,13 +674,13 @@ finish() {
 
 # Everything runs from here, so half of a download does nothing.
 main() {
-  version='' image='' port='' bind='' only_check=no
+  version='' image='' port='' bind='' asked='' only_check=no only_engine=no
   while [ $# -gt 0 ]; do
     option=$1
     case "$option" in
     --check) only_check=yes ;;
     --help | -h) help && exit 0 ;;
-    --version | --port | --bind | --image | --lang)
+    --version | --port | --bind | --image | --lang | --engine | --only-engine)
       [ $# -gt 1 ] || stop "$option needs a value." "a $option le falta un valor."
       shift
       case "$option" in
@@ -558,6 +689,8 @@ main() {
       --bind) bind=$1 ;;
       --image) image=$1 ;;
       --lang) language=$1 ;;
+      --engine) asked=$1 ;;
+      --only-engine) asked=$1 only_engine=yes ;;
       esac
       ;;
     *) stop "the option $option does not exist. --help lists them." "la opción $option no existe. --help las muestra." ;;
@@ -572,7 +705,11 @@ main() {
   printf '%s\n' "$version" | grep -Eq '^[0-9A-Za-z.-]*$' || stop "that is not a version." "eso no es una versión."
   printf '%s\n' "$image" | grep -Eq '^[0-9A-Za-z./:_-]+$' || stop "that is not an image." "eso no es una imagen."
   printf '%s\n' "$port" | grep -Eq '^[1-9][0-9]{0,4}$' && [ "$port" -le 65535 ] || stop "that is not a port." "eso no es un puerto."
+  case "$asked" in '' | docker | podman) ;; *) stop "that is not an engine: write docker or podman." "eso no es un motor: escribe docker o podman." ;; esac
   is_ipv4 "$bind" || stop "$bind is not an address of IPv4." "$bind no es una dirección de IPv4."
+  # The panel of another server can lose its connection in the middle. The engine is
+  # installed anyway, and its user can use it.
+  [ "$only_engine" = no ] || trap : HUP PIPE
   # A setting of whoever runs this must not take the panel to another Docker.
   unset DOCKER_CONTEXT CONTAINER_HOST
   export DOCKER_HOST="unix://$socket"
@@ -582,7 +719,15 @@ main() {
     step "OpenDeploy can be installed here. Nothing changed." "OpenDeploy se puede instalar aquí. Nada cambió."
     exit 0
   fi
-  [ "$engine" != none ] || install_docker
+  if [ "$engine" = none ]; then
+    choose_engine
+    install_engine
+  fi
+  if [ "$only_engine" = yes ]; then
+    let_in
+    step "$(label "$engine") is ready. OpenDeploy finds it by itself." "$(label "$engine") está listo. OpenDeploy lo encuentra solo."
+    exit 0
+  fi
   get_image
   [ "$installed" = no ] || keep
   write_settings

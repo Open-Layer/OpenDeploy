@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -142,6 +143,9 @@ func (reg *Registry) operationDoc(op *Operation) map[string]any {
 	}
 	if op.Description != "" {
 		doc["description"] = op.Description
+	}
+	if slices.ContainsFunc(reg.Tags, func(tag Tag) bool { return tag.Deprecated && tag.Name == op.Tag }) {
+		doc["deprecated"] = true
 	}
 	switch {
 	case op.Permission == Public:

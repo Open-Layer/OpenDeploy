@@ -38,7 +38,7 @@ test.describe('with a server that has Podman', () => {
     await form.getByLabel('Port').fill(String(serverPort))
     await form.getByLabel('SSH user').fill(podmanUser)
     await form.getByRole('button', { name: 'Test the connection' }).click()
-    await expect(form.getByRole('status')).toContainText(/Debian GNU\/Linux 13.* · Podman \d+\.\d+\.\d+ · without root/, { timeout: 20_000 })
+    await expect(form.getByRole('status')).toContainText(/Debian GNU\/Linux 13.*\s+Podman \d+\.\d+\.\d+\s+without root/, { timeout: 20_000 })
     await form.getByRole('button', { name: 'Add the server' }).click()
     await expect(page.getByText('The server Forge was added.')).toBeVisible()
 

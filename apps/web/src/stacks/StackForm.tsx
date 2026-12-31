@@ -1,11 +1,12 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
+import { useQuery } from '../api/query.ts'
 import type { StackCheck, StackRelease, StackRepository, StackSource, StackText } from '../api/schema.ts'
 import { AlertIcon, CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
-import { CheckField, FormError, TextField } from '../components/ui/Field.tsx'
+import { CheckField, FormError } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
@@ -15,10 +16,14 @@ import { inRepository, short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
+import { nameIn } from '../projects/names.ts'
+import { NameField, ProjectPicker } from '../projects/NewIn.tsx'
+import { useProjects } from '../projects/state.tsx'
+import { useAddressed } from '../router/router.tsx'
 import { Access } from './Access.tsx'
 import { stackPath } from './controls.tsx'
 import { useDraft, type StackDraft } from './drafts.tsx'
-import { noStackErrors, stackErrors, stackName, type StackErrors } from './problems.ts'
+import { noStackErrors, portText, stackErrors, stackName, type StackErrors } from './problems.ts'
 import { linesOf, Spots } from './Spots.tsx'
 import { Variables } from './Variables.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
@@ -42,7 +47,7 @@ function Names({ title, names, tone }: { title: string; names: readonly string[]
   }
   return (
     <div>
-      <h3 className={cx('text-[13px]', tone === 'warn' ? 'font-medium text-warn' : 'text-muted')}>{title}</h3>
+      <h3 className={cx('text-sm', tone === 'warn' ? 'font-medium text-warn' : 'text-muted')}>{title}</h3>
       <ul className="mt-1 flex flex-col gap-0.5">
         {names.map((name) => (
           <li key={name} className="font-mono text-xs break-all text-ink">
@@ -68,7 +73,7 @@ function Review({ reviewed: { check, outside } }: { reviewed: Reviewed }) {
     <Card role="status" aria-label={t('stacks.review.title')}>
       <CardHeader title={t('stacks.review.title')} icon={<CheckIcon className="size-4 text-ok" />} />
       <CardBody className="flex flex-col gap-4">
-        <p className="text-[13px] text-ink">{t('stacks.review.good')}</p>
+        <p className="text-sm text-ink">{t('stacks.review.good')}</p>
         <ul className="divide-y divide-line">
           {check.services.map((service) => (
             <li key={service.name} className="py-2 first:pt-0 last:pb-0">
@@ -80,13 +85,14 @@ function Review({ reviewed: { check, outside } }: { reviewed: Reviewed }) {
             </li>
           ))}
         </ul>
-        {outside && <p className="text-[13px] text-warn">{t('stacks.confirm.import')}</p>}
+        {outside && <p className="text-sm text-warn">{t('stacks.confirm.import')}</p>}
         {check.access.length > 0 && (
           <div>
-            <h3 className="mb-1 text-[13px] font-medium text-warn">{t('stacks.review.access')}</h3>
+            <h3 className="mb-1 text-sm font-medium text-warn">{t('stacks.review.access')}</h3>
             <Access access={check.access} />
           </div>
         )}
+        <Names title={t('stacks.review.ports')} names={check.ports.map(portText)} tone="warn" />
         <Names title={t('stacks.review.removed')} names={check.removed} tone="warn" />
         <Names title={t('stacks.review.unset')} names={check.unset} tone="warn" />
         <Names title={t('stacks.review.missing')} names={check.missing} />
@@ -155,7 +161,7 @@ interface StackFormProps {
 
 /** What the person has to know before a deployment. */
 interface Warning {
-  kind: 'import' | 'removed' | 'unset' | 'changed' | 'access'
+  kind: 'import' | 'ports' | 'removed' | 'unset' | 'changed' | 'access'
   names: readonly string[]
 }
 
@@ -167,6 +173,15 @@ export function StackForm({ mode, name = '', source, state, repository, release 
   const toast = useToast()
   const initial: StackDraft = { name, file: source?.last.file ?? '', variables: source?.last.variables ?? '', base: source?.last.at ?? '' }
   const { draft, restored, change, reset } = useDraft(mode === 'new' ? `${server}` : `${server}/${mode}/${name}`, initial)
+  const projects = useProjects()
+  // The page of a project opens the form with it.
+  const [asked, setAsked] = useAddressed<string>('project', '')
+  const project = projects.list.find((item) => String(item.id) === (asked || draft.project))
+  const prefix = mode === 'new' ? (project?.prefix ?? '') : ''
+  /** The whole name. */
+  const called = nameIn(prefix, draft.name)
+  const stacks = useQuery(useCallback(() => (mode === 'new' ? call('stacksList') : Promise.resolve([])), [call, mode]))
+  const taken = useMemo(() => stacks.data && new Set(stacks.data.map((stack) => stack.name)), [stacks.data])
   const [pull, setPull] = useState(false)
   const [recreate, setRecreate] = useState(false)
   const [errors, setErrors] = useState(noStackErrors)
@@ -212,7 +227,8 @@ export function StackForm({ mode, name = '', source, state, repository, release 
   }, [dirty])
 
   const edit = (part: Partial<StackDraft>) => {
-    change(part)
+    // The draft keeps its project, also when the address had it.
+    change({ project: asked || draft.project, ...part })
     // What the server said was about another text.
     setReviewed(undefined)
     setErrors(noStackErrors)
@@ -246,7 +262,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
   /** Reviews the text with the server. It returns nothing when something is wrong. */
   const review = async (): Promise<Reviewed | undefined> => {
     const missing = {
-      name: draft.name === '' ? 'required' : stackName.test(draft.name) ? undefined : 'invalid_format',
+      name: draft.name === '' ? 'required' : stackName.test(called) ? undefined : 'invalid_format',
       file: draft.file.trim() === '' && outside === '' ? 'required' : undefined,
     }
     const refuse = (found: StackErrors) => {
@@ -264,10 +280,10 @@ export function StackForm({ mode, name = '', source, state, repository, release 
     }
     setErrors(noStackErrors)
     try {
-      const check = await call('stacksCheck', { body: { name: draft.name, file: outside === '' ? draft.file : '', variables: draft.variables } })
+      const check = await call('stacksCheck', { body: { name: called, file: outside === '' ? draft.file : '', variables: draft.variables } })
       // What the deployment deletes makes no sense for a new stack, unless
       // the person knows that something has its name.
-      const there = mode === 'new' ? (await call('stacksList')).find((stack) => stack.name === draft.name) : undefined
+      const there = mode === 'new' ? (await call('stacksList')).find((stack) => stack.name === called) : undefined
       if (there?.managed) {
         return refuse({ ...noStackErrors, name: i18n.fieldProblem('stackName', 'taken') })
       }
@@ -296,11 +312,11 @@ export function StackForm({ mode, name = '', source, state, repository, release 
       if (mode === 'edit') {
         await call('stacksUpdate', { path: { name }, body: { ...texts, pull, recreate, ...(accepted ? acceptance(accepted) : {}) } })
       } else {
-        await call('stacksCreate', { body: { ...texts, name: draft.name, import: imports } })
+        await call('stacksCreate', { body: { ...texts, name: called, import: imports, ...(mode === 'new' && project ? { project: project.id } : {}) } })
       }
       reset()
-      toast.success(t('stacks.form.started', { name: draft.name }))
-      go(stackPath(draft.name))
+      toast.success(t('stacks.form.started', { name: called }))
+      go(stackPath(called))
     } catch (error) {
       setWork(undefined)
       if (error instanceof ApiError && error.code === 'stack.exists_outside') {
@@ -331,6 +347,9 @@ export function StackForm({ mode, name = '', source, state, repository, release 
       if (now && now.last.at !== draft.base && !shown(now.last)) {
         ask.push({ kind: 'changed', names: [] })
       }
+    }
+    if (check.ports.length > 0) {
+      ask.push({ kind: 'ports', names: check.ports.map(portText) })
     }
     if (check.removed.length > 0) {
       ask.push({ kind: 'removed', names: check.removed })
@@ -380,19 +399,26 @@ export function StackForm({ mode, name = '', source, state, repository, release 
       <div className={cx('grid grid-cols-1 items-start gap-6', beside && 'lg:grid-cols-[minmax(0,1fr)_21rem]')}>
         <div className="flex min-w-0 flex-col gap-5">
           {mode === 'new' && (
-            <div className="max-w-md">
-              <TextField
+            <div className="grid max-w-3xl grid-cols-1 items-start gap-5 sm:grid-cols-2">
+              <ProjectPicker
+                projects={projects}
+                value={project ? String(project.id) : ''}
+                onChange={(next) => {
+                  setAsked('')
+                  edit({ project: next })
+                }}
+              />
+              <NameField
                 label={t('stacks.form.name')}
-                name="name"
-                ref={nameField}
+                field={nameField}
                 value={draft.name}
-                onChange={(event) => edit({ name: event.target.value })}
+                onChange={(next) => edit({ name: next })}
+                prefix={prefix}
+                lower
+                taken={taken}
                 error={errors.name}
                 help={t('stacks.form.nameHelp')}
                 maxLength={63}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
               />
             </div>
           )}
@@ -464,7 +490,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
           </div>
         </div>
       </div>
-      <div className="sticky bottom-0 z-10 -mx-1 mt-4 flex justify-end gap-2 border-t border-line bg-canvas px-1 py-3">
+      <div className="sticky bottom-0 z-10 mt-4 flex justify-end gap-2 border-t border-line bg-canvas py-3">
         <Button onClick={() => void onReview()} disabled={work !== undefined}>
           {t(work === 'checking' ? 'stacks.form.checking' : 'stacks.form.check')}
         </Button>
@@ -473,7 +499,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
         </Button>
       </div>
 
-      <Modal open={warnings.length > 0} onClose={() => setWarnings([])} title={t('stacks.confirm.title', { name: draft.name })}>
+      <Modal open={warnings.length > 0} onClose={() => setWarnings([])} title={t('stacks.confirm.title', { name: called })}>
         <ModalBody>
           <ul className="flex flex-col gap-3">
             {warnings.map((warning) => (

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import type { Sandbox, SandboxOutput } from '../api/schema.ts'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { FormError, TextAreaField } from '../components/ui/Field.tsx'
 import { ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -19,8 +20,10 @@ function Output({ output }: { output: SandboxOutput }) {
         <Badge tone={output.exitCode === 0 ? 'ok' : 'danger'}>
           {output.timedOut ? t('sandboxes.run.timedOut') : output.exitCode === 0 ? t('sandboxes.run.good') : t('sandboxes.run.exitCode', { code: output.exitCode })}
         </Badge>
-        {t('sandboxes.run.took', { seconds: new Intl.NumberFormat(locale).format(output.seconds) })}
-        {output.cut && ` · ${t('sandboxes.run.cut')}`}
+        <FactLine>
+          {t('sandboxes.run.took', { seconds: new Intl.NumberFormat(locale).format(output.seconds) })}
+          {output.cut && t('sandboxes.run.cut')}
+        </FactLine>
       </p>
       {[output.stdout, output.stderr].map(
         (text, index) =>
@@ -35,7 +38,7 @@ function Output({ output }: { output: SandboxOutput }) {
             </pre>
           ),
       )}
-      {output.stdout === '' && output.stderr === '' && <p className="text-[13px] text-muted">{t('sandboxes.run.silent')}</p>}
+      {output.stdout === '' && output.stderr === '' && <p className="text-sm text-muted">{t('sandboxes.run.silent')}</p>}
     </section>
   )
 }

@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-29
-- Approval: On 2026-12-29 the maintainer asked for a button that updates OpenDeploy, and that runs the command that it needs. **The details below were decided to do it, and wait for the review of the maintainer.**
+- Approval: On 2026-12-29 the maintainer asked for a button that updates OpenDeploy, and that runs the command that it needs. The details below were decided to do it, and the maintainer approved them directly the same day, without a decision issue.
 
 ## Context
 

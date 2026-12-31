@@ -242,6 +242,8 @@ func serve(ctx context.Context, environ []string, stdout, stderr io.Writer) int 
 		Store: db, Box: box, Registries: images, Repositories: code, Builds: builds, Uploads: uploaded, Log: logger, Engine: engine, Host: host, StackKey: key, Explain: api.ExplainStack,
 		ExplainProxy: api.ExplainProxy, Panel: inside, Places: places, PanelFiles: copied, ExplainBackup: api.ExplainBackup,
 		Open: func(door docker.Door) (docker.Engine, error) { return docker.NewRemote(door, userAgent, self) },
+		// The image of the panel has it. A panel of who develops it does not.
+		Installer: func() ([]byte, error) { return os.ReadFile("/install.sh") },
 	})
 	if err != nil {
 		logger.Error("could not prepare the servers", "error", err)

@@ -3,7 +3,7 @@ import { expect, test } from './support.ts'
 // The layout, on a computer and on a phone. This file runs once for each.
 
 const pages = [
-  ...['/', '/projects', '/projects/99', '/catalog', '/catalog/_new', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/images/updates', '/volumes', '/networks', '/networks/ports', '/backups', '/sandboxes', '/checks', '/system'],
+  ...['/', '/projects', '/projects/99', '/stacks', '/stacks/_new', '/containers', '/images', '/images/updates', '/volumes', '/networks', '/networks/ports', '/backups', '/sandboxes', '/checks', '/system'],
   ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/agents', '/api-docs', '/no-such-page'],
 ]
 
@@ -143,39 +143,6 @@ test('a stack with long names and long lines stays inside the screen', async ({ 
   await expect(page.getByRole('main').getByRole('button', { name: 'Deploy', exact: true })).toBeInViewport()
 })
 
-test('an application with long texts stays inside the screen', async ({ page }) => {
-  const long = `A-${'long-word-'.repeat(6)}x`
-  const text = { en: long.repeat(4), es: long.repeat(4) }
-  const summary = { id: '7', name: long, description: text, category: 'tools', website: 'https://example.com', custom: true, updatedAt: '2026-12-27T10:00:00Z' }
-  const question = { label: { en: long, es: long }, help: text, default: 'x'.repeat(200), required: true, generate: 0, choices: [], opens: '' }
-  const questions = [
-    { ...question, name: 'TEXT', type: 'text' },
-    { ...question, name: 'SECRET', type: 'password' },
-    { ...question, name: 'YES', type: 'boolean', default: 'true' },
-    { ...question, name: 'ONE', type: 'choice', choices: ['x'.repeat(200)] },
-    { ...question, name: 'WHO', type: 'address', default: '0.0.0.0' },
-  ]
-  const file = `services:\n  web:\n    image: ${'a-long-name-'.repeat(20)}\n`
-  await page.route('**/api/v1/templates', (route) => route.fulfill({ json: [summary] }))
-  await page.route('**/api/v1/templates/7', (route) => route.fulfill({ json: { ...summary, file, questions, after: text } }))
-  await page.route('**/api/v1/servers/1/stacks', (route) => route.fulfill({ json: [] }))
-  await page.route('**/api/v1/servers/1/containers', (route) => route.fulfill({ json: [] }))
-  const main = page.getByRole('main')
-  for (const [path, shown] of [
-    ['/catalog', main.getByRole('group', { name: long })],
-    ['/catalog/7', main.getByRole('button', { name: 'Install', exact: true })],
-    ['/catalog/7/edit', main.getByRole('button', { name: 'Save' })],
-  ] as const) {
-    await page.goto(path)
-    await expect(shown).toBeVisible()
-    if (path === '/catalog/7') {
-      await page.getByText('See the file').click()
-    }
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
-  }
-})
-
 test('several servers with long names stay inside the screen', async ({ page, isMobile }) => {
   const name = `shop-${'of-the-team-'.repeat(4)}x`
   const since = '2026-12-28T10:00:00Z'
@@ -247,8 +214,9 @@ test('the ports of several servers say which containers ask for the same one', a
   const main = page.getByRole('main')
 
   await page.goto('/servers/2/networks/ports')
-  await expect(main.getByText('There are no port conflicts')).toBeVisible()
-  await expect(main.getByRole('group', { name: 'berlin' }).getByRole('row', { name: /dns.*53/ })).toContainText('In use')
+  await expect(main.getByRole('group', { name: 'berlin' })).toContainText('1 port, without conflicts')
+  // Only a port that is not in use says how it is.
+  await expect(main.getByRole('row', { name: /dns.*53/ })).not.toContainText('Reserved')
 
   await main.getByRole('button', { name: 'All of them' }).click()
   await expect(main.getByText('1 port with a conflict')).toBeVisible()
@@ -264,6 +232,12 @@ test('the ports of several servers say which containers ask for the same one', a
   await main.getByRole('searchbox', { name: 'Search by port, container or stack' }).fill('dns')
   await expect(main.getByRole('row', { name: /8080/ })).toHaveCount(0)
   await expect(main.getByRole('group', { name: 'paris' })).toBeHidden()
+
+  // The address has what the page shows, so it is the same after loading it again.
+  await expect(page).toHaveURL(/\/networks\/ports\?servers=all&search=dns$/)
+  await page.reload()
+  await expect(main.getByRole('searchbox')).toHaveValue('dns')
+  await expect(main.getByRole('button', { name: 'All of them' })).toHaveAttribute('aria-pressed', 'true')
   await main.getByRole('link', { name: 'dns' }).click()
   await expect(page).toHaveURL(/\/servers\/2\/containers\/dns$/)
 })

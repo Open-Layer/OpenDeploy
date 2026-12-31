@@ -2,7 +2,10 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 
 /** What a person is writing for a stack. */
 export interface StackDraft {
+  /** In a project, it is what goes after its prefix. */
   name: string
+  /** The identifier of the project of a new stack, or nothing. */
+  project?: string
   file: string
   variables: string
   /** When the text that it started from was written. It is empty for a new stack. */

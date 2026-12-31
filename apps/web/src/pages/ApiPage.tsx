@@ -13,6 +13,7 @@ import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { download } from '../lib/download.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { useSearch } from '../router/router.tsx'
 
 const tones: Record<string, Tone> = { GET: 'info', POST: 'ok', PUT: 'warn', PATCH: 'warn', DELETE: 'danger' }
 
@@ -23,21 +24,21 @@ function Fields({ title, fields, note }: { title: string; fields: readonly Field
   }
   return (
     <section>
-      <h4 className="text-[13px] font-medium text-ink">{title}</h4>
-      {note && <p className="mt-1 text-[13px] text-muted">{note}</p>}
+      <h4 className="text-sm font-medium text-ink">{title}</h4>
+      {note && <p className="mt-1 text-sm text-muted">{note}</p>}
       {fields.length > 0 && (
         <ul className="mt-2 divide-y divide-line rounded-lg border border-line">
           {fields.map((field) => (
             <li key={field.name} className="grid gap-x-6 gap-y-1 px-3 py-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
               <div className="min-w-0">
-                <span className="font-mono text-[13px] break-all text-ink">{field.name}</span>{' '}
+                <span className="font-mono text-xs break-all text-ink">{field.name}</span>{' '}
                 <span className="font-mono text-xs break-all text-faint">{field.type}</span>
                 {field.required && <span className="ml-1.5 text-xs text-warn">{t('apiDocs.required')}</span>}
               </div>
-              <div className="min-w-0 text-[13px] text-muted">
+              <div className="min-w-0 text-sm text-muted">
                 {field.description && <p>{field.description}</p>}
                 {field.values.length > 0 && <p className="font-mono text-xs break-words">{field.values.join(' | ')}</p>}
-                {field.limits.length > 0 && <p className="font-mono text-xs break-all text-faint">{field.limits.join(' · ')}</p>}
+                {field.limits.length > 0 && <p className="font-mono text-xs break-all text-faint">{field.limits.join(', ')}</p>}
               </div>
             </li>
           ))}
@@ -65,8 +66,8 @@ function OperationRow({ operation }: { operation: Operation }) {
           <span className="w-16 shrink-0">
             <Badge tone={tones[operation.method] ?? 'neutral'}>{operation.method}</Badge>
           </span>
-          <span className="min-w-0 font-mono text-[13px] break-all text-ink">{operation.path}</span>
-          <span className="order-last min-w-0 basis-full text-[13px] text-muted sm:order-none sm:flex-1 sm:basis-60">{operation.summary}</span>
+          <span className="min-w-0 font-mono text-xs break-all text-ink">{operation.path}</span>
+          <span className="order-last min-w-0 basis-full text-sm text-muted sm:order-none sm:flex-1 sm:basis-60">{operation.summary}</span>
           <ChevronDownIcon className="ml-auto size-4 shrink-0 text-faint transition-transform group-open:rotate-180" />
         </summary>
         {/* The contract is long. An operation is only written when somebody opens it. */}
@@ -92,7 +93,7 @@ function GroupCard({ group }: { group: Group }) {
   return (
     <section aria-label={group.name}>
       <h2 className="text-base font-semibold tracking-tight text-ink">{group.name}</h2>
-      {group.description && <p className="mt-0.5 mb-3 text-[13px] text-muted">{group.description}</p>}
+      {group.description && <p className="mt-0.5 mb-3 text-sm text-muted">{group.description}</p>}
       <Card className="overflow-hidden">
         <ul className="divide-y divide-line">
           {group.operations.map((operation) => (
@@ -109,7 +110,7 @@ export function ApiPage() {
   const { t, locale } = useI18n()
   usePageTitle(t('apiDocs.title'))
   const query = useQuery(useCallback(() => call('metaContract'), []))
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useSearch()
   const contract = query.data as Contract | undefined
   const groups = useMemo(() => (contract ? groupsOf(contract) : []), [contract])
   const shown = groups
@@ -123,7 +124,6 @@ export function ApiPage() {
     <>
       <PageHeader
         title={t('apiDocs.title')}
-        subtitle={t('apiDocs.subtitle')}
         actions={
           contract && (
             <Button onClick={() => download('opendeploy-openapi.json', `${JSON.stringify(contract, undefined, 2)}\n`, 'application/json')}>

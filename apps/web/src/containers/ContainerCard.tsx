@@ -85,11 +85,11 @@ export function ContainerCard({ container, load, scale, busy, onControl, onDelet
   }
 
   return (
-    <Card role="group" aria-label={name} className={cx('flex h-full flex-col transition-opacity', busy && 'opacity-60')}>
+    <Card role="group" aria-label={name} className={cx('opens flex h-full flex-col transition hover:border-line-strong', busy && 'opacity-60')}>
       <div className="flex items-start gap-2 pt-4 pr-3 pl-5">
         <div className="min-w-0 flex-1 pt-1">
-          <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink">
-            <Link to={to(containerPath(name))} className="rounded hover:text-accent">
+          <h2 className="truncate text-sm font-semibold text-ink">
+            <Link data-opens to={to(containerPath(name))} className="rounded hover:text-accent">
               {name}
             </Link>
           </h2>
@@ -106,7 +106,7 @@ export function ContainerCard({ container, load, scale, busy, onControl, onDelet
       <div className="flex flex-1 flex-col gap-3 px-5 pt-3 pb-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <StateBadges state={state} health={container.health} exitCode={exitCodeOf(container.status)} />
-          {container.self && <Badge tone="info">{t('containers.self')}</Badge>}
+          {container.self && <Badge>{t('containers.self')}</Badge>}
           {container.pod !== '' && (
             <Link to={to('/pods')} className="flex rounded-full hover:opacity-80">
               <Badge>{t('pods.of', { name: container.pod })}</Badge>

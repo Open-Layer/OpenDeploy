@@ -14,16 +14,17 @@ type ignoreRule struct {
 	keep bool
 }
 
-type ignoreRules []ignoreRule
+// Ignore says what does not go to a build.
+type Ignore []ignoreRule
 
 // maxPieces is how many parts all the lines can have together. Each file of the
 // repository is compared with all of them.
 const maxPieces = 4000
 
-// readIgnore reads a .dockerignore, as the documentation of Docker describes
+// ReadIgnore reads a .dockerignore, as the documentation of Docker describes
 // it: the last line that matches a path decides.
-func readIgnore(text string) (ignoreRules, error) {
-	var out ignoreRules
+func ReadIgnore(text string) (Ignore, error) {
+	var out Ignore
 	pieces := 0
 	for line := range strings.Lines(strings.TrimPrefix(text, "\ufeff")) {
 		if strings.HasPrefix(line, "#") {
@@ -52,8 +53,8 @@ func readIgnore(text string) (ignoreRules, error) {
 	return out, nil
 }
 
-// leaveOut says whether a path does not go to the build.
-func (rules ignoreRules) leaveOut(name string) bool {
+// LeavesOut says whether a path does not go to the build.
+func (rules Ignore) LeavesOut(name string) bool {
 	if len(rules) == 0 {
 		return false
 	}

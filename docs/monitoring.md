@@ -62,7 +62,7 @@ In **More options** you can ask for a status, or for a text that the page has to
 
 A card says how much of the last day and of the last 30 days it worked. **See the history** shows when it failed, and how long it took to answer.
 
-The panel does not visit `127.0.0.1`, the addresses where the providers of servers give credentials, or its own port. To check an application of the same server, use its domain, or the address of the server and the port of the application.
+The panel does not visit `127.0.0.1`, the addresses where the providers of servers give credentials, or its own port. To check an application of the same server, use its name, or the address of the server and the port of the application.
 
 ## Receive the alerts
 

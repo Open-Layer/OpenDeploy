@@ -6,7 +6,7 @@ import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
-import { Fact, Facts } from '../components/ui/Facts.tsx'
+import { Fact, FactLine, Facts } from '../components/ui/Facts.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
@@ -21,6 +21,7 @@ import { Automatic } from './Automatic.tsx'
 import { BuildLog } from './BuildLog.tsx'
 import { ChangeRepository } from './ChangeRepository.tsx'
 import { commitPage, inRepository, repositoryPage, serverName, short } from './providers.ts'
+import { builderName } from './WayField.tsx'
 
 /** A link to a page of the server of the repository. */
 function Outside({ href, children }: { href: string; children: string }) {
@@ -77,10 +78,13 @@ function Release({ release, repository, current, open, onLog, onReturn, stack }:
             </p>
           )}
           <p className="mt-0.5 text-xs text-muted">
-            {who} · {formatDateTime(locale, startedAt)}
+            <FactLine>
+              {who}
+              {formatDateTime(locale, startedAt)}
+            </FactLine>
           </p>
           {problem && state === 'failed' && (
-            <div className="mt-2 text-[13px] text-danger">
+            <div className="mt-2 text-sm text-danger">
               <p>{[subject, messageOf(problem.code)].filter(Boolean).join(': ')}</p>
               {problem.detail !== '' && !problem.code.startsWith('build.') && !problem.code.startsWith('git.') && (
                 <p className="mt-1 max-h-32 overflow-y-auto font-mono text-xs break-words whitespace-pre-wrap">{withExitCode(problem.detail, t)}</p>
@@ -184,9 +188,11 @@ export function Deployments({ stack, repository, deployment, reload }: Deploymen
                   <Fact label={t('git.fields.branch')}>{repository.branch}</Fact>
                 </>
               )}
-              {!inGit && stack.release && <Fact label={t('git.upload.version')}>{[short(stack.release.commit.hash), stack.release.commit.message].filter(Boolean).join(' · ')}</Fact>}
+              {!inGit && stack.release && <Fact label={t('git.upload.version')}>{[short(stack.release.commit.hash), stack.release.commit.message].filter(Boolean).join(' ')}</Fact>}
               {repository.folder !== '' && <Fact label={t('git.fields.folder')}>{repository.folder}</Fact>}
               <Fact label={t('stacks.form.file')}>{repository.file === '' ? t('git.repository.ofPanel') : t(inGit ? 'git.repository.ofRepository' : 'git.upload.ofCode', { file: repository.file })}</Fact>
+              {/* The file of the panel says the Dockerfile, when there is one. */}
+              {repository.file === '' && repository.builder !== '' && <Fact label={t('git.ways.label')}>{builderName(t, repository.builder)}</Fact>}
               {!editable && inGit && <Fact label={t('git.automatic.title')}>{t(repository.automatic ? 'git.automatic.on' : 'git.automatic.off')}</Fact>}
             </Facts>
           </CardBody>

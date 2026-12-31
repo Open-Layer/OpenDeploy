@@ -1,5 +1,6 @@
 import type { Backup, BackupPlaceName, BackupRun } from '../api/schema.ts'
 import { Badge, type Tone } from '../components/ui/Badge.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatPercent } from '../lib/format.ts'
 import { scheduleText } from './schedule.ts'
@@ -64,11 +65,13 @@ export function RunProgress({ run }: { run: BackupRun }) {
   }
   const known = progress !== null && progress.percent >= 0
   return (
-    <div className="flex flex-col gap-1.5 text-[13px] text-muted">
+    <div className="flex flex-col gap-1.5 text-sm text-muted">
       <p>
-        {t(`backups.phases.${progress?.phase ?? 'preparing'}`)}
-        {progress && progress.done > 0 && ` · ${formatBytes(locale, progress.done)}`}
-        {known && ` · ${formatPercent(locale, progress.percent)}`}
+        <FactLine>
+          {t(`backups.phases.${progress?.phase ?? 'preparing'}`)}
+          {progress && progress.done > 0 && formatBytes(locale, progress.done)}
+          {known && formatPercent(locale, progress.percent)}
+        </FactLine>
       </p>
       <div role="progressbar" aria-label={t('backups.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={known ? progress.percent : undefined} className="h-1.5 overflow-hidden rounded-full bg-raised">
         <div className={known ? 'h-full rounded-full bg-accent transition-[width]' : 'h-full w-1/3 animate-pulse rounded-full bg-accent'} style={known ? { width: `${progress.percent}%` } : undefined} />

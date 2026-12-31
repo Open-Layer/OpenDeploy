@@ -92,6 +92,22 @@ curl -N -H "Authorization: Bearer $TOKEN" "https://panel.example.com:9700/api/v1
 
 The terminal is a WebSocket. The contract explains its messages in the operation `containersTerminal`.
 
+## What only the API has
+
+The domains and the templates of applications are not in the interface ([ADR 0035](adr/0035-without-domains-and-catalog.md)). Their operations work as before, and the contract marks them as `deprecated`: do not start to use them.
+
+A server that had domains still answers at them, and their certificates renew themselves. An administrator can see them:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" https://panel.example.com:9700/api/v1/servers/1/domains
+```
+
+This turns the proxy of the server off, and its domains stop to answer:
+
+```bash
+curl -X DELETE -H "Authorization: Bearer $TOKEN" https://panel.example.com:9700/api/v1/servers/1/proxy
+```
+
 ## What does not change
 
 A program that works with v1.0.0 works with every version 1.x. For that, it has to ignore what it does not know: an answer can have new fields, a list of values can have new ones, and there can be new codes of errors. [ADR 0018](adr/0018-first-stable-version.md) has the whole rule, and [the changelog](../CHANGELOG.md) says what each version adds.

@@ -16,13 +16,18 @@ const variants: Record<Variant, string> = {
 }
 
 const sizes: Record<Size, string> = {
-  sm: 'h-8 px-2.5 text-[13px]',
+  sm: 'h-8 px-2.5 text-sm',
   md: 'h-9 px-3.5 text-sm',
 }
 
 interface ButtonProps extends ComponentProps<'button'> {
   variant?: Variant
   size?: Size
+}
+
+/** The look of a button, for what opens a menu. */
+export function buttonStyle(variant: Variant): string {
+  return cx(base, variants[variant], sizes.md)
 }
 
 export function Button({ variant = 'secondary', size = 'md', type = 'button', className, ...props }: ButtonProps) {

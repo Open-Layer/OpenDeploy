@@ -29,7 +29,7 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
   if (!data) {
     return (
       <>
-        <PageHeader title={t('backups.title')} subtitle={t('backups.subtitle')} />
+        <PageHeader title={t('backups.title')} />
         {error ? (
           <DockerUnavailable code={error.code} />
         ) : (
@@ -46,15 +46,15 @@ export function BackupsPage({ tab = 'plans' }: { tab?: BackupTab }) {
 
   return (
     <>
-      <PageHeader title={t('backups.title')} subtitle={t('backups.subtitle')} actions={add} />
+      <PageHeader title={t('backups.title')} actions={add} />
       {error && (
-        <p role="status" className="mb-6 flex items-center gap-2 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">
+        <p role="status" className="mb-6 flex items-center gap-2 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
           <AlertIcon className="size-4 shrink-0" />
           {t('servers.stale')}
         </p>
       )}
       {moved && plans.length > 0 && (
-        <div role="status" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn">
+        <div role="status" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn">
           <AlertIcon className="size-4 shrink-0" />
           <p className="min-w-0 flex-1 basis-64">
             {t('backups.moved.body')}

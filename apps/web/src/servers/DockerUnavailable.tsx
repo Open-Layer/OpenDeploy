@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { AlertIcon, ServerIcon } from '../components/icons.tsx'
+import { AlertIcon, DownloadIcon, ServerIcon } from '../components/icons.tsx'
+import { Button } from '../components/ui/Button.tsx'
 import { Notice } from '../components/ui/Notice.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { TroubleHelp, TryAgain, troubleOf } from './Trouble.tsx'
@@ -41,7 +42,7 @@ export function ServerTrouble({ needsEngine, children }: { needsEngine: boolean;
       {silent && late && (
         <div role="alert" className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-warn-soft px-4 py-3">
           <AlertIcon className="size-[18px] shrink-0 text-warn" />
-          <div className="min-w-0 flex-1 basis-60 text-[13px] text-warn">
+          <div className="min-w-0 flex-1 basis-60 text-sm text-warn">
             <p className="font-medium">{t(`${trouble}.title`)}</p>
             <p className="mt-0.5">
               {t(`${trouble}.body`)} {t('servers.stale')}
@@ -57,9 +58,10 @@ export function ServerTrouble({ needsEngine, children }: { needsEngine: boolean;
 
 /**
  * Takes the place of what needs the Docker of a server, when it did not give
- * it. It says why, and what to do.
+ * it. It says why, and what to do. With onRetry, somebody can ask again for
+ * what did not load by another reason.
  */
-export function DockerUnavailable({ code }: { code: string }) {
+export function DockerUnavailable({ code, onRetry }: { code: string; onRetry?: () => void }) {
   const { t, problem } = useI18n()
   const { reload } = useServers()
   const { server, name } = useServer()
@@ -73,7 +75,15 @@ export function DockerUnavailable({ code }: { code: string }) {
   }, [known, reload])
 
   if (!known) {
-    return <Notice icon={<AlertIcon />} title={problem(code)} />
+    return (
+      <Notice icon={<AlertIcon />} title={problem(code)}>
+        {onRetry && (
+          <Button onClick={onRetry} className="mt-1">
+            {t('common.retry')}
+          </Button>
+        )}
+      </Notice>
+    )
   }
   const trouble = troubleOf(server)
   if (!trouble) {
@@ -84,7 +94,7 @@ export function DockerUnavailable({ code }: { code: string }) {
     )
   }
   return (
-    <Notice icon={<AlertIcon />} title={t(`${trouble}.title`)} body={t(`${trouble}.body`)}>
+    <Notice icon={trouble === 'servers.docker.installing' ? <DownloadIcon /> : <AlertIcon />} title={t(`${trouble}.title`)} body={t(`${trouble}.body`)}>
       <TroubleHelp server={server} />
       <TryAgain server={server} />
     </Notice>

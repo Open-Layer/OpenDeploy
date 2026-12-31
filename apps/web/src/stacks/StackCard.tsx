@@ -47,11 +47,11 @@ export function StackCard({ stack, busy, onControl, onDelete, project, outdated 
     actions.push({ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: onDelete })
   }
   return (
-    <Card role="group" aria-label={name} className={cx('flex h-full flex-col transition-opacity', busy && 'opacity-60')}>
+    <Card role="group" aria-label={name} className={cx('opens flex h-full flex-col transition hover:border-line-strong', busy && 'opacity-60')}>
       <div className="flex items-start gap-2 pt-4 pr-3 pl-5">
         <div className="min-w-0 flex-1 pt-1">
-          <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink">
-            <Link to={to(stackPath(name))} className="rounded hover:text-accent">
+          <h2 className="truncate text-sm font-semibold text-ink">
+            <Link data-opens to={to(stackPath(name))} className="rounded hover:text-accent">
               {name}
             </Link>
           </h2>
@@ -74,7 +74,8 @@ export function StackCard({ stack, busy, onControl, onDelete, project, outdated 
             {stack.repository && (
               <p className="flex min-w-0 items-center gap-1.5">
                 <CodeIcon repository={stack.repository} className="size-3.5 shrink-0" />
-                <span className="truncate">{inRepository(stack.repository) ? `${stack.repository.path} · ${stack.repository.branch}` : t('git.upload.title')}</span>
+                <span className="truncate">{inRepository(stack.repository) ? stack.repository.path : t('git.upload.title')}</span>{' '}
+                {inRepository(stack.repository) && <span className="ml-2.5 max-w-1/2 shrink-0 truncate">{stack.repository.branch}</span>}
               </p>
             )}
             <p>{stack.deployedAt ? t('stacks.deployedAt', { when: formatDateTime(locale, stack.deployedAt) }) : t('stacks.neverDeployed')}</p>

@@ -37,7 +37,7 @@ type StackRepository struct {
 	Branch    string `json:"branch"`
 	Folder    string `json:"folder" doc:"Where the application is. Empty for the main folder."`
 	File      string `json:"file" doc:"The Compose file, from that folder, that each deployment reads again. Empty when the panel has the file."`
-	Builder   string `json:"builder" doc:"The image of Buildpacks that builds without a Dockerfile. Empty for the one of the panel."`
+	Builder   string `json:"builder" doc:"Who builds it: \"railpack\", \"heroku\", or an image of Buildpacks. Empty for its Dockerfile, or for \"heroku\" when it has none."`
 	Automatic bool   `json:"automatic" doc:"Whether a push to the branch deploys it."`
 }
 
@@ -51,7 +51,7 @@ type StackRepositoryChoice struct {
 	Message string `json:"message,omitempty" maxLength:"200" example:"Adds the cart" doc:"What the code changes, for who sees the releases. Only with code: a commit has its own."`
 	Folder  string `json:"folder,omitempty" maxLength:"255" doc:"Where the application is, when it is not in the main folder."`
 	File    string `json:"file,omitempty" maxLength:"255" example:"compose.yaml" doc:"A Compose file of the repository, from that folder. Each deployment reads it again. Without it, the panel has the file."`
-	Builder string `json:"builder,omitempty" maxLength:"255" doc:"Another image of Buildpacks, for what has no Dockerfile."`
+	Builder string `json:"builder,omitempty" maxLength:"255" doc:"Who builds it: \"railpack\" for Railpack, \"heroku\" for the Buildpacks of Heroku, or another image of Buildpacks. Without it, its Dockerfile, or \"heroku\" when it has none. With \"railpack\" or \"heroku\", the Dockerfile only counts when a Compose file of the repository, or a name in the file, asks for it."`
 }
 
 // StackRelease is a deployment of a stack with a repository.
@@ -191,6 +191,8 @@ type NewStack struct {
 	Commit string `json:"commit,omitempty" pattern:"^([0-9a-f]{40}([0-9a-f]{24})?)?$" doc:"The whole hash of the commit to deploy. Without it, the last one of the branch."`
 	Import bool   `json:"import,omitempty" doc:"Accepts that a project of Docker Compose has this name. The stack takes its containers, its networks and its volumes. The services that the file does not have are deleted."`
 	Pull   bool   `json:"pull,omitempty" doc:"Downloads the images again, also the ones that the server has. Somebody else may have given their names to another image."`
+	// Project goes with the name, which starts with its prefix in the interface.
+	Project int64 `json:"project,omitempty" minimum:"0" doc:"The project where the stack goes. It does not change the name: start it with the prefix of the project, so that another project can have the same program."`
 }
 
 // StackUpdate is another text for a stack.
@@ -220,7 +222,16 @@ type StackCheck struct {
 	Unset    []string            `json:"unset" doc:"The variables that the file uses and that have no value. They are empty."`
 	Disabled []string            `json:"disabled" doc:"The services of a profile that is not in COMPOSE_PROFILES. They are not deployed."`
 	Access   []StackAccess       `json:"access" doc:"What gives the stack access to the server. Whoever does not have the permission host.access gets an error in place of this."`
+	Ports    []StackPort         `json:"ports" doc:"The ports of the server that the file publishes and that a container of outside of the stack uses now. The deployment fails while it uses them."`
 	Commit   *Commit             `json:"commit" doc:"The one that would be deployed. Null for a stack without a repository."`
+}
+
+// StackPort is a port of the server that somebody else uses.
+type StackPort struct {
+	Service   string `json:"service"`
+	Port      uint16 `json:"port"`
+	Protocol  string `json:"protocol" example:"tcp"`
+	Container string `json:"container" doc:"The name of the container that uses it."`
 }
 
 // StackAccess is a part of a file that has access to the server.
@@ -366,12 +377,15 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		if err != nil {
 			return StackCheck{}, err
 		}
-		out := StackCheck{Services: []StackCheckService{}, Access: []StackAccess{}, Removed: list(check.Removed), Missing: list(check.Missing), Unset: list(check.Unset), Disabled: list(check.Disabled)}
+		out := StackCheck{Services: []StackCheckService{}, Access: []StackAccess{}, Ports: []StackPort{}, Removed: list(check.Removed), Missing: list(check.Missing), Unset: list(check.Unset), Disabled: list(check.Disabled)}
 		for _, s := range check.Services {
 			out.Services = append(out.Services, StackCheckService{Name: s.Name, Image: s.Image, Built: s.Built, Replicas: s.Replicas})
 		}
 		for _, a := range check.Access {
 			out.Access = append(out.Access, StackAccess{Field: a.Kind + "s." + a.Name, Reasons: a.Reasons})
+		}
+		for _, p := range check.Ports {
+			out.Ports = append(out.Ports, StackPort{Service: p.Service, Port: p.Port, Protocol: p.Protocol, Container: p.Container})
 		}
 		if check.Commit.Hash != "" {
 			commit := commitOf(check.Commit)
@@ -412,10 +426,17 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 			"A file that cannot be deployed is not stored. The options that give access to the server need the permission `host.access` too. " +
 			"When a project of Docker Compose has the name, the answer has the code `stack.exists_outside`, unless the request imports it.",
 	}, func(ctx context.Context, in *struct{ Body NewStack }) (StackDetail, error) {
-		return deploy(ctx, "stack.create", stacks.Request{
+		if err := deps.forProject(ctx, in.Body.Project); err != nil {
+			return StackDetail{}, err
+		}
+		out, err := deploy(ctx, "stack.create", stacks.Request{
 			Source: stacks.Source{Name: in.Body.Name, File: in.Body.File, Variables: in.Body.Variables}, New: true, Import: in.Body.Import, Pull: in.Body.Pull,
 			Repository: in.Body.Repository.chosen(), Commit: in.Body.Commit, Accept: in.Body.AcceptAccess,
 		}, false)
+		if err == nil {
+			deps.putNew(ctx, in.Body.Project, store.ProjectStack, in.Body.Name)
+		}
+		return out, err
 	})
 
 	spec.Handle(reg, spec.Operation{

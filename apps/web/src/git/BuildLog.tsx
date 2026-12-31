@@ -63,7 +63,7 @@ export function BuildLog({ stack, release, running }: BuildLogProps) {
   return (
     <div>
       <div className="mb-2 flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">{label}</h3>
+        <h3 className="min-w-0 flex-1 truncate text-sm font-medium text-muted">{label}</h3>
         {running && <LiveBadge stream={stream} />}
         <IconButton label={t('git.log.download')} disabled={text === ''} onClick={() => download(`${stack}-${release}.log`, stripAnsi(text), 'text/plain')}>
           <DownloadIcon className="size-[18px]" />
@@ -80,7 +80,7 @@ export function BuildLog({ stack, release, running }: BuildLogProps) {
           const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
           setFollowing(scrollHeight - scrollTop - clientHeight < 40)
         }}
-        className="max-h-[55dvh] min-h-24 overflow-auto rounded-lg border border-line bg-term py-3 font-mono text-[12.5px] leading-5 break-words whitespace-pre-wrap text-term-ink"
+        className="max-h-[55dvh] min-h-24 overflow-auto rounded-lg border border-line bg-term py-3 font-mono text-xs leading-5 break-words whitespace-pre-wrap text-term-ink"
       >
         {text === '' ? (
           <p className="px-4 text-term-faint">{t(stream.state === 'connecting' ? 'common.loading' : running ? 'git.log.waiting' : 'git.log.empty')}</p>

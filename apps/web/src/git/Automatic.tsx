@@ -2,12 +2,12 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { StackDetail, StackWebhook } from '../api/schema.ts'
 import { AlertIcon } from '../components/icons.tsx'
-import { Badge } from '../components/ui/Badge.tsx'
 import { Button, LinkButton } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { CopyButton } from '../components/ui/CopyButton.tsx'
 import { CheckField, FormError, TextField } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
+import { LinesSkeleton } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
@@ -83,7 +83,7 @@ function Value({ label, text, secret = false }: { label: string; text: string; s
   const { t } = useI18n()
   return (
     <div>
-      <p className="text-[13px] text-muted">{label}</p>
+      <p className="text-sm text-muted">{label}</p>
       <div className="mt-0.5 flex items-center gap-1">
         <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{secret ? '••••••••••••••••' : text}</code>
         <CopyButton text={text} label={t('git.automatic.copy', { name: label })} />
@@ -119,15 +119,15 @@ export function Automatic({ stack, repository, reload }: { stack: StackDetail; r
 
   return (
     <Card role="group" aria-label={t('git.automatic.title')}>
-      <CardHeader title={t('git.automatic.title')} aside={current && <Badge tone={current.enabled ? 'ok' : 'neutral'}>{t(current.enabled ? 'git.automatic.on' : 'git.automatic.off')}</Badge>} />
+      <CardHeader title={t('git.automatic.title')} />
       <CardBody className="flex flex-col gap-4">
         {webhook.error && !current ? (
           <p className="text-sm text-danger">{problem(webhook.error.code)}</p>
         ) : !current ? (
-          <p className="animate-pulse text-sm text-muted">{t('common.loading')}</p>
+          <LinesSkeleton />
         ) : !current.enabled ? (
           <>
-            <p className="text-[13px] text-muted">{t('git.automatic.body', { branch: repository.branch, provider })}</p>
+            <p className="text-sm text-muted">{t('git.automatic.body', { branch: repository.branch, provider })}</p>
             <div>
               <Button onClick={() => setOpening(true)}>{t('git.automatic.turnOn')}</Button>
             </div>
@@ -135,10 +135,10 @@ export function Automatic({ stack, repository, reload }: { stack: StackDetail; r
         ) : (
           <>
             {current.created ? (
-              <p className="text-[13px] text-muted">{t('git.automatic.created', { branch: repository.branch, provider })}</p>
+              <p className="text-sm text-muted">{t('git.automatic.created', { branch: repository.branch, provider })}</p>
             ) : (
               <>
-                <div className="flex items-start gap-2.5 rounded-lg bg-warn-soft px-4 py-3 text-[13px] text-warn">
+                <div className="flex items-start gap-2.5 rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">
                   <AlertIcon className="mt-0.5 size-4 shrink-0" />
                   <div className="min-w-0">
                     {current.problem !== '' && <p className="mb-1 font-medium">{problem(current.problem)}</p>}
@@ -147,7 +147,7 @@ export function Automatic({ stack, repository, reload }: { stack: StackDetail; r
                 </div>
                 <Value label={t('git.automatic.url')} text={current.address} />
                 <Value label={t('git.automatic.secret')} text={current.secret} secret />
-                <p className="text-[13px] text-muted">{t('git.automatic.type')}</p>
+                <p className="text-sm text-muted">{t('git.automatic.type')}</p>
               </>
             )}
             <div className="flex flex-wrap gap-2">

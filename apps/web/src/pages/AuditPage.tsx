@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { call } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import { auditAreas, roles, type AuditEntry, type AuditPage as Part, type Operations } from '../api/schema.ts'
@@ -17,6 +17,7 @@ import { useI18n } from '../i18n/I18nProvider.tsx'
 import { download } from '../lib/download.ts'
 import { formatMoment } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
+import { useAddressed } from '../router/router.tsx'
 import { useServers } from '../servers/ServersProvider.tsx'
 
 /** How many entries the page asks for each time. A file asks for the most that the panel gives. */
@@ -42,6 +43,30 @@ type Query = Operations['auditList']['query']
 function queryOf({ user, server, area, problems, from, to }: Filter): Query {
   const [start, end] = [startOf(from), startOf(to, 1)]
   return { user, server: Number(server), area, problems, ...(start ? { from: start } : {}), ...(end ? { to: end } : {}) }
+}
+
+/** What the page shows. It stays in the address, except who: the address of a page is no place for an email. */
+function useFilter(): [Filter, (part: Partial<Filter>) => void] {
+  const [user, setUser] = useState(everything.user)
+  const [server, setServer] = useAddressed('server', everything.server)
+  const [area, setArea] = useAddressed<string>('area', everything.area, ['', ...auditAreas])
+  const [problems, setProblems] = useAddressed<'yes' | ''>('problems', '', ['yes', ''])
+  const [from, setFrom] = useAddressed('from', everything.from)
+  const [to, setTo] = useAddressed('to', everything.to)
+  const filter = useMemo(
+    () => ({ user, server: /^\d+$/.test(server) ? server : everything.server, area, problems: problems === 'yes', from, to }),
+    [user, server, area, problems, from, to],
+  )
+  const change = (part: Partial<Filter>) => {
+    const next = { ...filter, ...part }
+    setUser(next.user)
+    setServer(next.server)
+    setArea(next.area)
+    setProblems(next.problems ? 'yes' : '')
+    setFrom(next.from)
+    setTo(next.to)
+  }
+  return [filter, change]
 }
 
 /** The name of the server of an entry: the one that it has now, or the one that it had. */
@@ -85,7 +110,7 @@ function Row({ entry }: { entry: AuditEntry }) {
           {entry.times > 1 && <Badge>{t('audit.times', { count: entry.times })}</Badge>}
         </p>
         {entry.facts.length > 0 && (
-          <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]">
+          <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
             {entry.facts.map(({ name, value }) => (
               <div key={name} className="flex max-w-full gap-1.5">
                 <dt className="shrink-0 text-muted">{audit('facts', name)}</dt>
@@ -94,17 +119,17 @@ function Row({ entry }: { entry: AuditEntry }) {
             ))}
           </dl>
         )}
-        {entry.code !== '' && <p className="mt-1 text-[13px] text-muted">{why}</p>}
+        {entry.code !== '' && <p className="mt-1 text-sm text-muted">{why}</p>}
       </div>
-      <div className="min-w-0 text-[13px]">
+      <div className="min-w-0 text-sm">
         <p className="flex flex-wrap items-center gap-x-1.5 text-ink">
           <span className="min-w-0 break-words">{who}</span>
           {!entry.known && entry.user !== '' && <span className="text-muted">({t('audit.unproven')})</span>}
         </p>
         {entry.token !== '' && <p className="break-words text-muted">{t('audit.withToken', { name: entry.token })}</p>}
-        {where.length > 0 && <p className="break-words text-muted">{where.join(' · ')}</p>}
+        {where.length > 0 && <p className="break-words text-muted">{where.join(', ')}</p>}
       </div>
-      <p className="text-[13px] text-muted md:text-right">
+      <p className="text-sm text-muted md:text-right">
         <time dateTime={entry.at}>{formatMoment(locale, entry.at)}</time>
         {entry.times > 1 && (
           <span className="block text-xs">
@@ -124,8 +149,7 @@ export function AuditPage() {
   const serverName = useServerName()
   usePageTitle(t('audit.title'))
   const listId = useId()
-  const [filter, setFilter] = useState(everything)
-  const change = (part: Partial<Filter>) => setFilter((before) => ({ ...before, ...part }))
+  const [filter, change] = useFilter()
   const first = useQuery(useCallback(() => call('auditList', { query: { ...queryOf(filter), limit: pageSize } }), [filter]))
   const people = useQuery(useCallback(() => call('auditPeople'), []))
   // What comes after the first part. Another filter, or loading again, starts from it.
@@ -185,7 +209,7 @@ export function AuditPage() {
           </Button>
         }
       />
-      <Card className="mb-4 flex flex-col gap-4 p-4">
+      <Card className="mb-4 flex flex-col gap-4 p-5">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
           <SelectField
             label={t('audit.who')}
@@ -220,7 +244,7 @@ export function AuditPage() {
 
       {first.loading && <CardSkeleton />}
       {first.error && !first.data && <LoadError error={first.error} onRetry={first.reload} />}
-      {first.data && entries.length === 0 && (filtered ? <NoMatches onClear={() => setFilter(everything)} /> : <Notice icon={<AuditIcon />} title={t('audit.empty')} />)}
+      {first.data && entries.length === 0 && (filtered ? <NoMatches onClear={() => change(everything)} /> : <Notice icon={<AuditIcon />} title={t('audit.empty')} />)}
       {entries.length > 0 && (
         <Card>
           <h2 id={listId} className="sr-only">

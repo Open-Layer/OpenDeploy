@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { ImageUpdate } from '../api/schema.ts'
-import { CheckIcon, DownloadIcon, ImagesIcon, RestartIcon } from '../components/icons.tsx'
+import { DownloadIcon, ImagesIcon, RestartIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { Choices, matches, NoMatches, SearchField, Toolbar } from '../components/ui/Filters.tsx'
 import { ActionMenu } from '../components/ui/Menu.tsx'
 import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
@@ -14,13 +15,11 @@ import { useRefreshOn } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
-import { Link } from '../router/router.tsx'
+import { Link, useAddressed, useSearch } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { useUpdating } from './state.tsx'
 import { oldOf, targetsOf, type Target } from './updates.ts'
-
-const tones = { outdated: 'info', current: 'ok', unknown: 'neutral', waiting: 'neutral' } as const
 
 interface RowProps {
   image: ImageUpdate
@@ -38,10 +37,8 @@ function Row({ image, targets, onUpdate, onPull }: RowProps) {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line px-5 py-3.5">
       <div className="min-w-0 flex-1 basis-60">
         <p className="flex flex-wrap items-center gap-2">
-          <span className="min-w-0 font-mono text-[13px] font-medium wrap-anywhere text-ink">{image.image}</span>
-          <Badge tone={tones[image.state]} dot>
-            {t(`updates.states.${image.state}`)}
-          </Badge>
+          <span className="min-w-0 font-mono text-xs font-medium wrap-anywhere text-ink">{image.image}</span>
+          {image.state !== 'current' && <Badge tone={image.state === 'outdated' ? 'info' : 'neutral'}>{t(`updates.states.${image.state}`)}</Badge>}
         </p>
         <p className="mt-1 text-xs wrap-anywhere text-muted">
           {image.containers.length === 0
@@ -57,7 +54,14 @@ function Row({ image, targets, onUpdate, onPull }: RowProps) {
         </p>
         {(image.problem !== '' || image.checkedAt !== null) && (
           <p className="mt-1 text-xs text-faint">
-            {image.problem !== '' ? t(`updates.problems.${image.problem}`) : t('updates.checkedAt', { when: formatDateTime(locale, image.checkedAt ?? '') })}
+            {image.problem !== '' ? (
+              t(`updates.problems.${image.problem}`)
+            ) : (
+              <FactLine>
+                {image.state === 'current' && t('updates.states.current')}
+                {t('updates.checkedAt', { when: formatDateTime(locale, image.checkedAt ?? '') })}
+              </FactLine>
+            )}
           </p>
         )}
       </div>
@@ -99,8 +103,8 @@ export function UpdatesView({ onPull }: { onPull: (image: string) => void }) {
   )
   useRefreshOn('container image', query.reload)
   const updating = useUpdating(query.reload)
-  const [filter, setFilter] = useState<'all' | 'old'>('all')
-  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useAddressed<'all' | 'old'>('show', 'all', ['all', 'old'])
+  const [search, setSearch] = useSearch()
   const [checking, setChecking] = useState(false)
 
   if (query.error && !query.data) {
@@ -129,11 +133,10 @@ export function UpdatesView({ onPull }: { onPull: (image: string) => void }) {
 
   return (
     <>
-      <div className={cx('mb-4 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm', count > 0 || waiting ? 'bg-info-soft text-info' : 'bg-ok-soft text-ok')}>
-        {count > 0 || waiting ? <DownloadIcon className="size-4 shrink-0" /> : <CheckIcon className="size-4 shrink-0" />}
+      <div className={cx('mb-4 flex flex-wrap items-center gap-3 text-sm', count > 0 && 'rounded-xl bg-info-soft px-4 py-3 text-info')}>
         <div role="status" className="min-w-0 flex-1 basis-60">
           <p className="font-medium">{waiting ? t('updates.waiting') : count > 0 ? t('updates.count', { count }) : t('updates.none')}</p>
-          <p className="text-[13px]">{t('updates.daily')}</p>
+          <p className={cx('text-sm', count === 0 && 'text-muted')}>{t('updates.daily')}</p>
         </div>
         {write && images.length > 0 && (
           <Button size="sm" disabled={checking} onClick={() => void check()}>

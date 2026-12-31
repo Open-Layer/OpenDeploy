@@ -1,22 +1,19 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { ContainerSummary, StackCheck, StackDeploy, StackDetail } from '../api/schema.ts'
-import { copyPath } from '../catalog/controls.tsx'
-import { onlyServer, textIn } from '../catalog/install.ts'
-import { AlertIcon, ArrowLeftIcon, CopyIcon, FileIcon, LinkIcon, LogsIcon, MoreIcon, RestartIcon, TrashIcon } from '../components/icons.tsx'
+import { AlertIcon, ArrowLeftIcon, FileIcon, LinkIcon, LogsIcon, MoreIcon, RestartIcon, TrashIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Button, IconButton, LinkButton } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
-import { Code } from '../components/ui/Facts.tsx'
+import { Code, FactLine } from '../components/ui/Facts.tsx'
 import { ActionMenu, type Action } from '../components/ui/Menu.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { Tabs } from '../components/ui/Tabs.tsx'
 import { containerPath } from '../containers/ContainerCard.tsx'
 import { portText, StateBadges } from '../containers/controls.tsx'
 import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
-import { AppDomains } from '../domains/AppDomains.tsx'
 import { CodeIcon, useTaken } from '../git/controls.tsx'
 import { DeployForm } from '../git/DeployForm.tsx'
 import { acceptance, Approval, needsApproval } from '../git/Approval.tsx'
@@ -27,10 +24,12 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { Link } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
+import { useProjects } from '../projects/state.tsx'
 import { hostOf } from '../servers/address.ts'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { controlIcons, DeleteStack, StackBadges, stackPath, StopDeployment, useStackControls } from '../stacks/controls.tsx'
 import { DeploymentCard, useDeployment } from '../stacks/Deployment.tsx'
+import { onlyServer, textIn } from '../stacks/install.ts'
 import { StackForm } from '../stacks/StackForm.tsx'
 import { stackControls } from '../stacks/status.ts'
 import { NoAccessPage } from './StatusPages.tsx'
@@ -40,7 +39,7 @@ function Back() {
   const { t } = useI18n()
   const { to } = useServer()
   return (
-    <Link to={to('/stacks')} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+    <Link to={to('/stacks')} className="mb-3 inline-flex items-center gap-1.5 rounded text-sm text-muted hover:text-ink">
       <ArrowLeftIcon className="size-4" />
       {t('stacks.title')}
     </Link>
@@ -120,7 +119,7 @@ function About({ stack }: { stack: StackDetail }) {
         {text !== '' && <p className="text-sm break-words text-ink">{text}</p>}
         {shown.map(({ scheme, port, local }) =>
           local && !here ? (
-            <p key={port} className="text-[13px] text-muted">
+            <p key={port} className="text-sm text-muted">
               {t('stacks.about.onlyServer', { port })}
             </p>
           ) : (
@@ -159,7 +158,6 @@ function Overview({ stack, deployment }: { stack: StackDetail; deployment: React
     <div className="flex flex-col gap-4">
       {deployment}
       <About stack={stack} />
-      {!stack.self && <AppDomains app={{ stack: stack.name }} />}
       <Section title={t('stacks.members')}>
         {members.length === 0 ? (
           <p className="text-sm text-muted">{t('stacks.noMembers')}</p>
@@ -188,7 +186,7 @@ function File({ stack }: { stack: StackDetail }) {
   const { call } = useServer()
   const source = useQuery(useCallback(() => call('stacksSource', { path: { name: stack.name } }), [call, stack.name]))
   if (!source.data) {
-    return source.error ? <LoadError error={source.error} onRetry={source.reload} /> : <CardSkeleton />
+    return source.error ? <DockerUnavailable code={source.error.code} onRetry={source.reload} /> : <CardSkeleton />
   }
   return <StackForm mode="edit" name={stack.name} source={source.data} state={stack.state} repository={stack.repository} release={stack.release} />
 }
@@ -261,10 +259,6 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   if (editable && repository && !deploying) {
     actions.push({ label: t('git.deploy.fresh'), icon: <RestartIcon className="size-4" />, onSelect: () => void deploy(true) })
   }
-  // The file of a template has no code to build.
-  if (stack.managed && !stack.self && !repository && can('templates.manage')) {
-    actions.push({ label: t('catalog.saveAs'), icon: <CopyIcon className="size-4" />, onSelect: () => go(copyPath('stack', name)) })
-  }
   if (editable && stack.managed) {
     actions.push({ label: t('common.delete'), icon: <TrashIcon className="size-4" />, danger: true, onSelect: () => setDeleting(true) })
   }
@@ -278,7 +272,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
   if (tab === 'import' && editable && !stack.managed) {
     return (
       <>
-        <Link to={to(stackPath(name))} className="mb-3 inline-flex items-center gap-1.5 rounded text-[13px] text-muted hover:text-ink">
+        <Link to={to(stackPath(name))} className="mb-3 inline-flex items-center gap-1.5 rounded text-sm text-muted hover:text-ink">
           <ArrowLeftIcon className="size-4" />
           {name}
         </Link>
@@ -292,7 +286,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
     <>
       <Back />
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <h1 className="flex min-w-0 flex-wrap items-center gap-2 text-xl font-semibold tracking-tight text-ink">
+        <h1 className="flex min-h-9 min-w-0 flex-wrap items-center gap-2 text-xl font-semibold tracking-tight text-ink">
           <span className="min-w-0 break-all">{name}</span>
           <span className="flex flex-wrap items-center gap-1.5 font-normal tracking-normal">
             <StackBadges stack={shown} />
@@ -300,17 +294,17 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
           </span>
         </h1>
         {repository && (
-          <p className="order-last flex w-full min-w-0 items-center gap-1.5 text-[13px] text-muted">
+          <p className="order-last flex w-full min-w-0 items-center gap-1.5 text-sm text-muted">
             <CodeIcon repository={repository} className="size-4 shrink-0" />
-            <span className="min-w-0 truncate">
-              {inRepository(repository) ? `${repository.path} · ${repository.branch}` : t('git.upload.title')}
+            <FactLine className="min-w-0">
+              {inRepository(repository) ? repository.path : t('git.upload.title')}
+              {inRepository(repository) && repository.branch}
               {stack.release && (
                 <>
-                  {' · '}
                   <span className="font-mono text-xs">{short(stack.release.commit.hash)}</span> {stack.release.commit.message}
                 </>
               )}
-            </span>
+            </FactLine>
           </p>
         )}
         {updating.check({ stack: name }, 'order-last w-full')}
@@ -430,6 +424,7 @@ export function NewFromGitPage() {
   const scope = useServer()
   usePageTitle(t('git.deploy.title'))
   const { taken, error, reload } = useTaken(scope)
+  const projects = useProjects()
   if (!scope.can('resources.write') || !scope.can('secrets.read')) {
     return <NoAccessPage title="nav.stacks" />
   }
@@ -437,7 +432,7 @@ export function NewFromGitPage() {
     <>
       <Back />
       <PageHeader title={t('git.deploy.title')} subtitle={t('git.deploy.subtitle')} />
-      {taken ? <DeployForm taken={taken} /> : error ? <LoadError error={error} onRetry={reload} /> : <CardSkeleton />}
+      {taken ? <DeployForm taken={taken} projects={projects} /> : error ? <DockerUnavailable code={error.code} onRetry={reload} /> : <CardSkeleton />}
     </>
   )
 }

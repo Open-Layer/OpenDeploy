@@ -62,18 +62,18 @@ function Channels() {
     </Button>
   )
 
-  const run = async (action: () => Promise<unknown>, done: string) => {
+  const run = async (action: () => Promise<unknown>, onDone: () => void) => {
     try {
       await action()
-      toast.success(done)
+      onDone()
     } catch (error) {
       toast.failure(error)
     }
     list.reload()
   }
   const turn = ({ id, name, kind, enabled, language, kinds, allServers, servers, settings }: NotificationChannel) =>
-    run(() => call('notificationsUpdate', { path: { id }, body: { name, kind, enabled: !enabled, language, kinds, allServers, servers, settings } }), t(enabled ? 'notifications.turnedOff' : 'notifications.turnedOn', { name }))
-  const test = ({ id, name }: NotificationChannel) => run(() => call('notificationsTest', { path: { id } }), t('notifications.tested', { name }))
+    run(() => call('notificationsUpdate', { path: { id }, body: { name, kind, enabled: !enabled, language, kinds, allServers, servers, settings } }), () => toast.seen(t(enabled ? 'notifications.turnedOff' : 'notifications.turnedOn', { name })))
+  const test = ({ id, name }: NotificationChannel) => run(() => call('notificationsTest', { path: { id } }), () => toast.success(t('notifications.tested', { name })))
 
   return (
     <>
@@ -153,7 +153,7 @@ export function NotificationsPage({ tab = 'channels' }: { tab?: 'channels' | 'ru
   usePageTitle(t('notifications.title'))
   return (
     <>
-      <PageHeader title={t('notifications.title')} subtitle={t('notifications.subtitle')} />
+      <PageHeader title={t('notifications.title')} />
       <Tabs
         label={t('notifications.title')}
         tabs={[

@@ -9,8 +9,10 @@ const contract = JSON.parse(readFileSync(path.resolve(import.meta.dirname, '../.
 const groups = groupsOf(contract)
 const byId = new Map(groups.flatMap((group) => group.operations).map((operation) => [operation.id, operation]))
 
-test('the page has every operation of the API, once', () => {
-  assert.deepEqual([...byId.keys()].sort(), Object.keys(operations).sort())
+test('the page has every operation of the API, once, except the ones that nobody should start to use', () => {
+  const old = Object.values(contract.paths).flatMap((methods) => Object.values(methods)).filter(({ deprecated }) => deprecated)
+  assert.deepEqual([...new Set(old.flatMap(({ tags }) => tags))].sort(), ['Domains', 'Templates'])
+  assert.deepEqual([...byId.keys(), ...old.map(({ operationId }) => operationId)].sort(), Object.keys(operations).sort())
   assert.equal(groups.flatMap((group) => group.operations).length, byId.size)
   assert.equal(groups[0]?.name, 'Meta')
 })

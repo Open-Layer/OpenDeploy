@@ -123,6 +123,85 @@ test('a token of GitHub that leaves the private repositories out is explained', 
   await expect(page.getByRole('dialog', { name: 'Edit Public' })).toBeVisible()
 })
 
+test('the form has the places of the code, and who builds it', async ({ page }) => {
+  const repositories = ['ana/shop', 'ana/blog'].map((path) => ({ archived: false, branch: 'main', changedAt: '2026-12-28T10:00:00Z', description: '', path, private: true }))
+  const sent: { repository: Record<string, unknown> }[] = []
+  for (const list of ['stacks', 'containers']) {
+    await page.route(`**/api/v1/servers/*/${list}`, (route) => route.fulfill({ json: [] }))
+  }
+  await page.route('**/api/v1/servers/*/repositories/accounts', (route) =>
+    route.fulfill({
+      json: [
+        { id: 9, kind: 'github', name: 'Work', address: 'https://github.com' },
+        { id: 10, kind: 'github', name: 'Mine', address: 'https://github.com' },
+      ],
+    }),
+  )
+  await page.route('**/api/v1/servers/*/repositories?*', (route) => route.fulfill({ json: repositories }))
+  await page.route('**/api/v1/servers/*/repositories/branches?*', (route) => route.fulfill({ json: ['main', 'next'] }))
+  await page.route('**/api/v1/servers/*/repositories/inspect', (route) => {
+    const { repository, branch, folder } = route.request().postDataJSON() as { repository: string; branch: string; folder: string }
+    const code = folder === 'web' ? { compose: 'compose.yaml', dockerfile: true, language: '', builders: [] } : { compose: '', dockerfile: false, language: 'node', builders: ['railpack', 'heroku'] }
+    const path = repository.replace('https://github.com/', '')
+    return route.fulfill({
+      json: { repository: path, kind: 'github', address: 'https://github.com', branch: branch || 'main', commit: { hash: 'a'.repeat(40), message: 'First', author: 'Ana', at: '2026-12-28T10:00:00Z' }, folders: ['web'], ports: [], ...code },
+    })
+  })
+  await page.route('**/api/v1/servers/*/stacks/check', (route) => {
+    sent.push(route.request().postDataJSON() as (typeof sent)[number])
+    return route.fulfill({ status: 500, json: { code: 'internal', message: 'enough' } })
+  })
+  await page.goto('/stacks/_git')
+
+  // The place of the first account is there from the start, and it has two.
+  const github = page.getByRole('radio', { name: 'GitHub' })
+  await expect(github).toBeChecked()
+  await expect(page.getByLabel('Account').getByRole('option')).toHaveText(['Work', 'Mine'])
+  const list = page.getByRole('list', { name: 'Repositories' })
+  await list.getByRole('button', { name: 'ana/shop' }).click()
+  const picker = page.getByRole('button', { name: 'Repository ana/shop' })
+  await expect(picker).toBeFocused()
+  await expect(list).toBeHidden()
+  await expect(page.getByRole('link', { name: 'See it in GitHub' })).toHaveAttribute('href', 'https://github.com/ana/shop')
+
+  // Its list opens again, and the keyboard closes it.
+  await picker.click()
+  await expect(page.getByRole('searchbox', { name: 'Search a repository' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  await expect(picker).toBeFocused()
+
+  // Railpack comes first, and each choice says who builds the code.
+  const way = page.getByLabel('Build with')
+  await expect(way.getByRole('option')).toHaveText(['Railpack', 'Buildpacks of Heroku'])
+  const deploy = page.getByRole('button', { name: 'Deploy', exact: true })
+  await deploy.click()
+  await expect.poll(() => sent.at(-1)?.repository).toMatchObject({ account: 9, path: 'ana/shop', branch: 'main', folder: '', file: '', builder: 'railpack' })
+  await way.selectOption('Buildpacks of Heroku')
+  await deploy.click()
+  await expect.poll(() => sent.at(-1)?.repository).toMatchObject({ file: '', builder: 'heroku' })
+  await page.getByLabel('Folder').selectOption('web')
+  await expect(way.getByRole('option')).toHaveText(['Its file compose.yaml', 'Its Dockerfile', 'Railpack', 'Buildpacks of Heroku'])
+  await way.selectOption('Its Dockerfile')
+  await deploy.click()
+  await expect.poll(() => sent.at(-1)?.repository).toMatchObject({ folder: 'web', file: '', builder: '' })
+  await way.selectOption('Railpack')
+  await expect(page.getByText('The panel does not recognize what is in this folder.')).toBeVisible()
+
+  // Another place starts again. One without an account says where to add it.
+  await github.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'GitLab' })).toBeChecked()
+  await expect(way).toBeHidden()
+  await expect(page.getByRole('link', { name: 'Add an account' })).toHaveAttribute('href', '/git')
+  await page.getByRole('radio', { name: 'Public repository' }).check()
+  await page.getByLabel('Address of the repository').fill('https://github.com/ana/blog')
+  await page.keyboard.press('Enter')
+  await expect(way).toHaveValue('builder:railpack')
+  await page.getByLabel('Address of the repository').fill('https://github.com/ana/other')
+  await expect(way).toBeHidden()
+})
+
 test.describe('an application of a repository', () => {
   test.skip(!dockerHost, 'needs a Docker: ODTEST_DOCKER_HOST, on a disposable machine')
   test.describe.configure({ mode: 'serial' })
@@ -164,7 +243,7 @@ test.describe('an application of a repository', () => {
     await page.goto('/stacks')
     await page.getByRole('main').getByRole('button', { name: 'From code' }).click()
     await expect(page).toHaveURL(/\/stacks\/_git$/)
-    await page.getByLabel('Where the code is').selectOption(account)
+    await page.getByRole('radio', { name: 'Gitea' }).check()
     await page.getByRole('searchbox', { name: 'Search a repository' }).fill('shop')
     await page.getByRole('button', { name: /acme\/shop/ }).click()
 
@@ -172,7 +251,7 @@ test.describe('an application of a repository', () => {
     const application = page.getByRole('group', { name: 'Application' })
     await expect(application).toContainText('The panel does not recognize what is in this folder.')
     await page.getByLabel('Folder').selectOption('web')
-    await expect(application).toContainText('With its Dockerfile')
+    await expect(application.getByLabel('Build with')).toHaveValue('builder:')
     await expect(page.getByText('First version')).toBeVisible()
     await expect(application.getByLabel('Name')).toHaveValue('shop')
     await expect(application.getByLabel('Port of the application')).toHaveValue('3000')
@@ -192,7 +271,7 @@ test.describe('an application of a repository', () => {
     await page.getByRole('link', { name: 'File' }).click()
     await expect(page.getByRole('textbox', { name: 'Compose file' })).toHaveValue(/build: \.\n[\s\S]*:3000"/)
     await page.goto('/stacks')
-    await expect(page.getByRole('group', { name })).toContainText('acme/shop · main')
+    await expect(page.getByRole('group', { name })).toContainText('acme/shop main')
   })
 
   test('a push deploys it, and a person goes back', async ({ page }) => {
@@ -234,7 +313,7 @@ test.describe('an application of a repository', () => {
     expect(await answerOf(page)).toMatch(/version 1/)
 
     await automatic.getByRole('button', { name: 'Turn it off' }).click()
-    await expect(automatic.getByText('Off', { exact: true })).toBeVisible()
+    await expect(automatic.getByRole('button', { name: 'Turn it on' })).toBeVisible()
     expect(gitea.hooks).toEqual([])
   })
 
@@ -263,7 +342,8 @@ test.describe('an application of a repository', () => {
     const dialog = page.getByRole('dialog', { name: 'Change the repository' })
     await dialog.getByLabel('Branch').selectOption('next')
     await expect(dialog).toContainText('A file of its own')
-    await dialog.getByLabel('Compose file').selectOption({ label: 'compose.yaml, from the repository' })
+    await expect(dialog.getByLabel('Build with')).toHaveValue('builder:')
+    await dialog.getByLabel('Build with').selectOption('Its file compose.yaml')
     await dialog.getByRole('button', { name: 'Change and deploy' }).click()
     await expect(dialog).toBeHidden()
     await expect(entry(page, 5)).toContainText('In use', { timeout: 60_000 })
@@ -322,7 +402,8 @@ test.describe('an application of a repository', () => {
     await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Git' })).toBeHidden()
     expect((await api(page).get('/api/v1/git/accounts')).status()).toBe(403)
     await page.goto('/stacks/_git')
-    await expect(page.getByLabel('Where the code is').getByRole('option', { name: account })).toBeAttached()
+    await expect(page.getByRole('radio', { name: 'Gitea' })).toBeChecked()
+    await expect(page.getByRole('button', { name: /acme\/shop/ })).toBeVisible()
     await page.goto(`/stacks/${name}/deployments`)
     await expect(entry(page, 1).getByRole('button', { name: 'Go back to the deployment 1' })).toBeVisible()
     // The address of the panel is the one that the administrator wrote.

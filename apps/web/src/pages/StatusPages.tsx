@@ -6,7 +6,7 @@ import { Notice } from '../components/ui/Notice.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/messages.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
-import { Line } from '../servers/Trouble.tsx'
+import { Line } from '../servers/Line.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 
 /** The page while the panel asks the server who is logged in. */
@@ -48,9 +48,9 @@ export function SetupClosedPage() {
       <div className="flex flex-col gap-4">
         <p className="text-sm text-muted">{t('setup.closed.body')}</p>
         <div className="flex flex-col gap-1.5">
-          <p className="text-[13px] text-muted">{t('setup.closed.how')}</p>
+          <p className="text-sm text-muted">{t('setup.closed.how')}</p>
           <Line text="sudo docker compose -p opendeploy restart" label={t('servers.copyCommand')} />
-          <p className="mt-1 text-[13px] text-muted">{t('setup.closed.podman')}</p>
+          <p className="mt-1 text-sm text-muted">{t('setup.closed.podman')}</p>
           <Line text="sudo systemctl restart opendeploy" label={t('servers.copyCommand')} />
         </div>
         <Button variant="primary" onClick={retry}>

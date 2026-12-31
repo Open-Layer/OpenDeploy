@@ -58,7 +58,7 @@ test('no text is empty, and none is the same in the two languages by mistake', (
   const all = (locale: Locale) => leaves({ home: texts[locale], legal: documents[locale], support: support[locale], requirements: requirements[locale] }, '')
   const spanish = new Map(all('es'))
   // What the code uses, as the name of an image or an address, has to be the same one.
-  const isCode = /^\.home\.(?:features|inside|inside\.phone|docs)\.(?:items|gallery)\.\d+\.0$|^\.(?:legal|support)\..*\.(?:id|icon|to|command)$/
+  const isCode = /^\.home\.(?:inside|inside\.phone|docs)\.(?:items|gallery)\.\d+\.0$|^\.(?:legal|support)\..*\.(?:id|to|command)$/
   // Names that are the same word.
   const same = new Set(['Docker Compose', 'API', 'admin@grupoefe.net', 'Docker'])
   for (const [at, text] of all('en')) {
@@ -125,7 +125,7 @@ test('the requirements are the ones that the installer checks and the guide says
   const guide = readFileSync(path.join(root, 'deploy/README.md'), 'utf8')
   // What the script stops for, or warns about.
   assert.match(script, /"\$\{api#1\.\}" -ge 40 .*needs 19\.03 or later/)
-  assert.match(script, /OpenDeploy needs 4\.4 or later/)
+  assert.match(script, /needs=4\.4\n/)
   assert.match(script, /"\$memory" -lt 256/)
   assert.match(script, /port=\$\{port:-9700\}/)
   for (const fact of ['19.03', '4.4', '256 MB', '50 MB', '20 MB', '1 GB', 'amd64', 'arm64', 'Chrome or Edge 114, Safari 17, Firefox 128']) {

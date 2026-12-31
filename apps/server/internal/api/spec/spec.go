@@ -147,6 +147,9 @@ type Info struct {
 type Tag struct {
 	Name        string
 	Description string
+	// Deprecated says that its operations stay only for the programs that already
+	// use them.
+	Deprecated bool
 }
 
 // Authorizer decides whether a request can run an operation. It returns the

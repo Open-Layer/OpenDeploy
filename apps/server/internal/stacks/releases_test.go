@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -217,7 +218,7 @@ func TestABuildThatFails(t *testing.T) {
 	w := newWorkshop(t)
 	w.create()
 	w.server.Commit("team/shop", "main", "Broken", map[string]string{"Dockerfile": appCode})
-	for failure, want := range map[error]string{docker.ErrBuild: "build.failed", docker.ErrNoBuildpack: "build.unknown"} {
+	for failure, want := range map[error]string{docker.ErrBuild: "build.failed", docker.ErrUnknownCode: "build.unknown", docker.ErrNoStart: "build.no_start"} {
 		w.engine.Set(func(f *dockertest.Fake) { f.BuildErr = failure })
 		if err := w.s.Update(t.Context(), Request{Source: Source{Name: "shop"}}, docker.ChangeOptions{}); err != nil {
 			t.Fatal(err)
@@ -236,6 +237,45 @@ func TestABuildThatFails(t *testing.T) {
 	}
 	if now, found := deployedRelease(w.releases()); !found || now.Number != 1 {
 		t.Errorf("the release that works is %+v", now)
+	}
+}
+
+// A person can choose who builds, also for code that has a Dockerfile. What a
+// Compose file says about its Dockerfile goes first.
+func TestAPersonChoosesWhoBuilds(t *testing.T) {
+	w := newWorkshop(t)
+	const named = "services: {web: {build: {context: ., dockerfile: web.Dockerfile}}}\n"
+	w.server.Commit("team/shop", "main", "More", map[string]string{"Dockerfile": appCode, "web.Dockerfile": appCode, "compose.yaml": appFile, "node/package.json": "{}"})
+	for i, test := range []struct {
+		builder, file, folder, compose string
+		dockerfile, how                string
+		own                            bool
+	}{
+		{builder: "", file: appFile, dockerfile: "Dockerfile", how: "Dockerfile"},
+		{builder: docker.BuilderRailpack, file: appFile, how: "Railpack"},
+		{builder: docker.BuilderHeroku, file: appFile, how: "Buildpacks"},
+		// As before there was something to choose.
+		{builder: "paketobuildpacks/builder:1", file: appFile, dockerfile: "Dockerfile", how: "Dockerfile"},
+		{builder: docker.BuilderRailpack, file: named, dockerfile: "web.Dockerfile", how: "web.Dockerfile"},
+		{builder: docker.BuilderRailpack, compose: "compose.yaml", dockerfile: "Dockerfile", how: "Dockerfile"},
+		{builder: "", file: appFile, folder: "node", how: "Buildpacks"},
+		{builder: docker.BuilderRailpack, file: "services: {web: {build: ., command: node server.js}}\n", folder: "node", how: "Railpack", own: true},
+	} {
+		repository := w.repository()
+		repository.Builder, repository.Folder, repository.File = test.builder, test.folder, test.compose
+		name := fmt.Sprintf("shop-%d", i)
+		if err := w.s.Deploy(t.Context(), Request{Source: Source{Name: name, File: test.file}, New: true, Repository: repository}, docker.ChangeOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		w.idle()
+		built := w.lastBuild()
+		if built.Stack != name || built.Dockerfile != test.dockerfile || built.Builder != test.builder || built.OwnCommand != test.own || built.App != map[bool]string{true: "node", false: "shop"}[test.folder == "node"] {
+			t.Errorf("%+v: built %+v", test, built)
+		}
+		var log strings.Builder
+		if err := w.s.FollowLog(t.Context(), name, 1, func(text string) error { log.WriteString(text); return nil }); err != nil || !strings.Contains(log.String(), "Building web with "+test.how+"\n") {
+			t.Errorf("%+v: the log is %q, %v", test, log.String(), err)
+		}
 	}
 }
 

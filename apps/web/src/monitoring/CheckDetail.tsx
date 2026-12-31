@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { HealthCheck, HealthHistory } from '../api/schema.ts'
 import { Badge } from '../components/ui/Badge.tsx'
-import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
+import { Code, Fact, FactLine, Facts } from '../components/ui/Facts.tsx'
 import { Choices } from '../components/ui/Filters.tsx'
 import { ModalBody } from '../components/ui/Modal.tsx'
 import { CardSkeleton } from '../components/ui/Notice.tsx'
@@ -80,8 +80,8 @@ function Answers({ history, last }: { history: HealthHistory; last: Last }) {
   const write = (value: number) => formatTook(locale, value)
   return (
     <div>
-      <p className="text-[13px] font-medium text-ink">{t('checks.detail.answers')}</p>
-      <p className="mt-0.5 mb-3 text-[13px] text-muted">{t('checks.detail.average', { time: write(average) })}</p>
+      <p className="text-sm font-medium text-ink">{t('checks.detail.answers')}</p>
+      <p className="mt-0.5 mb-3 text-sm text-muted">{t('checks.detail.average', { time: write(average) })}</p>
       <HistoryChart
         label={t('checks.detail.answers')}
         last={last}
@@ -119,7 +119,7 @@ export function CheckDetail({ check }: { check: HealthCheck }) {
       </div>
       {!data ? (
         error ? (
-          <p className="text-[13px] text-danger">{problem(error.code)}</p>
+          <p className="text-sm text-danger">{problem(error.code)}</p>
         ) : (
           <CardSkeleton />
         )
@@ -136,9 +136,10 @@ export function CheckDetail({ check }: { check: HealthCheck }) {
         {share !== null && <Fact label={t(`checks.detail.${last}`)}>{formatWorked(locale, share)}</Fact>}
         {check.checkedAt && (
           <Fact label={t('checks.detail.last')}>
-            {formatClock(locale, check.checkedAt)}
-            {' · '}
-            {check.problem === '' ? formatTook(locale, check.took) : visitProblem(t, check.problem, check.answered)}
+            <FactLine>
+              {formatClock(locale, check.checkedAt)}
+              {check.problem === '' ? formatTook(locale, check.took) : visitProblem(t, check.problem, check.answered)}
+            </FactLine>
           </Fact>
         )}
         {check.changedAt && <Fact label={t('checks.detail.since')}>{formatClock(locale, check.changedAt)}</Fact>}

@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
 import type { Permission } from './api/schema.ts'
-import { newTemplatePath } from './catalog/controls.tsx'
 import { ServerIcon } from './components/icons.tsx'
 import { AppShell } from './components/layout/AppShell.tsx'
 import { panelSections, serverSections, type Section } from './components/layout/navigation.ts'
@@ -27,12 +26,10 @@ const AlertsPage = page(() => import('./pages/AlertsPage.tsx').then((file) => fi
 const ApiPage = page(() => import('./pages/ApiPage.tsx').then((file) => file.ApiPage))
 const AuditPage = page(() => import('./pages/AuditPage.tsx').then((file) => file.AuditPage))
 const BackupsPage = page(() => import('./pages/BackupsPage.tsx').then((file) => file.BackupsPage))
-const CatalogPage = page(() => import('./pages/CatalogPage.tsx').then((file) => file.CatalogPage))
 const ChecksPage = page(() => import('./pages/ChecksPage.tsx').then((file) => file.ChecksPage))
 const ContainerPage = page(() => import('./pages/ContainerPage.tsx').then((file) => file.ContainerPage))
 const ContainersPage = page(() => import('./pages/ContainersPage.tsx').then((file) => file.ContainersPage))
 const DashboardPage = page(() => import('./pages/DashboardPage.tsx').then((file) => file.DashboardPage))
-const DomainsPage = page(() => import('./pages/DomainsPage.tsx').then((file) => file.DomainsPage))
 const GitPage = page(() => import('./pages/GitPage.tsx').then((file) => file.GitPage))
 const ImagesPage = page(() => import('./pages/ImagesPage.tsx').then((file) => file.ImagesPage))
 const NetworksPage = page(() => import('./pages/NetworksPage.tsx').then((file) => file.NetworksPage))
@@ -50,9 +47,6 @@ const StackPage = page(() => import('./pages/StackPage.tsx').then((file) => file
 const StacksPage = page(() => import('./pages/StacksPage.tsx').then((file) => file.StacksPage))
 const SystemPage = page(() => import('./pages/SystemPage.tsx').then((file) => file.SystemPage))
 const TerminalPage = page(() => import('./pages/TerminalPage.tsx').then((file) => file.TerminalPage))
-const EditTemplatePage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.EditTemplatePage))
-const InstallPage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.InstallPage))
-const NewTemplatePage = page(() => import('./pages/TemplatePage.tsx').then((file) => file.NewTemplatePage))
 const UsersPage = page(() => import('./pages/UsersPage.tsx').then((file) => file.UsersPage))
 const VolumesPage = page(() => import('./pages/VolumesPage.tsx').then((file) => file.VolumesPage))
 
@@ -61,9 +55,7 @@ const serverPages: Record<string, () => ReactNode> = {
   '/': () => <DashboardPage />,
   '/checks': () => <ChecksPage />,
   '/projects': () => <ProjectsPage />,
-  '/catalog': () => <CatalogPage />,
   '/stacks': () => <StacksPage />,
-  '/domains': () => <DomainsPage />,
   '/backups': () => <BackupsPage />,
   '/containers': () => <ContainersPage />,
   '/images': () => <ImagesPage />,
@@ -91,10 +83,6 @@ const panelPages: Record<string, () => ReactNode> = {
 
 /** The pages inside a section. The server lists what each role can see. */
 const innerRoutes: readonly Route[] = [
-  { path: newTemplatePath, render: () => <NewTemplatePage /> },
-  { path: `${newTemplatePath}/:from/:id`, render: ({ from, id }) => <NewTemplatePage key={`${from}/${id}`} from={from} id={id} /> },
-  { path: '/catalog/:id', render: ({ id = '' }) => <InstallPage key={id} id={id} /> },
-  { path: '/catalog/:id/edit', render: ({ id = '' }) => <EditTemplatePage key={id} id={id} /> },
   { path: newStackPath, render: () => <NewStackPage /> },
   { path: newFromGitPath, render: () => <NewFromGitPage /> },
   { path: '/stacks/:name', render: ({ name = '' }) => <StackPage key={name} name={name} /> },
@@ -102,7 +90,6 @@ const innerRoutes: readonly Route[] = [
   { path: '/projects/:id', render: ({ id = '' }) => <ProjectPage key={id} id={Number(id)} /> },
   { path: '/images/updates', render: () => <ImagesPage tab="updates" /> },
   { path: '/networks/ports', render: () => <NetworksPage tab="ports" /> },
-  { path: '/domains/certificates', render: () => <DomainsPage tab="certificates" /> },
   { path: '/backups/history', render: () => <BackupsPage tab="history" /> },
   { path: '/backups/destinations', render: () => <BackupsPage tab="places" /> },
   { path: '/containers/:name', render: ({ name = '' }) => <ContainerPage key={name} name={name} /> },
@@ -128,7 +115,7 @@ function ServerPages({ path }: { path: string }) {
     <>
       {/* On a wide screen the menu says it, and the dashboard has it as its title. */}
       {several && path !== '/' && (
-        <p className="mb-3 flex items-center gap-1.5 text-[13px] text-muted lg:hidden">
+        <p className="mb-3 flex items-center gap-1.5 text-sm text-muted lg:hidden">
           <ServerIcon className="size-4 shrink-0" />
           <span className="min-w-0 truncate">{name}</span>
         </p>

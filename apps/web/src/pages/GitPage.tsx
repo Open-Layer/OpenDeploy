@@ -119,7 +119,7 @@ function AccountForm({ account, onClose, onDone }: FormProps) {
           autoComplete="new-password"
           optional={account !== undefined}
         />
-        <div className="flex flex-col gap-2 rounded-lg bg-raised px-4 py-3 text-[13px] text-muted">
+        <div className="flex flex-col gap-2 rounded-lg bg-raised px-4 py-3 text-sm text-muted">
           <p>{t(`git.accounts.needs.${kind}`)}</p>
           {page && (
             <p>

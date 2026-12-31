@@ -26,7 +26,7 @@ function Newest({ panel }: { panel: PanelVersion }) {
   return (
     <div className="flex flex-col gap-1 text-sm">
       <p className="text-ink">{panel.newer ? t('panel.available', { version: panel.latest }) : t('panel.newest')}</p>
-      <p className="text-[13px] text-muted">
+      <p className="text-sm text-muted">
         {panel.checkFailed ? t('panel.checkFailed') : panel.checkedAt !== null && t('panel.checkedAt', { when: formatDateTime(locale, panel.checkedAt) })}
       </p>
     </div>
@@ -90,7 +90,7 @@ export function PanelSection() {
           <>
             {data.failure && <FormError message={t('panel.failed', { version: data.failure.version })} detail={data.failure.detail} />}
             <Newest panel={data} />
-            {data.newer && !data.updates && <p className="text-[13px] text-muted">{t('panel.byHand')}</p>}
+            {data.newer && !data.updates && <p className="text-sm text-muted">{t('panel.byHand')}</p>}
           </>
         )}
       </div>

@@ -1,12 +1,14 @@
-import { useCallback, useId, useState, type ReactNode } from 'react'
+import { useCallback, useId, type ReactNode } from 'react'
 import { useQuery } from '../api/query.ts'
 import type { UsageHistory as History, UsageHistoryPoint } from '../api/schema.ts'
 import { DiskIcon, GaugeIcon, MemoryIcon } from '../components/icons.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { Choices } from '../components/ui/Filters.tsx'
 import { CardSkeleton, LoadError } from '../components/ui/Notice.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatBytes, formatClock, formatPercent } from '../lib/format.ts'
+import { useAddressed } from '../router/router.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 import { averageOf, highestOf, lasts, roundUp, roundUpBytes, type Last, type Moment } from './history.ts'
 import { HistoryChart, Reading } from './HistoryChart.tsx'
@@ -35,8 +37,15 @@ function Measure({ title, icon, label, history, read, top, axis, write, classNam
     <Card role="group" aria-label={title}>
       <CardHeader level={3} title={title} icon={icon} />
       <CardBody>
-        <p className="mb-3 min-h-5 text-[13px] text-muted">
-          {highest && average !== undefined ? t('history.summary', { average: write(average), highest: write(highest.value), when: formatClock(locale, highest.at) }) : t('history.missing')}
+        <p className="mb-3 min-h-5 text-sm text-muted">
+          {highest && average !== undefined ? (
+            <FactLine>
+              {t('history.averageOf', { value: write(average) })}
+              {t('history.highestOf', { value: write(highest.value), when: formatClock(locale, highest.at) })}
+            </FactLine>
+          ) : (
+            t('history.missing')
+          )}
         </p>
         <HistoryChart
           label={label}
@@ -65,7 +74,7 @@ export function UsageHistory({ container }: { container?: string }) {
   const { t, locale } = useI18n()
   const { call } = useServer()
   const heading = useId()
-  const [last, setLast] = useState<Last>('day')
+  const [last, setLast] = useAddressed<Last>('last', 'day', lasts)
   // What the page has can be of another choice while the new one loads, so it says which one it is of.
   const history = useQuery(
     useCallback(async () => ({ last, ...(await call('serversUsage', { query: { last, ...(container !== undefined && { container }) } })) }), [call, last, container]),
@@ -74,8 +83,6 @@ export function UsageHistory({ container }: { container?: string }) {
   const { data } = history
   const percent = (value: number) => formatPercent(locale, value)
   const bytes = (value: number) => formatBytes(locale, value)
-  // The numbers of an axis are round: "512 MiB", and not "512.00 MiB".
-  const roundBytes = (value: number) => bytes(value).replace(/[.,]0+(?= )/, '')
   /** A part of a whole that has a size, as "42% (3.4 GiB)". */
   const partOf = (total: number) => (value: number) => `${percent(value)} (${bytes((value * total) / 100)})`
   const share = (value: number | null, total: number) => (value === null || total === 0 ? null : (value / total) * 100)
@@ -143,7 +150,7 @@ export function UsageHistory({ container }: { container?: string }) {
                 history={data}
                 read={({ memory, memoryMax }) => ({ value: memory, high: memoryMax })}
                 top={(highest) => roundUpBytes(Math.max(highest, 1024 * 1024))}
-                axis={roundBytes}
+                axis={bytes}
                 write={bytes}
                 className="text-info"
               />

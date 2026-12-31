@@ -24,13 +24,18 @@ function numberFormat(locale: string, name: string, options: Intl.NumberFormatOp
   return format
 }
 
-/** Writes a moment of the API as a date and a time, as "26 Dec 2026, 20:15". */
-export function formatDateTime(locale: string, value: string): string {
+/** Two figures for the hour in a language that counts 24 of them, as "09:05", and as they come in the other ones, as "9:05 AM". */
+function hourOf(locale: string): '2-digit' | 'numeric' {
+  return dateTimeFormat(locale, 'hour', { hour: 'numeric' }).resolvedOptions().hourCycle === 'h23' ? '2-digit' : 'numeric'
+}
+
+/** Writes a moment of the API as a date and a time, as "26 Dec 2026, 20:15". With a zone, it is the time there. */
+export function formatDateTime(locale: string, value: string | Date, timeZone?: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) {
-    return value
+    return String(value)
   }
-  return dateTimeFormat(locale, 'dateTime', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return dateTimeFormat(locale, `dateTime/${timeZone}`, { day: 'numeric', month: 'short', year: 'numeric', hour: hourOf(locale), minute: '2-digit', timeZone }).format(date)
 }
 
 /** Writes a moment of the API as a date, as "26 Dec 2026", for what does not need its time. */
@@ -48,7 +53,7 @@ export function formatMoment(locale: string, value: string, now: Date = new Date
   if (Number.isNaN(date.getTime())) {
     return value
   }
-  const time = dateTimeFormat(locale, 'time', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(date)
+  const time = dateTimeFormat(locale, 'time', { hour: hourOf(locale), minute: '2-digit', second: '2-digit' }).format(date)
   if (date.toDateString() === now.toDateString()) {
     return time
   }
@@ -61,7 +66,7 @@ export function formatClock(locale: string, value: string | number, now: Date = 
   if (Number.isNaN(date.getTime())) {
     return String(value)
   }
-  const time = dateTimeFormat(locale, 'clock', { hour: 'numeric', minute: '2-digit' }).format(date)
+  const time = dateTimeFormat(locale, 'clock', { hour: hourOf(locale), minute: '2-digit' }).format(date)
   return date.toDateString() === now.toDateString() ? time : `${formatDay(locale, value)}, ${time}`
 }
 
@@ -70,10 +75,15 @@ export function formatDay(locale: string, value: string | number): string {
   return dateTimeFormat(locale, 'day', { day: 'numeric', month: 'short' }).format(new Date(value))
 }
 
-/** Writes how long something took to answer, as "230 ms" or "1.4 s". */
+/** English joins a number and its unit, as "5m". The unit of the other languages goes after a space, as "5 min". */
+function unitOf(locale: string): 'narrow' | 'short' {
+  return locale.startsWith('en') ? 'narrow' : 'short'
+}
+
+/** Writes how long something took to answer, as "230ms" or "1.4s". */
 export function formatTook(locale: string, milliseconds: number): string {
   const [unit, value] = milliseconds < 1000 ? (['millisecond', milliseconds] as const) : (['second', milliseconds / 1000] as const)
-  return numberFormat(locale, `took/${unit}`, { style: 'unit', unit, unitDisplay: 'short', maximumFractionDigits: unit === 'second' ? 1 : 0 }).format(value)
+  return numberFormat(locale, `took/${unit}`, { style: 'unit', unit, unitDisplay: unitOf(locale), maximumFractionDigits: unit === 'second' ? 1 : 0 }).format(value)
 }
 
 /** Writes a whole number, as "1,234". */
@@ -111,9 +121,9 @@ export function formatBytes(locale: string, bytes: number): string {
     value /= 1024
     unit++
   }
-  // Three figures, as 7.76, 77.6 and 776. The decimals stay when they are
-  // zero, so a figure that changes on the screen keeps its width.
-  const decimals = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2
+  // Three figures, as 7.76, 77.6 and 776. A size that is exact has no
+  // decimals: a server has 8 GiB of memory.
+  const decimals = unit === 0 || value >= 100 || Number.isInteger(value) ? 0 : value >= 10 ? 1 : 2
   const format = numberFormat(locale, `bytes${decimals}`, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
   return `${format.format(value)} ${byteUnits[unit]}`
 }
@@ -138,7 +148,7 @@ export function formatDuration(locale: string, seconds: number): string {
       }
       continue
     }
-    parts.push(numberFormat(locale, unit, { style: 'unit', unit, unitDisplay: 'narrow' }).format(count))
+    parts.push(numberFormat(locale, unit, { style: 'unit', unit, unitDisplay: unitOf(locale) }).format(count))
     if (parts.length === 2) {
       break
     }

@@ -22,7 +22,7 @@ async function choose(page: Page, place: Page | Locator, chosen: { name: string;
 test('the code of a file is looked at before it is deployed', async ({ page }) => {
   test.skip(!dockerHost, 'needs a Docker: the form asks it for the names and the ports in use')
   await page.goto('/stacks/_git')
-  await page.getByLabel('Where the code is').selectOption('A .zip or .tar.gz file')
+  await page.getByRole('radio', { name: 'File' }).check()
   await choose(page, page, { name: 'shop.zip', mimeType: 'application/zip', buffer: Buffer.from('not one') })
   await expect(page.getByRole('alert')).toContainText('The file is not a .zip or a .tar.gz.')
 
@@ -34,11 +34,12 @@ test('the code of a file is looked at before it is deployed', async ({ page }) =
   const application = page.getByRole('group', { name: 'Application' })
   await expect(application).toContainText('The panel does not recognize what is in this folder.')
   await code.getByLabel('Folder').selectOption('api')
-  await expect(application).toContainText('This is an application of Go.')
+  await expect(application.getByLabel('Build with')).toHaveValue('builder:railpack')
+  await expect(application).not.toContainText('The panel does not recognize what is in this folder.')
   await code.getByLabel('Folder').selectOption('The main one')
   await expect(application).toContainText('The panel does not recognize what is in this folder.')
   await code.getByLabel('Folder').selectOption('web')
-  await expect(application).toContainText('With its Dockerfile')
+  await expect(application.getByLabel('Build with')).toHaveValue('builder:')
   await expect(application.getByLabel('Port of the application')).toHaveValue('3000')
   await expect(application.getByLabel('Name')).toHaveValue('my-shop')
 
@@ -79,7 +80,7 @@ test.describe('an application of a file', () => {
     test.slow()
     await needImage()
     await page.goto('/stacks/_git')
-    await page.getByLabel('Where the code is').selectOption('A .zip or .tar.gz file')
+    await page.getByRole('radio', { name: 'File' }).check()
     await choose(page, page, file('first.tar.gz', code(1)))
     await page.getByLabel('Folder').selectOption('web')
     const application = page.getByRole('group', { name: 'Application' })

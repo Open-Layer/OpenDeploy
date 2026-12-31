@@ -130,7 +130,7 @@ ${main}
 
 /** The three ways to get help, which the start and the page of support have. */
 const helpCards = (locale: Locale, problems: string) => `<ul class="cards links">
-${support[locale].ways.map(({ icon: name, title, text, link, to }) => `        <li>${icon(name)}<h3>${escape(title)}</h3><p>${escape(text)}</p><p class="go"><a href="${to === '#problems' ? problems : addressOf(locale, to)}">${escape(link)}</a></p></li>`).join('\n')}
+${support[locale].ways.map(({ title, text, link, to }) => `        <li><h3>${escape(title)}</h3><p>${escape(text)}</p><p class="go"><a href="${to === '#problems' ? problems : addressOf(locale, to)}">${escape(link)}</a></p></li>`).join('\n')}
       </ul>`
 
 const guideCards = (locale: Locale) => `<ul class="cards links">
@@ -182,9 +182,8 @@ export function homePage(locale: Locale, facts: Facts = {}): string {
 
     <section id="features" class="wide">
       <h2>${escape(t.features.title)}</h2>
-      <p class="lead">${escape(t.features.lead)}</p>
-      <ul class="cards">
-${t.features.items.map(([name = '', title = '', text = '']) => `        <li>${icon(name)}<h3>${escape(title)}</h3><p>${escape(text)}</p></li>`).join('\n')}
+      <ul class="features">
+${t.features.items.map(([title = '', text = '']) => `        <li><h3>${escape(title)}</h3><p>${escape(text)}</p></li>`).join('\n')}
       </ul>
     </section>
 
@@ -193,7 +192,7 @@ ${t.features.items.map(([name = '', title = '', text = '']) => `        <li>${ic
       <p class="lead">${escape(t.inside.lead)}</p>
 ${t.inside.items.map(([name = '', title = '', text = '']) => `      <div class="look">
         <div><h3>${escape(title)}</h3><p>${escape(text)}</p></div>
-        ${largerShot(locale, { name, alt: title, size: large })}
+        ${largerShot(locale, { name, alt: title, size: name === 'git' ? small : large })}
       </div>`).join('\n')}
       <ul class="gallery">
 ${t.inside.gallery.map(([name = '', title = '', text = '']) => `        <li>${largerShot(locale, { name, alt: title, size: small })}<h3>${escape(title)}</h3><p>${escape(text)}</p></li>`).join('\n')}
@@ -203,8 +202,8 @@ ${t.inside.gallery.map(([name = '', title = '', text = '']) => `        <li>${la
 ${t.inside.phone.items.map(([name = '', alt = '']) => `        ${largerShot(locale, { name, alt, size: phone })}`).join('\n')}
       </div>
       <dialog class="larger" aria-label="${escape(t.inside.title)}">
-        <button type="button" data-go="-1" aria-label="${escape(t.inside.previous)}">‹</button>
-        <button type="button" data-go="1" aria-label="${escape(t.inside.next)}">›</button>
+        <button type="button" data-go="-1" aria-label="${escape(t.inside.previous)}">${icon('previous')}</button>
+        <button type="button" data-go="1" aria-label="${escape(t.inside.next)}">${icon('next')}</button>
         <button type="button" data-close>${escape(t.inside.close)}</button>
       </dialog>
     </section>
@@ -247,7 +246,6 @@ ${t.install.looks.items.map(([title = '', text = '']) => `              <dt>${es
     <section id="support" class="band">
       <div class="wide">
         <h2>${escape(t.help.title)}</h2>
-        <p class="lead">${escape(t.help.lead)}</p>
         ${helpCards(locale, `${base}${folderOf(locale)}support/#problems`)}
       </div>
     </section>`
@@ -284,17 +282,15 @@ function problemOf(locale: Locale, { id, title, body, command: name, after }: Pr
 export function supportPage(locale: Locale, facts: Facts = {}): string {
   const t = support[locale]
   const list = ({ title, items }: { title: string; items: readonly string[] }, name: string) =>
-    `<div class="${name}"><h3>${escape(title)}</h3><ul>${items.map((text) => `<li>${escape(text)}</li>`).join('')}</ul></div>`
+    `<div class="${name}"><h3>${icon(name)}${escape(title)}</h3><ul>${items.map((text) => `<li>${escape(text)}</li>`).join('')}</ul></div>`
   const main = `    <section class="wide opening">
       <h1>${escape(t.title)}</h1>
-      <p class="lead">${escape(t.lead)}</p>
       ${helpCards(locale, '#problems')}
     </section>
 
     <section id="problems" class="band">
       <div class="wide">
         <h2>${escape(t.problems.title)}</h2>
-        <p class="lead">${escape(t.problems.lead)}</p>
         <div class="problems">
 ${t.problems.groups.map(({ title, items }) => `          <h3>${escape(title)}</h3>
 ${items.map((one) => problemOf(locale, one)).join('\n')}`).join('\n')}
@@ -305,9 +301,8 @@ ${items.map((one) => problemOf(locale, one)).join('\n')}`).join('\n')}
 
     <section id="tell" class="wide">
       <h2>${escape(t.tell.title)}</h2>
-      <p class="lead">${escape(t.tell.lead)}</p>
-      <div class="tell">
-        ${list(t.tell.send, 'send')}
+      <div class="lists">
+        ${list(t.tell.send, 'tested')}
         ${list(t.tell.never, 'never')}
       </div>
       ${commandBox(locale, commands.state, 'command-state')}

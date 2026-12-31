@@ -8,7 +8,7 @@ export function Access({ access }: { access: readonly StackAccess[] }) {
   return (
     <ul className="flex flex-col gap-1.5">
       {access.map(({ field, reasons }) => (
-        <li key={field} className="text-[13px] text-ink">
+        <li key={field} className="text-sm text-ink">
           <span className="font-mono text-xs break-all">{field}</span>
           <span className="block break-words text-muted">{reasonsOf(reasons.join(', '), i18n)}</span>
         </li>

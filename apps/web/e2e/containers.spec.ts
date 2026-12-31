@@ -92,7 +92,7 @@ test('a container is created with an image that the server does not have', async
   await expect(variables.getByText('s3cret')).toHaveCount(0)
   await variables.getByRole('button', { name: 'Show the values' }).click()
   await expect(variables.getByText('s3cret')).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Configuration' })).toContainText('32.0 MiB')
+  await expect(page.getByRole('group', { name: 'Configuration' })).toContainText('32 MiB')
 
   await page.getByRole('link', { name: 'Logs', exact: true }).click()
   const log = page.getByRole('log', { name: `Log of ${name}` })

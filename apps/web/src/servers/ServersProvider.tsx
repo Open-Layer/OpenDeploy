@@ -6,7 +6,7 @@ import { EngineWords, useI18n } from '../i18n/I18nProvider.tsx'
 import { readStored, writeStored } from '../lib/storage.ts'
 import { navigate, usePathname } from '../router/router.tsx'
 import { addressOf, placeOf } from './address.ts'
-import { engineName } from './engine.ts'
+import { engineName, engineOf } from './engine.ts'
 
 const chosenKey = 'opendeploy.server'
 
@@ -109,7 +109,7 @@ export function ServerProvider({ server, children }: { server: Server; children:
   )
   return (
     <ScopeContext value={scope}>
-      <EngineWords engine={engineName(server.engine)}>{children}</EngineWords>
+      <EngineWords engine={engineName(engineOf(server))}>{children}</EngineWords>
     </ScopeContext>
   )
 }

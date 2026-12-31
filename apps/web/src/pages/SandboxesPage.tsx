@@ -6,8 +6,9 @@ import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
-import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
+import { CardSkeleton, Notice } from '../components/ui/Notice.tsx'
 import { ResourceCard } from '../components/ui/Resource.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
@@ -17,6 +18,7 @@ import { usePageTitle } from '../lib/usePageTitle.ts'
 import { RunCommand } from '../sandboxes/RunCommand.tsx'
 import { SandboxForm } from '../sandboxes/SandboxForm.tsx'
 import { secondsLeft } from '../sandboxes/sandboxes.ts'
+import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 
 /** The time of now, which moves while somebody looks. */
@@ -51,14 +53,16 @@ function SandboxCard({ sandbox, now, onRun, onClose }: SandboxCardProps) {
       badges={
         <>
           <Badge tone={left < 120 ? 'warn' : 'neutral'}>{t('sandboxes.left', { time: formatDuration(locale, left) })}</Badge>
-          <Badge tone={sandbox.internet ? 'info' : 'neutral'}>{t(sandbox.internet ? 'sandboxes.internet' : 'sandboxes.isolated')}</Badge>
+          <Badge>{t(sandbox.internet ? 'sandboxes.internet' : 'sandboxes.isolated')}</Badge>
           {!sandbox.mine && <Badge>{t('sandboxes.ofAnother')}</Badge>}
         </>
       }
     >
       <p>
-        {t('sandboxes.limits', { cpus: new Intl.NumberFormat(locale).format(sandbox.cpus), memory: formatBytes(locale, sandbox.memory) })}
-        {sandbox.runtime !== '' && ` · ${sandbox.runtime}`}
+        <FactLine>
+          {t('sandboxes.limits', { cpus: new Intl.NumberFormat(locale).format(sandbox.cpus), memory: formatBytes(locale, sandbox.memory) })}
+          {sandbox.runtime}
+        </FactLine>
       </p>
       {sandbox.hostPort !== 0 && (
         <p className="flex items-center gap-1.5">
@@ -99,8 +103,8 @@ export function SandboxesPage() {
     <>
       <PageHeader title={t('sandboxes.title')} subtitle={t('sandboxes.subtitle')} actions={sandboxes.data && sandboxes.data.length > 0 && create} />
       {!sandboxes.data && error ? (
-        <LoadError
-          error={error}
+        <DockerUnavailable
+          code={error.code}
           onRetry={() => {
             sandboxes.reload()
             options.reload()

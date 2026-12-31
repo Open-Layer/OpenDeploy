@@ -14,8 +14,9 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// These two are the only commands that the panel runs on another server. They
-// only read, and nothing that a person writes in the panel is part of them.
+// The panel runs these two on every other server, and they only read. The only other
+// ones are in install.go, for an administrator who asks for an engine. Nothing that a
+// person writes in the panel is part of any of them.
 //
 // SSH gives a command to the shell of the user, which can be any. So each text
 // is one line without single quotes, backslashes or exclamation marks, that
@@ -34,7 +35,7 @@ const (
 		`if can $p; then echo podman=ready; elif has podman; then echo podman=stopped; else echo podman=missing; fi; ` +
 		`echo user=$i; if can $u; then echo own=ready; fi; ` +
 		`echo "kernel=$(uname -s)"; echo "machine=$(uname -m)"; echo "name=$(uname -n)"; ` +
-		`grep "^PRETTY_NAME=" /etc/os-release 2>/dev/null`
+		`grep -E "^(PRETTY_NAME|ID|VERSION_ID)=" /etc/os-release 2>/dev/null`
 
 	// measure says how the server is, once for each line that it receives. It
 	// ends when the connection does.
@@ -121,6 +122,8 @@ type System struct {
 	Ready []string
 	// podman is where the Podman of the user listens, when it runs.
 	podman string
+	// Offers are the engines that the panel can install, when there is none.
+	Offers []Engine
 	// Name is the one of the machine, and System the one of its Linux.
 	Name    string
 	System  string
@@ -183,6 +186,7 @@ func (c *Conn) Detect(ctx context.Context, socket string) (System, error) {
 
 func parseSystem(output, socket string) System {
 	docker, podman, kernel := DockerUnknown, DockerUnknown, ""
+	id, version := "", ""
 	out := System{podman: PodmanSocket}
 	ownReady := false
 	for line := range strings.Lines(output) {
@@ -208,6 +212,10 @@ func parseSystem(output, socket string) System {
 			kernel = value
 		case "PRETTY_NAME":
 			out.System = value
+		case "ID":
+			id = value
+		case "VERSION_ID":
+			version = value
 		}
 	}
 	if out.System == "" {
@@ -243,6 +251,9 @@ func parseSystem(output, socket string) System {
 	case out.Docker == DockerReady:
 		// It is the other Podman that runs.
 		out.Docker = DockerStopped
+	}
+	if out.Docker == DockerMissing {
+		out.Offers = offersOf(id, version)
 	}
 	if out.Docker != DockerMissing && out.Docker != DockerUnknown {
 		out.Engine, out.Rootless = EngineOf(socket), Rootless(socket)

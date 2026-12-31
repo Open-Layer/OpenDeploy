@@ -10,12 +10,12 @@ OpenDeploy is distributed as a Docker image that mounts the Docker socket of the
 ## Requirements
 
 - A server with Linux, with an amd64 or arm64 processor.
-- Docker Engine 19.03 or later with its Compose plugin, or [Podman](#install-on-podman) 4.4 or later. When there is none, the script installs Docker.
+- Docker Engine 19.03 or later with its Compose plugin, or [Podman](#install-on-podman) 4.4 or later. When there is none, the script installs the one that you choose.
 - 256 MB of free memory. The panel uses about 20 MB when nobody uses it. It needs more for a moment to check a password, and it reached 220 MB in the tests.
-- 50 MB of disk for the image, and 1 GB more if Docker has to be installed.
+- 50 MB of disk for the image, and 1 GB more if Docker or Podman has to be installed.
 - A current browser on the computer or the phone of who uses the panel: Chrome or Edge 114, Safari 17, Firefox 128, or a newer version of them.
 
-Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10 and Compose 5.8. The tests of the script install the panel on Debian 13 and Ubuntu 24.04 without Docker, and on Debian 13 with Podman. The end-to-end tests of the panel run with the engines of Chrome, Firefox and Safari.
+Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10 and Compose 5.8. The tests of the script install the panel with Docker on Debian 13 and Ubuntu 24.04, and with Podman on Debian 13. From there, the panel installs Podman on Debian 12 and AlmaLinux 9, and Docker on Ubuntu 22.04. The end-to-end tests of the panel run with the engines of Chrome, Firefox and Safari.
 
 ## Install
 
@@ -45,14 +45,14 @@ Verified on Ubuntu 26.10 (amd64) with Docker Engine 29.10 and Compose 5.8. The t
 |---|---|
 | Docker | It uses it. Without the Compose plugin, from snap, or stopped, it says what is missing and stops. |
 | Podman without Docker | It installs the panel on Podman. |
-| None of them | It installs Docker, with [the script of Docker](https://docs.docker.com/engine/install/). |
-| Kubernetes, as K3s, RKE2, MicroK8s, k0s or a kubelet | It says so, and never changes it. Without Docker it stops, because installing Docker could break the cluster. |
+| None of them | It asks which one you want. Docker comes from [its own script](https://docs.docker.com/engine/install/), and Podman from the packages of the system. It only asks where that Podman works: Debian 13, Ubuntu 24.04, Fedora 40, RHEL 9 and the systems of its family, or later. In the others, and when nobody can answer, it installs Docker. |
+| Kubernetes, as K3s, RKE2, MicroK8s, k0s or a kubelet | It says so, and never changes it. Without Docker or Podman it stops, because installing one could break the cluster. |
 | A Swarm | It says so. The panel sees its containers, and it does not manage nor change the Swarm. |
 | The port 9700 in use | It stops. Choose another one with `--port`. |
 | A panel that it installed | It [updates](#upgrade) it, with its data and its settings. |
 | A panel that somebody installed in another way | It stops, and changes nothing. |
 
-It writes `/opt/opendeploy`, and creates the container `opendeploy` and the volume `opendeploy_data`. It never changes the firewall, SSH or the users of the server. When the server only knows a private address, as in many clouds, it asks its public one to `checkip.amazonaws.com`, for the certificate and for the address that it says at the end.
+It writes `/opt/opendeploy`, and creates the container `opendeploy` and the volume `opendeploy_data`. It never changes the firewall, SSH or the users of the server. Only `--only-engine` lets the user of `sudo` use the engine. When the server only knows a private address, as in many clouds, it asks its public one to `checkip.amazonaws.com`, for the certificate and for the address that it says at the end.
 
 The options go after `sh -s --`:
 
@@ -62,6 +62,8 @@ The options go after `sh -s --`:
 | `--version X.Y.Z` | Install that version, and not the last one |
 | `--port PORT` | Publish the panel on another port |
 | `--bind ADDRESS` | Publish it only on that address, as `127.0.0.1` |
+| `--engine NAME` | Install `docker` or `podman` without asking, when there is none |
+| `--only-engine NAME` | Only install that one, and not the panel. It is for [another server](../docs/servers.md#install-docker-or-podman) of a panel |
 | `--lang es` | Say everything in Spanish |
 
 ```bash
@@ -83,7 +85,7 @@ It needs also the Buildx plugin, and 2 GB of free disk for the build. Run these 
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=1.2.0\n' "$(stat -c %g /var/run/docker.sock)" > .env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=1.3.0\n' "$(stat -c %g /var/run/docker.sock)" > .env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -120,10 +122,10 @@ These are for the user that will have the containers, without root. For the ones
    systemctl --user enable --now podman.socket
    ```
 
-2. Download the image, and give it the name that the file has. To build it, run `podman build --build-arg VERSION=1.2.0 --file deploy/Dockerfile --tag opendeploy:1.2.0 .` in the root of the source code.
+2. Download the image, and give it the name that the file has. To build it, run `podman build --build-arg VERSION=1.3.0 --file deploy/Dockerfile --tag opendeploy:1.3.0 .` in the root of the source code.
 
    ```bash
-   podman pull ghcr.io/open-layer/opendeploy:1.2.0 && podman tag ghcr.io/open-layer/opendeploy:1.2.0 localhost/opendeploy:1.2.0
+   podman pull ghcr.io/open-layer/opendeploy:1.3.0 && podman tag ghcr.io/open-layer/opendeploy:1.3.0 localhost/opendeploy:1.3.0
    ```
 
 3. Give the file to systemd and start the panel. It starts with the server from then on.
@@ -322,7 +324,7 @@ A reverse proxy in front of the panel is not verified yet. The panel needs that 
 
 The panel always serves HTTPS. On its first start it creates a certificate and keeps it in its volume, so it is the same after an upgrade.
 
-- With [a domain for the panel](../docs/domains.md#a-domain-for-the-panel), the browsers see a certificate that they trust.
+- With a certificate of yours, in `OPENDEPLOY_TLS_CERT` and `OPENDEPLOY_TLS_KEY`, the browsers trust it.
 - It is valid for `localhost`, the local addresses and what `OPENDEPLOY_TLS_HOSTS` lists. The panel replaces it by itself 30 days before it ends, or when that list changes.
 - Browsers warn about it, because no authority signed it. To check that you are talking to your panel, compare the fingerprint that the browser shows with the one of the server:
 
@@ -396,7 +398,7 @@ Remove its data too. This cannot be undone:
 docker compose down --volumes
 ```
 
-The proxy of the [domains](../docs/domains.md) is another container, `opendeploy-proxy`, and it goes on without the panel. To remove it too, turn it off in **Domains** before. If the panel has a domain, the proxy is in its network, and `down` cannot delete that network while it is there.
+If the server had domains with v1.2.0 or before, their proxy is another container, `opendeploy-proxy`, and it goes on without the panel. To remove it too, [turn it off with the API](../docs/api.md#what-only-the-api-has) before. If the panel has a domain, the proxy is in its network, and `down` cannot delete that network while it is there.
 
 ## When something does not work
 

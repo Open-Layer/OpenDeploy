@@ -65,10 +65,27 @@ func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context
 
 // ServerConnection is how the panel enters a server.
 type ServerConnection struct {
-	Port        int    `json:"port"`
-	Username    string `json:"username" doc:"The user of SSH."`
-	Access      string `json:"access" enum:"key,password" doc:"Whether the panel enters with its own key, or with the password of the user. Nothing returns the password."`
-	Fingerprint string `json:"fingerprint" example:"SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" doc:"The one of the key of the server, as ssh-keygen shows it."`
+	Port         int                 `json:"port"`
+	Username     string              `json:"username" doc:"The user of SSH."`
+	Access       string              `json:"access" enum:"key,password" doc:"Whether the panel enters with its own key, or with the password of the user. Nothing returns the password."`
+	Fingerprint  string              `json:"fingerprint" example:"SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8" doc:"The one of the key of the server, as ssh-keygen shows it."`
+	Installable  []string            `json:"installable" doc:"The engines that servers.installEngine can install there: \"docker\", \"podman\" or the two. Empty when the server has one, or when the panel does not know its system."`
+	Installation *EngineInstallation `json:"installation" doc:"The installation of its engine that is running, or that did not work. Null when there is none."`
+}
+
+// EngineInstallation is how the installation of an engine goes.
+type EngineInstallation struct {
+	Engine    string    `json:"engine" enum:"docker,podman"`
+	Running   bool      `json:"running"`
+	StartedAt time.Time `json:"startedAt"`
+	Problem   string    `json:"problem" enum:",needs_root,lost,failed" doc:"Why it ended without an engine. \"needs_root\": the user of SSH is not root, and sudo asks for a password. \"lost\": the connection ended in the middle, and it can go on there. \"failed\": the script stopped."`
+	Detail    string    `json:"detail" doc:"The end of what the script says."`
+}
+
+// EngineChoice is the engine that somebody wants on a server.
+type EngineChoice struct {
+	Engine   string `json:"engine" enum:"docker,podman"`
+	Language string `json:"language,omitempty" enum:"en,es" doc:"The one of what the script says. Without it, it is English."`
 }
 
 // ServerFingerprint is how people compare the key of a server.
@@ -132,6 +149,7 @@ type ServerCheck struct {
 	Docker        string   `json:"engineState" enum:"ready,denied,stopped,missing,blocked,unknown" doc:"How the engine is."`
 	EngineVersion string   `json:"engineVersion" doc:"Empty when the engine does not answer."`
 	Engines       []string `json:"engines" doc:"The engines that the panel can use there: \"docker\", \"podman\" or the two."`
+	Installable   []string `json:"installable" doc:"The engines that servers.installEngine can install there, when it has none."`
 }
 
 // NewServer is what a new server needs.
@@ -180,7 +198,12 @@ func serverOf(server *servers.Server, principal *auth.Principal) Server {
 		out.Permissions = append(out.Permissions, string(permission))
 	}
 	if !view.Local && principal.Can(rbac.ServersManage) {
-		out.Connection = &ServerConnection{Port: view.Port, Username: view.Username, Access: string(view.Access), Fingerprint: view.Fingerprint}
+		out.Connection = &ServerConnection{
+			Port: view.Port, Username: view.Username, Access: string(view.Access), Fingerprint: view.Fingerprint, Installable: engineNames(view.System.Offers),
+		}
+		if one := view.Installation; one != nil {
+			out.Connection.Installation = &EngineInstallation{Engine: string(one.Engine), Running: one.Running, StartedAt: one.StartedAt, Problem: one.Problem, Detail: one.Said}
+		}
 	}
 	return out
 }
@@ -207,10 +230,16 @@ func (deps Dependencies) readable(ctx context.Context) (*auth.Principal, []*serv
 func checkOf(found servers.Found) ServerCheck {
 	out := ServerCheck{
 		Fingerprint: found.Fingerprint, System: found.System.System, Engine: string(found.System.Engine), Rootless: found.System.Rootless,
-		Docker: string(found.System.Docker), EngineVersion: found.Version, Engines: []string{},
+		Docker: string(found.System.Docker), EngineVersion: found.Version, Engines: engineNames(found.System.Engines()), Installable: engineNames(found.System.Offers),
 	}
-	for _, engine := range found.System.Engines() {
-		out.Engines = append(out.Engines, string(engine))
+	return out
+}
+
+// engineNames returns the names of some engines.
+func engineNames(engines []remote.Engine) []string {
+	out := make([]string, 0, len(engines))
+	for _, engine := range engines {
+		out = append(out, string(engine))
 	}
 	return out
 }
@@ -366,6 +395,22 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 		Description: "It answers when it knows how the server is.",
 	}, func(ctx context.Context, _ *struct{}) (Server, error) {
 		on(ctx).Refresh(ctx)
+		return serverOf(on(ctx), auth.PrincipalFrom(ctx)), nil
+	})
+
+	spec.Handle(reg, spec.Operation{
+		ID: "servers.installEngine", Method: http.MethodPost, Path: onServer + "/engine", Tag: tagServers, Permission: manage, SessionOnly: true, Status: http.StatusAccepted, Timeout: serverTime,
+		Summary: "Installs Docker or Podman on another server that has none.",
+		Description: "The panel gives its own script to the root user of the server, through SSH. Docker comes from the script of Docker, and Podman from the packages of the system. " +
+			"The user of SSH can use it when it ends. With Docker, that user enters the group `docker`. " +
+			"The answer comes when the work starts, and `connection.installation` says how it goes. The script changes nothing on a server with Kubernetes or `containerd`. " +
+			"A server with an engine answers with the code `server.has_engine`, and one whose system the panel does not know with `server.no_package`.",
+	}, func(ctx context.Context, in *struct{ Body EngineChoice }) (Server, error) {
+		err := deps.Servers.InstallEngine(ctx, on(ctx).ID, remote.Engine(in.Body.Engine), cmp.Or(in.Body.Language, "en"))
+		deps.audit(ctx, "server.install_engine", "engine", in.Body.Engine, "failed", err != nil)
+		if err != nil {
+			return Server{}, err
+		}
 		return serverOf(on(ctx), auth.PrincipalFrom(ctx)), nil
 	})
 

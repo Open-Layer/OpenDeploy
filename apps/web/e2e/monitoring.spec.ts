@@ -59,7 +59,7 @@ test('a webhook receives the alert of a site that fails', async ({ page }) => {
       const dialog = page.getByRole('dialog', { name: 'Add a channel' })
       await dialog.getByLabel('How', { exact: true }).selectOption('webhook')
       await dialog.getByLabel('Address').fill('nothing')
-      await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Add the channel', exact: true }).click()
       await expect(dialog.getByText('Write an address, as https://example.com/alerts.')).toBeVisible()
 
       await dialog.getByLabel('Address').fill(`${site.url}/hooks/secret-path`)
@@ -73,7 +73,7 @@ test('a webhook receives the alert of a site that fails', async ({ page }) => {
       const expected = createHmac('sha256', key).update(`${String(headers['x-opendeploy-timestamp'])}.${body}`).digest('hex')
       expect(headers['x-opendeploy-signature']).toBe(`sha256=${expected}`)
 
-      await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Add the channel', exact: true }).click()
       await expect(dialog).toBeHidden()
       // The address of a webhook can have a password: the card only has its server.
       await expect(card(page, 'Team')).toContainText(site.url)
@@ -131,6 +131,10 @@ test('a webhook receives the alert of a site that fails', async ({ page }) => {
       await expect(card(page, 'Shop').getByText('Works')).toBeVisible()
       await expect(card(page, 'Shop').getByText('100% in the last day')).toBeVisible()
       await expect(card(page, 'Warehouse').getByText('Fails')).toBeVisible()
+      // All the card opens the check, and not only its name.
+      await card(page, 'Warehouse').click({ position: { x: 8, y: 8 } })
+      await expect(page.getByRole('dialog', { name: 'Warehouse' })).toBeVisible()
+      await page.keyboard.press('Escape')
 
       await page.getByRole('button', { name: 'Shop', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: 'Shop' })
@@ -215,10 +219,10 @@ test('the form of Telegram finds the chat of the bot', async ({ page }) => {
   await dialog.getByRole('button', { name: /^Operations/ }).click()
   await expect(dialog.getByLabel('Chat', { exact: true })).toHaveValue('-1001')
   await dialog.getByLabel('All the alerts').uncheck()
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Add the channel', exact: true }).click()
   await expect(dialog.getByText('Choose at least one alert.')).toBeVisible()
   await dialog.getByLabel('Backup that fails').check()
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Add the channel', exact: true }).click()
   await expect(dialog.getByText(/^It does not have the expected format/)).toBeVisible()
 })
 
@@ -279,9 +283,9 @@ test('the history says how much the server used', async ({ page }) => {
   await page.goto('/')
   const history = page.getByRole('region', { name: 'History' })
   const processor = history.getByRole('group', { name: 'Processor' })
-  await expect(processor).toContainText('Average 20% · Highest 80%')
-  await expect(history.getByRole('group', { name: 'Memory' })).toContainText('Average 50% (4.00 GiB)')
-  await expect(history.getByRole('group', { name: 'Storage' })).toContainText('Average 10% (8.00 GiB)')
+  await expect(processor).toContainText(/Average 20%\s+Highest 80%/)
+  await expect(history.getByRole('group', { name: 'Memory' })).toContainText('Average 50% (4 GiB)')
+  await expect(history.getByRole('group', { name: 'Storage' })).toContainText('Average 10% (8 GiB)')
 
   // What the pointer is on says its values.
   await processor.getByRole('img', { name: 'History of the processor' }).hover()

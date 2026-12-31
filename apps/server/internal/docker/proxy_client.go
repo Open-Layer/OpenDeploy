@@ -292,7 +292,7 @@ func (c *Client) putConfig(ctx context.Context, id, file string, spec ProxySpec)
 // reloadProxy gives the proxy that runs another configuration, if it is not the
 // one that it has.
 func (c *Client) reloadProxy(ctx context.Context, id string, spec ProxySpec) error {
-	if current, err := c.readFile(ctx, id, proxyConfig); err == nil && bytes.Equal(current, spec.Config) {
+	if current, err := c.readFile(ctx, id, proxyConfig, maxProxyFile); err == nil && bytes.Equal(current, spec.Config) {
 		return nil
 	} else if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
@@ -484,10 +484,11 @@ func (c *Client) ProxyFile(ctx context.Context, file string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return c.readFile(ctx, found.ID, path.Join(ProxyData, path.Join("/", file)))
+	return c.readFile(ctx, found.ID, path.Join(ProxyData, path.Join("/", file)), maxProxyFile)
 }
 
-func (c *Client) readFile(ctx context.Context, id, file string) ([]byte, error) {
+// readFile reads a file of a container that is not larger than most.
+func (c *Client) readFile(ctx context.Context, id, file string, most int64) ([]byte, error) {
 	result, err := c.api.CopyFromContainer(ctx, id, client.CopyFromContainerOptions{SourcePath: file})
 	if err != nil {
 		return nil, translate(err)
@@ -498,7 +499,7 @@ func (c *Client) readFile(ctx context.Context, id, file string) ([]byte, error) 
 	if err != nil {
 		return nil, translate(err)
 	}
-	if header.Typeflag != tar.TypeReg || header.Size > maxProxyFile {
+	if header.Typeflag != tar.TypeReg || header.Size > most {
 		return nil, fmt.Errorf("%w: %s is not a small file", ErrInvalid, file)
 	}
 	return io.ReadAll(files)

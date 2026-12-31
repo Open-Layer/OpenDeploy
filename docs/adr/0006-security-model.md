@@ -16,7 +16,7 @@
 - Added on 2026-12-28 with the monitoring of [ADR 0015](0015-monitoring-and-notifications.md): the addresses that the panel visits, the secrets of the ways to notify, and the permissions to manage both. **This part waits for the review of the maintainer.**
 - Added on 2026-12-28 with [the audit of v1.0.0](../security-audit.md): the network shared with a container that has access to the host, the images and the labels of a new container, the volumes of the panel, the log of a build, the limit of the current password from any address, the streams that end when a permission does, and what a build can ask the server for. **This part waits for the review of the maintainer.**
 - Changed on 2026-12-28 with the installer of [ADR 0026](0026-installer.md): a new panel can be on the Internet, as the maintainer asked, and the first administrator can only be created during the first hour. **That limit waits for the review of the maintainer.**
-- Added on 2026-12-29 with what the maintainer asked for v1.2.0: the terminal of the server ([ADR 0032](0032-terminal-of-the-server.md)), the passwords of SSH ([ADR 0031](0031-password-of-ssh.md)) and the update of the panel ([ADR 0033](0033-update-the-panel.md)). **Their details wait for the review of the maintainer.**
+- Added on 2026-12-29 with what the maintainer asked for v1.2.0: the terminal of the server ([ADR 0032](0032-terminal-of-the-server.md)), the passwords of SSH ([ADR 0031](0031-password-of-ssh.md)) and the update of the panel ([ADR 0033](0033-update-the-panel.md)). The maintainer approved the details of the update the same day. **The ones of the terminal and the passwords wait for the review of the maintainer.**
 
 ## Context
 

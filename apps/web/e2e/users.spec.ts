@@ -26,7 +26,8 @@ test('an administrator creates, edits and deletes a user', async ({ page }) => {
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('status').filter({ hasText: 'The user Grace Hopper was created.' })).toBeVisible()
     await expect(card(page, 'grace@example.com')).toContainText('Operator')
-    await expect(card(page, 'grace@example.com')).toContainText('Active')
+    // Only a user who cannot log in says how it is.
+    await expect(card(page, 'grace@example.com')).not.toContainText('Disabled')
     await expect(card(page, 'grace@example.com')).toContainText('Never logged in')
   })
 
@@ -132,15 +133,13 @@ test('the page shows what each role can do', async ({ page }) => {
   await page.goto('/users')
   const table = page.getByRole('table')
   await expect(table.getByRole('columnheader')).toHaveText(['Permission', 'Administrator', 'Operator', 'Viewer'])
-  await expect(table.getByRole('row')).toHaveCount(permissions.length + 1)
+  await expect(table.getByRole('row')).toHaveCount(permissions.length - 1)
 
   // Each cell has a mark for the eye and a word for a screen reader.
   const terminal = table.getByRole('row', { name: /Use the interactive terminal/ })
   await expect(terminal.getByRole('cell')).toHaveText([/Yes$/, /Yes$/, /No$/])
   const servers = table.getByRole('row', { name: /Add, edit, restart and delete servers/ })
   await expect(servers.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
-  const templates = table.getByRole('row', { name: /templates of the catalog/ })
-  await expect(templates.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
   const users = table.getByRole('row', { name: /Manage users and roles/ })
   await expect(users.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
   const audit = table.getByRole('row', { name: /See the audit log/ })

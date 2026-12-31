@@ -11,7 +11,7 @@ export function Spots({ id, spots, editor }: { id: string; spots: readonly Spot[
     return null
   }
   return (
-    <ul id={id} role="alert" className="flex max-h-60 scroll-mb-20 flex-col gap-2 overflow-y-auto rounded-lg bg-danger-soft px-3 py-2.5 text-[13px] text-danger">
+    <ul id={id} role="alert" className="flex max-h-60 scroll-mb-20 flex-col gap-2 overflow-y-auto rounded-lg bg-danger-soft px-3 py-2.5 text-sm text-danger">
       {spots.map((spot, index) => (
         <li key={index} className="flex items-start gap-2">
           <AlertIcon className="mt-0.5 size-4 shrink-0" />
@@ -22,7 +22,7 @@ export function Spots({ id, spots, editor }: { id: string; spots: readonly Spot[
                   <button type="button" onClick={() => editor.current?.goTo(spot.line ?? 1)} className="cursor-pointer rounded font-medium underline underline-offset-2">
                     {t('editor.line', { line: spot.line })}
                   </button>
-                  {' · '}
+                  {': '}
                 </>
               )}
               {spot.message}

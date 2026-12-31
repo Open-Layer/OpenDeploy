@@ -9,7 +9,7 @@ export function PullStatus({ image, state }: { image: string; state: PullState }
   const percent = formatPercent(locale, state.percent)
   return (
     <div role="status" className="rounded-lg bg-raised px-4 py-3">
-      <p className="flex items-baseline justify-between gap-3 text-[13px] text-ink">
+      <p className="flex items-baseline justify-between gap-3 text-sm text-ink">
         <span className="min-w-0 truncate">{t('images.pulling', { image })}</span>
         <span className="tabular-nums">{percent}</span>
       </p>

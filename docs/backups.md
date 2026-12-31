@@ -32,7 +32,7 @@ In **Backups**, **Destinations**, choose **New destination** and its type. The p
    ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
    ```
 
-5. Choose **Add**.
+5. Choose **Add the destination**.
 
 **A server of rsync.** Many NAS have one, as an option of their shared folders. The module is the name of the shared folder. What goes through the network is not encrypted, so use it only in a private network.
 

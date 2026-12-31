@@ -7,9 +7,11 @@ import { PageHeader } from '../components/layout/AppShell.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card } from '../components/ui/Card.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { CardSkeleton, LoadError, Notice } from '../components/ui/Notice.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
+import { cx } from '../lib/cx.ts'
 import { formatClock, formatDuration } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { alertBody, alertPage, alertTitle } from '../monitoring/alertText.ts'
@@ -26,15 +28,17 @@ function Row({ alert, action }: { alert: Alert; action?: ReactNode }) {
   const { list, several, nameOf } = useServers()
   const server = list.find(({ id }) => id === alert.server)
   const end = alert.endedAt ? Date.parse(alert.endedAt) : Date.now()
-  const lasted = formatDuration(locale, (end - Date.parse(alert.startedAt)) / 1000)
+  const seconds = (end - Date.parse(alert.startedAt)) / 1000
+  // The panel looks each minute, so the seconds of a long one say nothing.
+  const lasted = formatDuration(locale, seconds < 60 ? seconds : Math.floor(seconds / 60) * 60)
   const title = alertTitle(t, alert)
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4 sm:flex-nowrap">
+    <li className={cx('flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4 sm:flex-nowrap', server && 'opens hover:bg-raised')}>
       {alert.endedAt ? <CheckIcon className="mt-0.5 size-[18px] shrink-0 text-faint" /> : <AlertIcon className="mt-0.5 size-[18px] shrink-0 text-danger" />}
       <div className="min-w-0 flex-1 basis-48">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium break-words text-ink">
           {server ? (
-            <Link to={addressOf(server.id, alertPage(alert), several)} className="min-w-0 rounded hover:text-accent">
+            <Link data-opens to={addressOf(server.id, alertPage(alert), several)} className="min-w-0 rounded hover:text-accent">
               {title}
             </Link>
           ) : (
@@ -42,12 +46,12 @@ function Row({ alert, action }: { alert: Alert; action?: ReactNode }) {
           )}
           {alert.silencedBy !== '' && !alert.endedAt && <Badge>{t('alerts.silencedBy', { name: alert.silencedBy })}</Badge>}
         </p>
-        <p className="mt-0.5 text-[13px] break-words text-muted">{alertBody(t, locale, alert)}</p>
-        <p className="mt-1 text-[13px] text-muted">
-          {several && server && `${nameOf(server)} · `}
-          <time dateTime={alert.startedAt}>{t(alert.endedAt ? 'alerts.on' : 'alerts.since', { when: formatClock(locale, alert.startedAt) })}</time>
-          {' · '}
-          {t(alert.endedAt ? 'alerts.lasted' : 'alerts.lasts', { time: lasted })}
+        <p className="mt-0.5 text-sm break-words text-muted">{alertBody(t, locale, alert)}</p>
+        <p className="mt-1 text-sm text-muted">
+          <FactLine>
+            {several && server && nameOf(server)}
+            <time dateTime={alert.startedAt}>{t(alert.endedAt ? 'alerts.over' : 'alerts.since', { when: formatClock(locale, alert.startedAt), time: lasted })}</time>
+          </FactLine>
         </p>
       </div>
       {action}
@@ -104,7 +108,7 @@ export function AlertsPage() {
     run(async () => {
       const silent = alert.silencedBy === ''
       await call('alertsSilence', { path: { server: alert.server, id: alert.id }, body: { silent } })
-      toast.success(t(silent ? 'alerts.silenced' : 'alerts.heard'))
+      toast.seen(t(silent ? 'alerts.silenced' : 'alerts.heard'))
       first.reload()
       reloadMenu()
     })
@@ -118,7 +122,6 @@ export function AlertsPage() {
     <>
       <PageHeader
         title={t('alerts.title')}
-        subtitle={t('alerts.subtitle')}
         actions={
           can('notifications.manage') && (
             <Button onClick={() => navigate(rulesPath)}>

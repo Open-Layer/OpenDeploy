@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/git"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/source"
 )
@@ -34,9 +35,12 @@ type Content struct {
 	// Dockerfile says that it has one, and Ports the ones that it exposes.
 	Dockerfile bool
 	Ports      []int
-	// Language is what Buildpacks would build, as "node", or empty when the
-	// panel does not recognize it. Buildpacks can still know it.
+	// Language is what the application is written in, as "node", or empty when
+	// the panel does not recognize it.
 	Language string
+	// Builders are the ones that would build it without a Dockerfile, by the
+	// names of its files. Another one can still know it.
+	Builders []string
 }
 
 // composeNames are the names of a Compose file, in the order of Docker Compose.
@@ -56,6 +60,25 @@ var languages = []struct{ language, file string }{
 	{"java", "build.gradle.kts"},
 	{"scala", "build.sbt"},
 	{"node", "package.json"},
+}
+
+// railpackKnows are the files that Railpack looks for. It builds more languages
+// than the ones that the API can name: the clients of v1.0.0 know all of those.
+var railpackKnows = []string{
+	"composer.json", "index.php",
+	"go.mod", "go.work", "main.go",
+	"pom.xml", "gradlew",
+	"Cargo.toml",
+	"Gemfile",
+	"mix.exs",
+	"requirements.txt", "pyproject.toml", "Pipfile", "main.py", "app.py", "start.py", "bot.py", "hello.py", "server.py",
+	"deno.json", "deno.jsonc",
+	"package.json", "package.json5",
+	"gleam.toml",
+	"CMakeLists.txt", "meson.build",
+	"build.zig",
+	"index.html",
+	"start.sh",
 }
 
 // Projects of .NET have the name that their author wants.
@@ -90,7 +113,18 @@ func ContentOf(files []git.File, dockerfile func() (string, error)) (out Content
 			break
 		}
 	}
-	out.Language = languageOf(files)
+	if slices.ContainsFunc(files, func(f git.File) bool {
+		if f.Folder {
+			// A site is in this folder, or next to its index.html.
+			return f.Name == "public"
+		}
+		return slices.Contains(railpackKnows, f.Name) || path.Ext(f.Name) == ".csproj"
+	}) {
+		out.Builders = append(out.Builders, docker.BuilderRailpack)
+	}
+	if out.Language = languageOf(files); out.Language != "" {
+		out.Builders = append(out.Builders, docker.BuilderHeroku)
+	}
 	if out.Dockerfile = slices.Contains(files, git.File{Name: "Dockerfile"}); !out.Dockerfile {
 		return out, nil
 	}

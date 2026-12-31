@@ -55,6 +55,8 @@ type fixture struct {
 	// away is the engine of every other server.
 	away *dockertest.Fake
 	stop func()
+	// noScript is why the panel has no script that installs an engine.
+	noScript error
 }
 
 func start(t *testing.T, dir string) *fixture {
@@ -80,7 +82,8 @@ func start(t *testing.T, dir string) *fixture {
 		Engine: &dockertest.Fake{}, Host: hostinfo.NewSampler(hostinfo.NewReader(dir), time.Second, 2),
 		Open:     func(docker.Door) (docker.Engine, error) { return f.away, nil },
 		StackKey: []byte("only for the tests"), Explain: func(err error) error { return err },
-		Timing: remote.Timing{Ask: 100 * time.Millisecond, Answer: 300 * time.Millisecond, FirstWait: 10 * time.Millisecond, LastWait: 50 * time.Millisecond},
+		Installer: func() ([]byte, error) { return []byte("the script"), f.noScript },
+		Timing:    remote.Timing{Ask: 100 * time.Millisecond, Answer: 300 * time.Millisecond, FirstWait: 10 * time.Millisecond, LastWait: 50 * time.Millisecond},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -278,6 +281,154 @@ func TestDockerAppears(t *testing.T) {
 	attempts = machine.Attempts()
 	if view := server.Refresh(context.Background()); !connected(view) || machine.Attempts() != attempts {
 		t.Errorf("asking again ended a connection that works: %+v", view)
+	}
+}
+
+// An administrator installs an engine from the panel, and its pages appear.
+func TestInstallAnEngine(t *testing.T) {
+	f := start(t, t.TempDir())
+	machine, draft := f.machine("missing")
+	server := f.add(draft)
+	until(t, server, "connected", connected)
+	install := func(engine remote.Engine) error {
+		return f.InstallEngine(context.Background(), server.ID, engine, "es")
+	}
+	// run says how the script goes: it waits for steps, and ends with a code.
+	steps, code, linux := make(chan string), make(chan int), remotetest.Linux("missing")
+	machine.Run(func(command string, in io.Reader, out io.Writer) int {
+		if !strings.Contains(command, "--only-engine docker --lang es") {
+			return linux(command, in, out)
+		}
+		script, _ := io.ReadAll(in)
+		_, _ = out.Write(append(script, '\n'))
+		for {
+			select {
+			case step := <-steps:
+				_, _ = io.WriteString(out, step)
+			case ended := <-code:
+				return ended
+			}
+		}
+	})
+
+	if err := install(remote.EngineDocker); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, install(remote.EngineDocker), "server.installing", "")
+	wantCode(t, install(remote.EnginePodman), "server.installing", "")
+	steps <- "Instalo Docker\n"
+	view := until(t, server, "installing", func(v View) bool {
+		return v.Installation != nil && v.Installation.Said == "the script\nInstalo Docker\n"
+	})
+	if one := view.Installation; one.Engine != remote.EngineDocker || !one.Running || one.Problem != "" {
+		t.Errorf("it is installing %+v", one)
+	}
+	// Nobody moves the server meanwhile.
+	user := "ana"
+	_, err := f.Update(context.Background(), server.ID, Change{Username: &user})
+	wantCode(t, err, "server.busy", "")
+	code <- 1
+	view = until(t, server, "without it", func(v View) bool { return v.Installation != nil && !v.Installation.Running })
+	if one := view.Installation; one.Problem != InstallFailed || !strings.HasSuffix(one.Said, "Instalo Docker\n") {
+		t.Errorf("a script that failed leaves %+v", one)
+	}
+
+	// Without root, the panel says it.
+	for ended, problem := range map[int]string{77: InstallNeedsRoot, 3: InstallFailed} {
+		if err := install(remote.EngineDocker); err != nil {
+			t.Fatal(err)
+		}
+		code <- ended
+		until(t, server, problem, func(v View) bool { return v.Installation != nil && v.Installation.Problem == problem })
+	}
+
+	// The connection ends in the middle.
+	if err := install(remote.EngineDocker); err != nil {
+		t.Fatal(err)
+	}
+	steps <- "Instalo Docker\n"
+	machine.Cut()
+	until(t, server, "lost", func(v View) bool { return v.Installation != nil && v.Installation.Problem == InstallLost })
+	code <- 0
+	until(t, server, "connected", connected)
+
+	// It went on there: the panel finds the engine, and enters again to use it. It
+	// does not try forever.
+	machine.Run(remotetest.Linux("denied"))
+	for tries := 1; tries <= maxEntered+1; tries++ {
+		attempts := machine.Attempts()
+		status, _ := server.link.Look()
+		server.look(status)
+		until(t, server, "denied", func(v View) bool {
+			again := machine.Attempts() > attempts || tries > maxEntered
+			return again && connected(v) && v.System.Docker == remote.DockerDenied && v.Installation == nil
+		})
+		if tries > maxEntered && machine.Attempts() > attempts {
+			t.Error("the panel enters again forever")
+		}
+	}
+	machine.Run(remotetest.Linux("missing"))
+	status, _ := server.link.Look()
+	server.look(status)
+	until(t, server, "without an engine", func(v View) bool { return connected(v) && v.System.Docker == remote.DockerMissing })
+	machine.Run(func(command string, in io.Reader, out io.Writer) int {
+		if !strings.Contains(command, "--only-engine") {
+			return linux(command, in, out)
+		}
+		_, _ = io.Copy(io.Discard, in)
+		_, _ = io.WriteString(out, <-steps)
+		return <-code
+	})
+
+	// The user is in the group of Docker only in the next connection.
+	if err := install(remote.EngineDocker); err != nil {
+		t.Fatal(err)
+	}
+	steps <- "Instalo Docker\n"
+	attempts := machine.Attempts()
+	withDocker(machine)
+	code <- 0
+	ready := remotetest.Linux("ready")
+	machine.Run(ready)
+	until(t, server, "ready", func(v View) bool { return v.System.Docker == remote.DockerReady && v.Installation == nil })
+	if machine.Attempts() == attempts {
+		t.Error("the panel looked for the engine on the same connection")
+	}
+	wantCode(t, install(remote.EngineDocker), "server.has_engine", "")
+}
+
+func TestWhereNobodyInstallsAnEngine(t *testing.T) {
+	f := start(t, t.TempDir())
+	wantCode(t, f.InstallEngine(context.Background(), store.LocalServer, remote.EngineDocker, "en"), "server.is_panel", "")
+	wantCode(t, f.InstallEngine(context.Background(), 99, remote.EngineDocker, "en"), "server.not_found", "")
+	machine, draft := f.machine("missing")
+	server := f.add(draft)
+	until(t, server, "connected", connected)
+	wantCode(t, f.InstallEngine(context.Background(), server.ID, "containerd", "en"), "server.no_package", "")
+	f.noScript = errors.New("there is no such file")
+	wantCode(t, f.InstallEngine(context.Background(), server.ID, remote.EngineDocker, "en"), "server.no_installer", "")
+	f.noScript = nil
+	machine.Run(func(command string, in io.Reader, out io.Writer) int {
+		if strings.Contains(command, "while read") {
+			return 0
+		}
+		_, _ = io.WriteString(out, "docker=missing\npodman=missing\nID=alpine\nVERSION_ID=3.23.0\n")
+		return 0
+	})
+	if view := server.Refresh(context.Background()); len(view.System.Offers) > 0 {
+		t.Errorf("it offers %v", view.System.Offers)
+	}
+	wantCode(t, f.InstallEngine(context.Background(), server.ID, remote.EngineDocker, "en"), "server.no_package", "")
+	machine.Close()
+	until(t, server, "gone", func(v View) bool { return v.Status.Problem == remote.Unreachable })
+	wantCode(t, f.InstallEngine(context.Background(), server.ID, remote.EngineDocker, "en"), "server.unreachable", "")
+}
+
+// The panel keeps the end of what the script says, in whole lines.
+func TestLastOf(t *testing.T) {
+	long := strings.Repeat("a line of the script\n", 1000)
+	if got := lastOf(long + "\x1b[31mthe end\r\n"); len(got) > maxSaid || !strings.HasPrefix(got, "a line of the script\n") || !strings.HasSuffix(got, "[31mthe end\n") {
+		t.Errorf("it keeps %q", got[max(0, len(got)-60):])
 	}
 }
 

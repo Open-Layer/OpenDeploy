@@ -20,7 +20,7 @@ Somebody who hears about OpenDeploy needs to know what it is, how it looks and h
 - GitHub Pages serves it at `https://open-layer.github.io/OpenDeploy/`. `site` and `base`, in `src/page.ts`, are the only places that know it.
 - `install.sh` and `es/install.sh` are copies of `deploy/install.sh`, each one in its language.
 - The page asks nothing from other places: no fonts, no analytics and no cookies. Its content security policy only lets it use its own files. The only script copies the command, and the page works without it.
-- The colors and the icons are the ones of the panel, and the theme is the one of the system.
+- The colors and the icons are the ones of the panel, and the theme is the one of the system. [ADR 0036](0036-how-the-interface-looks.md) says how the pages look.
 - The images show a real panel with an invented server. `make shots` takes them again.
 - The guides stay in the repository, in English, and the website links to them.
 - The workflow `website.yml` publishes it when something of it changes in `main`.

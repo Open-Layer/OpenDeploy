@@ -11,8 +11,8 @@
   --accent-strong: oklch(0.44 0.2 277);
   --accent-soft: oklch(0.955 0.025 277);
   --on-accent: oklch(1 0 0);
+  --small: 0.875rem;
   --shadow: oklch(0.2 0.02 260 / 0.12);
-  --star: oklch(0.62 0.14 75);
   --danger: oklch(0.5 0.18 25);
   --good: oklch(0.47 0.12 150);
   --term: #10131a;
@@ -31,9 +31,9 @@
     --accent-soft: oklch(0.3 0.07 277);
     --on-accent: oklch(0.18 0.03 277);
     --shadow: transparent;
-    --star: oklch(0.82 0.14 85);
     --danger: oklch(0.75 0.13 25);
     --good: oklch(0.78 0.13 150);
+    --term: oklch(0.26 0.016 262);
   }
 }
 
@@ -85,18 +85,18 @@ h3 {
 }
 
 h1 {
-  font-size: clamp(2.25rem, 6vw, 4rem);
+  font-size: clamp(2.25rem, 5.5vw, 3.5rem);
   font-weight: 650;
   letter-spacing: -0.035em;
 }
 
 h2 {
-  font-size: clamp(1.6rem, 3.5vw, 2.25rem);
+  font-size: clamp(1.625rem, 3.5vw, 2.25rem);
   font-weight: 650;
 }
 
 h3 {
-  font-size: 1.05rem;
+  font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -112,7 +112,7 @@ p {
 
 .lead {
   max-width: 42rem;
-  margin-top: 0.9rem;
+  margin-top: 1rem;
   color: var(--muted);
   font-size: 1.125rem;
 }
@@ -189,7 +189,7 @@ p {
   display: flex;
   align-items: center;
   gap: 1.5rem;
-  font-size: 0.925rem;
+  font-size: var(--small);
 }
 
 .top nav a {
@@ -210,7 +210,7 @@ p {
   gap: 0.45rem;
   padding: 0.35rem 0.4rem 0.35rem 0.7rem;
   border: 1px solid var(--line);
-  border-radius: 0.6rem;
+  border-radius: 0.5rem;
   background: var(--surface);
   color: var(--ink);
   font-weight: 550;
@@ -222,7 +222,6 @@ p {
 
 .stars svg {
   width: 1.05rem;
-  color: var(--star);
 }
 
 .stars:hover svg {
@@ -236,7 +235,7 @@ p {
 .stars .count {
   min-width: 1.6rem;
   padding: 0.05rem 0.45rem;
-  border-radius: 0.4rem;
+  border-radius: 0.25rem;
   background: var(--accent-soft);
   color: var(--accent);
   font-variant-numeric: tabular-nums;
@@ -263,7 +262,7 @@ p {
   height: 2.5rem;
   margin-right: -0.5rem;
   padding: 0;
-  border-radius: 0.6rem;
+  border-radius: 0.5rem;
   color: var(--ink);
   cursor: pointer;
   list-style: none;
@@ -291,14 +290,14 @@ p {
   min-width: 14rem;
   padding: 0.5rem;
   border: 1px solid var(--line);
-  border-radius: 0.9rem;
+  border-radius: 0.75rem;
   background: var(--surface);
   box-shadow: 0 1rem 2.5rem var(--shadow);
 }
 
 .top .menu a {
   padding: 0.65rem 0.8rem;
-  border-radius: 0.5rem;
+  border-radius: 0.25rem;
   color: var(--ink);
   font-size: 1rem;
 }
@@ -347,25 +346,23 @@ section {
   padding-block: clamp(3rem, 8vw, 5.5rem);
 }
 
-.hero {
-  padding-top: clamp(3rem, 9vw, 6rem);
-  text-align: center;
+/* Without a line between them, the space of one is enough for the two. */
+section:not(.band) + section:not(.band) {
+  padding-top: 0;
 }
 
-.hero .lead {
-  margin: 1.25rem auto 0;
-  font-size: clamp(1.1rem, 2vw, 1.3rem);
+.hero {
+  padding-top: clamp(3rem, 8vw, 5.5rem);
 }
 
 .hero .command {
   max-width: 47rem;
-  margin: 2.25rem auto 0;
+  margin-top: 2rem;
 }
 
 .under {
   margin-top: 1rem;
   color: var(--muted);
-  font-size: 0.95rem;
 }
 
 .command {
@@ -376,14 +373,13 @@ section {
   border-radius: 0.75rem;
   background: var(--term);
   color: var(--term-ink);
-  text-align: left;
 }
 
 .command code {
   flex: 1;
   min-width: 0;
   padding-block: 0.4rem;
-  font: 0.875rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font: var(--small)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -397,11 +393,11 @@ section {
   min-width: 5rem;
   padding: 0.5rem 0.9rem;
   border: 0;
-  border-radius: 0.5rem;
+  border-radius: 0.25rem;
   background: oklch(1 0 0 / 0.12);
   color: inherit;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--small);
   cursor: pointer;
 }
 
@@ -415,11 +411,26 @@ section {
   height: auto;
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  box-shadow: 0 1.5rem 4rem -1.5rem var(--shadow);
 }
 
 .hero .shot {
-  margin-top: clamp(2.5rem, 6vw, 4rem);
+  margin-top: clamp(2.5rem, 6vw, 3.5rem);
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  gap: 2rem 3rem;
+  margin-top: 2.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.features p,
+.cards p {
+  max-width: 42rem;
+  margin-top: 0.5rem;
+  color: var(--muted);
 }
 
 .cards {
@@ -432,32 +443,17 @@ section {
 }
 
 .cards li {
-  padding: 1.4rem;
+  padding: 1.5rem;
   border: 1px solid var(--line);
-  border-radius: 0.9rem;
+  border-radius: 0.75rem;
   background: var(--surface);
-}
-
-.cards svg {
-  width: 2.5rem;
-  margin-bottom: 1rem;
-  padding: 0.55rem;
-  border-radius: 0.65rem;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.cards p {
-  margin-top: 0.45rem;
-  color: var(--muted);
-  font-size: 0.95rem;
 }
 
 .lists {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
   gap: 2.5rem 3rem;
-  margin-top: 2.25rem;
+  margin-top: 2.5rem;
 }
 
 .lists h3 {
@@ -472,8 +468,8 @@ section {
 
 .lists ul {
   display: grid;
-  gap: 0.6rem;
-  margin-top: 0.9rem;
+  gap: 0.5rem;
+  margin-top: 1rem;
   padding-left: 1.15rem;
   color: var(--muted);
 }
@@ -493,10 +489,14 @@ section {
 
 .links li {
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
-.links li:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .links li:hover {
+    border-color: var(--accent);
+  }
 }
 
 /* The whole card is its link. */
@@ -505,7 +505,8 @@ section {
 }
 
 .links .go {
-  margin-top: 0.9rem;
+  margin-top: auto;
+  padding-top: 1rem;
   font-weight: 550;
 }
 
@@ -518,17 +519,21 @@ section {
 
 .look {
   display: grid;
-  gap: 1.5rem;
+  gap: 1rem;
   margin-top: 3rem;
 }
 
-.look h3 {
-  font-size: 1.3rem;
+.look p {
+  margin-top: 0.5rem;
+  color: var(--muted);
 }
 
-.look p {
-  margin-top: 0.6rem;
-  color: var(--muted);
+/* In one column, each text goes under its image, as in the gallery. */
+@media (max-width: 55.99rem) {
+  .look > :first-child,
+  .phones > :first-child {
+    order: 1;
+  }
 }
 
 @media (min-width: 56rem) {
@@ -567,19 +572,19 @@ a.shot:hover img {
 .gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
-  gap: 3rem 2rem;
+  gap: 3rem;
   margin-top: clamp(3.5rem, 7vw, 5rem);
   padding: 0;
   list-style: none;
 }
 
 .gallery h3 {
-  margin-top: 1.1rem;
+  margin-top: 1rem;
 }
 
 .gallery p,
 .phones p {
-  margin-top: 0.35rem;
+  margin-top: 0.5rem;
   color: var(--muted);
 }
 
@@ -588,18 +593,10 @@ a.shot:hover img {
   grid-template-columns: 1fr 1fr;
   gap: 1.5rem 1.25rem;
   margin-top: clamp(3.5rem, 7vw, 5rem);
-  padding: clamp(1.5rem, 4vw, 3rem);
-  border: 1px solid var(--line);
-  border-radius: 1.25rem;
-  background: var(--surface);
 }
 
 .phones > div {
   grid-column: 1 / -1;
-}
-
-.phones h3 {
-  font-size: 1.3rem;
 }
 
 .phones .shot {
@@ -657,9 +654,11 @@ a.shot:hover img {
   left: 50%;
   min-width: 2.75rem;
   height: 2.75rem;
+  display: grid;
+  place-content: center;
   padding: 0 1rem;
   border: 0;
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   background: oklch(1 0 0);
   color: oklch(0.23 0.02 262);
   font: inherit;
@@ -672,8 +671,11 @@ a.shot:hover img {
 }
 
 .larger [data-go] {
-  font-size: 1.5rem;
-  line-height: 1;
+  padding: 0;
+}
+
+.larger svg {
+  width: 1.5rem;
 }
 
 .larger [data-go='-1'] {
@@ -706,7 +708,7 @@ a.shot:hover img {
 
 .steps li::before {
   position: absolute;
-  top: -0.3rem;
+  top: -0.35rem;
   left: 0;
   width: 2.1rem;
   border-radius: 50%;
@@ -726,7 +728,7 @@ a.shot:hover img {
 
 .steps .command {
   max-width: 47rem;
-  margin: 0.9rem 0;
+  margin: 1rem 0;
 }
 
 .halves {
@@ -745,7 +747,6 @@ a.shot:hover img {
 .halves dd {
   margin-top: 0.5rem;
   color: var(--muted);
-  font-size: 0.975rem;
 }
 
 .halves dl {
@@ -762,15 +763,12 @@ a.shot:hover img {
 }
 
 .halves .command {
-  margin-top: 0.75rem;
+  margin-top: 1rem;
 }
 
 .know {
-  margin-top: 2rem;
-  padding: 1.4rem;
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: var(--canvas);
+  max-width: 44rem;
+  margin-top: 2.5rem;
 }
 
 @media (min-width: 56rem) {
@@ -781,11 +779,6 @@ a.shot:hover img {
 
 /* --- The pages of support, privacy and terms --- */
 
-.opening h1,
-.document h1 {
-  font-size: clamp(2.1rem, 5vw, 3.25rem);
-}
-
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 }
@@ -793,7 +786,7 @@ code {
 p > code,
 li > code {
   padding: 0.1em 0.35em;
-  border-radius: 0.35rem;
+  border-radius: 0.25rem;
   background: var(--accent-soft);
   font-size: 0.875em;
   overflow-wrap: anywhere;
@@ -804,7 +797,7 @@ li > code {
 }
 
 .problems h3 {
-  margin: 2.5rem 0 0.9rem;
+  margin: 2.5rem 0 1rem;
 }
 
 .problems .under {
@@ -821,12 +814,12 @@ details + details {
 }
 
 h3 + details {
-  border-radius: 0.9rem 0.9rem 0 0;
+  border-radius: 0.75rem 0.75rem 0 0;
 }
 
 details:last-of-type,
 details:has(+ :not(details)) {
-  border-radius: 0 0 0.9rem 0.9rem;
+  border-radius: 0 0 0.75rem 0.75rem;
 }
 
 summary {
@@ -881,8 +874,7 @@ details .command {
   margin-top: 0.75rem;
 }
 
-details ul,
-.tell ul {
+details ul {
   display: grid;
   gap: 0.5rem;
   padding-left: 1.15rem;
@@ -892,49 +884,17 @@ details .command + p {
   margin-top: 0.75rem;
 }
 
-.tell {
-  display: grid;
-  gap: 1rem;
-  margin: 2rem 0 1.5rem;
-}
-
-.tell > div {
-  padding: 1.4rem;
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: var(--surface);
-}
-
-.tell ul {
-  margin-top: 0.9rem;
-  color: var(--muted);
-}
-
-.send h3 {
-  color: var(--good);
-}
-
-.tell .never h3 {
-  color: var(--danger);
+#tell .lists {
+  margin-bottom: 2.5rem;
 }
 
 #tell .command {
   margin-top: 0.75rem;
 }
 
-#tell .know {
-  background: var(--surface);
-}
-
 .know p {
   margin-top: 0.5rem;
   color: var(--muted);
-}
-
-@media (min-width: 56rem) {
-  .tell {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 .document {
@@ -944,7 +904,7 @@ details .command + p {
 .date {
   margin-top: 1rem;
   color: var(--muted);
-  font-size: 0.925rem;
+  font-size: var(--small);
 }
 
 .prose {
@@ -953,12 +913,8 @@ details .command + p {
 }
 
 .prose h2 {
-  margin: 1.75rem 0 0.5rem;
-  font-size: 1.15rem;
-}
-
-.missing + .missing {
-  padding-top: 0;
+  margin: 2rem 0 0.5rem;
+  font-size: 1.125rem;
 }
 
 .missing p {
@@ -969,7 +925,7 @@ footer {
   padding-block: 2.5rem;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 0.925rem;
+  font-size: var(--small);
 }
 
 footer .wide {

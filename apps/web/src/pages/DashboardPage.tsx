@@ -4,7 +4,6 @@ import type { HostSample, ResourceCounts } from '../api/schema.ts'
 import { useStream } from '../api/useStream.ts'
 import {
   ActivityIcon,
-  ArrowRightIcon,
   ContainersIcon,
   DiskIcon,
   GaugeIcon,
@@ -22,6 +21,7 @@ import { Badge } from '../components/ui/Badge.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Meter, Sparkline, toneOf } from '../components/ui/Chart.tsx'
+import { FactLine } from '../components/ui/Facts.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { Modal } from '../components/ui/Modal.tsx'
 import { CardSkeleton } from '../components/ui/Notice.tsx'
@@ -42,11 +42,6 @@ import { troubleOf } from '../servers/Trouble.tsx'
 /** How many samples the charts show: five minutes, one every two seconds. */
 const slots = 150
 
-// The cards of the server share a grid of six columns on a wide screen:
-// three in the first row, and two in the second one.
-const third = 'xl:col-span-2'
-const half = 'xl:col-span-3'
-
 function percentOf(part: number, whole: number): number {
   return whole > 0 ? (part / whole) * 100 : 0
 }
@@ -57,7 +52,7 @@ function Figure({ children }: { children: ReactNode }) {
 }
 
 function Detail({ children }: { children: ReactNode }) {
-  return <p className="mt-1 min-h-5 text-[13px] text-muted">{children}</p>
+  return <p className="mt-1 min-h-5 text-sm text-muted">{children}</p>
 }
 
 /** What a card shows when the server does not report a value. */
@@ -81,7 +76,7 @@ function CpuCard({ sample, samples }: HostCardProps) {
   const { t, locale } = useI18n()
   const cpu = sample?.cpu
   return (
-    <Card role="group" aria-label={t('dashboard.cpu.title')} className={cx(third, 'flex flex-col')}>
+    <Card role="group" aria-label={t('dashboard.cpu.title')} className="flex flex-col">
       <CardHeader level={3} title={t('dashboard.cpu.title')} icon={<GaugeIcon className="size-[18px]" />} />
       <CardBody className="flex flex-1 flex-col">
         {cpu ? (
@@ -112,23 +107,21 @@ function MemoryCard({ sample, samples }: HostCardProps) {
   const memory = sample?.memory
   const percent = memory ? percentOf(memory.used, memory.total) : 0
   return (
-    <Card role="group" aria-label={t('dashboard.memory.title')} className={cx(third, 'flex flex-col')}>
+    <Card role="group" aria-label={t('dashboard.memory.title')} className="flex flex-col">
       <CardHeader level={3} title={t('dashboard.memory.title')} icon={<MemoryIcon className="size-[18px]" />} />
       <CardBody className="flex flex-1 flex-col">
         {memory ? (
           <>
             <Figure>{formatBytes(locale, memory.used)}</Figure>
             <Detail>
-              {t('dashboard.memory.of', { percent: formatPercent(locale, percent), total: formatBytes(locale, memory.total) })}
-              {memory.swapUsed > 0 && (
-                <>
-                  {' · '}
-                  {t('dashboard.memory.swap', {
+              <FactLine>
+                {t('dashboard.memory.of', { percent: formatPercent(locale, percent), total: formatBytes(locale, memory.total) })}
+                {memory.swapUsed > 0 &&
+                  t('dashboard.memory.swap', {
                     used: formatBytes(locale, memory.swapUsed),
                     total: formatBytes(locale, memory.swapTotal),
                   })}
-                </>
-              )}
+              </FactLine>
             </Detail>
           </>
         ) : (
@@ -153,16 +146,17 @@ function StorageCard({ sample }: HostCardProps) {
   const storage = sample?.storage
   const percent = storage ? percentOf(storage.used, storage.total) : 0
   return (
-    <Card role="group" aria-label={t('dashboard.storage.title')} className={third}>
+    <Card role="group" aria-label={t('dashboard.storage.title')}>
       <CardHeader level={3} title={t('dashboard.storage.title')} icon={<DiskIcon className="size-[18px]" />} />
       <CardBody>
         {storage ? (
           <>
             <Figure>{formatBytes(locale, storage.used)}</Figure>
             <Detail>
-              {t('dashboard.storage.of', { percent: formatPercent(locale, percent), total: formatBytes(locale, storage.total) })}
-              {' · '}
-              {t('dashboard.storage.free', { free: formatBytes(locale, storage.available) })}
+              <FactLine>
+                {t('dashboard.storage.of', { percent: formatPercent(locale, percent), total: formatBytes(locale, storage.total) })}
+                {t('dashboard.storage.free', { free: formatBytes(locale, storage.available) })}
+              </FactLine>
             </Detail>
             <Meter
               className="mt-4"
@@ -171,7 +165,7 @@ function StorageCard({ sample }: HostCardProps) {
               label={t('dashboard.storage.meter')}
               valueText={`${formatBytes(locale, storage.used)} / ${formatBytes(locale, storage.total)}`}
             />
-            <p className="mt-3 text-[13px] text-faint">{t(server.local ? 'dashboard.storage.help' : 'dashboard.storage.helpOther')}</p>
+            <p className="mt-3 text-sm text-faint">{t(server.local ? 'dashboard.storage.help' : 'dashboard.storage.helpOther')}</p>
           </>
         ) : (
           <Missing measuring={sample === undefined} />
@@ -184,7 +178,7 @@ function StorageCard({ sample }: HostCardProps) {
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-[13px] text-muted">{label}</dt>
+      <dt className="text-sm text-muted">{label}</dt>
       <dd className="text-sm font-medium text-ink tabular-nums">{children}</dd>
     </div>
   )
@@ -195,7 +189,7 @@ function ActivityCard({ sample }: { sample: HostSample | undefined }) {
   const { t, locale } = useI18n()
   const load = sample?.load
   return (
-    <Card role="group" aria-label={t('dashboard.host.title')} className={half}>
+    <Card role="group" aria-label={t('dashboard.host.title')}>
       <CardHeader level={3} title={t('dashboard.host.title')} icon={<ActivityIcon className="size-[18px]" />} />
       <CardBody>
         <dl className="flex flex-col gap-2.5">
@@ -203,41 +197,25 @@ function ActivityCard({ sample }: { sample: HostSample | undefined }) {
             {sample && sample.uptimeSeconds > 0 ? formatDuration(locale, sample.uptimeSeconds) : '—'}
           </Fact>
           <Fact label={t('dashboard.host.load')}>
-            {load ? [load.one, load.five, load.fifteen].map((value) => formatDecimal(locale, value)).join(' · ') : '—'}
+            {load ? <FactLine>{[load.one, load.five, load.fifteen].map((value) => formatDecimal(locale, value))}</FactLine> : '—'}
           </Fact>
         </dl>
-        <p className="mt-3 text-[13px] text-faint">{t('dashboard.host.loadHelp')}</p>
+        <p className="mt-3 text-sm text-faint">{t('dashboard.host.loadHelp')}</p>
       </CardBody>
     </Card>
   )
 }
 
-/** Says whether the panel itself works. */
-function PanelCard() {
+/** Says that the panel itself does not work well. */
+function PanelCard({ code }: { code: string }) {
   const { t, problem } = useI18n()
-  const { call } = useServer()
-  const health = useQuery(
-    useCallback(() => call('metaHealth'), [call]),
-    { refreshMs: 10_000 },
-  )
-
-  const state = health.loading ? 'checking' : health.error ? 'unhealthy' : 'healthy'
-  const tones = { checking: 'neutral', healthy: 'ok', unhealthy: 'danger' } as const
-  const detail = {
-    checking: '',
-    healthy: t('dashboard.panel.healthyDetail'),
-    unhealthy: health.error ? problem(health.error.code) : t('dashboard.panel.unhealthyDetail'),
-  }[state]
-
   return (
-    <Card role="group" aria-label={t('dashboard.panel.title')} className={cx(half, 'sm:col-span-2')}>
+    <Card role="group" aria-label={t('dashboard.panel.title')} className="sm:col-span-2">
       <CardHeader level={3} title={t('dashboard.panel.title')} icon={<SystemIcon className="size-[18px]" />} />
       <CardBody>
-        <div role="status" className="flex flex-col items-start gap-2">
-          <Badge tone={tones[state]} dot={state === 'checking' ? 'pulse' : true}>
-            {t(`dashboard.panel.${state}`)}
-          </Badge>
-          <p className="min-h-5 text-sm text-muted">{detail}</p>
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <Badge tone="danger">{t('dashboard.panel.unhealthy')}</Badge>
+          <p className="min-h-5 text-sm text-muted">{problem(code)}</p>
         </div>
       </CardBody>
     </Card>
@@ -250,7 +228,7 @@ function ConnectionCard() {
   const { server } = useServer()
   const trouble = troubleOf(server)
   return (
-    <Card role="group" aria-label={t('servers.connection')} className={cx(half, 'sm:col-span-2')}>
+    <Card role="group" aria-label={t('servers.connection')} className="sm:col-span-2">
       <CardHeader level={3} title={t('servers.connection')} icon={<ServerIcon className="size-[18px]" />} />
       <CardBody>
         <div role="status" className="flex flex-col items-start gap-2">
@@ -260,7 +238,12 @@ function ConnectionCard() {
             {server.state !== 'connecting' && (
               <p>{t(server.state === 'connected' ? 'servers.connectedSince' : 'servers.lostSince', { when: formatDateTime(locale, server.since) })}</p>
             )}
-            <p>{[server.address, server.system].filter(Boolean).join(' · ')}</p>
+            <p>
+              <FactLine>
+                {server.address}
+                {server.system}
+              </FactLine>
+            </p>
           </div>
         </div>
       </CardBody>
@@ -286,11 +269,10 @@ function ResourceCard({ to, title, icon: Icon, count, children }: ResourceCardPr
           level={3}
           title={title}
           icon={<Icon className="size-[18px]" />}
-          aside={<ArrowRightIcon className="size-4 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-muted" />}
         />
         <CardBody>
           <Figure>{formatCount(locale, count)}</Figure>
-          {children && <div className="mt-2.5 flex flex-wrap gap-1.5">{children}</div>}
+          {children && <Detail>{children}</Detail>}
         </CardBody>
       </Card>
     </Link>
@@ -303,13 +285,11 @@ function DockerCards({ counts }: { counts: ResourceCounts }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <ResourceCard to={to('/containers')} title={t('dashboard.resources.containers')} icon={ContainersIcon} count={counts.containers}>
-        {counts.containersRunning > 0 && (
-          <Badge tone="ok" dot>
-            {t('dashboard.resources.running', { count: counts.containersRunning })}
-          </Badge>
-        )}
-        {counts.containersPaused > 0 && <Badge tone="warn">{t('dashboard.resources.paused', { count: counts.containersPaused })}</Badge>}
-        {counts.containersStopped > 0 && <Badge>{t('dashboard.resources.stopped', { count: counts.containersStopped })}</Badge>}
+        <FactLine>
+          {counts.containersRunning > 0 && t('dashboard.resources.running', { count: counts.containersRunning })}
+          {counts.containersPaused > 0 && t('dashboard.resources.paused', { count: counts.containersPaused })}
+          {counts.containersStopped > 0 && t('dashboard.resources.stopped', { count: counts.containersStopped })}
+        </FactLine>
       </ResourceCard>
       <ResourceCard to={to('/images')} title={t('dashboard.resources.images')} icon={ImagesIcon} count={counts.images} />
       <ResourceCard to={to('/volumes')} title={t('dashboard.resources.volumes')} icon={VolumesIcon} count={counts.volumes} />
@@ -382,22 +362,28 @@ export function DashboardPage() {
     { refreshMs: 10_000 },
   )
   useRefreshOn('container image volume network', overview.reload)
+  const health = useQuery(
+    useCallback(() => call('metaHealth'), [call]),
+    { refreshMs: 10_000 },
+  )
   const sample = samples.at(-1) ?? overview.data?.host
+  // What says how the server or the panel is goes in a second row, with one of the four cards.
+  const more = server.local ? health.error && <PanelCard code={health.error.code} /> : <ConnectionCard />
 
   return (
     <>
-      <PageHeader title={several ? name : t('dashboard.title')} subtitle={t('dashboard.subtitle')} actions={<ServerActions onRestart={overview.reload} />} />
+      <PageHeader title={several ? name : t('dashboard.title')} actions={<ServerActions onRestart={overview.reload} />} />
 
       <section aria-labelledby="dashboard-server" className="mb-8">
         <SectionTitle id="dashboard-server" aside={<LiveBadge stream={stream} />}>
           {t('dashboard.server')}
         </SectionTitle>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
+        <div className={cx('grid grid-cols-1 gap-4 sm:grid-cols-2', more ? 'xl:grid-cols-6 xl:*:col-span-2 xl:[&>:nth-child(n+4)]:col-span-3' : 'xl:grid-cols-4')}>
           <CpuCard sample={sample} samples={samples} />
           <MemoryCard sample={sample} samples={samples} />
           <StorageCard sample={sample} samples={samples} />
           <ActivityCard sample={sample} />
-          {server.local ? <PanelCard /> : <ConnectionCard />}
+          {more}
         </div>
       </section>
 

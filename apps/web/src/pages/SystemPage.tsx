@@ -4,14 +4,13 @@ import { useQuery } from '../api/query.ts'
 import type { DiskUsage, EngineEvent, EngineInfo, PruneReport, PruneRequest } from '../api/schema.ts'
 import { ActivityIcon, AlertIcon, BroomIcon, CheckIcon, DiskIcon, RefreshIcon, ServerIcon } from '../components/icons.tsx'
 import { PageHeader } from '../components/layout/AppShell.tsx'
-import { Badge } from '../components/ui/Badge.tsx'
 import { Button, IconButton } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { Code, Fact, Facts } from '../components/ui/Facts.tsx'
 import { CheckField, FormError, SelectField } from '../components/ui/Field.tsx'
 import { LiveBadge } from '../components/ui/LiveBadge.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
-import { CardSkeleton } from '../components/ui/Notice.tsx'
+import { CardSkeleton, LinesSkeleton } from '../components/ui/Notice.tsx'
 import { isCommand, useEngineEvents } from '../docker/EngineEvents.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { cx } from '../lib/cx.ts'
@@ -50,7 +49,7 @@ function EngineCard({ info }: { info: EngineInfo }) {
       <CardHeader title={title} icon={<ServerIcon className="size-[18px]" />} />
       <CardBody>
         {info.warnings.length > 0 && (
-          <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-warn-soft px-3 py-2.5 text-[13px] text-warn">
+          <div className="mb-4 flex items-start gap-2.5 rounded-lg bg-warn-soft px-3 py-2.5 text-sm text-warn">
             <AlertIcon className="mt-px size-4 shrink-0" />
             <div className="min-w-0">
               <p className="font-medium">{t('system.engine.warnings')}</p>
@@ -118,7 +117,7 @@ function UsageRow({ label, counts, size, reclaimable, strong = false }: UsageRow
       <div className="min-w-0">
         <p className={cx('text-sm text-ink', strong && 'font-semibold')}>{label}</p>
         {counts && (
-          <p className="text-[13px] text-muted">
+          <p className="text-sm text-muted">
             {t('system.usage.inUse', { count: formatCount(locale, counts.count), active: formatCount(locale, counts.active) })}
           </p>
         )}
@@ -126,7 +125,7 @@ function UsageRow({ label, counts, size, reclaimable, strong = false }: UsageRow
       <div className="shrink-0 text-right">
         <p className={cx('text-sm text-ink tabular-nums', strong ? 'font-semibold' : 'font-medium')}>{formatBytes(locale, size)}</p>
         {reclaimable > 0 && (
-          <p className="text-[13px] text-muted tabular-nums">{t('system.usage.reclaimable', { size: formatBytes(locale, reclaimable) })}</p>
+          <p className="text-sm text-muted tabular-nums">{t('system.usage.reclaimable', { size: formatBytes(locale, reclaimable) })}</p>
         )}
       </div>
     </div>
@@ -174,7 +173,7 @@ function UsageCard({ usage, error, onRefresh }: UsageCardProps) {
             {problem(error.code)}
           </p>
         ) : (
-          <p className="py-4 text-sm text-muted">{t('common.loading')}</p>
+          <LinesSkeleton />
         )}
       </CardBody>
     </Card>
@@ -208,7 +207,7 @@ function EventsCard() {
         aside={
           <div className="flex items-center gap-3 sm:gap-4">
             <LiveBadge stream={stream} />
-            <label htmlFor={commandsId} className="flex cursor-pointer items-center gap-2 text-[13px] text-muted" title={t('system.events.commandsHelp')}>
+            <label htmlFor={commandsId} className="flex cursor-pointer items-center gap-2 text-sm text-muted" title={t('system.events.commandsHelp')}>
               <input
                 id={commandsId}
                 type="checkbox"
@@ -231,24 +230,17 @@ function EventsCard() {
         <ul className="mt-3 max-h-[28rem] divide-y divide-line overflow-y-auto border-t border-line">
           {shown.map((row) => (
             <li key={row.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5">
-              <time dateTime={row.at} className="min-w-[4.25rem] shrink-0 text-[13px] text-muted tabular-nums">
+              <time dateTime={row.at} className="min-w-[4.25rem] shrink-0 text-sm text-muted tabular-nums">
                 {formatMoment(locale, row.at)}
               </time>
-              <span className="shrink-0 sm:w-28">
-                <Badge>{name('system.events.types', row.type)}</Badge>
-              </span>
-              <p className="min-w-0 basis-full truncate text-sm sm:flex-1 sm:basis-0">
+              <span className="shrink-0 text-sm text-muted sm:w-28">{name('system.events.types', row.type)}</span>
+              <p className="min-w-0 basis-full text-sm wrap-anywhere sm:flex-1 sm:basis-0 sm:truncate">
                 {/* Some events are about nothing with a name, as a cleanup. */}
-                {subjectOf(row) !== '' && (
-                  <>
-                    <span className="font-mono text-[13px] text-ink">{subjectOf(row)}</span>
-                    <span className="text-faint"> · </span>
-                  </>
-                )}
+                {subjectOf(row) !== '' && <span className="mr-3 font-mono text-xs text-ink">{subjectOf(row)}</span>}{' '}
                 <span className="text-muted">{name('system.events.actions', row.action)}</span>
-                {row.exitCode !== '' && <span className="text-faint"> · {t('system.events.exitCode', { code: row.exitCode })}</span>}
+                {row.exitCode !== '' && <span className="ml-3 text-faint">{t('system.events.exitCode', { code: row.exitCode })}</span>}
               </p>
-              {row.image !== '' && <span className="max-w-full truncate font-mono text-[13px] text-faint">{row.image}</span>}
+              {row.image !== '' && <span className="max-w-full truncate font-mono text-xs text-faint">{row.image}</span>}
             </li>
           ))}
         </ul>
@@ -375,7 +367,7 @@ function PruneDialog({ usage, onClose, onDone }: PruneDialogProps) {
             { value: 'unused', label: t('system.prune.imagesUnused') },
           ]}
         />
-        <p className="text-[13px] text-muted">{t('system.prune.warning')}</p>
+        <p className="text-sm text-muted">{t('system.prune.warning')}</p>
       </ModalBody>
       <ModalFooter>
         <Button onClick={onClose} disabled={busy}>
@@ -418,7 +410,6 @@ export function SystemPage() {
     <>
       <PageHeader
         title={t('system.title')}
-        subtitle={t('system.subtitle')}
         actions={
           available &&
           can('system.prune') && (

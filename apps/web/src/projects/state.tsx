@@ -3,6 +3,7 @@ import { useQuery } from '../api/query.ts'
 import type { Project } from '../api/schema.ts'
 import { ProjectsIcon } from '../components/icons.tsx'
 import { Badge } from '../components/ui/Badge.tsx'
+import { Select } from '../components/ui/Field.tsx'
 import type { Action } from '../components/ui/Menu.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/messages.ts'
@@ -15,6 +16,11 @@ export const projectsPath = '/projects'
 
 export function projectPath(id: number): string {
   return buildPath('/projects/:id', { id: String(id) })
+}
+
+/** The address of a form that starts with a project. A list can show one, all of them, or what is in none. */
+export function newInProject(path: string, project: string): string {
+  return /^\d+$/.test(project) ? `${path}?project=${project}` : path
 }
 
 /** The projects of the server, and the one of each thing. */
@@ -34,7 +40,7 @@ export function ProjectBadge({ project }: { project: Project }) {
   const { to } = useServer()
   return (
     <Link to={to(projectPath(project.id))} className="flex min-w-0 rounded-full hover:opacity-80">
-      <Badge tone="info">
+      <Badge>
         <ProjectsIcon className="size-3 shrink-0" />
         {project.name}
       </Badge>
@@ -49,11 +55,11 @@ export function ProjectFilter({ projects, value, onChange }: { projects: Project
     return null
   }
   return (
-    <select
+    <Select
       aria-label={t('projects.filter.label')}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="h-9 max-w-56 cursor-pointer truncate rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
+      className="h-9 max-w-56 truncate rounded-lg border border-line-strong bg-surface pl-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
     >
       <option value="">{t('projects.filter.all')}</option>
       {projects.list.map((project) => (
@@ -62,7 +68,7 @@ export function ProjectFilter({ projects, value, onChange }: { projects: Project
         </option>
       ))}
       <option value="none">{t('projects.none')}</option>
-    </select>
+    </Select>
   )
 }
 

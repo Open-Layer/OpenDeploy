@@ -289,7 +289,7 @@ test.describe('with a second server', () => {
     await expect(form).toBeHidden()
     await expect(page.getByText('The server Shop was added.')).toBeVisible()
     await expect(cardOf(page, 'Shop')).toContainText('Without Docker or Podman')
-    await expect(cardOf(page, 'Shop')).toContainText(`${serverAddress} · Alpine Linux`)
+    await expect(cardOf(page, 'Shop')).toContainText(`${serverAddress} Alpine Linux`)
     await expect(cardOf(page, 'This server')).toContainText('Connected')
 
     // A tag finds the servers that have it.

@@ -69,7 +69,8 @@ check: $(WEB)/node_modules ## Run everything that CI runs without Docker
 
 .PHONY: integration
 integration: ## Run the tests that need a real Docker, on a disposable machine
-	$(GO) test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/remote/ ./internal/repositories/ ./internal/monitor/
+	# Building without a Dockerfile downloads what each builder needs.
+	$(GO) test -race -count=1 -timeout 20m -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/remote/ ./internal/repositories/ ./internal/monitor/
 	# There is one proxy on each server, and the tests of the first line use it.
 	$(GO) test -race -count=1 -tags integration -run Integration ./internal/proxy/
 	# Its server of S3 uses the port of the server of Git, and the two build the same image.
@@ -82,7 +83,7 @@ integration-ssh: ## Run the same tests as if that Docker were the one of another
 .PHONY: integration-podman
 integration-podman: ## Run them against Podman, which they start in that Docker: with root, and then without it
 	ODTEST_ENGINE=podman $(MAKE) integration
-	ODTEST_ENGINE=podman-rootless $(GO) test -race -count=1 -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/monitor/
+	ODTEST_ENGINE=podman-rootless $(GO) test -race -count=1 -timeout 20m -tags integration -run Integration ./internal/docker/ ./internal/compose/ ./internal/stacks/ ./internal/monitor/
 
 .PHONY: templates
 templates: ## Install every template of the catalog on a disposable machine (3 GB of downloads)

@@ -20,7 +20,7 @@ import { cx } from '../lib/cx.ts'
 import { formatDateTime } from '../lib/format.ts'
 import { usePageTitle } from '../lib/usePageTitle.ts'
 import { podControls, podRuns, type PodControl } from '../pods/state.ts'
-import { Link } from '../router/router.tsx'
+import { Link, useAddressed, useSearch } from '../router/router.tsx'
 import { DockerUnavailable } from '../servers/DockerUnavailable.tsx'
 import { useServer } from '../servers/ServersProvider.tsx'
 
@@ -59,7 +59,7 @@ function PodCard({ pod, busy, onControl, onDelete }: PodCardProps) {
     <Card role="group" aria-label={pod.name} className={cx('flex h-full flex-col transition-opacity', busy && 'opacity-60')}>
       <div className="flex items-start gap-2 pt-4 pr-3 pl-5">
         <div className="min-w-0 flex-1 pt-1">
-          <h2 className="truncate text-[15px] font-semibold tracking-tight text-ink" title={pod.name}>
+          <h2 className="truncate text-sm font-semibold text-ink" title={pod.name}>
             {pod.name}
           </h2>
           <p className="mt-0.5 truncate text-xs text-muted">{t('containers.createdAt', { when: formatDateTime(locale, pod.createdAt) })}</p>
@@ -75,7 +75,7 @@ function PodCard({ pod, busy, onControl, onDelete }: PodCardProps) {
           <Badge tone={tones[pod.state]} dot={podRuns(pod.state)}>
             {t(`pods.states.${pod.state}`)}
           </Badge>
-          {pod.self && <Badge tone="info">{t('containers.self')}</Badge>}
+          {pod.self && <Badge>{t('containers.self')}</Badge>}
         </div>
         {pod.ports.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">
@@ -87,11 +87,11 @@ function PodCard({ pod, busy, onControl, onDelete }: PodCardProps) {
           </ul>
         )}
         {pod.containers.length === 0 ? (
-          <p className="text-[13px] text-muted">{t('pods.noContainers')}</p>
+          <p className="text-sm text-muted">{t('pods.noContainers')}</p>
         ) : (
           <ul className="flex flex-col gap-1.5" aria-label={t('containers.title')}>
             {pod.containers.map((container) => (
-              <li key={container.id} className="flex min-w-0 items-center justify-between gap-2 text-[13px]">
+              <li key={container.id} className="flex min-w-0 items-center justify-between gap-2 text-sm">
                 <Link to={to(containerPath(container.name))} title={container.name} className="min-w-0 truncate rounded font-medium text-ink hover:text-accent">
                   {container.name}
                 </Link>
@@ -117,7 +117,8 @@ function PodCard({ pod, busy, onControl, onDelete }: PodCardProps) {
   )
 }
 
-type Filter = 'all' | 'running' | 'stopped'
+const filters = ['all', 'running', 'stopped'] as const
+type Filter = (typeof filters)[number]
 
 /** The pods of Podman: containers that share their network, and start and stop together. */
 export function PodsPage() {
@@ -130,8 +131,8 @@ export function PodsPage() {
     { refreshMs: 30_000 },
   )
   useRefreshOn('container pod', list.reload)
-  const [search, setSearch] = useState('')
-  const [filter, setFilter] = useState<Filter>('all')
+  const [search, setSearch] = useSearch()
+  const [filter, setFilter] = useAddressed<Filter>('state', 'all', filters)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [deleting, setDeleting] = useState<Pod>()
 
@@ -139,7 +140,7 @@ export function PodsPage() {
     setBusy((current) => new Set(current).add(pod.id))
     try {
       await call(operations[control], { path: { name: pod.id } })
-      toast.success(t(`containers.done.${control}`, { name: pod.name }))
+      toast.seen(t(`containers.done.${control}`, { name: pod.name }))
     } catch (error) {
       toast.failure(error)
     }

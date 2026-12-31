@@ -42,13 +42,26 @@ Open the account to see every repository that its token reaches.
 
 ## Deploy a repository
 
-In **Stacks**, choose **From code**. Choose the repository, and the branch and the folder if they are not the main ones. The panel looks inside and chooses how to deploy it:
+In **Stacks**, choose **From code**. Choose the repository, and the branch and the folder if they are not the main ones. The panel looks inside and chooses how to deploy it. **Build with** has the other ways:
 
 | What the folder has | What the panel does |
 |---|---|
 | `compose.yaml`, or another name of a Compose file | Reads that file again in each deployment |
 | `Dockerfile` | Builds it with Docker |
-| Node.js, Python, Go, PHP, Ruby, Java, Scala or .NET, without a Dockerfile | Builds it with Buildpacks, which know how to build each one. The first time downloads about 1 GB |
+| Something else | Builds it with Railpack |
+
+Without a Dockerfile, there are two that know how to build the code:
+
+| | Railpack | Buildpacks of Heroku |
+|---|---|---|
+| Languages | Node.js, Bun, Deno, Python, Go, PHP, Ruby, Java, .NET, Rust, Elixir, Gleam, C++, Zig, scripts of the shell | Node.js, Python, Go, PHP, Ruby, Java, Scala, .NET |
+| Static sites, as the ones of Vite | Yes | No: the code needs its own server |
+| The first time downloads | About 500 MB, and the tools of the code | About 1 GB |
+| Who runs the application inside of its container | root | A user without permissions |
+
+- If one of them fails with your code, try the other one: **Change**, in the deployments of the stack, has the same field.
+- Railpack reads [`railpack.json`](https://railpack.com) of your code, if you need to change what it does.
+- The first build of a language that has to be compiled, as Ruby, can take more than ten minutes. The next ones do not.
 
 Without a Compose file in the repository, the panel writes a small one, and you can change it later in **File**. For example, to add a database:
 
@@ -79,7 +92,7 @@ volumes:
 
 ## Code without Git
 
-An application that is only a folder of your computer does not need a repository. In **Stacks**, **From code**, choose **A .zip or .tar.gz file** and leave the file there. The rest is the same: the panel looks inside, chooses how to build it, and runs it as a stack.
+An application that is only a folder of your computer does not need a repository. In **Stacks**, **From code**, choose **File** and leave a `.zip` or a `.tar.gz` there. The rest is the same: the panel looks inside, chooses how to build it, and runs it as a stack.
 
 - The file can have up to 100 MiB. Leave out what is built or downloaded, as `node_modules`, and also the secrets: the code stays in the panel and in the image, and the variables are the place for them. The folder `.git` is left out by itself.
 - For another version, in **Deployments** of the stack, choose **Upload another version**. The panel keeps the code of the last five that worked, so you can go back to any of them.
@@ -102,7 +115,7 @@ The answer has the `hash` of the code. Creating or changing a stack with that ha
 | `context` | A folder of the repository, from the one of the file |
 | `dockerfile` | The path of the Dockerfile, from the context |
 | `target` | The stage where the build stops |
-| `args` | The values of `ARG`. **They stay in the history of the image**, so do not write a password in them. The ones that change the builder, as `HTTP_PROXY`, do not work |
+| `args` | The values of `ARG`, or the variables of the build with Railpack and Buildpacks. **With a Dockerfile, they stay in the history of the image**, so do not write a password in them. The ones that change the builder, as `HTTP_PROXY`, do not work |
 
 A service with `build` can also have `image`, and the panel uses its own name in its place. It builds no code that comes from another address.
 
@@ -145,4 +158,5 @@ There are two things that a push cannot do, and a person deploys them from the p
 | **The image could not be built** | The log of the deployment has what the build wrote. |
 | **The file gives the stack access to the server, and it is not the one that works now** | Deploy it from the page of the stack: the panel says which access, and you accept it. |
 | **A push cannot make the stack use networks, volumes or containers of other applications** | Deploy that commit from the page of the stack, if you want it. |
-| **Nothing knows how to build this code** | Buildpacks found nothing that they know. Add a Dockerfile, or choose the folder where the application is. |
+| **The panel does not know how to build this code** | Railpack or Buildpacks found nothing that they know. Choose the folder where the application is, choose the other one in **Build with**, or add a Dockerfile. |
+| **The code does not say what starts the application** | Add it to the code: a script `start` in `package.json`, for example. The log of the deployment has the other places. It can also be `command` in the file of the stack. |

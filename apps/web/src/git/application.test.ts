@@ -1,12 +1,30 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { composeFor, firstPort, foldersOf, freePort, methodsOf, readPort, repositoryName } from './application.ts'
+import { composeFor, firstPort, foldersOf, freePort, readPort, repositoryName, wayKey, waysOf, type Way } from './application.ts'
 
-test('methodsOf prefers the Compose file of the repository', () => {
-  assert.deepEqual(methodsOf({ compose: 'compose.yaml', dockerfile: true }), ['compose', 'dockerfile'])
-  assert.deepEqual(methodsOf({ compose: 'compose.yaml', dockerfile: false }), ['compose', 'buildpacks'])
-  assert.deepEqual(methodsOf({ compose: '', dockerfile: true }), ['dockerfile'])
-  assert.deepEqual(methodsOf({ compose: '', dockerfile: false }), ['buildpacks'])
+const keys = (ways: readonly Way[]) => ways.map(wayKey)
+
+test('waysOf puts what the code has before what builds it without a Dockerfile', () => {
+  assert.deepEqual(keys(waysOf({ compose: 'compose.yaml', dockerfile: true, builders: [] })), ['file:compose.yaml', 'builder:', 'builder:railpack', 'builder:heroku'])
+  assert.deepEqual(keys(waysOf({ compose: '', dockerfile: true, builders: [] })), ['builder:', 'builder:railpack', 'builder:heroku'])
+  assert.deepEqual(waysOf({ compose: '', dockerfile: false, builders: [] })[0], { file: '', builder: 'railpack' })
+  assert.deepEqual(waysOf({ compose: 'compose.yaml', dockerfile: false, builders: [] })[0], { file: 'compose.yaml', builder: 'railpack' })
+})
+
+test('waysOf prefers who knows the code', () => {
+  assert.deepEqual(keys(waysOf({ compose: '', dockerfile: false, builders: ['heroku'] })), ['builder:heroku', 'builder:railpack'])
+  assert.deepEqual(keys(waysOf({ compose: '', dockerfile: false, builders: ['railpack', 'heroku'] })), ['builder:railpack', 'builder:heroku'])
+})
+
+test('the way of a stack that exists stays among the choices', () => {
+  const nothing = { compose: '', dockerfile: false, builders: ['railpack', 'heroku'] }
+  // Its file can have Dockerfiles in other folders, so changing the branch does not choose for it.
+  assert.deepEqual(keys(waysOf(nothing, { file: '', builder: '' })), ['builder:', 'builder:railpack', 'builder:heroku'])
+  assert.deepEqual(keys(waysOf({ ...nothing, dockerfile: true }, { file: '', builder: 'heroku' })), ['builder:', 'builder:heroku', 'builder:railpack'])
+  // The path of another file, with its builder, and the image of another builder.
+  const other = { file: 'deploy/compose.yaml', builder: 'heroku' }
+  assert.deepEqual(waysOf({ ...nothing, compose: 'compose.yaml' }, other).slice(0, 2), [other, { file: 'compose.yaml', builder: 'heroku' }])
+  assert.deepEqual(keys(waysOf(nothing, { file: '', builder: 'example/builder:1' })), ['builder:', 'builder:example/builder:1', 'builder:railpack', 'builder:heroku'])
 })
 
 test('the ports of an application', () => {

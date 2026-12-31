@@ -38,7 +38,7 @@ A, and each project is of one server.
 The maintainer asked that a new project has its own network. The details wait for the review of the maintainer.
 
 - When somebody creates a project, the panel creates a normal network with its name, as `my-shop` for "My shop". If another network has that name, it gets a number.
-- Nothing enters it by itself. When a container goes in the project, the panel offers to connect it, and the form of a container lists it with the others. The networks of a stack are the ones of its file.
+- Nothing enters it by itself. When a container goes in the project, the panel offers to connect it, and the form of a container lists it with the others. Since v1.3.0, a container that is created in a project starts with its network: see [ADR 0037](0037-names-inside-a-project.md). The networks of a stack are the ones of its file.
 - Another name for the project does not change the one of the network, because its containers would have to leave it.
 - The network goes with the project, if no container uses it. Otherwise it stays.
 - Without Docker, a project is created without a network, as the ones of before.
