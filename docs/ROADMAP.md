@@ -4,7 +4,7 @@ This page tracks what OpenDeploy includes, version by version, and what is done.
 
 A box is checked only when the feature is implemented and verified. Update this page in the same change that completes a feature.
 
-Last update: 2026-12-29.
+Last update: 2026-12-30.
 
 ## Summary
 

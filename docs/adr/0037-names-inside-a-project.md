@@ -1,8 +1,8 @@
 # 0037 — The names inside a project
 
-- Status: Accepted, with details that wait for a review
+- Status: Accepted
 - Date: 2026-12-29
-- Approval: On 2026-12-29 the maintainer asked to choose the project while something is created, with the name of the project at the start of its name, and approved how it works after reading it. The details that only appeared while building it wait for a review.
+- Approval: On 2026-12-29 the maintainer asked to choose the project while something is created, with the name of the project at the start of its name, and approved how it works after reading it. The maintainer approved directly on 2026-12-30, without a decision issue, the details that only appeared while building it.
 
 ## Context
 

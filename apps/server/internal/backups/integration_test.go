@@ -281,7 +281,7 @@ cd /data && mkdir -p -m 750 a/b private && echo one > a/one && echo two > a/b/tw
 head -c 3000000 /dev/urandom > a/big && echo 'with spaces' > "a/a name with spaces" && echo log > a/x.log
 mkdir dev && echo device > dev/one && chmod 2751 . && chown 999:998 . a a/one private && chown 70:70 private/secret && chmod 400 private/secret && chmod 4755 a/b/two && chmod 0000 a/b
 setfattr -n user.color -v blue a/one && setfacl -m u:1234:r a/one
-socat UNIX-LISTEN:a/socket,unlink-close=0 /dev/null & sleep 0.5; kill $!; test -S a/socket || echo no socket
+socat UNIX-LISTEN:a/socket,unlink-close=0 /dev/null 2>/dev/null & sleep 0.5; kill $!; wait $!; test -S a/socket || echo no socket
 touch -d '2020-01-02 03:04:05' a/one private/secret a/b/two
 echo filled`
 

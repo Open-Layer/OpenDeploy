@@ -1,8 +1,8 @@
 # 0038 — Choose the engine, and install it on another server
 
-- Status: Accepted, with details that wait for a review
+- Status: Accepted
 - Date: 2026-12-29
-- Approval: On 2026-12-29 the maintainer asked that the script that installs the panel asks for Docker or Podman, and that the panel installs one of them on a server that has none. The maintainer approved how it works after reading it. The details that only appeared while building it wait for a review.
+- Approval: On 2026-12-29 the maintainer asked that the script that installs the panel asks for Docker or Podman, and that the panel installs one of them on a server that has none. The maintainer approved how it works after reading it. The maintainer approved directly on 2026-12-30, without a decision issue, the details that only appeared while building it.
 
 ## Context
 

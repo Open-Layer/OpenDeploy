@@ -1,8 +1,8 @@
 # 0034 — Choose how the code is built
 
-- Status: Accepted, with details that wait for a review
+- Status: Accepted
 - Date: 2026-12-29
-- Approval: On 2026-12-29 the maintainer asked for more ways to build an application, because one that Railpack builds in another platform failed here. The maintainer approved adding Railpack, that it is the first choice for code without a Dockerfile, and that there is no other way for now. The details below were decided to do it and wait for a review.
+- Approval: On 2026-12-29 the maintainer asked for more ways to build an application, because one that Railpack builds in another platform failed here. The maintainer approved adding Railpack, that it is the first choice for code without a Dockerfile, and that there is no other way for now. The details below were decided to do it, and the maintainer approved them directly on 2026-12-30, without a decision issue.
 
 ## Context
 

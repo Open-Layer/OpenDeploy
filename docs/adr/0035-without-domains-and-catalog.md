@@ -1,8 +1,8 @@
 # 0035 — The interface without domains and catalog
 
-- Status: Accepted, with details that wait for a review
+- Status: Accepted
 - Date: 2026-12-29
-- Approval: On 2026-12-29 the maintainer asked to remove Domains and Catalog, because they do not work as wanted. They can come back later, with another design. The details below were decided to do it and wait for a review.
+- Approval: On 2026-12-29 the maintainer asked to remove Domains and Catalog, because they do not work as wanted. They can come back later, with another design. The details below were decided to do it, and the maintainer approved them directly on 2026-12-30, without a decision issue.
 
 ## Context
 

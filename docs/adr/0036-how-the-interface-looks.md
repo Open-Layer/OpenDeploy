@@ -1,8 +1,8 @@
 # 0036 — How the interface and the website look
 
-- Status: Accepted, with details that wait for a review
+- Status: Accepted
 - Date: 2026-12-29
-- Approval: On 2026-12-29 the maintainer asked to review the panel and the website against a list of what makes an interface look generated. The details below were decided to do it and wait for a review.
+- Approval: On 2026-12-29 the maintainer asked to review the panel and the website against a list of what makes an interface look generated. The details below were decided to do it, and the maintainer approved them directly on 2026-12-30, without a decision issue.
 
 ## Context
 
