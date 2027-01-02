@@ -611,9 +611,15 @@ func TestIntegrationBackupsDoNotLeaveTheirVolume(t *testing.T) {
 				t.Fatal(err)
 			}
 			panel.start(t, docker.ContainerSpec{Name: "app", Image: alpine, Command: []string{"sleep", "1800"}, Mounts: []docker.MountSpec{{Type: "volume", Source: data, Target: "/data"}}})
-			// The large file goes first, so the change comes after tar looked at the
-			// main folder and before it reads the others.
-			panel.run(t, "app", `cd /data && head -c 24000000 /dev/urandom > a-large && mkdir etc ssh service place
+			// A large file goes first, so the change comes after tar looked at the
+			// main folder and before it reads the others. The disk of the server
+			// says in which order tar finds them, and it can depend on the names.
+			panel.run(t, "app", `cd /data && : > large && mkdir etc ssh service place && n=0
+until first=$(find . -mindepth 1 -maxdepth 1 | head -n 1) && [ "${first#./large}" != "$first" ]; do
+  n=$((n + 1)) && [ $n -lt 300 ] || { echo "no large file goes first"; exit 1; }
+  : > large-$n
+done
+head -c 24000000 /dev/urandom > "$first"
 for f in etc/alpine-release ssh/config ssh/known_hosts service/users service/rsyncd.conf place/private; do echo mine > $f; done`)
 			draft := place.draft
 			draft.Name = name
@@ -653,7 +659,7 @@ for f in etc/alpine-release ssh/config ssh/known_hosts service/users service/rsy
 			}
 			close(gate.open)
 			ended := panel.ended(t, runs[0].ID)
-			copied := r.run(t, place.container, "rm -rf /look && mkdir /look && cd /look && tar -xzf "+place.at+"/"+plan.Folder+"/*/backup.tar.gz && find . ! -type d ! -name a-large -print -exec sh -c '[ -L {} ] || cat {}' \\;")
+			copied := r.run(t, place.container, "rm -rf /look && mkdir /look && cd /look && tar -xzf "+place.at+"/"+plan.Folder+"/*/backup.tar.gz && find . ! -type d ! -name 'large*' -print -exec sh -c '[ -L {} ] || cat {}' \\;")
 			t.Logf("the copy ended as %s %s %s, and has\n%s", ended.State, ended.Problem, ended.Detail, copied)
 			// tar already knew what the main folder had, so it finds the links there.
 			if link := "volumes/" + data + "/etc\n"; ended.State != store.BackupDone || !strings.Contains(copied, link) || strings.Contains(copied, "alpine-release") {

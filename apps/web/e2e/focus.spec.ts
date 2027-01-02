@@ -49,6 +49,19 @@ test('the form of a container goes to the name that is taken, in its part', asyn
   await expect(form.getByLabel('Name', { exact: true })).toBeFocused()
 })
 
+test('the form of a stack goes to the service of its domain', async ({ page }) => {
+  await refuse(page, 'stacks', 'stack.name_taken')
+  const services = ['web', 'admin'].map((name) => ({ name, image: 'nginx:1', replicas: 1, built: false, ports: [80] }))
+  await page.route('**/api/v1/servers/1/stacks/check', (route) => route.fulfill({ json: { services, removed: [], missing: [], ports: [], unset: [], disabled: [], access: [] } }))
+  await page.goto('/stacks/_new')
+  const main = page.getByRole('main')
+  await main.getByRole('textbox', { name: 'Name', exact: true }).fill('shop')
+  await main.getByLabel(/^Domain/).fill('shop.example.com')
+  await main.getByRole('textbox', { name: 'Compose file' }).fill('services: {}')
+  await main.getByRole('button', { name: 'Deploy', exact: true }).click()
+  await expect(main.getByLabel('Service of the domain')).toBeFocused()
+})
+
 test('the form of a repository goes to the name that is taken', async ({ page }) => {
   await refuse(page, 'stacks', 'stack.name_taken')
   gitea.commit('acme/focus', 'First version', { Dockerfile: 'FROM scratch\nEXPOSE 3000\n' })

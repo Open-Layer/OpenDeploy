@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
 import type { StackCheck, StackCheckService, StackRelease, StackRepository, StackSource, StackText } from '../api/schema.ts'
@@ -331,10 +332,16 @@ export function StackForm({ mode, name = '', source, state, repository, release 
     }
     const { service, port } = goalOf(known)
     const wrong = messagesOf(service === '' ? { service: 'required' } : await prepare(call, domain, port))
-    setWrongDomain(wrong)
     if (Object.keys(wrong).length === 0) {
+      setWrongDomain({})
       return true
     }
+    // The page has to show it before the focus goes there.
+    flushSync(() => {
+      setWrongDomain(wrong)
+      setWarnings([])
+      setWork(undefined)
+    })
     requestAnimationFrame(() => top.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
     return false
   }
@@ -345,8 +352,6 @@ export function StackForm({ mode, name = '', source, state, repository, release 
     const texts = { file: outside === '' ? draft.file : '', variables: draft.variables }
     try {
       if (!(await openDomain(known))) {
-        setWork(undefined)
-        setWarnings([])
         return
       }
       if (mode === 'edit') {
