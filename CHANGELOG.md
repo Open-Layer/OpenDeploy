@@ -7,6 +7,23 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2027-01-01
+
+### Added
+
+- Domains are back, with fewer steps. Write the domain while you create a container, a stack or a deployment of code, and it answers by its name without publishing a port. The first one installs the proxy by itself. HTTPS with Let's Encrypt is a box that you mark when you want it. [The guide](docs/domains.md) explains it.
+- The page of a container or a stack has its domains, and **Domains** in the menu has the ones of the whole server.
+- API: `stacks.check` says the ports of each service, and a stack can have a domain before its containers exist.
+
+### Changed
+
+- The operations of the domains are not `deprecated` anymore.
+- Restarting a server asks with a shorter text.
+
+### Fixed
+
+- A container that changed its name lost its domains.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added

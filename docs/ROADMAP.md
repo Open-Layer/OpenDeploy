@@ -23,6 +23,7 @@ Last update: 2026-12-30.
 | v1.1.0 | What the maintainer asked for after using v1.0.0 | Implemented |
 | v1.2.0 | What the maintainer asked for after using v1.1.0 | Implemented |
 | v1.3.0 | What the maintainer asked for after using v1.2.0 | Implemented |
+| v1.4.0 | What the maintainer asked for after using v1.3.0 | Implemented |
 
 ## Done before v0.1.0
 
@@ -223,7 +224,7 @@ Each box says whether everything that is built so far meets the requirement.
 - [x] Automatic Let's Encrypt certificates
 - [x] Custom certificates
 - [x] A domain for the panel itself
-- [x] Guide of the domains, in `docs/domains.md`, until v1.2.0
+- [x] Guide of the domains, in `docs/domains.md`
 - [ ] A certificate from the real Let's Encrypt, for a domain on the Internet (it was verified with Pebble, the test server of Let's Encrypt)
 
 ## v0.7.0 — Backups and restoration
@@ -352,3 +353,11 @@ The maintainer asked for these changes on 2026-12-29.
 - [x] Choosing the project while something is created, with its name at the start — [ADR 0037](adr/0037-names-inside-a-project.md)
 - [x] The script asks for Docker or Podman — [ADR 0038](adr/0038-install-the-engine.md)
 - [x] Installing Docker or Podman on another server — [ADR 0038](adr/0038-install-the-engine.md). It was tried on Debian 12, Ubuntu 22.04 and AlmaLinux 9, and not with SELinux enforcing
+
+## v1.4.0 — After using v1.3.0
+
+The maintainer asked for these changes on 2027-01-01.
+
+- [x] The domains in the interface again: while an application is created, in its page and in a list, with HTTPS only where somebody turns it on — [ADR 0039](adr/0039-domains-again.md)
+- [x] Its tests against a real Docker, and the ones of the engine against Podman too
+- [ ] A certificate from the real Let's Encrypt, for a domain on the Internet

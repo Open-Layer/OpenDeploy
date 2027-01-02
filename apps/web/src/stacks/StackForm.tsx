@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useQuery } from '../api/query.ts'
-import type { StackCheck, StackRelease, StackRepository, StackSource, StackText } from '../api/schema.ts'
+import type { StackCheck, StackCheckService, StackRelease, StackRepository, StackSource, StackText } from '../api/schema.ts'
 import { AlertIcon, CheckIcon } from '../components/icons.tsx'
 import { Button } from '../components/ui/Button.tsx'
 import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
@@ -11,6 +11,10 @@ import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { CodeEditor, type EditorHandle } from '../editor/CodeEditor.tsx'
 import { OpenFile } from '../editor/OpenFile.tsx'
+import { DomainFields, useDomainMessages, type DomainMessages } from '../domains/DomainFields.tsx'
+import { prepare } from '../domains/give.ts'
+import { fieldsFor, likelyPort, noDomain, serviceFor } from '../domains/names.ts'
+import { useServices } from '../domains/useServices.ts'
 import { acceptance } from '../git/Approval.tsx'
 import { inRepository, short } from '../git/providers.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
@@ -193,7 +197,13 @@ export function StackForm({ mode, name = '', source, state, repository, release 
   const variablesEditor = useRef<EditorHandle>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const result = useRef<HTMLDivElement>(null)
+  const top = useRef<HTMLDivElement>(null)
   const id = useId()
+  const messagesOf = useDomainMessages()
+  const [wrongDomain, setWrongDomain] = useState<DomainMessages>({})
+  const domain = draft.domain ?? noDomain
+  const named = mode === 'new' && domain.host.trim() !== ''
+  const found = useServices(named && draft.file.trim() !== '' ? { file: draft.file, variables: draft.variables } : undefined)
   /** The file of the repository that each deployment reads again. Nobody writes it here. */
   const outside = repository?.file ?? ''
 
@@ -232,6 +242,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
     // What the server said was about another text.
     setReviewed(undefined)
     setErrors(noStackErrors)
+    setWrongDomain({})
   }
 
   const show = () => requestAnimationFrame(() => result.current?.scrollIntoView({ block: 'nearest' }))
@@ -304,15 +315,50 @@ export function StackForm({ mode, name = '', source, state, repository, release 
     }
   }
 
+  /** The service and the port that the domain goes to, as the server read the file. */
+  const goalOf = (known: readonly StackCheckService[]) => {
+    const service = serviceFor(known, domain.service)
+    return { service: service?.name ?? '', port: domain.port ?? likelyPort(service?.ports ?? []) }
+  }
+
+  const services = reviewed?.check.services ?? found
+  const goal = goalOf(services)
+
+  /** Gets the server ready for the domain, before the stack exists. It returns whether the stack can go on. */
+  const openDomain = async (known: readonly StackCheckService[]): Promise<boolean> => {
+    if (!named) {
+      return true
+    }
+    const { service, port } = goalOf(known)
+    const wrong = messagesOf(service === '' ? { service: 'required' } : await prepare(call, domain, port))
+    setWrongDomain(wrong)
+    if (Object.keys(wrong).length === 0) {
+      return true
+    }
+    requestAnimationFrame(() => top.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+    return false
+  }
+
   /** What to accept is the access of a file that the person does not write here. */
-  const deploy = async (imports: boolean, accepted?: StackCheck) => {
+  const deploy = async (imports: boolean, known: readonly StackCheckService[], accepted?: StackCheck) => {
     setWork('deploying')
     const texts = { file: outside === '' ? draft.file : '', variables: draft.variables }
     try {
+      if (!(await openDomain(known))) {
+        setWork(undefined)
+        setWarnings([])
+        return
+      }
       if (mode === 'edit') {
         await call('stacksUpdate', { path: { name }, body: { ...texts, pull, recreate, ...(accepted ? acceptance(accepted) : {}) } })
       } else {
         await call('stacksCreate', { body: { ...texts, name: called, import: imports, ...(mode === 'new' && project ? { project: project.id } : {}) } })
+      }
+      if (named) {
+        // The stack works without it, and its page can add it.
+        const { service, port } = goalOf(known)
+        const fields = fieldsFor({ kind: 'service', stack: called, service }, domain, port)
+        await call('domainsCreate', { body: fields }).catch((error: unknown) => toast.failure(error, t('domains.notAdded', { name: fields.host })))
       }
       reset()
       toast.success(t('stacks.form.started', { name: called }))
@@ -366,7 +412,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
       setWork(undefined)
       return
     }
-    await deploy(mode === 'import')
+    await deploy(mode === 'import', check.services)
   }
 
   const load = (text: StackText) => edit({ file: text.file, variables: text.variables, base: source?.last.at ?? '' })
@@ -399,7 +445,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
       <div className={cx('grid grid-cols-1 items-start gap-6', beside && 'lg:grid-cols-[minmax(0,1fr)_21rem]')}>
         <div className="flex min-w-0 flex-col gap-5">
           {mode === 'new' && (
-            <div className="grid max-w-3xl grid-cols-1 items-start gap-5 sm:grid-cols-2">
+            <div ref={top} className="grid max-w-3xl grid-cols-1 items-start gap-5 sm:grid-cols-2">
               <ProjectPicker
                 projects={projects}
                 value={project ? String(project.id) : ''}
@@ -419,6 +465,14 @@ export function StackForm({ mode, name = '', source, state, repository, release 
                 error={errors.name}
                 help={t('stacks.form.nameHelp')}
                 maxLength={63}
+              />
+              <DomainFields
+                draft={domain}
+                onChange={(part) => edit({ domain: { ...domain, ...part } })}
+                messages={wrongDomain}
+                port={goal.port}
+                services={services.map((service) => service.name)}
+                service={goal.service}
               />
             </div>
           )}
@@ -447,7 +501,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
                 invalid={errors.file.length > 0}
                 describedBy={errors.file.length > 0 ? `${id}-file` : undefined}
                 // The rest of the page and the buttons fit in the screen with it.
-                className={cx('min-h-72', mode === 'new' ? 'h-[calc(100dvh-32rem)]' : 'h-[calc(100dvh-29.5rem)]')}
+                className={cx('min-h-72', mode === 'new' ? 'h-[calc(100dvh-37.5rem)]' : 'h-[calc(100dvh-29.5rem)]')}
                 handle={fileEditor}
                 aside={
                   <>
@@ -514,7 +568,7 @@ export function StackForm({ mode, name = '', source, state, repository, release 
           <Button onClick={() => setWarnings([])} data-autofocus>
             {t('common.cancel')}
           </Button>
-          <Button variant={removes ? 'danger' : 'primary'} disabled={work !== undefined} onClick={() => void deploy(importing, repository?.file ? reviewed?.check : undefined)}>
+          <Button variant={removes ? 'danger' : 'primary'} disabled={work !== undefined} onClick={() => void deploy(importing, reviewed?.check.services ?? [], repository?.file ? reviewed?.check : undefined)}>
             {t(work === 'deploying' ? 'stacks.form.deploying' : importing && mode === 'new' ? 'stacks.confirm.submitImport' : 'stacks.confirm.submit')}
           </Button>
         </ModalFooter>

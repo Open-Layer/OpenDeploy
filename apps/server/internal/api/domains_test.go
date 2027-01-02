@@ -136,6 +136,29 @@ func TestWhyTheProxyDoesNotStart(t *testing.T) {
 	}
 }
 
+// The domain of a container goes with it when somebody changes its name.
+func TestAContainerKeepsItsDomains(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "oscar", rbac.Operator)
+	p.engine.Pulled = []string{"nginx:1"}
+	p.engine.Add(docker.Container{Name: "web", State: docker.StateRunning, Spec: docker.ContainerSpec{Image: "nginx:1", Networks: []string{"web"}}, Networks: []docker.ContainerNetwork{{Name: "web"}}})
+	if got := p.do("PUT", here+"/proxy", ProxySettings{}, admin); got.Code != http.StatusOK {
+		t.Fatalf("%d %s", got.Code, got.Body)
+	}
+	if got := p.do("POST", here+"/domains", DomainFields{Host: "web.example.com", Kind: "container", Container: "web", Port: 80, TLS: "none"}, operator); got.Code != http.StatusCreated {
+		t.Fatalf("%d %s", got.Code, got.Body)
+	}
+	if got := p.do("PUT", here+"/containers/web", ContainerConfig{Name: "front", Image: "nginx:1", Networks: []string{"web"}}, operator); got.Code != http.StatusOK {
+		t.Fatalf("another name: %d %s", got.Code, got.Body)
+	}
+	var list []Domain
+	p.do("GET", here+"/domains", nil, operator).decode(t, &list)
+	if len(list) != 1 || list[0].Container != "front" || list[0].Problem != "" {
+		t.Errorf("the domains are %+v", list)
+	}
+}
+
 // Another stack with the same name is not the application that had the domain.
 func TestAStackTakesItsDomainsWithIt(t *testing.T) {
 	p := newPanel(t)

@@ -29,6 +29,7 @@ import { useToast } from '../components/ui/Toast.tsx'
 import { ContainerBackups } from '../containers/ContainerBackups.tsx'
 import { containerPath } from '../containers/ContainerCard.tsx'
 import { ContainerForm } from '../containers/ContainerForm.tsx'
+import { ContainerDomains } from '../domains/AppDomains.tsx'
 import { controlsFor, DeleteContainer, portText, StateBadges, useControls, type Control } from '../containers/controls.tsx'
 import { LogView } from '../containers/LogView.tsx'
 import { StatsView } from '../containers/StatsView.tsx'
@@ -144,6 +145,8 @@ function Overview({ container }: { container: ContainerDetail }) {
           </p>
         </div>
       )}
+      {/* A container of a stack has the domains of its service, in the page of the stack. */}
+      {container.stack === '' && !container.self && <ContainerDomains name={container.name} />}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
           <Section title={t('containers.detail.state')}>

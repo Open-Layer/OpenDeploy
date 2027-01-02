@@ -25,7 +25,7 @@ import { useServers } from '../servers/ServersProvider.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 
 /** The permissions of what only the API has. */
-const withoutPage: ReadonlySet<string> = new Set<Permission>(['domains.manage', 'templates.manage'])
+const withoutPage: ReadonlySet<string> = new Set<Permission>(['templates.manage'])
 
 /** The name that the panel shows for a user. */
 function nameOf(user: User): string {

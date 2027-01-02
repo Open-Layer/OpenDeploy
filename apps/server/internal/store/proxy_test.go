@@ -90,6 +90,20 @@ func TestDomains(t *testing.T) {
 		}
 	}
 
+	for server, host := range map[int64]string{LocalServer: "blog.example.com", other.ID: "blog.example.com"} {
+		if _, err := s.SetDomain(ctx, Domain{Server: server, Host: host, Kind: "container", Container: "blog", Port: 80, TLS: "none"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if renamed, err := s.RenameDomainContainer(ctx, other.ID, "blog", "news"); err != nil || renamed != 1 {
+		t.Errorf("renamed %d, %v", renamed, err)
+	}
+	if list, err := s.Domains(ctx, LocalServer); err != nil || len(list) != 2 || list[0].Container != "blog" {
+		t.Errorf("the container of another server has another name: %+v, %v", list, err)
+	} else if err := s.DeleteDomain(ctx, LocalServer, list[0].ID); err != nil {
+		t.Error(err)
+	}
+
 	if deleted, err := s.DeleteStackDomains(ctx, other.ID, "shop"); err != nil || deleted != 1 {
 		t.Errorf("deleted %d, %v", deleted, err)
 	}

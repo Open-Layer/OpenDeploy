@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -60,7 +61,7 @@ func TestStacks(t *testing.T) {
 	var check StackCheck
 	got := p.do("POST", here+"/stacks/check", draft, operator)
 	got.decode(t, &check)
-	if got.Code != http.StatusOK || len(check.Services) != 2 || check.Services[1] != (StackCheckService{Name: "web", Image: "nginx:1", Replicas: 1}) ||
+	if got.Code != http.StatusOK || len(check.Services) != 2 || !reflect.DeepEqual(check.Services[1], StackCheckService{Name: "web", Image: "nginx:1", Replicas: 1, Ports: []uint16{}}) ||
 		!slices.Equal(check.Missing, []string{"postgres:17"}) || len(check.Unset) != 0 {
 		t.Fatalf("check: %d %s", got.Code, got.Body)
 	}
@@ -418,6 +419,25 @@ func TestDeletingWhatHasAccessToTheServer(t *testing.T) {
 	} {
 		if got := p.do(request[0], request[1], nil, admin); got.Code != http.StatusNoContent {
 			t.Errorf("%s %s, by an administrator: %d %s", request[0], request[1], got.Code, got.Body)
+		}
+	}
+}
+
+func TestTheCheckOfAStackSaysThePortsOfItsContainers(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	for ports, want := range map[string][]uint16{
+		"ports: [\"8080:80\", \"443\"]":                         {80, 443},
+		"expose: [\"3000\", \"9000/udp\"]":                      {3000},
+		"ports: [\"8080:80\", \"53:53/udp\"], expose: [80, 81]": {80, 81},
+		"expose: [\"8000-8002\"]":                               {8000, 8001, 8002},
+		"restart: always":                                       {},
+	} {
+		var check StackCheck
+		got := p.do("POST", here+"/stacks/check", StackDraft{Name: "shop", File: "services:\n  web: {image: nginx:1, " + ports + "}\n"}, admin)
+		got.decode(t, &check)
+		if got.Code != http.StatusOK || len(check.Services) != 1 || check.Services[0].Ports == nil || !slices.Equal(check.Services[0].Ports, want) {
+			t.Errorf("%s: %d %s, want %v", ports, got.Code, got.Body, want)
 		}
 	}
 }

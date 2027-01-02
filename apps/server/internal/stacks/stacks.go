@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -196,6 +197,8 @@ type CheckedService struct {
 	Image    string
 	Built    bool
 	Replicas int
+	// Ports are the TCP ones of its containers that the text names.
+	Ports []uint16
 }
 
 func notFound() error {
@@ -502,6 +505,7 @@ func (s *Service) Check(ctx context.Context, request Request, options docker.Cha
 		if checked.Built = w.builds(service.Name); checked.Built {
 			checked.Image = ""
 		}
+		checked.Ports = innerPorts(service)
 		out.Services = append(out.Services, checked)
 	}
 	for _, image := range plan.Missing {
@@ -515,6 +519,27 @@ func (s *Service) Check(ctx context.Context, request Request, options docker.Cha
 	}
 	out.Ports = takenPorts(w.stack.Spec, used)
 	return out, nil
+}
+
+// innerPorts returns the TCP ports of the containers of a service that its text
+// names, in order: the ones that it publishes, and then the others.
+func innerPorts(service docker.StackService) []uint16 {
+	var out []uint16
+	add := func(port uint16, protocol string) {
+		if (protocol == "" || protocol == "tcp") && !slices.Contains(out, port) {
+			out = append(out, port)
+		}
+	}
+	for _, port := range service.Container.Ports {
+		add(port.ContainerPort, port.Protocol)
+	}
+	for _, text := range service.Expose {
+		number, protocol, _ := strings.Cut(text, "/")
+		if port, err := strconv.ParseUint(number, 10, 16); err == nil {
+			add(uint16(port), protocol)
+		}
+	}
+	return out
 }
 
 // takenPorts returns the ports of the services that somebody else uses now. The

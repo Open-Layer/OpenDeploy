@@ -31,7 +31,7 @@ A.
 
 ## Consequences
 
-- The panel stops with its own server, and comes back with it: it has a restart policy. The containers that do not start always stay stopped, and the panel says it before.
+- The panel stops with its own server, and comes back with it: it has a restart policy. The containers that do not start always stay stopped, and [the guide of the servers](../servers.md#restart-a-server) says it.
 - The first time, the server needs the Internet to build the image.
 - The panel answers as soon as the system accepts, and cleans up later: the server ends its programs at once, and with them the answer.
 - When the system accepts, the panel does not know whether the server comes back. One of the others appears without connection until it does.

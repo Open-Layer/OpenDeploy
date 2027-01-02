@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import type { DomainDraft } from '../domains/names.ts'
 
 /** What a person is writing for a stack. */
 export interface StackDraft {
@@ -10,6 +11,8 @@ export interface StackDraft {
   variables: string
   /** When the text that it started from was written. It is empty for a new stack. */
   base: string
+  /** The domain that a new stack gets. */
+  domain?: DomainDraft
 }
 
 const DraftsContext = createContext<Map<string, StackDraft> | null>(null)

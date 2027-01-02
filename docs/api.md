@@ -94,18 +94,14 @@ The terminal is a WebSocket. The contract explains its messages in the operation
 
 ## What only the API has
 
-The domains and the templates of applications are not in the interface ([ADR 0035](adr/0035-without-domains-and-catalog.md)). Their operations work as before, and the contract marks them as `deprecated`: do not start to use them.
+The templates of applications are not in the interface ([ADR 0035](adr/0035-without-domains-and-catalog.md)). Their operations work as before, and the contract marks them as `deprecated`: do not start to use them.
 
-A server that had domains still answers at them, and their certificates renew themselves. An administrator can see them:
-
-```bash
-curl -H "Authorization: Bearer $TOKEN" https://panel.example.com:9700/api/v1/servers/1/domains
-```
-
-This turns the proxy of the server off, and its domains stop to answer:
+The interface has [the domains](domains.md) with what most people need. Only the API can do the rest: bring a certificate, use another authority or other ports, give a domain to the panel, or send a domain to another one. This sends `www.example.com` to `example.com`:
 
 ```bash
-curl -X DELETE -H "Authorization: Bearer $TOKEN" https://panel.example.com:9700/api/v1/servers/1/proxy
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"host": "www.example.com", "kind": "redirect", "redirect": "example.com", "tls": "automatic"}' \
+  https://panel.example.com:9700/api/v1/servers/1/domains
 ```
 
 ## What does not change

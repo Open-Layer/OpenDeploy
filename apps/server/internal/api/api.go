@@ -39,7 +39,7 @@ const (
 	HooksPath = BasePath + "/hooks/git/"
 	// ContractVersion is the version of the API in its contract. It changes
 	// with the releases of the panel, and not with each build.
-	ContractVersion = "1.3.0"
+	ContractVersion = "1.4.0"
 	// SessionCookie is the name of the cookie of the session. The prefix
 	// makes browsers refuse it unless it is secure, has no domain and its
 	// path is the root.
@@ -171,7 +171,7 @@ func New(deps Dependencies) *spec.Registry {
 		{Name: tagRegistries, Description: "The registries that the images come from, and their credentials."},
 		{Name: tagGit, Description: "The accounts of GitHub, GitLab and Gitea, and the repositories that the stacks come from."},
 		{Name: tagCode, Description: "The code of the applications that are not in a repository: somebody uploads it."},
-		{Name: tagDomains, Deprecated: true, Description: "The proxy of a server, the domains of its applications, and their certificates, which the interface does not have."},
+		{Name: tagDomains, Description: "The proxy of a server, the domains of its applications, and their certificates."},
 		{Name: tagBackups, Description: "The copies of the data of a server, the places where they go, and how they come back. They are not encrypted."},
 		{Name: tagAlerts, Description: "The problems that the panel finds, and the health checks: the pages and the ports that it visits again and again."},
 		{Name: tagNotifications, Description: "Who receives the alerts, by email, through Telegram, or with a webhook."},

@@ -3,7 +3,7 @@ import { expect, test } from './support.ts'
 // The layout, on a computer and on a phone. This file runs once for each.
 
 const pages = [
-  ...['/', '/projects', '/projects/99', '/stacks', '/stacks/_new', '/containers', '/images', '/images/updates', '/volumes', '/networks', '/networks/ports', '/backups', '/sandboxes', '/checks', '/system'],
+  ...['/', '/projects', '/projects/99', '/stacks', '/stacks/_new', '/domains', '/containers', '/images', '/images/updates', '/volumes', '/networks', '/networks/ports', '/backups', '/sandboxes', '/checks', '/system'],
   ...['/alerts', '/registries', '/git', '/servers', '/notifications', '/notifications/alerts', '/users', '/audit', '/settings', '/agents', '/api-docs', '/no-such-page'],
 ]
 

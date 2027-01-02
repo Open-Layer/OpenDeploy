@@ -11,6 +11,7 @@ import {
   ContainersIcon,
   DashboardIcon,
   GitIcon,
+  GlobeIcon,
   ImagesIcon,
   NetworksIcon,
   PodsIcon,
@@ -60,6 +61,7 @@ const pods: Section = { path: '/pods', label: 'nav.pods', icon: PodsIcon, permis
 const applications: readonly Section[] = [
   { path: '/projects', label: 'nav.projects', icon: ProjectsIcon, permission: 'resources.read' },
   { path: '/stacks', label: 'nav.stacks', icon: StacksIcon, permission: 'resources.read' },
+  { path: '/domains', label: 'nav.domains', icon: GlobeIcon, permission: 'resources.read' },
   { path: '/backups', label: 'nav.backups', icon: BackupsIcon, permission: 'resources.read' },
   { path: '/sandboxes', label: 'nav.sandboxes', icon: SandboxesIcon, permission: 'sandboxes.use' },
 ]

@@ -30,6 +30,7 @@ const ChecksPage = page(() => import('./pages/ChecksPage.tsx').then((file) => fi
 const ContainerPage = page(() => import('./pages/ContainerPage.tsx').then((file) => file.ContainerPage))
 const ContainersPage = page(() => import('./pages/ContainersPage.tsx').then((file) => file.ContainersPage))
 const DashboardPage = page(() => import('./pages/DashboardPage.tsx').then((file) => file.DashboardPage))
+const DomainsPage = page(() => import('./pages/DomainsPage.tsx').then((file) => file.DomainsPage))
 const GitPage = page(() => import('./pages/GitPage.tsx').then((file) => file.GitPage))
 const ImagesPage = page(() => import('./pages/ImagesPage.tsx').then((file) => file.ImagesPage))
 const NetworksPage = page(() => import('./pages/NetworksPage.tsx').then((file) => file.NetworksPage))
@@ -56,6 +57,7 @@ const serverPages: Record<string, () => ReactNode> = {
   '/checks': () => <ChecksPage />,
   '/projects': () => <ProjectsPage />,
   '/stacks': () => <StacksPage />,
+  '/domains': () => <DomainsPage />,
   '/backups': () => <BackupsPage />,
   '/containers': () => <ContainersPage />,
   '/images': () => <ImagesPage />,

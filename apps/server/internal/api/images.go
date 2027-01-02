@@ -78,7 +78,7 @@ type imageInput struct {
 }
 
 // list returns the values of a list, and never null.
-func list(values []string) []string { return append([]string{}, values...) }
+func list[T any](values []T) []T { return append([]T{}, values...) }
 
 // labels returns the names and values that people wrote. The values are only
 // for who can see secrets: some programs read their passwords from there.

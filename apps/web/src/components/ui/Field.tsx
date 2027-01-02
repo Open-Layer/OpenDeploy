@@ -202,17 +202,19 @@ export function SelectField<Value extends string>({
 interface CheckFieldProps extends Omit<ComponentProps<'input'>, 'id' | 'type'> {
   label: string
   help?: ReactNode
+  error?: string
 }
 
 /** A choice between yes and no. */
-export function CheckField({ label, help, className, ...props }: CheckFieldProps) {
+export function CheckField({ label, help, error, className, ...props }: CheckFieldProps) {
   const id = useId()
   return (
     <div className="flex gap-3">
       <input
         id={id}
         type="checkbox"
-        aria-describedby={help ? `${id}-help` : undefined}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, help, error)}
         className={cx('mt-0.5 size-4 shrink-0 cursor-pointer accent-accent', className)}
         {...props}
       />
@@ -220,10 +222,16 @@ export function CheckField({ label, help, className, ...props }: CheckFieldProps
         <label htmlFor={id} className="cursor-pointer text-sm font-medium text-ink">
           {label}
         </label>
-        {help && (
-          <p id={`${id}-help`} className="text-sm text-muted">
-            {help}
+        {error ? (
+          <p id={`${id}-error`} className="text-sm text-danger">
+            {error}
           </p>
+        ) : (
+          help && (
+            <p id={`${id}-help`} className="text-sm text-muted">
+              {help}
+            </p>
+          )
         )}
       </div>
     </div>

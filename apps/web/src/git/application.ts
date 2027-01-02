@@ -58,13 +58,16 @@ export function readPort(text: string): number | undefined {
   return port >= 1 && port <= 65535 ? port : undefined
 }
 
+/** The name of the service of the file that the panel writes. */
+export const appService = 'app'
+
 export interface Application {
   /** The port where it listens. Without one, nobody enters it. */
   port: number | undefined
-  /** The port of the server that takes to it. */
-  hostPort: number
+  /** The port of the server that takes to it. Without one, only a domain does. */
+  hostPort?: number
   /** The address of the server where that port is. */
-  hostIp: string
+  hostIp?: string
 }
 
 /**
@@ -74,11 +77,11 @@ export interface Application {
  * With init, an application that does not listen to the signals of Docker
  * also stops at once, so a deployment does not wait for it.
  */
-export function composeFor({ port, hostPort, hostIp }: Application): string {
-  const lines = ['services:', '  app:', '    build: .', '    init: true', '    restart: unless-stopped', '    env_file: .env']
+export function composeFor({ port, hostPort, hostIp = everybody }: Application): string {
+  const lines = ['services:', `  ${appService}:`, '    build: .', '    init: true', '    restart: unless-stopped', '    env_file: .env']
   if (port !== undefined) {
     const address = hostIp === everybody ? '' : `${hostIp.includes(':') && !hostIp.startsWith('[') ? `[${hostIp}]` : hostIp}:`
-    lines.push('    environment:', `      PORT: "${port}"`, '    ports:', `      - "${address}${hostPort}:${port}"`)
+    lines.push('    environment:', `      PORT: "${port}"`, ...(hostPort === undefined ? ['    expose:', `      - "${port}"`] : ['    ports:', `      - "${address}${hostPort}:${port}"`]))
   }
   return `${lines.join('\n')}\n`
 }

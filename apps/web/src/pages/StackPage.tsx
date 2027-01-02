@@ -14,6 +14,9 @@ import { containerPath } from '../containers/ContainerCard.tsx'
 import { portText, StateBadges } from '../containers/controls.tsx'
 import { exitCodeOf } from '../containers/status.ts'
 import { useRefreshOn } from '../docker/EngineEvents.tsx'
+import { AppDomains, domainsOf } from '../domains/AppDomains.tsx'
+import { addressOfDomain } from '../domains/names.ts'
+import { useDomains } from '../domains/state.tsx'
 import { CodeIcon, useTaken } from '../git/controls.tsx'
 import { DeployForm } from '../git/DeployForm.tsx'
 import { acceptance, Approval, needsApproval } from '../git/Approval.tsx'
@@ -88,8 +91,8 @@ function isLocal(address: string): boolean {
   return address.startsWith('127.') || address === '::1' || address === 'localhost'
 }
 
-/** What the file of the stack says about its application, and how to open it. */
-function About({ stack }: { stack: StackDetail }) {
+/** What the file of the stack says about its application, and how to open it: by its domains, or by a port without them. */
+function About({ stack, domains }: { stack: StackDetail; domains: readonly { host: string; address: string }[] }) {
   const { t, locale } = useI18n()
   const { server } = useServer()
   if (stack.deployedAt === null) {
@@ -100,13 +103,14 @@ function About({ stack }: { stack: StackDetail }) {
   const [only, ...others] = new Set(published.map((port) => port.hostPort).filter((port) => port !== 0))
   const guess = stack.repository && only !== undefined && others.length === 0 ? [{ scheme: 'http' as const, port: only }] : []
   const { title, after, pages } = stack.about ?? { title: '', after: { en: '', es: '' }, pages: guess }
-  const shown = pages.flatMap((page) => {
+  const shown = (domains.length > 0 ? [] : pages).flatMap((page) => {
     const ports = published.filter((port) => port.hostPort === page.port)
     // A server that stopped its containers has nothing to open.
     return ports.length === 0 ? [] : [{ ...page, local: ports.every((port) => isLocal(port.hostIp)) }]
   })
   const text = textIn(locale, after)
-  if (text === '' && shown.length === 0) {
+  const named = stack.repository || stack.about ? domains : []
+  if (text === '' && shown.length + named.length === 0) {
     return null
   }
   // The browser reaches the server of the panel, because it shows this page.
@@ -117,6 +121,14 @@ function About({ stack }: { stack: StackDetail }) {
     <Section title={title || t('stacks.about.title')}>
       <div className="flex flex-col gap-3">
         {text !== '' && <p className="text-sm break-words text-ink">{text}</p>}
+        {named.map(({ host: name, address }) => (
+          <div key={name}>
+            <LinkButton variant="primary" size="sm" href={address}>
+              <LinkIcon className="size-4" />
+              {named.length > 1 ? t('domains.open', { name }) : t('stacks.about.open')}
+            </LinkButton>
+          </div>
+        ))}
         {shown.map(({ scheme, port, local }) =>
           local && !here ? (
             <p key={port} className="text-sm text-muted">
@@ -151,13 +163,21 @@ function NameList({ names, empty }: { names: readonly string[]; empty: string })
   )
 }
 
-function Overview({ stack, deployment }: { stack: StackDetail; deployment: ReactNode }) {
+function Overview({ stack, deployment, deploying }: { stack: StackDetail; deployment: ReactNode; deploying: boolean }) {
   const { t } = useI18n()
+  const query = useDomains()
+  const app = { stack: stack.name }
+  // One that does not answer opens nothing.
+  const open = domainsOf(app, query.data?.domains).flatMap((domain) => {
+    const address = query.data?.proxy.on && domain.problem === '' ? addressOfDomain(domain, query.data.proxy) : undefined
+    return address === undefined ? [] : [{ host: domain.host, address }]
+  })
   const members = [...stack.members].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
   return (
     <div className="flex flex-col gap-4">
       {deployment}
-      <About stack={stack} />
+      <About stack={stack} domains={open} />
+      {!stack.self && <AppDomains app={app} query={query} deploying={deploying} adds={stack.members.length > 0} />}
       <Section title={t('stacks.members')}>
         {members.length === 0 ? (
           <p className="text-sm text-muted">{t('stacks.noMembers')}</p>
@@ -352,6 +372,7 @@ export function StackPage({ name, tab }: { name: string; tab?: string }) {
       ) : (
         <Overview
           stack={stack}
+          deploying={deploying}
           deployment={
             deployment && (
               <DeploymentCard

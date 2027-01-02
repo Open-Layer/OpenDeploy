@@ -516,6 +516,65 @@ func TestAnApplicationThatGetsAccessLater(t *testing.T) {
 	f.wanted(t, func(spec docker.ProxySpec) bool { return strings.Contains(string(spec.Config), "blog:80") })
 }
 
+// A stack has its containers some time after somebody creates it with a domain.
+func TestAStackWithoutContainersYet(t *testing.T) {
+	f, ctx := on(t), t.Context()
+	draft := Draft{Host: "new.example.com", Kind: KindService, Stack: "new", Service: "app", Port: 80, TLS: TLSNone}
+	if _, err := f.SetDomain(ctx, 0, draft, false); err == nil {
+		t.Error("a stack that does not exist has a domain")
+	} else if code, _ := problemOf(err); code != "domain.target_missing" {
+		t.Errorf("a stack that does not exist: %v", err)
+	}
+	if _, err := f.db.CreateStack(ctx, store.LocalServer, "new", "services: {}", ""); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := f.SetDomain(ctx, 0, draft, false); err != nil || d.Problem != docker.PlaceMissing {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	app := docker.Container{Name: "new-app-1", State: docker.StateRunning, Project: "new", Service: "app", Networks: in("new_default")}
+	f.engine.Add(app)
+	f.engine.Emit(docker.Event{Type: "container", Action: "start"})
+	proxy := f.wanted(t, func(spec docker.ProxySpec) bool { return strings.Contains(string(spec.Config), "new-app-1:80") })
+	if !slices.Equal(proxy.Networks, []string{"new_default"}) {
+		t.Errorf("the proxy is in %v", proxy.Networks)
+	}
+
+	// The access that its containers bring still needs somebody who can give it.
+	strong := app
+	strong.Name, strong.Service, strong.HostAccess = "new-root-1", "root", []string{docker.HostPrivileged}
+	draft.Host, draft.Service = "root.example.com", "root"
+	if _, err := f.SetDomain(ctx, 0, draft, false); err != nil {
+		t.Fatal(err)
+	}
+	f.engine.Add(strong)
+	f.engine.Emit(docker.Event{Type: "container", Action: "start"})
+	list, err := f.Domains(ctx)
+	if err != nil || len(list) != 2 || list[1].Problem != NotAllowed {
+		t.Errorf("%+v, %v", list, err)
+	}
+	if last := f.wanted(t, func(spec docker.ProxySpec) bool { return strings.Contains(string(spec.Config), "root.example.com") }); strings.Contains(string(last.Config), "new-root-1") {
+		t.Errorf("the proxy sends visits to an application with access:\n%s", last.Config)
+	}
+}
+
+func TestAContainerWithAnotherName(t *testing.T) {
+	f, ctx := on(t), t.Context()
+	if _, err := f.SetDomain(ctx, 0, Draft{Host: "blog.example.com", Kind: KindContainer, Container: "blog", Port: 80, TLS: TLSNone}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.engine.RemoveContainer(ctx, "blog", docker.RemoveOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.engine.Add(docker.Container{Name: "news", State: docker.StateRunning, Networks: in("blog")})
+	if err := f.RenameContainer(ctx, "blog", "news"); err != nil {
+		t.Fatal(err)
+	}
+	f.wanted(t, func(spec docker.ProxySpec) bool { return strings.Contains(string(spec.Config), "news:80") })
+	if list, err := f.Domains(ctx); err != nil || len(list) != 1 || list[0].Container != "news" || list[0].Problem != "" {
+		t.Errorf("%+v, %v", list, err)
+	}
+}
+
 func TestAStackThatIsGone(t *testing.T) {
 	f, ctx := on(t), t.Context()
 	if _, err := f.SetDomain(ctx, 0, web("shop.example.com"), true); err != nil {

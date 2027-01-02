@@ -85,7 +85,7 @@ It needs also the Buildx plugin, and 2 GB of free disk for the build. Run these 
 1. Write the settings of this server. The panel is not root: it uses the Docker socket through the group of the socket, and the number of that group is different on each server. `OPENDEPLOY_VERSION` is the version of the source code. It names the image, so an upgrade does not replace the image of the version that works.
 
    ```bash
-   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=1.3.0\n' "$(stat -c %g /var/run/docker.sock)" > .env
+   printf 'DOCKER_GID=%s\nOPENDEPLOY_BIND=127.0.0.1\nOPENDEPLOY_VERSION=1.4.0\n' "$(stat -c %g /var/run/docker.sock)" > .env
    ```
 
 2. Build the image and start the panel. The first build takes a few minutes, because it compiles SQLite.
@@ -122,10 +122,10 @@ These are for the user that will have the containers, without root. For the ones
    systemctl --user enable --now podman.socket
    ```
 
-2. Download the image, and give it the name that the file has. To build it, run `podman build --build-arg VERSION=1.3.0 --file deploy/Dockerfile --tag opendeploy:1.3.0 .` in the root of the source code.
+2. Download the image, and give it the name that the file has. To build it, run `podman build --build-arg VERSION=1.4.0 --file deploy/Dockerfile --tag opendeploy:1.4.0 .` in the root of the source code.
 
    ```bash
-   podman pull ghcr.io/open-layer/opendeploy:1.3.0 && podman tag ghcr.io/open-layer/opendeploy:1.3.0 localhost/opendeploy:1.3.0
+   podman pull ghcr.io/open-layer/opendeploy:1.4.0 && podman tag ghcr.io/open-layer/opendeploy:1.4.0 localhost/opendeploy:1.4.0
    ```
 
 3. Give the file to systemd and start the panel. It starts with the server from then on.
@@ -398,7 +398,7 @@ Remove its data too. This cannot be undone:
 docker compose down --volumes
 ```
 
-If the server had domains with v1.2.0 or before, their proxy is another container, `opendeploy-proxy`, and it goes on without the panel. To remove it too, [turn it off with the API](../docs/api.md#what-only-the-api-has) before. If the panel has a domain, the proxy is in its network, and `down` cannot delete that network while it is there.
+If the server has [domains](../docs/domains.md), their proxy is another container, `opendeploy-proxy`, and it goes on without the panel. To remove it too, turn it off before, in the menu of **Domains**. If the panel has a domain, the proxy is in its network, and `down` cannot delete that network while it is there.
 
 ## When something does not work
 

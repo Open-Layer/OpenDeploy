@@ -133,7 +133,7 @@ test('the page shows what each role can do', async ({ page }) => {
   await page.goto('/users')
   const table = page.getByRole('table')
   await expect(table.getByRole('columnheader')).toHaveText(['Permission', 'Administrator', 'Operator', 'Viewer'])
-  await expect(table.getByRole('row')).toHaveCount(permissions.length - 1)
+  await expect(table.getByRole('row')).toHaveCount(permissions.length)
 
   // Each cell has a mark for the eye and a word for a screen reader.
   const terminal = table.getByRole('row', { name: /Use the interactive terminal/ })
@@ -142,6 +142,8 @@ test('the page shows what each role can do', async ({ page }) => {
   await expect(servers.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
   const users = table.getByRole('row', { name: /Manage users and roles/ })
   await expect(users.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
+  const domains = table.getByRole('row', { name: /Manage domains/ })
+  await expect(domains.getByRole('cell')).toHaveText([/Yes$/, /Yes$/, /No$/])
   const audit = table.getByRole('row', { name: /See the audit log/ })
   await expect(audit.getByRole('cell')).toHaveText([/Yes$/, /No$/, /No$/])
 })
