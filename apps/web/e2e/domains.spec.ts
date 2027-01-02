@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { docker, image, needImage, removeContainers, removeStacks, runIn, testLabels, testName } from './docker.ts'
-import { dockerHost, expect, test } from './support.ts'
+import { dockerHost, expect, newAgent, test } from './support.ts'
 
 // The domains of the applications, against a real Docker: several containers
 // answer by their names, and none of them publishes a port. The certificates of
@@ -210,4 +210,18 @@ test('the domains stay when the proxy is off, and answer again after it', async 
   await page.getByRole('button', { name: 'Turn on' }).click()
   await expect(page.getByText('The proxy is off, so no domain answers.')).toBeHidden({ timeout: 60_000 })
   await answers(nameOf(first), `it is ${first}`)
+})
+
+test('an agent gives a name to an application, and takes it to another one', async ({ page }) => {
+  await page.goto('/')
+  const agent = await newAgent(page, { name: run, scope: 'operator' })
+  const host = nameOf(`${run}-agent`)
+  const wanted = { host, kind: 'container', container: first, port: 80, tls: 'none' }
+  const { id } = JSON.parse(await agent.done('add_domain', wanted)) as { id: number }
+  await answers(host, `it is ${first}`)
+  await agent.done('update_domain', { ...wanted, id, container: second })
+  await answers(host, `it is ${second}`)
+  expect(await agent.done('list_domains')).toContain(host)
+  await agent.done('delete_domain', { id })
+  await expect(async () => expect(await ask(host)).not.toContain('it is')).toPass({ timeout: 20_000 })
 })

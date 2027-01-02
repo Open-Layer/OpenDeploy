@@ -39,6 +39,9 @@ type NewToken struct {
 	Scope string
 	// Server is the only one that it reaches, or zero.
 	Server int64
+	// Restart lets a token with the scope of an operator restart a whole server.
+	// Only an administrator can give it.
+	Restart bool
 	// Days is how long it lives, or zero for one that does not end.
 	Days int
 }
@@ -66,6 +69,9 @@ func (s *Service) CreateToken(ctx context.Context, in NewToken) (text string, to
 	if in.Scope != ScopeAll && in.Scope != ScopeSandboxes && in.Scope != string(rbac.Operator) && in.Scope != string(rbac.Viewer) {
 		problems = append(problems, spec.FieldError{Field: "scope", Code: "not_allowed", Detail: "it is not what a token can do"})
 	}
+	if in.Restart && (!principal.Admin || in.Scope != string(rbac.Operator)) {
+		problems = append(problems, spec.FieldError{Field: "restart", Code: "not_allowed", Detail: "only an administrator gives it, to a token that operates"})
+	}
 	if in.Days < 0 || in.Days > maxTokenDays {
 		problems = append(problems, spec.FieldError{Field: "days", Code: "out_of_range", Detail: "it is from 1 to 3650 days, or zero for one that does not end"})
 	}
@@ -73,6 +79,9 @@ func (s *Service) CreateToken(ctx context.Context, in NewToken) (text string, to
 		return "", token, invalid(problems...)
 	}
 	audit.From(ctx).Note("token", name, "scope", in.Scope, "days", in.Days)
+	if in.Restart {
+		audit.From(ctx).Note("restart", true)
+	}
 	if in.Server != 0 && !principal.Sees(in.Server) {
 		return "", token, NoServer()
 	}
@@ -85,7 +94,7 @@ func (s *Service) CreateToken(ctx context.Context, in NewToken) (text string, to
 	var random [32]byte
 	_, _ = rand.Read(random[:])
 	text = tokenPrefix + base64.RawURLEncoding.EncodeToString(random[:])
-	record := store.AccessToken{UserID: principal.UserID, Name: name, Hash: hashToken(text), Start: text[:tokenStart], Scope: in.Scope, Server: in.Server}
+	record := store.AccessToken{UserID: principal.UserID, Name: name, Hash: hashToken(text), Start: text[:tokenStart], Scope: in.Scope, Server: in.Server, Restart: in.Restart}
 	if in.Days > 0 {
 		record.ExpiresAt = s.now().Add(time.Duration(in.Days) * 24 * time.Hour)
 	}
@@ -101,7 +110,7 @@ func (s *Service) CreateToken(ctx context.Context, in NewToken) (text string, to
 	case err != nil:
 		return "", token, err
 	}
-	s.event(slog.LevelInfo, "token.created", "user", principal.Email, "token", token.Name, "scope", token.Scope, "token_server", token.Server, "ends", in.Days > 0)
+	s.event(slog.LevelInfo, "token.created", "user", principal.Email, "token", token.Name, "scope", token.Scope, "token_server", token.Server, "restart", token.Restart, "ends", in.Days > 0)
 	return text, token, nil
 }
 
@@ -172,7 +181,7 @@ func (s *Service) authenticateToken(ctx context.Context, text, remote string) (*
 func principalOfToken(token store.AccessToken, user store.User, server int64) *Principal {
 	p := principalOf(user, server, nil)
 	p.Token, p.token = token.Name, token.Hash
-	p.only = token.Server
+	p.only, p.restarts = token.Server, token.Restart
 	switch token.Scope {
 	case ScopeAll:
 	case ScopeSandboxes:

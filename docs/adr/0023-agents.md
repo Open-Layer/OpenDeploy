@@ -29,7 +29,7 @@ A, with code of the project and no new dependency, in `internal/mcp`. The addres
 
 **What is only for a person**
 
-- Deleting volumes. The tools that delete a stack or a container say that the volumes stay.
+- Deleting volumes. The tools that delete a stack or a container say that the volumes stay. [ADR 0040](0040-more-tools-for-the-agents.md) changed it: there is a tool for that, and these two still keep them.
 - Accepting that an application has access to the server when the file comes from a repository. The person has to look at it in the panel.
 - Taking the containers of a project that the panel does not have.
 
@@ -55,4 +55,4 @@ These limits are of the tools. A token that can operate can do it with the API, 
 
 ## Supersedes / Superseded by
 
-It uses the tokens of [0016](0016-second-factor-tokens-and-audit.md) and the sandboxes of [0022](0022-sandboxes.md).
+It uses the tokens of [0016](0016-second-factor-tokens-and-audit.md) and the sandboxes of [0022](0022-sandboxes.md). [0040](0040-more-tools-for-the-agents.md) adds tools.

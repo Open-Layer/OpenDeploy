@@ -50,7 +50,7 @@ Certificates of somebody, the ones that the proxy signs, another authority, othe
 **What does not change**
 
 - The catalog stays only in the API.
-- The agents have no tools for domains, and the website does not offer them. The maintainer did not ask for it.
+- The agents have no tools for domains, and the website does not offer them. The maintainer did not ask for it. [ADR 0040](0040-more-tools-for-the-agents.md) gave them to the agents.
 
 ## Consequences
 

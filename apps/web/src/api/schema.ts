@@ -1145,6 +1145,8 @@ export interface NewAccessToken {
   /** How long it works. Zero, or nothing, is a token that does not end. */
   days?: number;
   name: string;
+  /** Lets it restart a whole server too. Only an administrator gives it, to one with the scope "operator". */
+  restart?: boolean;
   /** "sandboxes" only opens sandboxes and works in them, "viewer" only sees, "operator" does what an operator can, and "all" everything that the user can. */
   scope: "sandboxes" | "viewer" | "operator" | "all";
   /** The only server that it reaches. Without it, every one of the user. */
@@ -2360,6 +2362,8 @@ export interface Token {
   /** Null when nobody used it. It can be one minute late. */
   lastUsedAt: string | null;
   name: string;
+  /** Whether it can also restart a whole server, while its user is an administrator. */
+  restart: boolean;
   /** The most that it can do. It never does more than its user. */
   scope: "sandboxes" | "viewer" | "operator" | "all";
   /** The only server that it reaches, or zero for every one of its user. */
@@ -4694,7 +4698,7 @@ export interface Operations {
 }
 
 /** The permission that an operation can need. */
-export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "sandboxes.use" | "secrets.read" | "servers.manage" | "settings.manage" | "system.prune" | "templates.manage" | "users.manage";
+export type OperationPermission = "audit.read" | "authenticated" | "backups.manage" | "checks.manage" | "containers.exec" | "containers.run" | "destinations.manage" | "domains.manage" | "git.manage" | "host.access" | "notifications.manage" | "public" | "registries.manage" | "resources.read" | "resources.write" | "sandboxes.use" | "secrets.read" | "servers.manage" | "servers.restart" | "settings.manage" | "system.prune" | "templates.manage" | "users.manage";
 
 /** The values of alertKinds that the API uses, in its order. */
 export const alertKinds = ["server_cpu", "server_memory", "server_disk", "server_offline", "container_stopped", "container_unhealthy", "check_failed", "certificate_ending", "backup_failed", "deploy_failed", "image_outdated"] as const;
@@ -4709,11 +4713,11 @@ export const auditAreas = ["access", "account", "alerts", "auth", "backupPlaces"
 export type AuditArea = (typeof auditAreas)[number];
 
 /** The values of auditFacts that the API uses, in its order. */
-export const auditFacts = ["operation", "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "file", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "version", "access", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
+export const auditFacts = ["operation", "id", "name", "user", "email", "admin", "disabled", "roles", "recovery_code", "token", "scope", "restart", "days", "address", "engine", "fingerprint", "force", "registry", "credentials", "account", "template", "stack", "release", "import", "commit", "code", "enabled", "container", "container_user", "pod", "image", "recreated", "volume", "file", "network", "containers", "images", "volumes", "networks", "build_cache", "domain", "domains", "kind", "names", "http", "https", "authority", "backup", "copy", "place", "found", "version", "access", "check", "channel", "silent", "project", "sandbox", "internet", "public"] as const;
 export type AuditFact = (typeof auditFacts)[number];
 
 /** The values of permissions that the API uses, in its order. */
-export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "sandboxes.use", "host.access", "domains.manage", "backups.manage", "checks.manage", "system.prune", "servers.manage", "registries.manage", "git.manage", "destinations.manage", "notifications.manage", "templates.manage", "users.manage", "audit.read", "settings.manage"] as const;
+export const permissions = ["resources.read", "secrets.read", "resources.write", "containers.run", "containers.exec", "sandboxes.use", "host.access", "domains.manage", "backups.manage", "checks.manage", "system.prune", "servers.manage", "servers.restart", "registries.manage", "git.manage", "destinations.manage", "notifications.manage", "templates.manage", "users.manage", "audit.read", "settings.manage"] as const;
 export type Permission = (typeof permissions)[number];
 
 /** The values of roles that the API uses, in its order. */
@@ -4869,7 +4873,7 @@ export const operations = {
   serversList: { id: "servers.list", method: "GET", path: "/servers", permission: "authenticated", kind: "json" },
   serversOverview: { id: "servers.overview", method: "GET", path: "/servers/overview", permission: "authenticated", kind: "json" },
   serversRenewKey: { id: "servers.renewKey", method: "POST", path: "/servers/key", permission: "servers.manage", kind: "json" },
-  serversRestart: { id: "servers.restart", method: "POST", path: "/servers/{server}/restart", permission: "servers.manage", kind: "json" },
+  serversRestart: { id: "servers.restart", method: "POST", path: "/servers/{server}/restart", permission: "servers.restart", kind: "json" },
   serversTerminal: { id: "servers.terminal", method: "GET", path: "/servers/{server}/terminal", permission: "host.access", kind: "raw" },
   serversUpdate: { id: "servers.update", method: "PATCH", path: "/servers/{server}", permission: "servers.manage", kind: "json" },
   serversUsage: { id: "servers.usage", method: "GET", path: "/servers/{server}/usage", permission: "resources.read", kind: "json" },

@@ -4130,6 +4130,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "restart": {
+            "description": "Lets it restart a whole server too. Only an administrator gives it, to one with the scope \"operator\".",
+            "type": "boolean"
+          },
           "scope": {
             "description": "\"sandboxes\" only opens sandboxes and works in them, \"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can.",
             "enum": [
@@ -8278,6 +8282,10 @@
           "name": {
             "type": "string"
           },
+          "restart": {
+            "description": "Whether it can also restart a whole server, while its user is an administrator.",
+            "type": "boolean"
+          },
           "scope": {
             "description": "The most that it can do. It never does more than its user.",
             "enum": [
@@ -8309,6 +8317,7 @@
           "lastRemote",
           "lastUsedAt",
           "name",
+          "restart",
           "scope",
           "server",
           "start"
@@ -8836,7 +8845,7 @@
   "info": {
     "description": "The REST API of OpenDeploy.\n\nEvery operation says which permission it needs in `x-permission`: `public` needs no session, `authenticated` needs a session with any role, and the rest are permissions of the roles. In a path with a server, it is the role that the user has on that one.\n\nA login sets a cookie and answers with a key. The requests of the session need both, with the key in the header `OpenDeploy-Session-Key`: browsers send a cookie to every port of a server, and so to other applications, but only the pages of the panel have the key.\n\nA program uses a token instead, in the header `Authorization: Bearer`. A user creates it in the settings of the panel. It does what its user can, or less, and never the operations about who enters the panel: those have no `token` in their security, and answer `auth.session_only`.\n\nErrors are problem details (RFC 9457) with a stable `code`.\n\nSome operations answer with server-sent events (`text/event-stream`) until the client goes away. Each event without a name has one value of the operation, as JSON. An event named `problem` has a problem, and it ends the stream. An event named `end` says that the stream is over, and that connecting again brings nothing.\n\nA program that works with v1.0.0 works with every later version that has the same address. An answer can have new fields, a list of values can have new ones, and an operation can have new optional parameters: ignore what you do not know.",
     "title": "OpenDeploy API",
-    "version": "1.4.0"
+    "version": "1.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -14808,7 +14817,7 @@
         "tags": [
           "Servers"
         ],
-        "x-permission": "servers.manage"
+        "x-permission": "servers.restart"
       }
     },
     "/servers/{server}/sandbox-options": {

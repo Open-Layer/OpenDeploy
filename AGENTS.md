@@ -94,6 +94,10 @@ v1.4.0 is what the maintainer asks for after using v1.3.0:
 domains in the interface again, with another design. See
 docs/adr/0039-domains-again.md.
 
+v1.5.0 is what the maintainer asks for after using v1.4.0:
+more tools for the agents. See
+docs/adr/0040-more-tools-for-the-agents.md.
+
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
 done. Update docs/ROADMAP.md in the same change that
@@ -170,7 +174,10 @@ completes a feature.
   says to its systemd, and nothing that a person writes is
   part of it. Never test it against the disposable machine
   itself: `make install-test` does it on a server that it
-  starts. See docs/adr/0030-restart-the-server.md.
+  starts. Only an administrator does it, or a token that an
+  administrator created for it. See
+  docs/adr/0030-restart-the-server.md and
+  docs/adr/0040-more-tools-for-the-agents.md.
 - An operation about a server has it in its path, and
   its permission is the one of the user on that server.
   Whoever has no role there gets the answer of a server
@@ -191,9 +198,12 @@ completes a feature.
   docs/adr/0022-sandboxes.md.
 - A tool for agents is an operation of the API, with its
   permission and its audit log. apps/server/internal/mcp does nothing
-  by itself, and what accepts access to the server or
-  deletes volumes is not a tool. See
-  docs/adr/0023-agents.md.
+  by itself, and what accepts access to the server is not a
+  tool. One that creates or changes something outside of a
+  stack is `apart`: it runs without `host.access`, also for
+  an administrator. Deleting a volume is always a tool of its
+  own. See docs/adr/0023-agents.md and
+  docs/adr/0040-more-tools-for-the-agents.md.
 - The panel never extracts nor runs the code that somebody
   uploads. apps/server/internal/source reads it and writes it again,
   and the engine builds it. See
@@ -237,8 +247,8 @@ completes a feature.
   ignored. See docs/adr/0009-docker-compose.md.
 - The domains are three fields, the same ones in every form.
   What else the proxy can do is only in the API: do not add
-  it to the interface without the maintainer. The agents and
-  the website do not have domains. See
+  it to the interface or to the agents without the
+  maintainer. The website does not have domains. See
   docs/adr/0039-domains-again.md.
 - The catalog is only in the API, as `deprecated`
   operations. Do not bring it back to the interface, the
@@ -318,7 +328,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v1.4.0 is
+Everything in the scope of v0.1.0 to v1.5.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. The image is in
 ghcr.io/open-layer/opendeploy, and the website in

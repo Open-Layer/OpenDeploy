@@ -58,9 +58,12 @@ const (
 	ChecksManage Permission = "checks.manage"
 	// SystemPrune deletes every unused resource at once.
 	SystemPrune Permission = "system.prune"
-	// ServersManage adds, edits, restarts and deletes the servers that the panel
-	// manages. The panel has the power of root on all of them.
+	// ServersManage adds, edits and deletes the servers that the panel manages.
+	// The panel has the power of root on all of them.
 	ServersManage Permission = "servers.manage"
+	// ServersRestart restarts a whole server. It is apart because a token can have
+	// it without the rest of what an administrator can do.
+	ServersRestart Permission = "servers.restart"
 	// RegistriesManage manages the registries and their credentials.
 	RegistriesManage Permission = "registries.manage"
 	// GitManage manages the accounts of Git and their tokens.
@@ -97,6 +100,7 @@ var Permissions = []Permission{
 	ChecksManage,
 	SystemPrune,
 	ServersManage,
+	ServersRestart,
 	RegistriesManage,
 	GitManage,
 	DestinationsManage,
@@ -111,6 +115,7 @@ var Permissions = []Permission{
 // themselves or the passwords of the places of the backups.
 var ofPanel = []Permission{
 	ServersManage,
+	ServersRestart,
 	RegistriesManage,
 	GitManage,
 	DestinationsManage,

@@ -25,7 +25,7 @@ A.
 - **What it says is fixed.** Nothing that a person writes is part of it.
 - First it asks whether a program of the server wants to wait, as the updates of the system do. Then the panel does not restart it, and says so. Some versions of systemd would not wait.
 - While the panel changes something on that server, as a deployment or a copy, it asks before going on. What is changing is left in the middle.
-- **It needs the permission of who manages the servers** (`servers.manage`), which only an administrator has. A token for one server does not have it. The audit log says who did it. It is not a tool for the agents of artificial intelligence.
+- **It needs the permission of who manages the servers** (`servers.manage`), which only an administrator has. A token for one server does not have it. The audit log says who did it. It is not a tool for the agents of artificial intelligence. [ADR 0040](0040-more-tools-for-the-agents.md) changed both: the permission is `servers.restart`, and a token can have it when an administrator says so.
 - The image is small: Alpine with `dbus-send`. Each server builds it the first time and keeps it, because the server that has to restart can be one without the Internet.
 - A server without systemd, and an engine that runs without root, answer that the panel cannot restart them.
 

@@ -26,7 +26,7 @@ A, with the image and the rules of the containers of the copies ([ADR 0014](0014
 - **It needs the permission of the terminal** (`containers.exec`), because it gives what the terminal of a container gives: the databases and the passwords that a program keeps. A viewer does not have it.
 - A volume of a container with access to the host needs also `host.access`, as everything about it. Nobody opens the volumes of the panel and of its proxy, which have its keys.
 - The audit log says who saw or downloaded each file, with the volume and the path, and never with what it had. It does not say who looked at the list of a folder.
-- No tool of the agents of artificial intelligence reads the files of a volume.
+- No tool of the agents of artificial intelligence reads the files of a volume. [ADR 0040](0040-more-tools-for-the-agents.md) changed it.
 
 ## Consequences
 

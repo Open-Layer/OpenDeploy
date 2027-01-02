@@ -82,7 +82,7 @@ The audit log, two-factor authentication and API keys arrived with v0.8.0 ([ADR 
 - The wrong codes of a user count together, from any address. After 5 of them, the next ones have to wait, as the failed logins do. Whoever does not know the password never gets to this step.
 - A program enters with a token of a user, of 256 random bits, in the header `Authorization`. The database only stores its hash. It does what its user can, or less, and it stops working at once when the user is disabled or loses the role.
 - A token never changes who enters the panel. The operations about users, passwords, second factors, sessions and tokens need a session, and a test calls each one of them with a token.
-- A token for one server does not have the permissions about the whole panel, also in a path that has its server. A test calls each one of those operations with it.
+- A token for one server does not have the permissions about the whole panel, also in a path that has its server. A test calls each one of those operations with it. The only exception is restarting that server, when an administrator says so while creating the token ([ADR 0040](0040-more-tools-for-the-agents.md)).
 - A new password that somebody else gives to a user deletes its tokens and ends its sessions.
 
 **Roles and permissions**
@@ -113,7 +113,8 @@ An administrator is one of the whole panel. An operator or a viewer is one of a 
 | Create, edit and delete templates of the catalog | Yes | No | No |
 | Users and roles | Yes | No | No |
 | Read the audit log | Yes | No | No |
-| Add, edit, restart and delete servers ([ADR 0030](0030-restart-the-server.md)) | Yes | No | No |
+| Add, edit and delete servers | Yes | No | No |
+| Restart a server ([ADR 0030](0030-restart-the-server.md)) | Yes | No | No |
 | Accounts of Git and their tokens | Yes | No | No |
 | Settings of the system | Yes | No | No |
 

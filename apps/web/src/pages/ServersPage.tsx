@@ -83,7 +83,7 @@ function ServerCard({ overview: { server, host, counts }, onAction, onTag, onCha
   }
   if (can('servers.manage')) {
     actions.push({ label: t('common.edit'), icon: <PencilIcon className="size-4" />, onSelect: () => onAction({ kind: 'edit', id }) })
-    if (canRestart(server)) {
+    if (can('servers.restart') && canRestart(server)) {
       actions.push({ label: t('servers.restart.action'), icon: <RestartIcon className="size-4" />, onSelect: () => onAction({ kind: 'restart', id }) })
     }
     if (!local) {

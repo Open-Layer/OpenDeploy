@@ -147,14 +147,17 @@ type AccessToken struct {
 	// Scope is the role that limits it, or "all".
 	Scope string
 	// Server is the only one that it reaches, or zero.
-	Server     int64
+	Server int64
+	// Restart says that it can also restart a whole server, while its user is an
+	// administrator.
+	Restart    bool
 	CreatedAt  time.Time
 	ExpiresAt  time.Time // zero means never
 	LastUsedAt time.Time // zero means never
 	LastRemote string
 }
 
-const tokenColumns = `access_tokens.id, user_id, email, name, token_hash, start, scope, COALESCE(server_id, 0), access_tokens.created_at,
+const tokenColumns = `access_tokens.id, user_id, email, name, token_hash, start, scope, COALESCE(server_id, 0), can_restart, access_tokens.created_at,
 	COALESCE(expires_at, ''), COALESCE(last_used_at, ''), last_remote`
 
 func scanToken(row scanner) (AccessToken, error) {
@@ -162,7 +165,7 @@ func scanToken(row scanner) (AccessToken, error) {
 		t                    AccessToken
 		created, until, used string
 	)
-	err := row.Scan(&t.ID, &t.UserID, &t.Email, &t.Name, &t.Hash, &t.Start, &t.Scope, &t.Server, &created, &until, &used, &t.LastRemote)
+	err := row.Scan(&t.ID, &t.UserID, &t.Email, &t.Name, &t.Hash, &t.Start, &t.Scope, &t.Server, &t.Restart, &created, &until, &used, &t.LastRemote)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AccessToken{}, ErrNotFound
 	}
@@ -200,10 +203,10 @@ func (s *Store) AddToken(ctx context.Context, t AccessToken, session []byte) (Ac
 		server = t.Server
 	}
 	result, err := s.db.ExecContext(ctx, `
-		INSERT INTO access_tokens (user_id, name, token_hash, start, scope, server_id, created_at, expires_at)
-		SELECT id, ?, ?, ?, ?, ?, ?, ? FROM users
+		INSERT INTO access_tokens (user_id, name, token_hash, start, scope, server_id, can_restart, created_at, expires_at)
+		SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM users
 		WHERE id = ? AND disabled = 0 AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ? AND user_id = users.id)`,
-		t.Name, t.Hash, t.Start, t.Scope, server, formatTime(s.now()), optional(t.ExpiresAt), t.UserID, session)
+		t.Name, t.Hash, t.Start, t.Scope, server, t.Restart, formatTime(s.now()), optional(t.ExpiresAt), t.UserID, session)
 	switch {
 	case isUnique(err):
 		return AccessToken{}, ErrTokenName
