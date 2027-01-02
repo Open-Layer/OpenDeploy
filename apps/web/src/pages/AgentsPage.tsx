@@ -14,7 +14,7 @@ import { usePageTitle } from '../lib/usePageTitle.ts'
 import { Link } from '../router/router.tsx'
 import { useSession } from '../session/SessionProvider.tsx'
 
-const abilities = ['deploy', 'look', 'try', 'never'] as const
+const abilities = ['deploy', 'manage', 'look', 'try', 'restart', 'never'] as const
 
 /** How the agents of artificial intelligence connect with the panel. */
 export function AgentsPage() {
@@ -38,6 +38,7 @@ export function AgentsPage() {
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="min-w-0 font-medium break-words text-ink">{created.token.name}</span>
                 <Badge>{t(`tokens.scopes.${created.token.scope}`)}</Badge>
+                {created.token.restart && <Badge>{t('tokens.restarts')}</Badge>}
               </p>
               <div className="flex items-start gap-2">
                 <p className="min-w-0 flex-1 self-center font-mono text-xs break-all text-ink">{created.text}</p>

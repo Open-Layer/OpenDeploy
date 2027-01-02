@@ -85,3 +85,4 @@ Link related ADRs when applicable.
 | [0037](0037-names-inside-a-project.md) | The names inside a project | Accepted |
 | [0038](0038-install-the-engine.md) | Choose the engine, and install it on another server | Accepted |
 | [0039](0039-domains-again.md) | Domains in the interface again | Accepted |
+| [0040](0040-more-tools-for-the-agents.md) | More tools for the agents | Accepted |

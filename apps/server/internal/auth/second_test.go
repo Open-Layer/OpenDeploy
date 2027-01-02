@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -308,6 +309,9 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 	work := f.token(t, olga, NewToken{Name: "work", Scope: ScopeAll})
 	most := f.token(t, olga, NewToken{Name: "most", Scope: "operator"})
 	try := f.token(t, root, NewToken{Name: "try", Scope: ScopeSandboxes})
+	again := f.token(t, root, NewToken{Name: "again", Scope: "operator", Restart: true})
+	there := f.token(t, root, NewToken{Name: "there", Scope: "operator", Server: second.ID, Restart: true})
+	plain := f.token(t, root, NewToken{Name: "plain", Scope: "operator"})
 
 	for _, test := range []struct {
 		name, token, server string
@@ -335,6 +339,18 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 		{"the sandboxes", try, "1", rbac.ResourcesRead, false},
 		{"the sandboxes", try, "1", rbac.ResourcesWrite, false},
 		{"the sandboxes", try, "", rbac.UsersManage, false},
+		{"everything of an administrator", all, "1", rbac.ServersRestart, true},
+		{"one server", one, other, rbac.ServersRestart, false},
+		{"operating", plain, "1", rbac.ServersRestart, false},
+		{"restarting", again, "1", rbac.ServersRestart, true},
+		{"restarting", again, "", rbac.ServersRestart, true},
+		{"restarting", again, "1", rbac.ResourcesWrite, true},
+		{"restarting", again, "1", rbac.ServersManage, false},
+		{"restarting", again, "1", rbac.HostAccess, false},
+		{"restarting", again, "1", rbac.SystemPrune, false},
+		{"restarting one server", there, other, rbac.ServersRestart, true},
+		{"restarting one server", there, "1", rbac.ServersRestart, false},
+		{"restarting one server", there, other, rbac.ServersManage, false},
 	} {
 		op, r := operation(string(test.permission)), bearer(test.token)
 		if test.server != "" {
@@ -355,6 +371,63 @@ func TestATokenDoesWhatItsUserCanOrLess(t *testing.T) {
 		op.SessionOnly = true
 		_, err := f.Authorize(bearer(all), op)
 		wantError(t, err, http.StatusForbidden, "auth.session_only")
+	}
+}
+
+func TestWhoGivesATokenThatRestarts(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	boss := f.user(t, "root@example.com", rbac.Admin)
+	root, olga := f.as(t, boss), f.as(t, f.user(t, "olga@example.com", rbac.Operator))
+	for name, try := range map[string]struct {
+		who   context.Context
+		scope string
+	}{
+		"an operator":                 {olga, "operator"},
+		"an operator with everything": {olga, ScopeAll},
+		"for one that only sees":      {root, "viewer"},
+		"for one of sandboxes":        {root, ScopeSandboxes},
+		"for one that already can":    {root, ScopeAll},
+	} {
+		_, _, err := f.CreateToken(try.who, NewToken{Name: name, Scope: try.scope, Restart: true})
+		if err == nil {
+			t.Errorf("%s: it exists", name)
+			continue
+		}
+		wantError(t, err, http.StatusUnprocessableEntity, "request.invalid")
+	}
+
+	// It is of an administrator, and only while its user is one.
+	text := f.token(t, root, NewToken{Name: "again", Scope: "operator", Restart: true})
+	restart := func() error {
+		_, err := f.Authorize(onServer(bearer(text), "1"), aboutServer(rbac.ServersRestart))
+		return err
+	}
+	if err := restart(); err != nil {
+		t.Fatal(err)
+	}
+	f.user(t, "other@example.com", rbac.Admin)
+	no := false
+	if _, err := f.store.UpdateUser(ctx, boss.ID, store.UserChange{Admin: &no, Roles: map[int64]string{1: string(rbac.Operator)}}); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, restart(), http.StatusForbidden, "auth.forbidden")
+}
+
+func TestARequestWithoutAccessToTheServer(t *testing.T) {
+	f := newFixture(t)
+	root := f.as(t, f.user(t, "root@example.com", rbac.Admin))
+	all := f.token(t, root, NewToken{Name: "all", Scope: ScopeAll})
+	r := onServer(bearer(all), "1")
+	r = r.WithContext(WithoutHostAccess(r.Context()))
+	_, err := f.Authorize(r, aboutServer(rbac.HostAccess))
+	wantError(t, err, http.StatusForbidden, "auth.forbidden")
+	ctx, err := f.Authorize(r, aboutServer(rbac.ResourcesWrite))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := PrincipalFrom(ctx); p.Can(rbac.HostAccess) || slices.Contains(p.Permissions(), rbac.HostAccess) || !p.Can(rbac.ServersManage) {
+		t.Errorf("it can %v", p.Permissions())
 	}
 }
 

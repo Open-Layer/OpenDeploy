@@ -52,7 +52,7 @@ func (deps Dependencies) authorize(r *http.Request, op *spec.Operation) (context
 	if !found {
 		return nil, auth.NoServer()
 	}
-	if op.Method != http.MethodGet && op.Permission != string(rbac.ServersManage) {
+	if op.Method != http.MethodGet && op.Permission != string(rbac.ServersManage) && op.Permission != string(rbac.ServersRestart) {
 		// Nobody moves the server to another address in the middle of this.
 		done, err := server.Change()
 		if err != nil {
@@ -415,7 +415,7 @@ func registerServers(reg *spec.Registry, deps Dependencies) {
 	})
 
 	spec.Handle(reg, spec.Operation{
-		ID: "servers.restart", Method: http.MethodPost, Path: onServer + "/restart", Tag: tagServers, Permission: manage, Timeout: restartTime,
+		ID: "servers.restart", Method: http.MethodPost, Path: onServer + "/restart", Tag: tagServers, Permission: string(rbac.ServersRestart), Timeout: restartTime,
 		Summary: "Restarts a whole server, and not only its containers.",
 		Description: "It asks the system of the server to stop everything in order and to start again, and answers when the system accepts it. " +
 			"The panel stops too when it is on that server. The containers whose restart policy is not to start always stay stopped. " +

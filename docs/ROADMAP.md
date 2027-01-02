@@ -24,6 +24,7 @@ Last update: 2026-12-30.
 | v1.2.0 | What the maintainer asked for after using v1.1.0 | Implemented |
 | v1.3.0 | What the maintainer asked for after using v1.2.0 | Implemented |
 | v1.4.0 | What the maintainer asked for after using v1.3.0 | Implemented |
+| v1.5.0 | What the maintainer asked for after using v1.4.0 | Implemented |
 
 ## Done before v0.1.0
 
@@ -361,3 +362,11 @@ The maintainer asked for these changes on 2027-01-01.
 - [x] The domains in the interface again: while an application is created, in its page and in a list, with HTTPS only where somebody turns it on — [ADR 0039](adr/0039-domains-again.md)
 - [x] Its tests against a real Docker, and the ones of the engine against Podman too
 - [ ] A certificate from the real Let's Encrypt, for a domain on the Internet
+
+## v1.5.0 — After using v1.4.0
+
+The maintainer asked for these changes on 2027-01-02.
+
+- [x] More tools for the agents: containers, domains, volumes, networks, images and restarting the server — [ADR 0040](adr/0040-more-tools-for-the-agents.md)
+- [x] The ones of containers, domains, volumes, networks and images against a real Docker, in the end-to-end tests
+- [ ] Restarting a server with a tool, outside of the tests with a simulated engine. It is the operation of the panel, which `make install-test` tries

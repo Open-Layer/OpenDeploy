@@ -9,13 +9,14 @@ import { Section } from '../components/ui/Card.tsx'
 import { Confirm } from '../components/ui/Confirm.tsx'
 import { CopyButton } from '../components/ui/CopyButton.tsx'
 import { FactLine } from '../components/ui/Facts.tsx'
-import { FormError, SelectField, TextField } from '../components/ui/Field.tsx'
+import { CheckField, FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { formatDate, formatDateTime } from '../lib/format.ts'
 import { formErrors, noErrors } from '../lib/formErrors.ts'
 import { useServers } from '../servers/ServersProvider.tsx'
+import { useSession } from '../session/SessionProvider.tsx'
 
 type Scope = NewAccessToken['scope']
 
@@ -47,6 +48,7 @@ function TokenList({ tokens, onDelete }: TokenListProps) {
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               <span className="min-w-0 font-medium break-words text-ink">{token.name}</span>
               <Badge>{t(`tokens.scopes.${token.scope}`)}</Badge>
+              {token.restart && <Badge>{t('tokens.restarts')}</Badge>}
               {token.server !== 0 && several && <Badge>{serverOf(token.server)}</Badge>}
               {token.expired && <Badge tone="warn">{t('tokens.ended')}</Badge>}
             </p>
@@ -108,20 +110,24 @@ interface TokenFormProps {
 export function TokenForm({ scopes, usual, onClose, onCreated }: TokenFormProps) {
   const i18n = useI18n()
   const { t } = i18n
+  const { can } = useSession()
   const { list, several, nameOf } = useServers()
   const [name, setName] = useState('')
   const [scope, setScope] = useState<Scope>(usual)
+  const [restart, setRestart] = useState(false)
   const [server, setServer] = useState('0')
   const [days, setDays] = useState('90')
   const [busy, setBusy] = useState(false)
   const [errors, setErrors] = useState(noErrors)
+
+  const asksRestart = scope === 'operator' && can('servers.restart')
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true)
     setErrors(noErrors)
     try {
-      onCreated(await call('tokensCreate', { body: { name, scope, server: Number(server), days: Number(days) } }))
+      onCreated(await call('tokensCreate', { body: { name, scope, server: Number(server), restart: asksRestart && restart, days: Number(days) } }))
     } catch (error) {
       setErrors(formErrors(error, ['name'], i18n))
       setBusy(false)
@@ -150,6 +156,7 @@ export function TokenForm({ scopes, usual, onClose, onCreated }: TokenFormProps)
           options={scopes.map((value) => ({ value, label: t(`tokens.scopes.${value}`) }))}
           help={t(`tokens.scopeHelp.${scope}`)}
         />
+        {asksRestart && <CheckField label={t('tokens.restart')} name="restart" checked={restart} onChange={(event) => setRestart(event.target.checked)} />}
         {several && (
           <SelectField
             label={t('tokens.server')}

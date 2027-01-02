@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/docker/dockertest"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/mcp"
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/rbac"
 )
@@ -24,8 +27,13 @@ type agent struct {
 // agent returns one with a token of a user.
 func (p *panel) agent(owner *caller, name, scope string, server int64) *agent {
 	p.t.Helper()
+	return p.agentWith(owner, NewAccessToken{Name: name, Scope: scope, Server: server})
+}
+
+func (p *panel) agentWith(owner *caller, token NewAccessToken) *agent {
+	p.t.Helper()
 	var created CreatedToken
-	got := p.do("POST", "/account/tokens", NewAccessToken{Name: name, Scope: scope, Server: server}, owner)
+	got := p.do("POST", "/account/tokens", token, owner)
 	got.decode(p.t, &created)
 	if got.Code != http.StatusCreated {
 		p.t.Fatalf("token: %d %s", got.Code, got.Body)
@@ -163,4 +171,203 @@ func TestWhatAnAgentCanUse(t *testing.T) {
 	a.done("open_sandbox", map[string]any{"template": "python", "name": "one"})
 	a.done("run_in_sandbox", map[string]any{"name": "one", "command": "ls"})
 	a.done("close_sandbox", map[string]any{"name": "one"})
+}
+
+// refused runs a tool that has to fail, and says why it did not fail as it has to.
+func (a *agent) refused(tool string, arguments map[string]any, why string) {
+	a.t.Helper()
+	if text, failed := a.call(tool, arguments); !failed || !strings.Contains(text, why) {
+		a.t.Errorf("%s %v: failed %v, %s, want %s", tool, arguments, failed, text, why)
+	}
+}
+
+func TestAnAgentManagesContainers(t *testing.T) {
+	p := newPanel(t)
+	// Not even the token of an administrator gives access to the server here.
+	a := p.agent(p.setup(), "all", "all", 0)
+
+	wanted := map[string]any{
+		"name": "shared-mariadb", "image": "mariadb:12", "restartPolicy": "always",
+		"env":    []any{map[string]any{"name": "MARIADB_ROOT_PASSWORD", "value": stackSecret}},
+		"ports":  []any{map[string]any{"hostPort": 3306, "containerPort": 3306}},
+		"mounts": []any{map[string]any{"type": "volume", "source": "shared-mariadb-data", "target": "/var/lib/mysql"}},
+	}
+	a.refused("create_container", wanted, "image.missing")
+	p.engine.Set(func(f *fakeEngine) {
+		f.PullProgress = []docker.PullProgress{{Layer: "a", Step: "downloading", Current: 1, Total: 2}, {Layer: "a", Step: "done"}}
+	})
+	if text := a.done("pull_image", map[string]any{"image": "mariadb:12"}); text != "Done." {
+		t.Errorf("pull: %s", text)
+	}
+	a.done("create_container", wanted)
+
+	// What the description has is what the change needs.
+	var found struct{ Config map[string]any }
+	if err := json.Unmarshal([]byte(a.done("get_container", map[string]any{"id": "shared-mariadb"})), &found); err != nil {
+		t.Fatal(err)
+	}
+	change := found.Config
+	change["id"] = "shared-mariadb"
+	delete(change, "ports")
+	a.done("update_container", change)
+	spec, _ := p.engine.LastChange().Detail.(docker.ContainerSpec)
+	if len(spec.Ports) != 0 || !slices.Equal(spec.Env, []docker.EnvVar{{Name: "MARIADB_ROOT_PASSWORD", Value: stackSecret}}) ||
+		len(spec.Mounts) != 1 || spec.Mounts[0].Source != "shared-mariadb-data" || spec.RestartPolicy != "always" {
+		t.Errorf("closing a port changed something else: %+v", spec)
+	}
+
+	a.refused("create_container", map[string]any{"name": "strong", "image": "mariadb:12", "privileged": true}, "privileged: the tool does not have this argument")
+	for name, more := range map[string]map[string]any{
+		"a path of the server":    {"mounts": []any{map[string]any{"type": "bind", "source": "/", "target": "/host"}}},
+		"the network of the host": {"networks": []any{"host"}},
+	} {
+		for tool, id := range map[string]string{"create_container": "", "update_container": "shared-mariadb"} {
+			arguments := map[string]any{"name": "strong", "image": "mariadb:12"}
+			if id != "" {
+				arguments["id"] = id
+			}
+			for field, value := range more {
+				arguments[field] = value
+			}
+			if text, failed := a.call(tool, arguments); !failed || !strings.Contains(text, "container.host_access") {
+				t.Errorf("%s with %s: %v %s", tool, name, failed, text)
+			}
+		}
+	}
+	a.refused("update_container", map[string]any{"id": "shared-mariadb", "name": "shared-mariadb", "image": "mariadb:12", "privileged": true}, "container.host_access")
+	p.engine.Add(docker.Container{Name: "agent", HostAccess: []string{docker.HostPaths}})
+	a.refused("update_container", map[string]any{"id": "agent", "name": "agent", "image": "mariadb:12"}, "container.host_access")
+	if text := p.logs.String(); strings.Contains(text, stackSecret) {
+		t.Error("the log has a secret")
+	}
+}
+
+func TestAnAgentManagesDomains(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	p.engine.Add(docker.Container{Name: "shared-phpmyadmin", Networks: []docker.ContainerNetwork{{Name: "shared"}}})
+	p.engine.Add(docker.Container{Name: "strong", HostAccess: []string{docker.HostPrivileged}, Networks: []docker.ContainerNetwork{{Name: "strong"}}})
+	a := p.agent(admin, "works", "operator", 0)
+
+	wanted := map[string]any{"host": "pma1.example.com", "kind": "container", "container": "shared-phpmyadmin", "port": 80, "tls": "none"}
+	a.refused("add_domain", wanted, "proxy.off")
+	if got := p.do("PUT", here+"/proxy", ProxySettings{}, admin); got.Code != http.StatusOK {
+		t.Fatalf("the proxy: %d %s", got.Code, got.Body)
+	}
+	var d Domain
+	if err := json.Unmarshal([]byte(a.done("add_domain", wanted)), &d); err != nil || d.Host != "pma1.example.com" || d.TLS != "none" {
+		t.Fatalf("a domain: %v %+v", err, d)
+	}
+	wanted["id"], wanted["tls"] = d.ID, "automatic"
+	a.done("update_domain", wanted)
+	if text := a.done("list_domains", nil); !strings.Contains(text, `"host":"pma1.example.com"`) || !strings.Contains(text, `"tls":"automatic"`) {
+		t.Errorf("the list: %s", text)
+	}
+
+	// What only a person does, also with the token of an administrator.
+	all := p.agent(admin, "all", "all", 0)
+	all.refused("add_domain", map[string]any{"host": "panel.example.com", "kind": "panel", "tls": "none"}, "kind: it must be one of: service, container")
+	all.refused("add_domain", map[string]any{"host": "a.example.com", "kind": "container", "container": "shared-phpmyadmin", "port": 80, "tls": "internal"}, "tls: it must be one of: automatic, none")
+	all.refused("add_domain", map[string]any{"host": "a.example.com", "kind": "container", "tls": "none", "redirect": "example.com"}, "redirect: the tool does not have this argument")
+	all.refused("add_domain", map[string]any{"host": "strong.example.com", "kind": "container", "container": "strong", "port": 80, "tls": "none"}, "container.host_access")
+
+	a.done("delete_domain", map[string]any{"id": d.ID})
+	if text := a.done("list_domains", nil); text != "[]" {
+		t.Errorf("after deleting it: %s", text)
+	}
+}
+
+func TestAnAgentManagesVolumesNetworksAndImages(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	p.engine.Add(docker.Container{Name: "web"})
+	p.engine.Set(func(f *fakeEngine) {
+		f.StoredVolumes = []docker.Volume{{Name: "used", Driver: "local", UsedBy: []string{"web"}}, {Name: "root", Driver: "local", OnHost: true}}
+	})
+	p.engine.CopierStream = func(_ context.Context, _ *dockertest.Copier, command []string, _ io.Reader, output io.Writer) (int, string, error) {
+		text := "d\x009\x001798416000.5\x00755\x000\x000\x00\x00\x00"
+		switch {
+		case command[0] == "head":
+			text = "port=80"
+		case command[1] != "/volume":
+			text = "f" + text[1:]
+		case command[3] == "1":
+			text += "f\x007\x001798416000.5\x00640\x001\x002\x00app.conf\x00\x00"
+		}
+		_, err := io.WriteString(output, text)
+		return 0, "", err
+	}
+	a := p.agent(admin, "all", "all", 0)
+
+	a.done("create_volume", map[string]any{"name": "site"})
+	a.refused("create_volume", map[string]any{"name": "disk", "options": map[string]any{"device": "/"}}, "options: the tool does not have this argument")
+	if text := a.done("list_volumes", nil); !strings.Contains(text, `"name":"site"`) {
+		t.Errorf("the volumes: %s", text)
+	}
+	if text := a.done("list_volume_files", map[string]any{"name": "site"}); !strings.Contains(text, `"name":"app.conf"`) {
+		t.Errorf("the files: %s", text)
+	}
+	if text := a.done("read_volume_file", map[string]any{"name": "site", "path": "/app.conf"}); !strings.Contains(text, `"text":"port=80"`) {
+		t.Errorf("the file: %s", text)
+	}
+	a.refused("list_volume_files", map[string]any{"name": "root"}, "container.host_access")
+	a.refused("delete_volume", map[string]any{"name": "used"}, "engine.conflict")
+	a.done("delete_volume", map[string]any{"name": "site"})
+
+	a.done("create_network", map[string]any{"name": "private", "internal": true})
+	a.refused("create_network", map[string]any{"name": "lan", "driver": "macvlan", "parent": "eth0"}, "the tool does not have this argument")
+	a.done("connect_network", map[string]any{"id": "private", "container": "web"})
+	if text := a.done("list_networks", nil); !strings.Contains(text, `"usedBy":["web"]`) {
+		t.Errorf("the networks: %s", text)
+	}
+	a.refused("delete_network", map[string]any{"id": "private"}, "engine.conflict")
+	a.done("disconnect_network", map[string]any{"id": "private", "container": "web"})
+	a.done("get_network", map[string]any{"id": "private"})
+	a.done("delete_network", map[string]any{"id": "private"})
+
+	p.engine.Set(func(f *fakeEngine) {
+		f.StoredImages = []docker.Image{{ImageSummary: docker.ImageSummary{ID: "sha256:1", Tags: []string{"old:1"}}}}
+	})
+	a.refused("delete_image", map[string]any{"id": "old:1", "force": true}, "force: the tool does not have this argument")
+	a.done("delete_image", map[string]any{"id": "old:1"})
+
+	// Who reads the audit log sees which file the agent read.
+	if text := p.do("GET", "/audit", nil, admin).Body.String(); !strings.Contains(text, "volumes.file") || !strings.Contains(text, "volumes.delete") || strings.Contains(text, "port=80") {
+		t.Errorf("the audit log: %s", text)
+	}
+}
+
+func TestWhichAgentRestartsAServer(t *testing.T) {
+	p := newPanel(t)
+	admin := p.setup()
+	_, operator := p.member(admin, "operator", rbac.Operator)
+	for name, a := range map[string]*agent{"plain": p.agent(admin, "plain", "operator", 0), "of an operator": p.agent(operator, "mine", "all", 0), "of one server": p.agent(admin, "one", "all", 1)} {
+		if slices.Contains(a.tools(), "restart_server") {
+			t.Errorf("the token %s sees it", name)
+		}
+		a.refused("restart_server", map[string]any{"server": 1}, "auth.forbidden")
+	}
+	if got := p.do("POST", "/account/tokens", NewAccessToken{Name: "no", Scope: "operator", Restart: true}, operator); got.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an operator gave it: %d %s", got.Code, got.Body)
+	}
+	if change := p.engine.LastChange(); change.Method == "RestartServer" {
+		t.Fatal("somebody restarted the server")
+	}
+
+	a := p.agentWith(admin, NewAccessToken{Name: "again", Scope: "operator", Restart: true})
+	if tools := a.tools(); !slices.Contains(tools, "restart_server") || !slices.Contains(tools, "update_container") {
+		t.Errorf("the tools: %v", tools)
+	}
+	a.refused("restart_server", map[string]any{"force": true}, "force: the tool does not have this argument")
+	a.done("restart_server", nil)
+	if change := p.engine.LastChange(); change.Method != "RestartServer" {
+		t.Errorf("%+v", change)
+	}
+	var tokens []Token
+	p.do("GET", "/account/tokens", nil, admin).decode(t, &tokens)
+	for _, token := range tokens {
+		if token.Restart != (token.Name == "again") {
+			t.Errorf("the token %s: restart is %v", token.Name, token.Restart)
+		}
+	}
 }

@@ -53,6 +53,7 @@ type Token struct {
 	Start      string     `json:"start" example:"odp_Zk3v7w" doc:"The first letters of the token, to tell it apart."`
 	Scope      string     `json:"scope" enum:"sandboxes,viewer,operator,all" doc:"The most that it can do. It never does more than its user."`
 	Server     int64      `json:"server" doc:"The only server that it reaches, or zero for every one of its user."`
+	Restart    bool       `json:"restart" doc:"Whether it can also restart a whole server, while its user is an administrator."`
 	CreatedAt  time.Time  `json:"createdAt"`
 	ExpiresAt  *time.Time `json:"expiresAt" doc:"Null when it does not end."`
 	Expired    bool       `json:"expired"`
@@ -62,10 +63,11 @@ type Token struct {
 
 // NewAccessToken is what a new token needs.
 type NewAccessToken struct {
-	Name   string `json:"name" minLength:"1" maxLength:"64" example:"Deployments"`
-	Scope  string `json:"scope" enum:"sandboxes,viewer,operator,all" doc:"\"sandboxes\" only opens sandboxes and works in them, \"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can."`
-	Server int64  `json:"server,omitempty" doc:"The only server that it reaches. Without it, every one of the user."`
-	Days   int    `json:"days,omitempty" minimum:"0" maximum:"3650" example:"90" doc:"How long it works. Zero, or nothing, is a token that does not end."`
+	Name    string `json:"name" minLength:"1" maxLength:"64" example:"Deployments"`
+	Scope   string `json:"scope" enum:"sandboxes,viewer,operator,all" doc:"\"sandboxes\" only opens sandboxes and works in them, \"viewer\" only sees, \"operator\" does what an operator can, and \"all\" everything that the user can."`
+	Server  int64  `json:"server,omitempty" doc:"The only server that it reaches. Without it, every one of the user."`
+	Restart bool   `json:"restart,omitempty" doc:"Lets it restart a whole server too. Only an administrator gives it, to one with the scope \"operator\"."`
+	Days    int    `json:"days,omitempty" minimum:"0" maximum:"3650" example:"90" doc:"How long it works. Zero, or nothing, is a token that does not end."`
 }
 
 // CreatedToken is a token that was just created.
@@ -76,7 +78,7 @@ type CreatedToken struct {
 
 func tokenOf(t store.AccessToken) Token {
 	return Token{
-		ID: t.ID, Name: t.Name, Start: t.Start, Scope: t.Scope, Server: t.Server, CreatedAt: t.CreatedAt,
+		ID: t.ID, Name: t.Name, Start: t.Start, Scope: t.Scope, Server: t.Server, Restart: t.Restart, CreatedAt: t.CreatedAt,
 		ExpiresAt: moment(t.ExpiresAt), Expired: !t.ExpiresAt.IsZero() && !time.Now().Before(t.ExpiresAt),
 		LastUsedAt: moment(t.LastUsedAt), LastRemote: t.LastRemote,
 	}
@@ -156,7 +158,7 @@ func registerAccess(reg *spec.Registry, deps Dependencies) {
 		Description: "The token goes in the header `Authorization: Bearer`, without a cookie and without a key. It does what its user can, or less, and it stops working when the user cannot log in. " +
 			"It never changes who enters the panel: those operations need a session.",
 	}, func(ctx context.Context, in *struct{ Body NewAccessToken }) (CreatedToken, error) {
-		text, token, err := deps.Auth.CreateToken(ctx, auth.NewToken{Name: in.Body.Name, Scope: in.Body.Scope, Server: in.Body.Server, Days: in.Body.Days})
+		text, token, err := deps.Auth.CreateToken(ctx, auth.NewToken{Name: in.Body.Name, Scope: in.Body.Scope, Server: in.Body.Server, Restart: in.Body.Restart, Days: in.Body.Days})
 		if err != nil {
 			return CreatedToken{}, err
 		}

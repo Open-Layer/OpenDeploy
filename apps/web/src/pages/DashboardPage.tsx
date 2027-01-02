@@ -324,7 +324,7 @@ function ServerActions({ onRestart }: { onRestart: () => void }) {
           {t('containers.terminal.connect')}
         </Button>
       )}
-      {can('servers.manage') && canRestart(server) && (
+      {can('servers.restart') && canRestart(server) && (
         <Button onClick={() => setRestarting(true)}>
           <RestartIcon className="size-4" />
           {t('servers.restart.action')}

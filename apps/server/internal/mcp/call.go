@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Open-Layer/OpenDeploy/apps/server/internal/api/spec"
+	"github.com/Open-Layer/OpenDeploy/apps/server/internal/auth"
 )
 
 // maxText is how much of an answer an agent receives. It pays for each word that
@@ -29,6 +30,9 @@ type follows struct {
 	first bool
 	// wait lets the agent choose how long to wait for the end.
 	wait bool
+	// whole waits for the end, because the work stops with its stream. The answer
+	// only says that it ended.
+	whole bool
 	// text writes an event as a text, and the tool returns the end of all of
 	// them. Without it, they are JSON.
 	text func(event json.RawMessage) string
@@ -39,6 +43,8 @@ type times struct {
 	// longest is how long a tool follows a stream. Many agents do not wait for a
 	// tool more than a minute.
 	longest time.Duration
+	// whole is how long it follows one that has to end.
+	whole time.Duration
 	// silence is how long a stream can say nothing after its start, and pause
 	// after an event, until the panel takes what it has for everything.
 	silence, pause time.Duration
@@ -47,7 +53,7 @@ type times struct {
 	patience, heartbeat time.Duration
 }
 
-var usual = times{longest: 50 * time.Second, silence: 3 * time.Second, pause: 700 * time.Millisecond, patience: 5 * time.Second, heartbeat: 15 * time.Second}
+var usual = times{longest: 50 * time.Second, whole: 30 * time.Minute, silence: 3 * time.Second, pause: 700 * time.Millisecond, patience: 5 * time.Second, heartbeat: 15 * time.Second}
 
 // inside returns the request that runs an operation for the agent of another
 // request. It has its token and the address of its client, and never a cookie.
@@ -198,6 +204,9 @@ func explain(p spec.Problem) string {
 }
 
 func (s *Server) work(ctx context.Context, r *http.Request, t *tool, sent map[string]json.RawMessage) (string, error) {
+	if t.apart {
+		ctx = auth.WithoutHostAccess(ctx)
+	}
 	arguments := map[string]json.RawMessage{}
 	properties := t.schema["properties"].(map[string]any)
 	for name, value := range sent {
@@ -209,6 +218,13 @@ func (s *Server) work(ctx context.Context, r *http.Request, t *tool, sent map[st
 	for name, value := range t.usual {
 		if arguments[name] == nil {
 			arguments[name] = json.RawMessage(value)
+		}
+	}
+
+	for name, values := range t.only {
+		var value string
+		if raw := arguments[name]; raw != nil && (json.Unmarshal(raw, &value) != nil || !slices.Contains(values, value)) {
+			return "", spec.Invalid(name, "not_allowed", "it must be one of: "+strings.Join(values, ", "))
 		}
 	}
 
@@ -278,8 +294,11 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 		}
 	}
 	delete(arguments, argWait)
-	if how.first {
+	switch {
+	case how.first:
 		longest = min(longest, 3*s.times.silence)
+	case how.whole:
+		longest = s.times.whole
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -303,7 +322,7 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 	limit, quiet := time.NewTimer(longest), time.NewTimer(s.times.silence)
 	defer limit.Stop()
 	defer quiet.Stop()
-	if how.wait || how.first {
+	if how.wait || how.first || how.whole {
 		quiet.Stop()
 	}
 	take := func(e event) error {
@@ -352,6 +371,9 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 			}
 			reading = false
 		case <-limit.C:
+			if how.whole {
+				return "", spec.NewError(http.StatusGatewayTimeout, "agent.too_long", fmt.Sprintf("it did not end in %s, and it stopped: try again", longest))
+			}
 			// The first event says how it goes until now, so it is worth a moment
 			// more.
 			reading = got == nil && !how.first
@@ -365,6 +387,8 @@ func (s *Server) follow(ctx context.Context, r *http.Request, op *spec.Operation
 	}
 
 	switch {
+	case how.whole:
+		return "Done.", nil
 	case how.text != nil:
 		return text.String(), nil
 	case got == nil:

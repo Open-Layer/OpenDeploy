@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2027-01-02
+
+### Added
+
+- Agents: they also create and change containers, and manage domains, volumes, networks and images. They cannot create or change a container with access to the server. [The guide](docs/agents.md#what-it-can-and-cannot-do) says what each one can do.
+- Access tokens: an administrator can let a token that operates restart the server. It is off.
+
+### Changed
+
+- The agents can delete a volume with its data, and read its files, with a token that operates. Deleting a stack or a container still keeps the volumes. A token that already exists can do it after the update.
+- API: restarting a server has its own permission, `servers.restart`. Only administrators have it, as before.
+
 ## [1.4.0] - 2027-01-02
 
 ### Added

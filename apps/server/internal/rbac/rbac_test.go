@@ -25,6 +25,7 @@ var table = []struct {
 	{ChecksManage, true, true, false},
 	{SystemPrune, true, false, false},
 	{ServersManage, true, false, false},
+	{ServersRestart, true, false, false},
 	{RegistriesManage, true, false, false},
 	{GitManage, true, false, false},
 	{DestinationsManage, true, false, false},
@@ -95,7 +96,7 @@ func TestOfPanel(t *testing.T) {
 			t.Errorf("a role on one server has %s", permission)
 		}
 	}
-	if HostAccess.OfPanel() || SystemPrune.OfPanel() || !ServersManage.OfPanel() || !DestinationsManage.OfPanel() {
+	if HostAccess.OfPanel() || SystemPrune.OfPanel() || !ServersManage.OfPanel() || !ServersRestart.OfPanel() || !DestinationsManage.OfPanel() {
 		t.Error("the permissions about the panel are not the ones of ADR 0006")
 	}
 }

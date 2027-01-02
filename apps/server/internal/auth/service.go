@@ -113,6 +113,11 @@ type Principal struct {
 	only  int64
 	// just is the only permission of the token, or empty.
 	just rbac.Permission
+	// restarts says that the token can also restart the servers that it reaches.
+	restarts bool
+	// apart says that the request cannot give or use access to the server,
+	// whatever its user can do.
+	apart bool
 }
 
 func principalOf(user store.User, server int64, session []byte) *Principal {
@@ -160,8 +165,11 @@ func (p *Principal) On(server int64) *Principal {
 // some server.
 func (p *Principal) Can(permission rbac.Permission) bool {
 	switch {
-	case p == nil || p.just != "" && p.just != permission:
+	case p == nil || p.just != "" && p.just != permission || p.apart && permission == rbac.HostAccess:
 		return false
+	case permission == rbac.ServersRestart && p.restarts:
+		// The user can have another role since the token exists.
+		return p.Admin && (p.Server == 0 || p.Sees(p.Server))
 	case p.only != 0 && permission.OfPanel():
 		// A token of one server does not manage the panel, also when the path has
 		// its server: with another address, it would be another one.
@@ -193,6 +201,14 @@ func (p *Principal) Permissions() []rbac.Permission {
 }
 
 type principalKey struct{}
+
+type apartKey struct{}
+
+// WithoutHostAccess returns a context whose requests cannot give or use access to
+// the server, also when their user is an administrator.
+func WithoutHostAccess(ctx context.Context) context.Context {
+	return context.WithValue(ctx, apartKey{}, true)
+}
 
 // PrincipalFrom returns the user of a request, or nil when it has none.
 func PrincipalFrom(ctx context.Context) *Principal {
@@ -621,6 +637,7 @@ func (s *Service) Authorize(r *http.Request, op *spec.Operation) (context.Contex
 	if err != nil {
 		return nil, err
 	}
+	principal.apart = r.Context().Value(apartKey{}) != nil
 	audit.From(r.Context()).By(principal.Email, principal.Token)
 	if op.SessionOnly && principal.Token != "" {
 		s.event(slog.LevelWarn, "access.denied", "user", principal.Email, "token", principal.Token, "operation", op.ID)

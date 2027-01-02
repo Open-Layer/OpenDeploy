@@ -97,6 +97,13 @@ func newServer(t *testing.T, servers int) *Server {
 			return spec.None{}, nil
 		})
 	}
+	spec.Handle(reg, spec.Operation{ID: "things.paint", Method: "POST", Path: "/paint", Tag: "T", Summary: "S", Permission: "write"}, func(_ context.Context, in *struct {
+		Body struct {
+			Color string `json:"color" enum:"red,green,blue" doc:"Blue is for the panel."`
+		}
+	}) (string, error) {
+		return in.Body.Color, nil
+	})
 	// A stream that says three things and goes on, ends, or fails.
 	spec.Stream(reg, spec.Operation{ID: "things.follow", Method: "GET", Path: "/follow", Tag: "T", Summary: "S", Permission: "read"}, func(ctx context.Context, in *struct {
 		How string `query:"how"`
@@ -126,7 +133,7 @@ func newServer(t *testing.T, servers int) *Server {
 	})
 
 	s := &Server{registry: reg, api: reg.Handler(), version: "1.2.3", log: slog.New(slog.NewTextHandler(io.Discard, nil)), times: times{
-		longest: 200 * time.Millisecond, silence: 60 * time.Millisecond, pause: 40 * time.Millisecond, patience: 40 * time.Millisecond, heartbeat: 40 * time.Millisecond,
+		longest: 200 * time.Millisecond, whole: 300 * time.Millisecond, silence: 60 * time.Millisecond, pause: 40 * time.Millisecond, patience: 40 * time.Millisecond, heartbeat: 40 * time.Millisecond,
 	}}
 	s.tools = prepare(reg, []*tool{
 		{name: "put_thing", title: "Put", about: "Puts a thing.", op: "things.put", ruins: true, hidden: []string{"dry"}},
@@ -137,6 +144,8 @@ func newServer(t *testing.T, servers int) *Server {
 		{name: "read", title: "Read", about: "Reads.", op: "things.follow", follows: &follows{text: textOfBuild}},
 		{name: "last", title: "Last", about: "Waits.", op: "things.follow", follows: &follows{wait: true}},
 		{name: "first", title: "First", about: "Reads one.", op: "things.follow", follows: &follows{first: true}},
+		{name: "whole", title: "Whole", about: "Waits for the end.", op: "things.follow", follows: &follows{whole: true}},
+		{name: "paint", title: "Paint", about: "Paints.", op: "things.paint", only: map[string][]string{"color": {"red", "green"}}},
 	})
 	return s
 }
@@ -337,7 +346,7 @@ func TestTheList(t *testing.T) {
 		}
 		return out
 	}
-	if got := names("eyes"); !slices.Equal(got, []string{"slow", "break", "long", "read", "last", "first"}) {
+	if got := names("eyes"); !slices.Equal(got, []string{"slow", "break", "long", "read", "last", "first", "whole"}) {
 		t.Errorf("who only reads sees %v", got)
 	}
 	if got := names("good"); len(got) != len(s.tools) {
@@ -358,6 +367,10 @@ func TestTheList(t *testing.T) {
 	control := result.Tools[4]
 	if !slices.Equal(control.InputSchema.Required, []string{"id", "action"}) || control.InputSchema.Properties["server"] != nil {
 		t.Errorf("the arguments: %+v", control.InputSchema)
+	}
+	color := result.Tools[len(result.Tools)-1].InputSchema.Properties["color"]
+	if values, _ := json.Marshal(color["enum"]); string(values) != `["red","green"]` || color["description"] != nil {
+		t.Errorf("the values of an argument with a limit: %v", color)
 	}
 	if result.Tools[1].Annotations["readOnlyHint"] != true {
 		t.Errorf("the notes: %v", result.Tools[1].Annotations)
@@ -391,6 +404,17 @@ func TestTheArguments(t *testing.T) {
 	}
 	if text, failed := s.try(t, "control", `{"id":"a","action":"destroy"}`); !failed || !strings.Contains(text, "start, stop") {
 		t.Errorf("got %s", text)
+	}
+	if text, failed := s.try(t, "paint", `{"color":"green"}`); failed || text != `"green"` {
+		t.Errorf("got %s", text)
+	}
+	for _, color := range []string{`"blue"`, `"Red"`, `["red"]`, `null`} {
+		if text, failed := s.try(t, "paint", `{"color":`+color+`}`); !failed || !strings.Contains(text, "color: it must be one of: red, green") {
+			t.Errorf("the color %s: %v %s", color, failed, text)
+		}
+	}
+	if text, failed := s.try(t, "paint", `{}`); !failed || !strings.Contains(text, "color") {
+		t.Errorf("without a color: %v %s", failed, text)
 	}
 	if text, failed := s.try(t, "control", `{"id":"gone","action":"start"}`); !failed || text != "thing.not_found: there is no such thing" {
 		t.Errorf("got %s", text)
@@ -443,6 +467,10 @@ func TestTheStreams(t *testing.T) {
 		{"first", `{}`, `{"text":"one\n"}`},
 		{"read", `{"how":"missing"}`, "thing.not_found: there is no such thing"},
 		{"last", `{"how":"fails"}`, "thing.broke: it broke"},
+		{"whole", `{"how":"ends"}`, "Done."},
+		{"whole", `{"how":"fails"}`, "thing.broke: it broke"},
+		{"whole", `{"how":"silent"}`, "agent.too_long: it did not end in 300ms, and it stopped: try again"},
+		{"whole", `{}`, "agent.too_long: it did not end in 300ms, and it stopped: try again"},
 		{"last", `{"wait_seconds":600}`, "request.invalid: the request is not valid\n- wait_seconds: it is from 0 to 0 seconds"},
 	} {
 		if text, _ := s.try(t, c.tool, c.arguments); text != c.want {

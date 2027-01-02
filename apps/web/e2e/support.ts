@@ -105,6 +105,48 @@ export function api(page: Page) {
   }
 }
 
+/** What a tool of the agents answers. */
+export interface ToolAnswer {
+  failed: boolean
+  text: string
+}
+
+/** Connects an agent with a new token of the user of the page, and returns how it uses a tool. */
+export async function newAgent(page: Page, token: { name: string; scope: 'viewer' | 'operator' | 'sandboxes' | 'all' }) {
+  const created = await api(page).post('/api/v1/account/tokens', token)
+  expect(created.status(), await created.text()).toBe(201)
+  const { text: key } = (await created.json()) as { text: string }
+  const use = async (name: string, args: object = {}): Promise<ToolAnswer> => {
+    const answer = await page.request.post(`${origin}/mcp`, {
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+      // The first time, the server downloads the image that reads a volume.
+      timeout: 120_000,
+    })
+    expect(answer.status(), name).toBe(200)
+    // A tool that takes long answers with a stream, whose last event is the result.
+    const body = await answer.text()
+    const last = body.startsWith('{') ? body : (body.split('\n').findLast((line) => line.startsWith('data: {')) ?? '').slice('data: '.length)
+    const { result } = JSON.parse(last) as { result: { isError?: boolean; content: { text: string }[] } }
+    return { failed: result.isError === true, text: result.content.map(({ text }) => text).join('') }
+  }
+  return {
+    use,
+    /** Uses a tool that has to work, and returns what it says. */
+    done: async (name: string, args: object = {}): Promise<string> => {
+      const { failed, text } = await use(name, args)
+      expect(failed, `${name}: ${text}`).toBe(false)
+      return text
+    },
+    /** Uses a tool that the panel has to refuse, for a reason. */
+    refused: async (name: string, args: object, why: string): Promise<void> => {
+      const { failed, text } = await use(name, args)
+      expect(text, name).toContain(why)
+      expect(failed, name).toBe(true)
+    },
+  }
+}
+
 /** Runs something with the API, as the first administrator. */
 export async function asAdmin<T>(browser: Browser, run: (request: APIRequestContext) => Promise<T>): Promise<T> {
   const state = JSON.parse(readFileSync(adminState, 'utf8')) as { origins: { localStorage: { name: string; value: string }[] }[] }
