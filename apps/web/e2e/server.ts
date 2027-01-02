@@ -12,6 +12,9 @@ export const serverAddress = '127.0.0.1'
 
 // Alpine closes the forwarding, and Debian and the others do not.
 const startSSH = '/usr/sbin/sshd -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o AllowTcpForwarding=local -o AllowStreamLocalForwarding=local'
+// The terminal of a command closes when it ends, and with it a program that did
+// not leave it yet. SSH left it when it listens, so the command waits for that.
+const startSSHNow = `${startSSH}; for i in $(seq 50); do netstat -ltn | grep -q ':22 ' && exit 0; sleep 0.1; done; echo 'SSH does not listen'; exit 1`
 // Without a directory for the certificates, it only listens on its socket.
 const startDocker = 'DOCKER_TLS_CERTDIR= exec dockerd-entrypoint.sh dockerd --host=unix:///var/run/docker.sock >/var/log/docker.log 2>&1'
 
@@ -75,12 +78,12 @@ export async function installDocker(name: string): Promise<void> {
 
 /** Cuts the connections of SSH, or lets them in again. What runs on the server goes on. */
 export async function connections(name: string, on: boolean): Promise<void> {
-  await onServer(name, on ? startSSH : 'pkill sshd')
+  await onServer(name, on ? startSSHNow : 'pkill sshd')
 }
 
 /** Gives the second server another key, as when somebody installs it again. */
 export async function renewServer(name: string): Promise<void> {
-  await onServer(name, `rm /etc/ssh/ssh_host_*; ssh-keygen -A >/dev/null; pkill sshd; sleep 0.2; ${startSSH}`)
+  await onServer(name, `rm /etc/ssh/ssh_host_*; ssh-keygen -A >/dev/null; pkill sshd; sleep 0.2; ${startSSHNow}`)
 }
 
 /** The names of the containers that the Docker of the second server has. */

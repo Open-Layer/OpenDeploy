@@ -208,10 +208,11 @@ type StackUpdate struct {
 
 // StackCheckService is a service of a text.
 type StackCheckService struct {
-	Name     string `json:"name"`
-	Image    string `json:"image" doc:"Empty for one that the panel builds."`
-	Built    bool   `json:"built" doc:"Whether the panel builds its image from the repository."`
-	Replicas int    `json:"replicas" doc:"How many containers it has."`
+	Name     string   `json:"name"`
+	Image    string   `json:"image" doc:"Empty for one that the panel builds."`
+	Built    bool     `json:"built" doc:"Whether the panel builds its image from the repository."`
+	Replicas int      `json:"replicas" doc:"How many containers it has."`
+	Ports    []uint16 `json:"ports" doc:"The TCP ports of its containers that the file names, in ports or in expose. A domain can go to one of them."`
 }
 
 // StackCheck is what deploying a text would do.
@@ -379,7 +380,7 @@ func registerStacks(reg *spec.Registry, deps Dependencies) {
 		}
 		out := StackCheck{Services: []StackCheckService{}, Access: []StackAccess{}, Ports: []StackPort{}, Removed: list(check.Removed), Missing: list(check.Missing), Unset: list(check.Unset), Disabled: list(check.Disabled)}
 		for _, s := range check.Services {
-			out.Services = append(out.Services, StackCheckService{Name: s.Name, Image: s.Image, Built: s.Built, Replicas: s.Replicas})
+			out.Services = append(out.Services, StackCheckService{Name: s.Name, Image: s.Image, Built: s.Built, Replicas: s.Replicas, Ports: list(s.Ports)})
 		}
 		for _, a := range check.Access {
 			out.Access = append(out.Access, StackAccess{Field: a.Kind + "s." + a.Name, Reasons: a.Reasons})

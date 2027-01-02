@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
-import type { StackAccess, StackCheck } from '../api/schema.ts'
+import type { StackAccess, StackCheck, StackCheckService } from '../api/schema.ts'
 import { everybody, stackNameFrom } from '../stacks/install.ts'
 import { Reach } from '../stacks/Reach.tsx'
 import { AlertIcon } from '../components/icons.tsx'
@@ -9,6 +9,10 @@ import { Card, CardBody, CardHeader } from '../components/ui/Card.tsx'
 import { FormError, TextField } from '../components/ui/Field.tsx'
 import { Modal, ModalBody, ModalFooter } from '../components/ui/Modal.tsx'
 import { useToast } from '../components/ui/Toast.tsx'
+import { DomainFields, useDomainMessages, type DomainMessages } from '../domains/DomainFields.tsx'
+import { prepare } from '../domains/give.ts'
+import { fieldsFor, likelyPort, noDomain, serviceFor } from '../domains/names.ts'
+import { useServices } from '../domains/useServices.ts'
 import type { EditorHandle } from '../editor/CodeEditor.tsx'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import { nameIn } from '../projects/names.ts'
@@ -21,7 +25,7 @@ import { stackPath } from '../stacks/controls.tsx'
 import { noStackErrors, portText, stackErrors, stackName, type StackErrors } from '../stacks/problems.ts'
 import { Variables } from '../stacks/Variables.tsx'
 import { acceptance } from './Approval.tsx'
-import { composeFor, firstPort, freePort, readPort, wayKey, waysOf, type Way } from './application.ts'
+import { appService, composeFor, firstPort, freePort, readPort, wayKey, waysOf, type Way } from './application.ts'
 import type { Taken } from './controls.tsx'
 import { nameOf, placeOf, RepositoryFields, sourceOf, type Found } from './RepositoryFields.tsx'
 import { WayField } from './WayField.tsx'
@@ -49,6 +53,9 @@ export function DeployForm({ taken, projects }: { taken: Taken; projects: Projec
   const [errors, setErrors] = useState<StackErrors>(noStackErrors)
   const [problems, setProblems] = useState<Problems>({})
   const [busy, setBusy] = useState(false)
+  const messagesOf = useDomainMessages()
+  const [domain, setDomain] = useState(noDomain)
+  const [wrongDomain, setWrongDomain] = useState<DomainMessages>({})
   /** What the person has to know before the first deployment. */
   const [checked, setChecked] = useState<StackCheck>()
   const form = useRef<HTMLFormElement>(null)
@@ -69,6 +76,19 @@ export function DeployForm({ taken, projects }: { taken: Taken; projects: Projec
   const hostPort = answers.hostPort ?? String(freePort(readPort(port) ?? 0, new Set(taken.ports.keys())))
   const hostIp = answers.hostIp ?? everybody
   const user = taken.ports.get(Number(hostPort))
+  // With a domain, the server does not open a port for it.
+  const named = domain.host.trim() !== ''
+  const publishes = opens && !named
+  const services = useServices(named && ownFile && found ? { file: '', variables, repository: { ...sourceOf(found), ...way } } : undefined)
+  /** The service and the port that the domain goes to, as the server read the file. */
+  const goalOf = (known: readonly StackCheckService[]) => {
+    if (!ownFile) {
+      return { service: appService, port }
+    }
+    const service = serviceFor(known, domain.service)
+    return { service: service?.name ?? '', port: domain.port ?? likelyPort(service?.ports ?? []) }
+  }
+  const goal = goalOf(services)
 
   const answer = (part: Answers) => {
     setAnswers((current) => ({ ...current, ...part }))
@@ -82,6 +102,8 @@ export function DeployForm({ taken, projects }: { taken: Taken; projects: Projec
       // The answers were about another application.
       setAnswers({})
       setProblems({})
+      setWrongDomain({})
+      setDomain((current) => ({ host: current.host, secure: current.secure }))
     }
   }
 
@@ -97,10 +119,10 @@ export function DeployForm({ taken, projects }: { taken: Taken; projects: Projec
     event.preventDefault()
     const wrongName = written === '' ? 'required' : stackName.test(name) ? undefined : 'invalid_format'
     const wrong: Problems = {}
-    if (!ownFile && opens) {
-      if (readPort(port) === undefined) {
-        wrong.port = i18n.fieldProblem('port', 'invalid_port')
-      }
+    if (!ownFile && (opens || named) && readPort(port) === undefined) {
+      wrong.port = i18n.fieldProblem('port', 'invalid_port')
+    }
+    if (!ownFile && publishes) {
       if (readPort(hostPort) === undefined) {
         wrong.hostPort = i18n.fieldProblem('port', 'invalid_port')
       }
@@ -109,33 +131,60 @@ export function DeployForm({ taken, projects }: { taken: Taken; projects: Projec
       }
     }
     setProblems(wrong)
+    setWrongDomain({})
     setErrors({ ...noStackErrors, name: wrongName && i18n.fieldProblem('stackName', wrongName) })
     if (wrongName || Object.keys(wrong).length > 0) {
       lead()
       return
     }
-    await deploy(false)
+    await deploy()
   }
 
-  const deploy = async (accepted: boolean) => {
+  /** Shows what is wrong with the domain. */
+  const refuse = (wrong: DomainMessages) => {
+    flushSync(() => {
+      setChecked(undefined)
+      setWrongDomain(wrong)
+      setBusy(false)
+    })
+    lead()
+  }
+
+  /** accepted is what the person already read about the deployment. */
+  const deploy = async (accepted?: StackCheck) => {
     if (!found || !way) {
       return
     }
     setBusy(true)
-    const file = ownFile ? '' : composeFor({ port: opens ? readPort(port) : undefined, hostPort: readPort(hostPort) ?? 0, hostIp: hostIp.trim() })
+    const file = ownFile ? '' : composeFor({ port: opens ? readPort(port) : undefined, ...(named ? {} : { hostPort: readPort(hostPort) ?? 0, hostIp: hostIp.trim() }) })
     const body = { name, file, variables, repository: { ...sourceOf(found), ...way } }
     try {
-      if (!accepted) {
-        const check = await call('stacksCheck', { body })
-        if (check.access.length > 0 || check.unset.length > 0 || check.ports.length > 0) {
-          setChecked(check)
-          setBusy(false)
+      const check = accepted ?? (await call('stacksCheck', { body }))
+      const { service, port: inner } = goalOf(check.services)
+      if (named && service === '') {
+        refuse(messagesOf({ service: 'required' }))
+        return
+      }
+      if (!accepted && (check.access.length > 0 || check.unset.length > 0 || check.ports.length > 0)) {
+        setChecked(check)
+        setBusy(false)
+        return
+      }
+      if (named) {
+        const wrong = messagesOf(await prepare(call, domain, inner))
+        if (Object.keys(wrong).length > 0) {
+          refuse(wrong)
           return
         }
       }
       await call('stacksCreate', {
-        body: { ...body, ...(checked && ownFile ? acceptance(checked) : {}), pull: (checked?.access.length ?? 0) > 0, ...(project ? { project: project.id } : {}) },
+        body: { ...body, ...(accepted && ownFile ? acceptance(accepted) : {}), pull: (accepted?.access.length ?? 0) > 0, ...(project ? { project: project.id } : {}) },
       })
+      if (named) {
+        // The stack works without it, and its page can add it.
+        const fields = fieldsFor({ kind: 'service', stack: name, service }, domain, inner)
+        await call('domainsCreate', { body: fields }).catch((error: unknown) => toast.failure(error, t('domains.notAdded', { name: fields.host })))
+      }
       toast.success(t('stacks.form.started', { name }))
       go(stackPath(name, 'deployments'))
     } catch (error) {
@@ -190,36 +239,46 @@ export function DeployForm({ taken, projects }: { taken: Taken; projects: Projec
                   <span>{t('git.deploy.unknown')}</span>
                 </p>
               )}
-              {!ownFile && (
-                <>
-                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-5 empty:hidden sm:grid-cols-2">
+                {!ownFile && (
+                  <TextField
+                    label={t('git.deploy.port')}
+                    name="port"
+                    value={port}
+                    onChange={(event) => answer({ port: event.target.value })}
+                    error={problems.port}
+                    inputMode="numeric"
+                    maxLength={5}
+                    autoComplete="off"
+                  />
+                )}
+                <DomainFields
+                  draft={domain}
+                  onChange={(part) => {
+                    setDomain((current) => ({ ...current, ...part }))
+                    setWrongDomain({})
+                    setErrors(noStackErrors)
+                  }}
+                  messages={wrongDomain}
+                  {...(ownFile && { port: goal.port, services: services.map((service) => service.name), service: goal.service })}
+                />
+                {!ownFile && publishes && (
+                  <>
                     <TextField
-                      label={t('git.deploy.port')}
-                      name="port"
-                      value={port}
-                      onChange={(event) => answer({ port: event.target.value })}
-                      error={problems.port}
+                      label={t('git.deploy.hostPort')}
+                      name="hostPort"
+                      value={hostPort}
+                      onChange={(event) => answer({ hostPort: event.target.value })}
+                      error={problems.hostPort}
+                      help={user ? <span className="text-warn">{t('stacks.reach.used', { name: user })}</span> : undefined}
                       inputMode="numeric"
                       maxLength={5}
                       autoComplete="off"
                     />
-                    {opens && (
-                      <TextField
-                        label={t('git.deploy.hostPort')}
-                        name="hostPort"
-                        value={hostPort}
-                        onChange={(event) => answer({ hostPort: event.target.value })}
-                        error={problems.hostPort}
-                        help={user ? <span className="text-warn">{t('stacks.reach.used', { name: user })}</span> : undefined}
-                        inputMode="numeric"
-                        maxLength={5}
-                        autoComplete="off"
-                      />
-                    )}
-                  </div>
-                  {opens && <Reach label={t('git.deploy.reach')} help="" value={hostIp} onChange={(next) => answer({ hostIp: next })} error={problems.hostIp} />}
-                </>
-              )}
+                    <Reach label={t('git.deploy.reach')} help="" value={hostIp} onChange={(next) => answer({ hostIp: next })} error={problems.hostIp} />
+                  </>
+                )}
+              </div>
               <Variables
                 id="git-variables"
                 value={variables}
@@ -256,7 +315,7 @@ export function DeployForm({ taken, projects }: { taken: Taken; projects: Projec
           <Button onClick={() => setChecked(undefined)} data-autofocus>
             {t('common.cancel')}
           </Button>
-          <Button variant={access.length > 0 ? 'danger' : 'primary'} disabled={busy} onClick={() => void deploy(true)}>
+          <Button variant={access.length > 0 ? 'danger' : 'primary'} disabled={busy} onClick={() => void deploy(checked)}>
             {t(busy ? 'stacks.form.deploying' : access.length > 0 ? 'git.deploy.accessSubmit' : 'stacks.confirm.submit')}
           </Button>
         </ModalFooter>

@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-29
 - Approval: On 2026-12-29 the maintainer asked to remove Domains and Catalog, because they do not work as wanted. They can come back later, with another design. The details below were decided to do it, and the maintainer approved them directly on 2026-12-30, without a decision issue.
+- Changed on 2027-01-01 by [ADR 0039](0039-domains-again.md): the domains are in the interface again. The catalog is not.
 
 ## Context
 
@@ -39,4 +40,4 @@ A.
 
 ## Supersedes / Superseded by
 
-Changes [ADR 0010](0010-application-catalog.md) and [ADR 0013](0013-domains-and-certificates.md), and the tools of [ADR 0023](0023-agents.md).
+Changes [ADR 0010](0010-application-catalog.md) and [ADR 0013](0013-domains-and-certificates.md), and the tools of [ADR 0023](0023-agents.md). [ADR 0039](0039-domains-again.md) changes what it says about the domains.

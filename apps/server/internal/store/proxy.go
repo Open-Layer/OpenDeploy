@@ -225,6 +225,17 @@ func (s *Store) DeleteStackDomains(ctx context.Context, server int64, stack stri
 	return int(deleted), err
 }
 
+// RenameDomainContainer says that a container has another name, and how many
+// domains go to it.
+func (s *Store) RenameDomainContainer(ctx context.Context, server int64, from, to string) (int, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE domains SET container = ? WHERE server_id = ? AND kind = 'container' AND container = ?`, to, server, from)
+	if err != nil {
+		return 0, fmt.Errorf("store: rename the container of a domain: %w", err)
+	}
+	renamed, err := result.RowsAffected()
+	return int(renamed), err
+}
+
 // PanelNames lists the names that the panel has, or had.
 func (s *Store) PanelNames(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT host FROM panel_names ORDER BY host`)

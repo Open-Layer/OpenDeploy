@@ -756,6 +756,14 @@ func (s *Service) allowed(ctx context.Context, d store.Domain, access bool) erro
 	case d.Kind != KindPanel && place.Self:
 		return spec.Conflict("domain.is_panel", "it is the panel, which has its own kind of domain")
 	case place.Problem == docker.PlaceMissing:
+		if d.Kind == KindService {
+			// A stack gets its containers some time after somebody creates it.
+			// The proxy finds them when they start, and looks at their access
+			// then.
+			if _, err := s.Store.Stack(ctx, s.Server, d.Stack); !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
 		return spec.Conflict("domain.target_missing", "there is no such application")
 	case place.Problem == docker.PlaceNoNetwork:
 		return spec.Conflict("domain.target_no_network", "the application is in no network where the proxy can enter")
@@ -796,6 +804,18 @@ func (s *Service) DeleteDomain(ctx context.Context, id int64, access bool) (stri
 	}
 	s.done(ctx)
 	return host, nil
+}
+
+// RenameContainer says that a container has another name, so it keeps its
+// domains.
+func (s *Service) RenameContainer(ctx context.Context, from, to string) error {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	renamed, err := s.Store.RenameDomainContainer(ctx, s.Server, from, to)
+	if renamed > 0 {
+		s.awake()
+	}
+	return err
 }
 
 // ForgetStack deletes the domains of a stack that is gone, and says how many.

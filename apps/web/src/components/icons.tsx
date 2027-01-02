@@ -251,6 +251,13 @@ export const PencilIcon = icon(
   </>,
 )
 
+export const LockIcon = icon(
+  <>
+    <rect x="5" y="11" width="14" height="9.5" rx="2" />
+    <path d="M8.25 11V7.75a3.75 3.75 0 0 1 7.5 0V11" />
+  </>,
+)
+
 export const ShieldIcon = icon(
   <>
     <path d="m12 3 7.5 3v5.5c0 4.5-3 8.2-7.5 9.5-4.5-1.3-7.5-5-7.5-9.5V6L12 3Z" />

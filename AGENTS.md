@@ -90,6 +90,10 @@ their project, and installing Docker or Podman, on the
 server of the panel or on another one. See docs/adr/0034 to
 0038.
 
+v1.4.0 is what the maintainer asks for after using v1.3.0:
+domains in the interface again, with another design. See
+docs/adr/0039-domains-again.md.
+
 See docs/adr/0001-product-scope-and-roadmap.md for the
 scope of each version, and docs/ROADMAP.md for what is
 done. Update docs/ROADMAP.md in the same change that
@@ -231,8 +235,13 @@ completes a feature.
   parser of Compose files, and it only gives it text. A
   field that is not in its list is an error, and never
   ignored. See docs/adr/0009-docker-compose.md.
-- Domains and catalog are only in the API, as `deprecated`
-  operations. Do not bring them back to the interface, the
+- The domains are three fields, the same ones in every form.
+  What else the proxy can do is only in the API: do not add
+  it to the interface without the maintainer. The agents and
+  the website do not have domains. See
+  docs/adr/0039-domains-again.md.
+- The catalog is only in the API, as `deprecated`
+  operations. Do not bring it back to the interface, the
   agents or the website without the maintainer. See
   docs/adr/0035-without-domains-and-catalog.md.
 - The templates of the catalog are in
@@ -309,7 +318,7 @@ decisions there.
 
 ## Current Status
 
-Everything in the scope of v0.1.0 to v1.3.0 is
+Everything in the scope of v0.1.0 to v1.4.0 is
 implemented: docs/ROADMAP.md says what is verified and
 what is missing. The image is in
 ghcr.io/open-layer/opendeploy, and the website in

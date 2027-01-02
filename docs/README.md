@@ -12,6 +12,7 @@ This directory contains project-specific documentation.
 - [Stacks and Compose files](stacks.md)
 - [Several servers](servers.md)
 - [Deployments from Git](git.md)
+- [Domains](domains.md)
 - [Outdated images](updates.md)
 - [Backups](backups.md)
 - [Monitoring and notifications](monitoring.md)

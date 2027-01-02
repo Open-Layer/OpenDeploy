@@ -24,6 +24,7 @@ curl -fsSL https://open-layer.github.io/OpenDeploy/install.sh | sudo sh
 - **Deployments from Git:** [choose a repository](docs/git.md) of GitHub, GitLab or Gitea, or upload a `.zip` with the code, and the panel builds it and runs it. A push can deploy it again, and any previous deployment can come back.
 - **Agents of artificial intelligence:** programs as Claude Code or Codex [deploy what they write](docs/agents.md) with the panel, and try it in [sandboxes](docs/sandboxes.md) that do not reach your applications.
 - **Updates:** the panel says [which images are old](docs/updates.md), and updates them when you say so. It also [updates itself](deploy/README.md#upgrade) with a button.
+- **Domains:** several applications [answer by their names](docs/domains.md) without publishing a port, with HTTPS where you turn it on.
 - **Projects:** groups of stacks and containers, by application, client or team. What you create in one has its name at the start.
 - **Backups:** [copies of the data](docs/backups.md) in another server, a NAS, another disk or S3, with a schedule, and their restoration.
 - **Monitoring:** [the history of each server and container, alerts, and health checks](docs/monitoring.md) of your applications, with messages by email, Telegram or a webhook.
@@ -75,6 +76,7 @@ make build
 - [Stacks and Compose files](docs/stacks.md)
 - [Several servers](docs/servers.md)
 - [Deployments from Git](docs/git.md)
+- [Domains](docs/domains.md)
 - [Outdated images](docs/updates.md)
 - [Backups](docs/backups.md)
 - [Monitoring and notifications](docs/monitoring.md)

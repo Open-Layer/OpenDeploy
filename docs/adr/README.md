@@ -84,3 +84,4 @@ Link related ADRs when applicable.
 | [0036](0036-how-the-interface-looks.md) | How the interface and the website look | Accepted |
 | [0037](0037-names-inside-a-project.md) | The names inside a project | Accepted |
 | [0038](0038-install-the-engine.md) | Choose the engine, and install it on another server | Accepted |
+| [0039](0039-domains-again.md) | Domains in the interface again | Accepted |

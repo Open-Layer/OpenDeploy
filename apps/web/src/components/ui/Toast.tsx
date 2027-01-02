@@ -20,8 +20,8 @@ interface ToastApi {
   success: (message: string) => void
   /** Says that something worked to who listens to the page. Who looks at it sees what changed. */
   seen: (message: string) => void
-  /** Says that something failed, with the message of the error of the API. */
-  failure: (error: unknown) => void
+  /** Says that something failed, with the message of the error of the API. What failed goes before it, when the person could think that it was another thing. */
+  failure: (error: unknown, what?: string) => void
 }
 
 type Show = (tone: Tone, message: string, detail?: string) => void
@@ -113,7 +113,7 @@ export function useToast(): ToastApi {
     () => ({
       success: (message) => show('ok', message),
       seen: say,
-      failure: (error) => show('danger', problem(error instanceof ApiError ? error.code : 'unknown'), dockerWords(error)),
+      failure: (error, what = '') => show('danger', `${what} ${problem(error instanceof ApiError ? error.code : 'unknown')}`.trim(), dockerWords(error)),
     }),
     [show, say, problem],
   )

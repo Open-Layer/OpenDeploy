@@ -515,7 +515,11 @@ func registerContainers(reg *spec.Registry, deps Dependencies) {
 			return ContainerChange{}, dockerError(err, kindContainer)
 		}
 		if wanted.Name != "" && wanted.Name != current.Name {
-			err = deps.Projects.RenameInProjects(context.WithoutCancel(ctx), on(ctx).ID, store.ProjectContainer, current.Name, wanted.Name)
+			ctx := context.WithoutCancel(ctx)
+			err = errors.Join(
+				deps.Projects.RenameInProjects(ctx, on(ctx).ID, store.ProjectContainer, current.Name, wanted.Name),
+				on(ctx).Proxy.RenameContainer(ctx, current.Name, wanted.Name),
+			)
 		}
 		return changeOf(change), err
 	})

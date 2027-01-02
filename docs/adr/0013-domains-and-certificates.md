@@ -4,6 +4,7 @@
 - Date: 2026-12-28
 - Approval: On 2026-12-28 the maintainer chose Caddy directly, as a container that the panel installs and configures, without a decision issue. The same day the maintainer asked to go on until v1.0.0 without a review between versions. **The rest of this document was decided under that instruction, and waits for the review of the maintainer.**
 - Changed on 2026-12-29 by [ADR 0035](0035-without-domains-and-catalog.md): only the API has it. The interface and the agents do not.
+- Changed on 2027-01-01 by [ADR 0039](0039-domains-again.md): the interface has the domains again, with another design.
 
 ## Context
 

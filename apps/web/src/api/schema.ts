@@ -1996,6 +1996,8 @@ export interface StackCheckService {
   /** Empty for one that the panel builds. */
   image: string;
   name: string;
+  /** The TCP ports of its containers that the file names, in ports or in expose. A domain can go to one of them. */
+  ports: number[];
   /** How many containers it has. */
   replicas: number;
 }

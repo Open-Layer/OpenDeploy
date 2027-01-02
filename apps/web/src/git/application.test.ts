@@ -57,6 +57,8 @@ test('composeFor writes a service with its port', () => {
   assert.match(composeFor({ port: 3000, hostPort: 8080, hostIp: '127.0.0.1' }), /- "127\.0\.0\.1:8080:3000"/)
   assert.match(composeFor({ port: 3000, hostPort: 8080, hostIp: 'fd00::1' }), /- "\[fd00::1\]:8080:3000"/)
   assert.match(composeFor({ port: 3000, hostPort: 8080, hostIp: '[fd00::1]' }), /- "\[fd00::1\]:8080:3000"/)
+  // With a domain, the server opens no port.
+  assert.match(composeFor({ port: 3000 }), /PORT: "3000"\n    expose:\n      - "3000"\n$/)
 })
 
 test('composeFor opens nothing without a port', () => {

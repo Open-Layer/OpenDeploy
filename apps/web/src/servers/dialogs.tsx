@@ -143,12 +143,7 @@ export function RestartServer({ server, onClose, onDone }: DialogProps) {
   return (
     <Confirm
       insist={insist}
-      body={
-        <>
-          <p>{t('servers.restart.body')}</p>
-          {server.local && <p className="mt-2">{t('servers.restart.local')}</p>}
-        </>
-      }
+      body={t('servers.restart.body')}
       submit={t('servers.restart.submit')}
       submitting={t('servers.restart.submitting')}
       onClose={onClose}

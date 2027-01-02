@@ -8,6 +8,10 @@ import { Button } from '../components/ui/Button.tsx'
 import { CheckField, FormError, SelectField, TextField } from '../components/ui/Field.tsx'
 import { ModalFooter } from '../components/ui/Modal.tsx'
 import { Cell, Pick, Rows } from '../components/ui/Rows.tsx'
+import { useToast } from '../components/ui/Toast.tsx'
+import { DomainFields, useDomainMessages, type DomainMessages } from '../domains/DomainFields.tsx'
+import { prepare } from '../domains/give.ts'
+import { fieldsFor, likelyPort, noDomain } from '../domains/names.ts'
 import { freePort, readPort } from '../git/application.ts'
 import { useI18n } from '../i18n/I18nProvider.tsx'
 import type { MessageKey } from '../i18n/messages.ts'
@@ -90,6 +94,11 @@ export function ContainerForm({ target, projects, project: asked = '', onClose, 
   const work = useRef<AbortController | undefined>(undefined)
   const body = useRef<HTMLDivElement>(null)
   const ids = useId()
+  const toast = useToast()
+  const messagesOf = useDomainMessages()
+  const [domain, setDomain] = useState(noDomain)
+  const [wrongDomain, setWrongDomain] = useState<DomainMessages>({})
+  const named = !target && domain.host.trim() !== ''
   const [project, setProject] = useState(asked)
   const chosen = projects?.list.find((item) => String(item.id) === project)
   const prefix = chosen?.prefix ?? ''
@@ -116,6 +125,14 @@ export function ContainerForm({ target, projects, project: asked = '', onClose, 
   const containers = useQuery(useCallback(() => call('containersList'), [call]))
   const names = useMemo(() => containers.data && new Set(containers.data.map((item) => item.name)), [containers.data])
   const known = useMemo(() => volumes.data && new Set(volumes.data.map((item) => item.name)), [volumes.data])
+
+  // The port of the domain is one that the form opens, or that the image says when the server has it.
+  const reference = /[:@][^/]*$/.test(draft.image.trim()) ? draft.image.trim() : `${draft.image.trim()}:latest`
+  const local = named && (images.data ?? []).some((image) => image.tags.includes(reference))
+  const image = useQuery(useCallback(async () => (local ? call('imagesGet', { path: { id: reference } }) : undefined), [call, local, reference]))
+  const opened = draft.ports.filter((row) => row.protocol === 'tcp').flatMap((row) => readPort(row.containerPort) ?? [])
+  const exposed = (image.data?.ports ?? []).flatMap((port) => readPort(port.replace(/\/tcp$/, '')) ?? [])
+  const domainPort = domain.port ?? likelyPort(opened.length > 0 ? opened : exposed)
 
   /** Who else uses a port of the server, and the next one that is free. */
   const portNote = (row: PortRow): ReactNode => {
@@ -175,7 +192,20 @@ export function ContainerForm({ target, projects, project: asked = '', onClose, 
         setSection(sectionOf(first.field))
       }
     })
-    requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+    lead()
+  }
+
+  /** Takes the person to the first field that is wrong. */
+  const lead = () => requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+
+  /** Gives the domain to the container that exists now. Without it, the container still works. */
+  const giveDomain = async (container: string) => {
+    const fields = fieldsFor({ kind: 'container', container }, domain, domainPort)
+    try {
+      await call('domainsCreate', { body: fields })
+    } catch (error) {
+      toast.failure(error, t('domains.notAdded', { name: fields.host }))
+    }
   }
 
   const send = async (config: ContainerConfig): Promise<ContainerChange> =>
@@ -206,10 +236,24 @@ export function ContainerForm({ target, projects, project: asked = '', onClose, 
       return
     }
     setProblems([])
+    setWrongDomain({})
     setBusy(true)
     const controller = new AbortController()
     work.current = controller
     try {
+      if (named) {
+        // Before anything else: without its ports, the server creates nothing.
+        const wrong = messagesOf(await prepare(call, domain, domainPort))
+        if (Object.keys(wrong).length > 0) {
+          flushSync(() => {
+            setBusy(false)
+            setWrongDomain(wrong)
+            setSection('general')
+          })
+          lead()
+          return
+        }
+      }
       if (!target && prefix !== '' && config.mounts?.some((mount) => mount.type === 'volume')) {
         // Somebody can be faster than the list of volumes.
         const existing = known ?? new Set((await call('volumesList')).map((item) => item.name))
@@ -234,6 +278,9 @@ export function ContainerForm({ target, projects, project: asked = '', onClose, 
           throw error.code === 'image.unsure' && !controller.signal.aborted ? error : failed
         }
         result = await send(config)
+      }
+      if (named) {
+        await giveDomain(config.name)
       }
       onDone(config.name, result)
     } catch (error) {
@@ -359,6 +406,17 @@ export function ContainerForm({ target, projects, project: asked = '', onClose, 
               onChange={(event) => change({ maxRetries: event.target.value })}
               error={errorOf('maxRetries')}
               help={t('containers.form.maxRetriesHelp')}
+            />
+          )}
+          {!target && (
+            <DomainFields
+              draft={domain}
+              onChange={(part) => {
+                setDomain((current) => ({ ...current, ...part }))
+                setWrongDomain({})
+              }}
+              messages={wrongDomain}
+              port={domainPort}
             />
           )}
         </div>
@@ -685,6 +743,9 @@ export function ContainerForm({ target, projects, project: asked = '', onClose, 
   }
 
   const wrongIn = new Set(problems.map((item) => sectionOf(item.field)))
+  if (Object.keys(wrongDomain).length > 0) {
+    wrongIn.add('general')
+  }
   return (
     <form onSubmit={submit} noValidate>
       <div className="flex min-h-0 flex-col sm:flex-row">
